@@ -20,7 +20,15 @@ COPY apps/api/pyproject.toml apps/api/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY apps/api/ ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev \
+    && mkdir -p /venv-part1 /venv-part2 \
+    && SITE=/app/.venv/lib/python3.13/site-packages \
+    && for pkg in av av.libs numpy numpy.libs; do \
+         [ -e "$SITE/$pkg" ] && mv "$SITE/$pkg" /venv-part1/ || true; \
+       done \
+    && for pkg in lark_oapi botocore sqlalchemy grpc openai anthropic uvloop cryptography; do \
+         [ -e "$SITE/$pkg" ] && mv "$SITE/$pkg" /venv-part2/ || true; \
+       done
 
 FROM python:3.13-slim AS runtime
 
@@ -45,7 +53,10 @@ RUN groupadd --system synapse \
 WORKDIR /app
 
 COPY --from=builder --chown=synapse:synapse /app/.venv /app/.venv
-COPY --from=builder --chown=synapse:synapse /app /app
+COPY --from=builder --chown=synapse:synapse /venv-part1 /app/.venv/lib/python3.13/site-packages
+COPY --from=builder --chown=synapse:synapse /venv-part2 /app/.venv/lib/python3.13/site-packages
+COPY --from=builder --chown=synapse:synapse /app/app /app/app
+COPY --from=builder --chown=synapse:synapse /app/alembic.ini /app/main.py /app/pyproject.toml /app/
 COPY --chown=synapse:synapse apps/api/docker-entrypoint.sh /usr/local/bin/synapse-api-entrypoint
 
 RUN chmod 0755 /usr/local/bin/synapse-api-entrypoint
