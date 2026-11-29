@@ -1,7 +1,18 @@
-﻿import * as React from 'react'
+import * as React from 'react'
 import { LocalizedNativeSelect } from '@/components/localized-native-select'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import {
+  ArrowRight,
+  Bot,
+  CalendarClock,
+  Database,
+  Radio,
+  Settings,
+  Sparkles,
+  Users,
+  Wrench,
+} from 'lucide-react'
 import {
   listWorkspaceMembers,
   putWorkspaceMember,
@@ -10,6 +21,7 @@ import {
   updateWorkspace,
   type WorkspaceMember,
 } from '@/api/workspaces'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -48,124 +60,192 @@ export function WorkspaceHome() {
   const manager = getPermissionCapabilities({
     workspaceRole: workspace.workspace_role,
   }).workspace.manageWorkspaceSettings
+  const workspaceId = workspace.workspace_id
+
+  const quickCards = [
+    {
+      title: 'AI 对话',
+      description: '与当前空间的智能体发起实时对话，个人会话默认私有隔离。',
+      icon: Bot,
+      primaryLabel: '进入 AI 对话',
+      primaryTo: '/w/$workspaceId/chat' as const,
+      secondaryLinks: [
+        { label: '会话历史', to: '/w/$workspaceId/sessions' as const },
+      ],
+    },
+    {
+      title: '智能体与团队',
+      description: '配置专属智能体角色，或编排多个子智能体协作执行复杂任务。',
+      icon: Sparkles,
+      primaryLabel: '管理智能体',
+      primaryTo: '/w/$workspaceId/agents' as const,
+      secondaryLinks: [
+        { label: '子智能体团队', to: '/w/$workspaceId/teams' as const },
+        { label: 'SOP 流程', to: '/w/$workspaceId/sop' as const },
+      ],
+    },
+    {
+      title: '知识库与附件',
+      description: '维护空间共享知识库与文件附件，为智能体检索与问答提供上下文。',
+      icon: Database,
+      primaryLabel: '打开知识库',
+      primaryTo: '/w/$workspaceId/knowledge' as const,
+      secondaryLinks: [
+        { label: '附件文件', to: '/w/$workspaceId/attachments' as const },
+      ],
+    },
+    {
+      title: '模型与工具接入',
+      description: '管理模型提供商、运行时凭据以及 Skills 与 MCP 外部工具扩展。',
+      icon: Wrench,
+      primaryLabel: '模型配置',
+      primaryTo: '/w/$workspaceId/models' as const,
+      secondaryLinks: [
+        { label: '运行时凭据', to: '/w/$workspaceId/credential' as const },
+        { label: 'Skills', to: '/w/$workspaceId/skills' as const },
+        { label: 'MCP 工具', to: '/w/$workspaceId/mcp' as const },
+      ],
+    },
+  ]
+
   return (
-    <main className='space-y-6 p-6'>
-      <header>
-        <p className='text-sm text-muted-foreground'>
-          <LocalizedText text={"\n          Workspace · "} />{workspace.slug}
-        </p>
-        <h1 className='mt-1 text-2xl font-semibold'>{workspace.name}</h1>
-        <p className='mt-2 text-sm text-muted-foreground'>
-          {statusLabel[workspace.status]} <LocalizedText text={" · 我的空间角色：\n          "} />{roleLabel[workspace.workspace_role]}
-        </p>
+    <main className='mx-auto max-w-5xl space-y-6 p-6'>
+      <header className='flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-start sm:justify-between'>
+        <div className='min-w-0 space-y-1.5'>
+          <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+            <span className='font-mono'>{workspace.slug}</span>
+            <Badge
+              variant={workspace.status === 'active' ? 'secondary' : 'outline'}
+            >
+              <LocalizedText text={statusLabel[workspace.status]} />
+            </Badge>
+            <Badge variant='outline'>
+              <LocalizedText text={roleLabel[workspace.workspace_role]} />
+            </Badge>
+          </div>
+          <h1 className='truncate text-2xl font-semibold tracking-tight'>
+            {workspace.name}
+          </h1>
+          <p className='text-sm text-muted-foreground'>
+            <LocalizedText text='智能体、知识库与附件按当前 Workspace 隔离；个人会话与凭据默认仅本人可见。' />
+          </p>
+        </div>
+        <div className='flex shrink-0 flex-wrap items-center gap-2'>
+          <Button asChild>
+            <Link to='/w/$workspaceId/chat' params={{ workspaceId }}>
+              <Bot className='size-4' aria-hidden='true' />
+              <LocalizedText text='AI 对话' />
+            </Link>
+          </Button>
+          {manager ? (
+            <Button asChild variant='outline'>
+              <Link to='/w/$workspaceId/settings' params={{ workspaceId }}>
+                <Settings className='size-4' aria-hidden='true' />
+                <LocalizedText text='空间设置' />
+              </Link>
+            </Button>
+          ) : null}
+        </div>
       </header>
+
       {workspace.status === 'archived' && (
-        <section className={`${panel} border-amber-500/40`}>
-          <h2 className='font-semibold'><LocalizedText text={"此空间已归档"} /></h2>
+        <section className={`${panel} border-amber-500/40 bg-amber-500/5`}>
+          <h2 className='font-semibold'>
+            <LocalizedText text='此空间已归档' />
+          </h2>
           <p className='mt-1 text-sm text-muted-foreground'>
-            <LocalizedText text={"\n            空间成员和资源关系已保留。所有者或管理员可以在设置中恢复。\n          "} /></p>
+            <LocalizedText text='空间成员和资源关系已保留。所有者或管理员可以在设置中恢复。' />
+          </p>
           {manager && (
             <Link
-              className='mt-3 inline-block text-sm underline underline-offset-4'
+              className='mt-3 inline-block text-sm font-medium underline underline-offset-4'
               to='/w/$workspaceId/settings'
-              params={{ workspaceId: workspace.workspace_id }}
+              params={{ workspaceId }}
             >
-              <LocalizedText text={"\n              打开空间设置\n            "} /></Link>
+              <LocalizedText text='打开空间设置' />
+            </Link>
           )}
         </section>
       )}
-      <section className={panel}>
-        <h2 className='font-semibold'><LocalizedText text={"空间资源"} /></h2>
-        <p className='mt-1 text-sm text-muted-foreground'>
-          <LocalizedText text={"\n          智能体定义、会话和文件按当前 Workspace 作用域隔离。\n        "} /></p>
-        <div className='mt-4 flex flex-wrap gap-2'>
-          <Link
-            to='/w/$workspaceId/chat'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='default'><LocalizedText text={'AI 对话'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/agents'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={"智能体管理"} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/sessions'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={"会话管理"} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/teams'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={"子智能体团队"} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/attachments'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={"附件"} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/knowledge'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'知识库'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/mcp'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'MCP'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/skills'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'Skills'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/credential'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'AgentScope 凭据'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/schedule'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'调度任务'} /></Button>
-          </Link>
-          <Link
-            to='/w/$workspaceId/channel'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={'渠道'} /></Button>
-          </Link>
-        </div>
-      </section>
-      <section className={panel}>
-        <h2 className='font-semibold'><LocalizedText text={"空间管理"} /></h2>
-        <p className='mt-1 text-sm text-muted-foreground'>
-          <LocalizedText text={"\n          空间成员资格独立于租户成员资格；只有加入该空间的成员才能访问其业务资源。\n        "} /></p>
-        <div className='mt-4 flex flex-wrap gap-2'>
-          <Link
-            to='/w/$workspaceId/members'
-            params={{ workspaceId: workspace.workspace_id }}
-          >
-            <Button variant='outline'><LocalizedText text={"成员管理"} /></Button>
-          </Link>
-          {manager && (
-            <Link
-              to='/w/$workspaceId/settings'
-              params={{ workspaceId: workspace.workspace_id }}
+
+      <section aria-label='核心能力' className='grid gap-4 sm:grid-cols-2'>
+        {quickCards.map((card) => {
+          const Icon = card.icon
+          return (
+            <article
+              key={card.title}
+              className={`${panel} flex flex-col justify-between gap-4`}
             >
-              <Button variant='outline'><LocalizedText text={"空间设置"} /></Button>
+              <div className='space-y-2'>
+                <div className='flex items-center gap-2.5'>
+                  <div className='flex size-9 items-center justify-center rounded-lg bg-muted text-foreground'>
+                    <Icon className='size-4' aria-hidden='true' />
+                  </div>
+                  <h2 className='font-semibold'>
+                    <LocalizedText text={card.title} />
+                  </h2>
+                </div>
+                <p className='text-sm leading-relaxed text-muted-foreground'>
+                  <LocalizedText text={card.description} />
+                </p>
+              </div>
+              <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-3'>
+                <div className='flex flex-wrap gap-3 text-xs text-muted-foreground'>
+                  {card.secondaryLinks.map((link) => (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      params={{ workspaceId }}
+                      className='transition-colors hover:text-foreground hover:underline underline-offset-4'
+                    >
+                      <LocalizedText text={link.label} />
+                    </Link>
+                  ))}
+                </div>
+                <Link
+                  to={card.primaryTo}
+                  params={{ workspaceId }}
+                  className='inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline underline-offset-4'
+                >
+                  <LocalizedText text={card.primaryLabel} />
+                  <ArrowRight className='size-3.5' aria-hidden='true' />
+                </Link>
+              </div>
+            </article>
+          )
+        })}
+      </section>
+
+      <section
+        className={`${panel} flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between`}
+      >
+        <div className='space-y-1'>
+          <h2 className='font-semibold'>
+            <LocalizedText text='协作与自动化' />
+          </h2>
+          <p className='text-sm text-muted-foreground'>
+            <LocalizedText text='空间成员资格独立于租户成员；可在此管理空间成员、定时调度与外部渠道。' />
+          </p>
+        </div>
+        <div className='flex shrink-0 flex-wrap gap-2'>
+          <Button asChild variant='outline' size='sm'>
+            <Link to='/w/$workspaceId/members' params={{ workspaceId }}>
+              <Users className='size-4' aria-hidden='true' />
+              <LocalizedText text='空间成员' />
             </Link>
-          )}
+          </Button>
+          <Button asChild variant='outline' size='sm'>
+            <Link to='/w/$workspaceId/schedule' params={{ workspaceId }}>
+              <CalendarClock className='size-4' aria-hidden='true' />
+              <LocalizedText text='定时调度' />
+            </Link>
+          </Button>
+          <Button asChild variant='outline' size='sm'>
+            <Link to='/w/$workspaceId/channel' params={{ workspaceId }}>
+              <Radio className='size-4' aria-hidden='true' />
+              <LocalizedText text='外部渠道' />
+            </Link>
+          </Button>
         </div>
       </section>
     </main>

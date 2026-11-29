@@ -52,12 +52,7 @@ describe('global navigation breadcrumbs', () => {
       routeBreadcrumbs('/w/workspace-1/chat', false, tenantById, workspaceById).map(
         (item) => item.title
       )
-    ).toEqual([
-      'Tenant Alpha',
-      'Research Workspace',
-      'Workspace 工作台',
-      'AI 对话',
-    ])
+    ).toEqual(['Tenant Alpha', 'Research Workspace', 'AI 对话'])
   })
 
   it('keeps middle breadcrumb ancestors keyboard-accessible at 320px', async () => {

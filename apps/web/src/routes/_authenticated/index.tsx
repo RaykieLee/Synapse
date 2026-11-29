@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Layers3, RotateCcw } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
@@ -25,6 +26,7 @@ function WorkspaceCard({
   onOpen: (workspace: Workspace) => void
 }) {
   const unavailableTenantName = useWorkbenchMessage('租户名称暂不可用')
+  const openWorkspaceLabel = useWorkbenchMessage('进入 Workspace')
 
   return (
     <article className='flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between'>
@@ -61,7 +63,7 @@ function WorkspaceCard({
           onClick={() => onOpen(workspace)}
         >
           <Layers3 className='size-4' aria-hidden='true' />
-          <LocalizedText text='进入 Workspace' />
+          {openWorkspaceLabel}
         </Link>
       </Button>
     </article>
@@ -79,6 +81,7 @@ function WorkspaceSection({
   tenantById: ReadonlyMap<string, { name: string }>
   onOpen: (workspace: Workspace) => void
 }) {
+  const localizedTitle = useWorkbenchMessage(title)
   const { groups, unmappedWorkspaces } = workspaces.reduce(
     (result, workspace) => {
       const tenantName = tenantById.get(workspace.tenant_id)?.name
@@ -105,7 +108,7 @@ function WorkspaceSection({
     <section className='space-y-3' aria-labelledby={`${title}-heading`}>
       <div className='flex items-baseline justify-between gap-3'>
         <h2 id={`${title}-heading`} className='text-lg font-semibold'>
-          <LocalizedText text={title} />
+          {localizedTitle}
         </h2>
         <span className='text-xs text-muted-foreground'>
           {workspaces.length}
@@ -154,6 +157,9 @@ export function AuthenticatedHome() {
   const directory = useWorkspaceDirectory(true)
   const navigate = useNavigate()
   const tenantDirectoryFailure = useWorkbenchMessage('无法加载租户目录')
+  const workspaceDirectoryFailure = useWorkbenchMessage('无法加载 Workspace 目录')
+  const retryTenantDirectoryLabel = useWorkbenchMessage('重试租户目录')
+  const retryWorkspaceDirectoryLabel = useWorkbenchMessage('重试 Workspace 目录')
   const bothDirectoriesFailure = useWorkbenchMessage(
     '租户和 Workspace 目录均无法加载'
   )
@@ -175,6 +181,34 @@ export function AuthenticatedHome() {
         (workspace) => workspace.workspace_id === recent.workspace_id
       )
     : undefined
+  const verifiedRecentActive =
+    verifiedRecent &&
+    verifiedRecent.status === 'active' &&
+    directory.tenantById.has(verifiedRecent.tenant_id)
+      ? verifiedRecent
+      : undefined
+  const soleActiveWorkspace =
+    !verifiedRecentActive &&
+    activeWorkspaces.length === 1 &&
+    archivedWorkspaces.length === 0 &&
+    directory.tenantById.has(activeWorkspaces[0].tenant_id)
+      ? activeWorkspaces[0]
+      : undefined
+  const autoTarget = directoryReady
+    ? (verifiedRecentActive ?? soleActiveWorkspace)
+    : undefined
+  const autoNavigatedRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!autoTarget) return
+    if (autoNavigatedRef.current === autoTarget.workspace_id) return
+    autoNavigatedRef.current = autoTarget.workspace_id
+    if (actor) saveRecentWorkspace(actor.user_id, autoTarget)
+    void navigate({
+      to: `/w/${autoTarget.workspace_id}` as never,
+      replace: true,
+    })
+  }, [actor, autoTarget, navigate])
 
   const openWorkspace = (workspace: Workspace) => {
     if (actor) saveRecentWorkspace(actor.user_id, workspace)
@@ -218,14 +252,14 @@ export function AuthenticatedHome() {
             role='alert'
             className='rounded-xl border border-destructive/40 bg-destructive/5 p-4'
           >
-            <p className='font-medium'>
+                <p className='font-medium'>
               {directory.tenantQuery.isError &&
               directory.workspaceQuery.isError ? (
                 bothDirectoriesFailure
               ) : directory.tenantQuery.isError ? (
                 tenantDirectoryFailure
               ) : (
-                <LocalizedText text='无法加载 Workspace 目录' />
+                workspaceDirectoryFailure
               )}
             </p>
             <p className='mt-1 text-sm text-muted-foreground'>
@@ -239,7 +273,7 @@ export function AuthenticatedHome() {
                   disabled={directory.tenantQuery.isFetching}
                 >
                   <RotateCcw className='size-4' />
-                  <LocalizedText text='重试租户目录' />
+                  {retryTenantDirectoryLabel}
                 </Button>
               )}
               {directory.workspaceQuery.isError && (
@@ -249,7 +283,7 @@ export function AuthenticatedHome() {
                   disabled={directory.workspaceQuery.isFetching}
                 >
                   <RotateCcw className='size-4' />
-                  <LocalizedText text='重试 Workspace 目录' />
+                  {retryWorkspaceDirectoryLabel}
                 </Button>
               )}
             </div>
@@ -303,7 +337,7 @@ export function AuthenticatedHome() {
           <LocalizedText text='工作台' />
         </h1>
         <p className='text-sm text-muted-foreground'>
-          <LocalizedText text='选择一个 Workspace 开始工作。系统不会自动进入最近、首个或唯一的 Workspace。' />
+          <LocalizedText text='选择一个 Workspace 开始工作，下次访问将默认回到最近使用的活跃空间。' />
         </p>
       </header>
 

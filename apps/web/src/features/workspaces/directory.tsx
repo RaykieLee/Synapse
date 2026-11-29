@@ -2,7 +2,15 @@ import * as React from 'react'
 import { LocalizedNativeSelect } from '@/components/localized-native-select'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Plus, Layers3, X } from 'lucide-react'
+import {
+  Building2,
+  Check,
+  ChevronsUpDown,
+  Layers3,
+  Plus,
+  Shield,
+  X,
+} from 'lucide-react'
 import { createWorkspace, listAllWorkspaces } from '@/api/workspaces'
 import { useAuthStore } from '@/stores/auth-store'
 import { ApiProblem, api } from '@/lib/api'
@@ -260,6 +268,27 @@ export function TeamSwitcher() {
         }))
         .filter((group) => group.items.length)
 
+  const navigate = useNavigate()
+  const isPlatformAdmin = getPermissionCapabilities({
+    platformRole: actor?.platform_role,
+  }).platform.managePlatformUsers
+  const routeTenantId = pathname.match(/^\/tenants\/([^/]+)/)?.[1]
+  const currentTenant =
+    (routeTenantId ? tenantById.get(routeTenantId) : undefined) ??
+    selectedTenant
+  const canManageCurrentTenant = Boolean(
+    currentTenant &&
+      getPermissionCapabilities({ tenantRole: currentTenant.tenant_role })
+        .tenant.viewTenant
+  )
+
+  const navigateTo = async (to: string) => {
+    routeFocusPending.current = isMobile
+    setOpen(false)
+    if (isMobile) setOpenMobile(false)
+    await navigate({ to: to as never })
+  }
+
   const switchTo = async (workspace: Workspace) => {
     if (!actor) return
     const switched = await switchWorkspace(workspace.workspace_id)
@@ -267,6 +296,54 @@ export function TeamSwitcher() {
     routeFocusPending.current = isMobile
     setOpen(false)
     if (isMobile) setOpenMobile(false)
+  }
+
+  const inPlatformConsole =
+    isPlatformAdmin &&
+    (pathname === '/users' ||
+      pathname.startsWith('/users/') ||
+      pathname === '/tenants' ||
+      pathname === '/tenants/')
+  const triggerTitle = inPlatformConsole
+    ? t('平台管理后台')
+    : routeTenantId && currentTenant
+      ? currentTenant.name
+      : selected?.name ?? t('选择 Workspace')
+  const triggerSubtitle = inPlatformConsole
+    ? t('平台管理')
+    : routeTenantId && currentTenant
+      ? t('当前租户')
+      : selectedTenant?.name ??
+        (actor
+          ? t('仅显示已确认可访问的 Workspace')
+          : t('登录后查看可访问的 Workspace'))
+
+  const canCreate = tenants.some(
+    (tenant) =>
+      getPermissionCapabilities({
+        tenantRole: tenant.tenant_role,
+      }).tenant.createWorkspaces
+  )
+
+  const switcherCommandProps = {
+    groups,
+    selectedId: selected?.workspace_id,
+    loading: workspaceQuery.isLoading || tenantQuery.isLoading,
+    error: directoryError,
+    errorMessage: directoryErrorMessage,
+    onRetry: () => {
+      void Promise.all([tenantQuery.refetch(), workspaceQuery.refetch()])
+    },
+    onSelect: switchTo,
+    onCreate: () => {
+      setOpen(false)
+      setCreateOpen(true)
+    },
+    canCreate,
+    currentTenant: canManageCurrentTenant ? currentTenant : undefined,
+    isPlatformAdmin,
+    onOpenTenant: (tenantId: string) => void navigateTo(`/tenants/${tenantId}`),
+    onOpenTenantsDirectory: () => void navigateTo('/tenants'),
   }
 
   return (
@@ -286,13 +363,10 @@ export function TeamSwitcher() {
                   </div>
                   <div className='grid min-w-0 flex-1 text-start text-sm leading-tight'>
                     <span className='truncate font-semibold'>
-                      {selected?.name ?? t('选择 Workspace')}
+                      {triggerTitle}
                     </span>
                     <span className='truncate text-xs text-muted-foreground'>
-                      {selectedTenant?.name ??
-                        (actor
-                          ? t('仅显示已确认可访问的 Workspace')
-                          : t('登录后查看可访问的 Workspace'))}
+                      {triggerSubtitle}
                     </span>
                   </div>
                   <ChevronsUpDown className='ms-auto size-4' />
@@ -329,30 +403,7 @@ export function TeamSwitcher() {
                 >
                   <X className='size-4' aria-hidden='true' />
                 </Button>
-                <WorkspaceSwitcherCommand
-                  groups={groups}
-                  selectedId={selected?.workspace_id}
-                  loading={workspaceQuery.isLoading || tenantQuery.isLoading}
-                  error={directoryError}
-                  errorMessage={directoryErrorMessage}
-                  onRetry={() => {
-                    void Promise.all([
-                      tenantQuery.refetch(),
-                      workspaceQuery.refetch(),
-                    ])
-                  }}
-                  onSelect={switchTo}
-                  onCreate={() => {
-                    setOpen(false)
-                    setCreateOpen(true)
-                  }}
-                  canCreate={tenants.some(
-                    (tenant) =>
-                      getPermissionCapabilities({
-                        tenantRole: tenant.tenant_role,
-                      }).tenant.createWorkspaces
-                  )}
-                />
+                <WorkspaceSwitcherCommand {...switcherCommandProps} />
               </DialogContent>
             </Dialog>
           ) : (
@@ -368,13 +419,10 @@ export function TeamSwitcher() {
                   </div>
                   <div className='grid min-w-0 flex-1 text-start text-sm leading-tight'>
                     <span className='truncate font-semibold'>
-                      {selected?.name ?? t('选择 Workspace')}
+                      {triggerTitle}
                     </span>
                     <span className='truncate text-xs text-muted-foreground'>
-                      {selectedTenant?.name ??
-                        (actor
-                          ? t('仅显示已确认可访问的 Workspace')
-                          : t('登录后查看可访问的 Workspace'))}
+                      {triggerSubtitle}
                     </span>
                   </div>
                   <ChevronsUpDown className='ms-auto size-4' />
@@ -385,30 +433,7 @@ export function TeamSwitcher() {
                 align='start'
                 side='right'
               >
-                <WorkspaceSwitcherCommand
-                  groups={groups}
-                  selectedId={selected?.workspace_id}
-                  loading={workspaceQuery.isLoading || tenantQuery.isLoading}
-                  error={directoryError}
-                  errorMessage={directoryErrorMessage}
-                  onRetry={() => {
-                    void Promise.all([
-                      tenantQuery.refetch(),
-                      workspaceQuery.refetch(),
-                    ])
-                  }}
-                  onSelect={switchTo}
-                  onCreate={() => {
-                    setOpen(false)
-                    setCreateOpen(true)
-                  }}
-                  canCreate={tenants.some(
-                    (tenant) =>
-                      getPermissionCapabilities({
-                        tenantRole: tenant.tenant_role,
-                      }).tenant.createWorkspaces
-                  )}
-                />
+                <WorkspaceSwitcherCommand {...switcherCommandProps} />
               </PopoverContent>
             </Popover>
           )}
@@ -435,6 +460,10 @@ function WorkspaceSwitcherCommand({
   onSelect,
   onCreate,
   canCreate,
+  currentTenant,
+  isPlatformAdmin,
+  onOpenTenant,
+  onOpenTenantsDirectory,
 }: {
   groups: { tenant: TenantSummary; items: Workspace[] }[]
   selectedId?: string
@@ -445,67 +474,125 @@ function WorkspaceSwitcherCommand({
   onSelect: (workspace: Workspace) => void
   onCreate: () => void
   canCreate: boolean
+  currentTenant?: TenantSummary
+  isPlatformAdmin: boolean
+  onOpenTenant: (tenantId: string) => void
+  onOpenTenantsDirectory: () => void
 }) {
   const t = useLocaleText()
 
   return (
-    <Command className='h-auto min-h-0 flex-1'>
-      <CommandInput
-        aria-label={t('搜索 Workspace 或租户…')}
-        placeholder={t('搜索 Workspace 或租户…')}
-      />
-      <CommandList className='min-h-0 max-h-none flex-1'>
-        <CommandEmpty>
-          {error ? (
-            <div className='space-y-3 px-4' role='alert'>
-              <p>{errorMessage}</p>
-              <Button type='button' variant='outline' onClick={onRetry}>
-                {t('重新加载目录')}
-              </Button>
-            </div>
-          ) : loading ? (
-            <span role='status'>{t('正在加载可访问的 Workspace…')}</span>
-          ) : (
-            t('没有匹配的可访问 Workspace。')
-          )}
-        </CommandEmpty>
-        {groups.map(({ tenant, items }) => (
-          <CommandGroup key={tenant.tenant_id} heading={tenant.name}>
-            {items.map((workspace) => (
-              <CommandItem
-                key={workspace.workspace_id}
-                value={`${tenant.name} ${workspace.name} ${workspace.slug}`}
-                onSelect={() => onSelect(workspace)}
-              >
-                <Layers3 className='size-4' aria-hidden='true' />
-                <span className='min-w-0 flex-1 truncate' title={workspace.name}>
-                  {workspace.name}
-                </span>
-                <span className='shrink-0 text-xs text-muted-foreground'>
-                  {workspace.status === 'archived'
-                    ? t('已归档')
-                    : t(roleLabel[workspace.workspace_role])}
-                </span>
-                {workspace.workspace_id === selectedId ? (
-                  <Check className='size-4' aria-label={t('当前 Workspace')} />
-                ) : null}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-        {canCreate ? (
-          <>
-            <CommandSeparator />
-            <CommandGroup>
-              <CommandItem onSelect={onCreate}>
-                <Plus className='size-4' aria-hidden='true' />
-                {t('创建 Workspace')}
-              </CommandItem>
+    <div className='flex min-h-0 flex-1 flex-col'>
+      <Command className='h-auto min-h-0 flex-1'>
+        <CommandInput
+          aria-label={t('搜索 Workspace 或租户…')}
+          placeholder={t('搜索 Workspace 或租户…')}
+        />
+        <CommandList className='min-h-0 max-h-none flex-1'>
+          <CommandEmpty>
+            {error ? (
+              <div className='space-y-3 px-4' role='alert'>
+                <p>{errorMessage}</p>
+                <Button type='button' variant='outline' onClick={onRetry}>
+                  {t('重新加载目录')}
+                </Button>
+              </div>
+            ) : loading ? (
+              <span role='status'>{t('正在加载可访问的 Workspace…')}</span>
+            ) : (
+              t('没有匹配的可访问 Workspace。')
+            )}
+          </CommandEmpty>
+          {groups.map(({ tenant, items }) => (
+            <CommandGroup key={tenant.tenant_id} heading={tenant.name}>
+              {items.map((workspace) => (
+                <CommandItem
+                  key={workspace.workspace_id}
+                  value={`${tenant.name} ${workspace.name} ${workspace.slug}`}
+                  onSelect={() => onSelect(workspace)}
+                >
+                  <Layers3 className='size-4' aria-hidden='true' />
+                  <span
+                    className='min-w-0 flex-1 truncate'
+                    title={workspace.name}
+                  >
+                    {workspace.name}
+                  </span>
+                  <span className='shrink-0 text-xs text-muted-foreground'>
+                    {workspace.status === 'archived'
+                      ? t('已归档')
+                      : t(roleLabel[workspace.workspace_role])}
+                  </span>
+                  {workspace.workspace_id === selectedId ? (
+                    <Check
+                      className='size-4'
+                      aria-label={t('当前 Workspace')}
+                    />
+                  ) : null}
+                </CommandItem>
+              ))}
             </CommandGroup>
-          </>
-        ) : null}
-      </CommandList>
-    </Command>
+          ))}
+          {canCreate ? (
+            <>
+              <CommandSeparator />
+              <CommandGroup>
+                <CommandItem onSelect={onCreate}>
+                  <Plus className='size-4' aria-hidden='true' />
+                  {t('创建 Workspace')}
+                </CommandItem>
+              </CommandGroup>
+            </>
+          ) : null}
+        </CommandList>
+      </Command>
+      {!error && !loading ? (
+        <div className='border-t p-1.5'>
+          <p className='px-2 py-1 text-xs font-medium text-muted-foreground'>
+            {t('管理入口')}
+          </p>
+          <div className='flex flex-col gap-0.5'>
+            {currentTenant ? (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 w-full justify-start gap-2 px-2 font-normal'
+                onClick={() => onOpenTenant(currentTenant.tenant_id)}
+              >
+                <Building2 className='size-4 shrink-0' aria-hidden='true' />
+                <span className='min-w-0 truncate'>
+                  {t('管理当前租户')} · {currentTenant.name}
+                </span>
+              </Button>
+            ) : null}
+            {!isPlatformAdmin ? (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 w-full justify-start gap-2 px-2 font-normal'
+                onClick={onOpenTenantsDirectory}
+              >
+                <Building2 className='size-4 shrink-0' aria-hidden='true' />
+                <span>{t('我的租户')}</span>
+              </Button>
+            ) : (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 w-full justify-start gap-2 px-2 font-normal'
+                onClick={onOpenTenantsDirectory}
+              >
+                <Shield className='size-4 shrink-0' aria-hidden='true' />
+                <span>{t('平台管理后台')}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

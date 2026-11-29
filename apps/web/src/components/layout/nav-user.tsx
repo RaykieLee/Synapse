@@ -3,9 +3,9 @@ import {
   BadgeCheck,
   Bell,
   ChevronsUpDown,
-  CreditCard,
   LogOut,
-  Sparkles,
+  Palette,
+  UserCog,
 } from 'lucide-react'
 import useDialogState from '@/hooks/use-dialog-state'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -26,7 +26,6 @@ import {
 } from '@/components/ui/sidebar'
 import { SignOutDialog } from '@/components/sign-out-dialog'
 import { translate, useLocale } from '@/lib/i18n'
-import { LocalizedText } from '@/components/localized-text'
 
 type NavUserProps = {
   user: {
@@ -40,6 +39,7 @@ export function NavUser({ user }: NavUserProps) {
   const locale = useLocale()
   const { isMobile } = useSidebar()
   const [open, setOpen] = useDialogState()
+  const initials = (user.name || user.email || 'U').slice(0, 2).toUpperCase()
 
   return (
     <>
@@ -53,7 +53,9 @@ export function NavUser({ user }: NavUserProps) {
               >
                 <Avatar className='h-8 w-8 rounded-lg'>
                   <AvatarImage src={user.avatar} alt={user.name} />
-                  <AvatarFallback className='rounded-lg'><LocalizedText text={"SN"} /></AvatarFallback>
+                  <AvatarFallback className='rounded-lg'>
+                    {initials}
+                  </AvatarFallback>
                 </Avatar>
                 <div className='grid flex-1 text-start text-sm leading-tight'>
                   <span className='truncate font-semibold'>{user.name}</span>
@@ -64,7 +66,7 @@ export function NavUser({ user }: NavUserProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent
               className='w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg'
-              side={isMobile ? "bottom" : "right"}
+              side={isMobile ? 'bottom' : 'right'}
               align='end'
               sideOffset={4}
             >
@@ -72,7 +74,9 @@ export function NavUser({ user }: NavUserProps) {
                 <div className='flex items-center gap-2 px-1 py-1.5 text-start text-sm'>
                   <Avatar className='h-8 w-8 rounded-lg'>
                     <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback className='rounded-lg'><LocalizedText text={"SN"} /></AvatarFallback>
+                    <AvatarFallback className='rounded-lg'>
+                      {initials}
+                    </AvatarFallback>
                   </Avatar>
                   <div className='grid flex-1 text-start text-sm leading-tight'>
                     <span className='truncate font-semibold'>{user.name}</span>
@@ -82,29 +86,28 @@ export function NavUser({ user }: NavUserProps) {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <Sparkles />
-                  {translate('Upgrade to Pro', locale)}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings/account'>
-                    <BadgeCheck />
-                    {translate('Account', locale)}
+                  <Link to='/settings'>
+                    <UserCog />
+                    {translate('个人资料', locale)}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings'>
-                    <CreditCard />
-                    {translate('Billing', locale)}
+                  <Link to='/settings/account'>
+                    <BadgeCheck />
+                    {translate('账号安全', locale)}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to='/settings/appearance'>
+                    <Palette />
+                    {translate('外观与显示', locale)}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link to='/settings/notifications'>
                     <Bell />
-                    {translate('Notifications', locale)}
+                    {translate('通知偏好', locale)}
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>

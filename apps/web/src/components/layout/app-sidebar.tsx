@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouterState } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import {
+  ArrowLeft,
   Bot,
   Boxes,
   Building2,
@@ -13,7 +14,6 @@ import {
   Home,
   KeyRound,
   LayoutDashboard,
-  Layers3,
   MessageSquare,
   Radio,
   Sparkles,
@@ -43,6 +43,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import {
+  readRecentWorkspace,
   TeamSwitcher,
   useWorkspaceDirectory,
 } from '@/features/workspaces/directory'
@@ -52,12 +53,12 @@ import {
   workspaceDetailQueryKey,
 } from '@/features/workspaces/workspace-query-keys'
 import {
-  buildTenantNavigationGroup,
-  buildWorkspaceNavigationGroup,
-  selectPlatformNavigationGroup,
+  buildTenantNavigationGroups,
+  buildWorkspaceNavigationGroups,
   isNavigationScopeRecoveryFailure,
+  resolveNavigationMode,
   selectFreshAuthorizedNavigationCandidates,
-  sidebarData,
+  selectPlatformNavigationGroup,
   type AuthorizedNavigationCandidate,
   type NavigationMenuResponse,
   type VerifiedNavigationScope,
@@ -348,52 +349,74 @@ export function AppSidebar() {
   const isPlatformAdmin = getPermissionCapabilities({
     platformRole: authUser?.platform_role,
   }).platform.managePlatformUsers
+  const mode = resolveNavigationMode(pathname, isPlatformAdmin)
   const activeTenantId = routeTenantId ?? current?.tenant_id
   const activeTenant =
     activeTenantId && directory.tenantQuery.isSuccess
       ? directory.tenantById.get(activeTenantId)
       : undefined
 
-  const navGroups: NavGroupType[] = []
-  const platformGroup = selectPlatformNavigationGroup(isPlatformAdmin)
-  if (platformGroup) {
-    navGroups.push(localizeStaticGroup(platformGroup, locale))
-  } else {
-    navGroups.push({
-      title: translate('租户', locale),
-      items: [
-        {
-          title: translate('我的租户', locale),
-          url: '/tenants',
-          icon: Layers3,
-        },
-      ],
-    })
-  }
-
-  if (activeTenant?.tenant_role) {
-    const tenantGroup = buildTenantNavigationGroup(
-      activeTenant.tenant_id,
-      activeTenant.tenant_role
-    )
-    if (tenantGroup) navGroups.push(localizeStaticGroup(tenantGroup, locale))
-  }
-
-  if (inWorkspaceRoute && contextReady && activeWorkspaceId && current) {
-    const group = buildWorkspaceNavigationGroup(
-      activeWorkspaceId,
-      current.workspace_role
-    )
-    if (candidates?.length) {
-      group.items.push(...navigationLinks(candidates, group.items))
-    }
-    navGroups.push(localizeStaticGroup(group, locale))
-  }
-
-  const personalGroup = sidebarData.navGroups.find(
-    (group) => group.title === '个人'
+  const recentWorkspace = authUser
+    ? readRecentWorkspace(authUser.user_id)
+    : null
+  const verifiedRecentActive = recentWorkspace
+    ? directory.workspaces.find(
+        (item) =>
+          item.workspace_id === recentWorkspace.workspace_id &&
+          item.status === 'active'
+      )
+    : undefined
+  const activeWorkspaces = directory.workspaces.filter(
+    (item) => item.status === 'active'
   )
-  if (personalGroup) navGroups.push(localizeStaticGroup(personalGroup, locale))
+  const returnToWorkspaceUrl = verifiedRecentActive
+    ? `/w/${verifiedRecentActive.workspace_id}`
+    : activeWorkspaces.length === 1
+      ? `/w/${activeWorkspaces[0].workspace_id}`
+      : '/'
+  const showBackToWorkspace =
+    mode === 'tenant' ||
+    mode === 'platform' ||
+    mode === 'settings' ||
+    (mode === 'directory' && pathname !== '/')
+
+  const navGroups: NavGroupType[] = []
+  if (mode === 'workspace') {
+    if (contextReady && activeWorkspaceId && current) {
+      const workspaceGroups = buildWorkspaceNavigationGroups(
+        activeWorkspaceId,
+        current.workspace_role
+      )
+      navGroups.push(
+        ...workspaceGroups.map((group) => localizeStaticGroup(group, locale))
+      )
+      if (candidates?.length) {
+        const existingItems = workspaceGroups.flatMap((group) => group.items)
+        const extraLinks = navigationLinks(candidates, existingItems)
+        if (extraLinks.length > 0) {
+          navGroups.push({
+            title: translate('扩展功能', locale),
+            items: extraLinks,
+          })
+        }
+      }
+    }
+  } else if (mode === 'tenant') {
+    if (activeTenant?.tenant_role) {
+      const tenantGroups = buildTenantNavigationGroups(
+        activeTenant.tenant_id,
+        activeTenant.tenant_role
+      )
+      navGroups.push(
+        ...tenantGroups.map((group) => localizeStaticGroup(group, locale))
+      )
+    }
+  } else if (mode === 'platform') {
+    const platformGroup = selectPlatformNavigationGroup(isPlatformAdmin)
+    if (platformGroup) {
+      navGroups.push(localizeStaticGroup(platformGroup, locale))
+    }
+  }
 
   const retryDirectory = () => {
     void Promise.all([
@@ -464,11 +487,6 @@ export function AppSidebar() {
         message: 'Workspace 菜单与当前授权范围不匹配，已隐藏菜单链接。',
         onRetry: () => void navigation.refetch(),
       }
-    } else if (candidates.length === 0) {
-      contextStatus = {
-        state: 'empty',
-        message: '此 Workspace 没有额外的动态菜单；上方固定工作台入口仍可用。',
-      }
     }
   } else if (directory.tenantQuery.isError || directory.workspaceQuery.isError) {
     contextStatus = {
@@ -484,7 +502,7 @@ export function AppSidebar() {
       state: 'loading',
       message: '正在加载可访问的 Workspace…',
     }
-  } else if (directory.workspaces.length === 0) {
+  } else if (mode === 'directory' && directory.workspaces.length === 0) {
     contextStatus = {
       state: 'empty',
       message: '当前账号没有可访问的 Workspace；可以使用上方切换器查看或创建有权限的空间。',
@@ -497,6 +515,25 @@ export function AppSidebar() {
         <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
+        {showBackToWorkspace ? (
+          <SidebarGroup>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link to={returnToWorkspaceUrl as never}>
+                    <ArrowLeft className='size-4' aria-hidden='true' />
+                    <span>{translate('返回工作台', locale)}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        ) : null}
+        {mode === 'tenant' && activeTenant ? (
+          <div className='px-4 pt-1 text-xs font-medium text-muted-foreground truncate'>
+            {translate('当前租户', locale)} · {activeTenant.name}
+          </div>
+        ) : null}
         {navGroups.map((group) => (
           <NavGroup key={group.title} {...group} />
         ))}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
 import '@/styles/index.css'
@@ -123,6 +123,9 @@ async function openMobileSwitcher() {
 
 describe('mobile Workspace switcher', () => {
   beforeEach(() => resetFixtures())
+  afterEach(() => {
+    setLocale('zh-CN')
+  })
 
   it.each([320, 390])('uses a viewport-wide dialog at %ipx', async (width) => {
     await page.viewport(width, 844)

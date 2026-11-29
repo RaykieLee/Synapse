@@ -8,6 +8,7 @@ import {
   Database,
   FileText,
   Folder,
+  Home,
   KeyRound,
   MessageSquare,
   Monitor,
@@ -17,12 +18,39 @@ import {
   Sparkles,
   UserCog,
   Users,
+  Workflow,
   Wrench,
 } from 'lucide-react'
 import type { WorkspaceRole } from '@/api/workspaces'
 import { ApiProblem } from '@/lib/api'
 import { getPermissionCapabilities } from '@/lib/permissions'
 import { type NavGroup, type SidebarData } from '../types'
+
+export type NavigationMode =
+  | 'workspace'
+  | 'tenant'
+  | 'platform'
+  | 'settings'
+  | 'directory'
+
+export function resolveNavigationMode(
+  pathname: string,
+  isPlatformAdmin: boolean
+): NavigationMode {
+  if (/^\/w\/[^/]+/.test(pathname)) return 'workspace'
+  if (/^\/tenants\/[^/]+/.test(pathname)) return 'tenant'
+  if (pathname === '/users' || pathname.startsWith('/users/')) return 'platform'
+  if (
+    isPlatformAdmin &&
+    (pathname === '/tenants' || pathname === '/tenants/')
+  ) {
+    return 'platform'
+  }
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) {
+    return 'settings'
+  }
+  return 'directory'
+}
 
 export type NavigationMenuNode = {
   menu_id: string
@@ -132,86 +160,160 @@ export function selectAuthorizedNavigationCandidates(
   return candidates
 }
 
-export function buildTenantNavigationGroup(
+export function buildTenantNavigationGroups(
   tenantId: string,
   tenantRole: 'owner' | 'admin' | 'member' | null | undefined
-): NavGroup | null {
+): NavGroup[] {
   const capabilities = getPermissionCapabilities({ tenantRole }).tenant
-  if (!capabilities.viewTenant) return null
+  if (!capabilities.viewTenant) return []
+
   const overview = {
     title: '成员与邀请',
     url: `/tenants/${tenantId}`,
     icon: Users,
   }
   if (!capabilities.manageTenantAdministration) {
-    return { title: '当前租户', items: [overview] }
+    return [{ title: '组织管理', items: [overview] }]
   }
+
+  return [
+    {
+      title: '组织管理',
+      items: [
+        overview,
+        {
+          title: '部门管理',
+          url: `/tenants/${tenantId}/departments`,
+          icon: Folder,
+        },
+        { title: '角色管理', url: `/tenants/${tenantId}/roles`, icon: UserCog },
+      ],
+    },
+    {
+      title: '租户系统配置',
+      items: [
+        { title: '菜单管理', url: `/tenants/${tenantId}/menus`, icon: FileText },
+        {
+          title: '字典管理',
+          url: `/tenants/${tenantId}/dictionaries`,
+          icon: Database,
+        },
+        {
+          title: '参数配置',
+          url: `/tenants/${tenantId}/configs`,
+          icon: Settings,
+        },
+        {
+          title: '系统任务',
+          url: `/tenants/${tenantId}/scheduled-tasks`,
+          icon: CalendarClock,
+        },
+      ],
+    },
+  ]
+}
+
+export function buildTenantNavigationGroup(
+  tenantId: string,
+  tenantRole: 'owner' | 'admin' | 'member' | null | undefined
+): NavGroup | null {
+  const groups = buildTenantNavigationGroups(tenantId, tenantRole)
+  if (!groups.length) return null
   return {
     title: '当前租户',
-    items: [
-      overview,
-      { title: '角色管理', url: `/tenants/${tenantId}/roles`, icon: UserCog },
-      { title: '菜单管理', url: `/tenants/${tenantId}/menus`, icon: FileText },
-      {
-        title: '部门管理',
-        url: `/tenants/${tenantId}/departments`,
-        icon: Folder,
-      },
-      {
-        title: '字典管理',
-        url: `/tenants/${tenantId}/dictionaries`,
-        icon: Database,
-      },
-      {
-        title: '参数配置',
-        url: `/tenants/${tenantId}/configs`,
-        icon: Settings,
-      },
-      {
-        title: '系统任务',
-        url: `/tenants/${tenantId}/scheduled-tasks`,
-        icon: CalendarClock,
-      },
-    ],
+    items: groups.flatMap((group) => group.items),
   }
+}
+
+export function buildWorkspaceNavigationGroups(
+  workspaceId: string,
+  workspaceRole: WorkspaceRole
+): NavGroup[] {
+  const capabilities = getPermissionCapabilities({ workspaceRole }).workspace
+  const configItems = [
+    { title: '模型配置', url: `/w/${workspaceId}/models`, icon: Wrench },
+    {
+      title: '运行时凭据',
+      url: `/w/${workspaceId}/credential`,
+      icon: KeyRound,
+    },
+    { title: '空间成员', url: `/w/${workspaceId}/members`, icon: Users },
+  ]
+  if (capabilities.manageWorkspaceSettings) {
+    configItems.push({
+      title: '空间设置',
+      url: `/w/${workspaceId}/settings`,
+      icon: Settings,
+    })
+  }
+
+  return [
+    {
+      title: '概览',
+      items: [{ title: '空间概览', url: `/w/${workspaceId}`, icon: Home }],
+    },
+    {
+      title: '对话与智能体',
+      items: [
+        { title: 'AI 对话', url: `/w/${workspaceId}/chat`, icon: Bot },
+        { title: '智能体', url: `/w/${workspaceId}/agents`, icon: Sparkles },
+        {
+          title: '子智能体团队',
+          url: `/w/${workspaceId}/teams`,
+          icon: Workflow,
+        },
+        {
+          title: '会话历史',
+          url: `/w/${workspaceId}/sessions`,
+          icon: MessageSquare,
+        },
+      ],
+    },
+    {
+      title: '知识与能力',
+      items: [
+        { title: '知识库', url: `/w/${workspaceId}/knowledge`, icon: Database },
+        {
+          title: '附件文件',
+          url: `/w/${workspaceId}/attachments`,
+          icon: FileText,
+        },
+        { title: 'Skills', url: `/w/${workspaceId}/skills`, icon: Sparkles },
+        { title: 'MCP 工具', url: `/w/${workspaceId}/mcp`, icon: Boxes },
+      ],
+    },
+    {
+      title: '自动化与接入',
+      items: [
+        {
+          title: 'SOP 流程',
+          url: `/w/${workspaceId}/sop`,
+          icon: ClipboardCheck,
+        },
+        {
+          title: '定时调度',
+          url: `/w/${workspaceId}/schedule`,
+          icon: CalendarClock,
+        },
+        { title: '外部渠道', url: `/w/${workspaceId}/channel`, icon: Radio },
+      ],
+    },
+    {
+      title: '空间配置',
+      items: configItems,
+    },
+  ]
 }
 
 export function buildWorkspaceNavigationGroup(
   workspaceId: string,
   workspaceRole: WorkspaceRole
 ): NavGroup {
-  const capabilities = getPermissionCapabilities({ workspaceRole }).workspace
-  const items = [
-    { title: 'AI 对话', url: `/w/${workspaceId}/chat`, icon: Bot },
-    { title: '智能体', url: `/w/${workspaceId}/agents`, icon: Bot },
-    { title: '会话', url: `/w/${workspaceId}/sessions`, icon: MessageSquare },
-    {
-      title: 'AgentScope 凭据',
-      url: `/w/${workspaceId}/credential`,
-      icon: KeyRound,
-    },
-    { title: '知识库', url: `/w/${workspaceId}/knowledge`, icon: Database },
-    { title: 'MCP', url: `/w/${workspaceId}/mcp`, icon: Boxes },
-    { title: 'Skills', url: `/w/${workspaceId}/skills`, icon: Sparkles },
-    { title: 'SOP 流程', url: `/w/${workspaceId}/sop`, icon: ClipboardCheck },
-    {
-      title: '调度任务',
-      url: `/w/${workspaceId}/schedule`,
-      icon: CalendarClock,
-    },
-    { title: '渠道', url: `/w/${workspaceId}/channel`, icon: Radio },
-    { title: '附件', url: `/w/${workspaceId}/attachments`, icon: FileText },
-    { title: '模型与凭据', url: `/w/${workspaceId}/models`, icon: Wrench },
-    { title: '成员管理', url: `/w/${workspaceId}/members`, icon: Users },
-  ]
-  if (capabilities.manageWorkspaceSettings) {
-    items.push({
-      title: 'Workspace 设置',
-      url: `/w/${workspaceId}/settings`,
-      icon: Settings,
-    })
+  const groups = buildWorkspaceNavigationGroups(workspaceId, workspaceRole)
+  return {
+    title: '当前 Workspace（工作空间）',
+    items: groups.flatMap((group) => group.items),
   }
-  return { title: '当前 Workspace（工作空间）', items }
 }
 
 export const sidebarData: SidebarData = {

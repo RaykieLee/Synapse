@@ -423,21 +423,39 @@ describe('authenticated workspace workbench', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/w/workspace-active' })
   })
 
-  it('offers a recent workspace only when it is present in the current directory', async () => {
+  it('automatically enters a verified recent active workspace and ignores revoked or archived hints', async () => {
     recentWorkspace.current = directory.workspaces[0]
-    render(<AuthenticatedHome />)
-    await expect
-      .element(page.getByText('继续上次访问的 Workspace'))
-      .toBeVisible()
+    await render(<AuthenticatedHome />)
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/w/workspace-active',
+      replace: true,
+    })
 
-    cleanup()
+    await cleanup()
+    navigate.mockClear()
     recentWorkspace.current = {
       ...directory.workspaces[0],
       workspace_id: 'workspace-no-longer-accessible',
     }
-    render(<AuthenticatedHome />)
+    await render(<AuthenticatedHome />)
+    expect(navigate).not.toHaveBeenCalled()
     await expect
       .element(page.getByText('继续上次访问的 Workspace'))
       .not.toBeInTheDocument()
+
+    await cleanup()
+    navigate.mockClear()
+    recentWorkspace.current = directory.workspaces[1]
+    await render(<AuthenticatedHome />)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('automatically enters the sole active workspace when no archived workspace exists', async () => {
+    setDirectoryState({ workspaces: [baseWorkspaces[0]] })
+    await render(<AuthenticatedHome />)
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/w/workspace-active',
+      replace: true,
+    })
   })
 })

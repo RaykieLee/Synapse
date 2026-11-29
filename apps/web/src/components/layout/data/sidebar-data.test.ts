@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { ApiProblem } from '@/lib/api'
 import {
   buildTenantNavigationGroup,
+  buildTenantNavigationGroups,
   buildWorkspaceNavigationGroup,
+  buildWorkspaceNavigationGroups,
   isNavigationScopeRecoveryFailure,
+  resolveNavigationMode,
   selectFreshAuthorizedNavigationCandidates,
   selectAuthorizedNavigationCandidates,
   selectPlatformNavigationGroup,
@@ -156,5 +159,43 @@ describe('authorized sidebar navigation model (simulated roles and API responses
     expect(
       isNavigationScopeRecoveryFailure(new ApiProblem(500, 'INTERNAL_ERROR'))
     ).toBe(false)
+  })
+
+  it('resolves isolated navigation modes by route and platform role', () => {
+    expect(resolveNavigationMode('/w/ws-1/chat', false)).toBe('workspace')
+    expect(resolveNavigationMode('/tenants/t-1/roles', false)).toBe('tenant')
+    expect(resolveNavigationMode('/users', true)).toBe('platform')
+    expect(resolveNavigationMode('/tenants', true)).toBe('platform')
+    expect(resolveNavigationMode('/tenants', false)).toBe('directory')
+    expect(resolveNavigationMode('/settings/account', false)).toBe('settings')
+    expect(resolveNavigationMode('/', false)).toBe('directory')
+  })
+
+  it('builds grouped Workspace and Tenant navigation including teams and role gating', () => {
+    const wsGroups = buildWorkspaceNavigationGroups('ws-1', 'member')
+    expect(wsGroups.map((group) => group.title)).toEqual([
+      '概览',
+      '对话与智能体',
+      '知识与能力',
+      '自动化与接入',
+      '空间配置',
+    ])
+    const memberUrls = wsGroups.flatMap((group) =>
+      group.items.map((item) => ('url' in item ? item.url : ''))
+    )
+    expect(memberUrls).toContain('/w/ws-1/teams')
+    expect(memberUrls).not.toContain('/w/ws-1/settings')
+
+    const adminWsUrls = buildWorkspaceNavigationGroups('ws-1', 'admin').flatMap(
+      (group) => group.items.map((item) => ('url' in item ? item.url : ''))
+    )
+    expect(adminWsUrls).toContain('/w/ws-1/settings')
+
+    expect(
+      buildTenantNavigationGroups('t-1', 'member').map((group) => group.title)
+    ).toEqual(['组织管理'])
+    expect(
+      buildTenantNavigationGroups('t-1', 'admin').map((group) => group.title)
+    ).toEqual(['组织管理', '租户系统配置'])
   })
 })

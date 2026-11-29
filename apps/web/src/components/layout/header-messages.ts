@@ -40,4 +40,13 @@ export const headerMessages: Record<string, string> = {
   '成员与邀请': 'Members & invitations',
   '部门管理': 'Departments',
   '字典管理': 'Dictionaries',
+  '模型配置': 'Model configuration',
+  '运行时凭据': 'Runtime credentials',
+  '定时调度': 'Scheduled runs',
+  '外部渠道': 'Channels',
+  '会话历史': 'Sessions',
+  '附件文件': 'Attachments',
+  'MCP 工具': 'MCP tools',
+  '空间成员': 'Workspace members',
+  '空间设置': 'Workspace settings',
 }

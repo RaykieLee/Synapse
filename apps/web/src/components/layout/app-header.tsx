@@ -1,9 +1,7 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ConfigDrawer } from '@/components/config-drawer'
 import { LanguageSwitch } from '@/components/language-switch'
 import { Header } from '@/components/layout/header'
-import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { Button } from '@/components/ui/button'
@@ -29,19 +27,19 @@ const tenantPageTitles: Record<string, string> = {
 const workspacePageTitles: Record<string, string> = {
   chat: 'AI 对话',
   agents: '智能体',
-  sessions: '会话',
+  sessions: '会话历史',
   teams: '子智能体团队',
-  models: '模型与凭据',
-  credential: 'AgentScope 凭据',
+  models: '模型配置',
+  credential: '运行时凭据',
   knowledge: '知识库',
-  mcp: 'MCP',
+  mcp: 'MCP 工具',
   skills: 'Skills',
   sop: 'SOP 流程',
-  schedule: '调度任务',
-  channel: '渠道',
-  attachments: '附件',
-  members: '成员',
-  settings: '设置',
+  schedule: '定时调度',
+  channel: '外部渠道',
+  attachments: '附件文件',
+  members: '空间成员',
+  settings: '空间设置',
 }
 
 const settingsPageTitles: Record<string, string> = {
@@ -159,8 +157,6 @@ export function routeBreadcrumbs(
       },
     ]
     if (segments.length === 2) return breadcrumbs
-
-    breadcrumbs.push({ title: 'Workspace 工作台', url: `/w/${workspaceId}` })
 
     const pageSegments = segments.slice(2)
     pageSegments.forEach((page, index) => {
@@ -303,8 +299,6 @@ export function AppHeader() {
       <Search className='hidden md:flex' />
       <LanguageSwitch />
       <ThemeSwitch />
-      <ConfigDrawer />
-      <ProfileDropdown />
     </Header>
   )
 }
