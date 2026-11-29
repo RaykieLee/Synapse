@@ -6,27 +6,39 @@ import { ApiProblem } from '@/lib/api'
 import { TeamSwitcher } from './directory'
 import { setLocale } from '@/lib/i18n'
 
+interface MockQueryResult {
+  data?: unknown
+  isSuccess: boolean
+  isLoading: boolean
+  isError: boolean
+  error?: unknown
+  refetch: ReturnType<typeof vi.fn>
+}
+
 const mocks = vi.hoisted(() => ({
   actor: { user_id: 'actor-1' },
   isMobile: true,
   pathname: '/w/workspace-old/chat',
   navigate: vi.fn(async (_destination: { to: string }) => undefined),
   setOpenMobile: vi.fn(),
-  tenantQuery: null as any,
-  workspaceQuery: null as any,
+  tenantQuery: null as unknown as MockQueryResult,
+  workspaceQuery: null as unknown as MockQueryResult,
   removeQueries: vi.fn(),
   invalidateQueries: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
-  useRouterState: ({ select }: { select: (state: any) => unknown }) =>
-    select({ location: { pathname: mocks.pathname } }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string } }) => unknown
+  }) => select({ location: { pathname: mocks.pathname } }),
 }))
 
 vi.mock('@tanstack/react-query', () => ({
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useQuery: (options: any) =>
+  useQuery: (options: { queryKey: unknown[] }) =>
     options.queryKey[6] === 'tenant'
       ? mocks.tenantQuery
       : mocks.workspaceQuery,
@@ -37,21 +49,32 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('@/stores/auth-store', () => {
-  const useAuthStore: any = (selector: (state: any) => unknown) =>
-    selector({ auth: { user: mocks.actor } })
-  useAuthStore.getState = () => ({ auth: { user: mocks.actor } })
+  const useAuthStore = Object.assign(
+    (selector: (state: { auth: { user: { user_id: string } } }) => unknown) =>
+      selector({ auth: { user: mocks.actor } }),
+    {
+      getState: () => ({ auth: { user: mocks.actor } }),
+    }
+  )
   return { useAuthStore }
 })
 
 vi.mock('@/components/ui/sidebar', async () => {
   const React = await import('react')
   const passthrough = (tag: 'div' | 'li') =>
-    React.forwardRef<HTMLElement, any>(({ children, ...props }, ref) =>
-      React.createElement(tag, { ...props, ref }, children)
+    React.forwardRef<HTMLElement, Record<string, unknown>>(
+      ({ children, ...props }, ref) =>
+        React.createElement(tag, { ...props, ref }, children as React.ReactNode)
     )
-  const SidebarMenuButton = React.forwardRef<HTMLButtonElement, any>(
-    ({ size: _size, children, ...props }, ref) =>
-      React.createElement('button', { ...props, ref, type: 'button' }, children)
+  const SidebarMenuButton = React.forwardRef<
+    HTMLButtonElement,
+    Record<string, unknown>
+  >(({ size: _size, children, ...props }, ref) =>
+    React.createElement(
+      'button',
+      { ...props, ref, type: 'button' },
+      children as React.ReactNode
+    )
   )
   return {
     SidebarMenu: passthrough('div'),
@@ -187,7 +210,7 @@ describe('mobile Workspace switcher', () => {
   it('localizes switcher hints and input text in Chinese and English', async () => {
     await page.viewport(390, 844)
     setLocale('zh-CN')
-    let screen = await render(<TeamSwitcher />)
+    const screen = await render(<TeamSwitcher />)
     await userEvent.click(screen.getByRole('button', { name: '选择 Workspace' }))
     await expect
       .element(screen.getByRole('heading', { name: '切换 Workspace' }))

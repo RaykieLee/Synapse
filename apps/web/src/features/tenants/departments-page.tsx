@@ -53,7 +53,7 @@ export function TenantDepartmentsPage() {
     tenantId,
     membershipVersion: tenant.data?.membership_version ?? 0,
   }
-  const treeKey = queryKeys.tenant.query(tenantScope, ['departments', 'tree'])
+  const treeKey = queryKeys.tenant.query({ ...tenantScope, tenantId }, ['departments', 'tree'])
   const tree = useQuery({
     queryKey: treeKey,
     enabled: canManage,

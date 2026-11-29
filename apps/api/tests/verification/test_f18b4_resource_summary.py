@@ -81,11 +81,19 @@ def test_f18b4_resource_summary_counts_are_scoped_replaceable_and_concurrent(tmp
         db.flush()
         wa_active, wa_archived, wb_active = [workspace.workspace_id for workspace in workspaces]
 
-        db.add_all([
-            Attachment(attachment_id="f18b4-a-attachment-1", tenant_id=ta, workspace_id=wa_active, scope_kind="workspace", owner_user_id=None, original_filename="a1.txt", media_type="text/plain", size_bytes=1, storage_key="a1" + "a" * 30, created_by=active_a, created_at=now),
-            Attachment(attachment_id="f18b4-a-attachment-2", tenant_id=ta, workspace_id=wa_active, scope_kind="personal", owner_user_id=active_a, original_filename="a2.txt", media_type="text/plain", size_bytes=2, storage_key="a2" + "a" * 30, created_by=active_a, created_at=now),
-            Attachment(attachment_id="f18b4-b-attachment", tenant_id=tb, workspace_id=wb_active, scope_kind="workspace", owner_user_id=None, original_filename="b.txt", media_type="text/plain", size_bytes=1, storage_key="b1" + "b" * 30, created_by=active_b, created_at=now),
-        ])
+        from sqlalchemy import text
+        db.execute(
+            text(
+                "INSERT INTO attachments "
+                "(attachment_id, tenant_id, workspace_id, scope_kind, owner_user_id, original_filename, media_type, size_bytes, storage_key, created_by, created_at) "
+                "VALUES (:attachment_id, :tenant_id, :workspace_id, :scope_kind, :owner_user_id, :original_filename, :media_type, :size_bytes, :storage_key, :created_by, :created_at)"
+            ),
+            [
+                {"attachment_id": "f18b4-a-attachment-1", "tenant_id": ta, "workspace_id": wa_active, "scope_kind": "workspace", "owner_user_id": None, "original_filename": "a1.txt", "media_type": "text/plain", "size_bytes": 1, "storage_key": "a1" + "a" * 30, "created_by": active_a, "created_at": now},
+                {"attachment_id": "f18b4-a-attachment-2", "tenant_id": ta, "workspace_id": wa_active, "scope_kind": "personal", "owner_user_id": active_a, "original_filename": "a2.txt", "media_type": "text/plain", "size_bytes": 2, "storage_key": "a2" + "a" * 30, "created_by": active_a, "created_at": now},
+                {"attachment_id": "f18b4-b-attachment", "tenant_id": tb, "workspace_id": wb_active, "scope_kind": "workspace", "owner_user_id": None, "original_filename": "b.txt", "media_type": "text/plain", "size_bytes": 1, "storage_key": "b1" + "b" * 30, "created_by": active_b, "created_at": now},
+            ],
+        )
 
         types = [
             TenantDictType(tenant_id=ta, dict_name="A active type", dict_type="a_active", status="0", created_by=active_a, updated_by=active_a),

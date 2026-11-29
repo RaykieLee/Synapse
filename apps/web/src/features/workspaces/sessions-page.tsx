@@ -1,4 +1,4 @@
-﻿import * as React from 'react'
+import * as React from 'react'
 import { LocalizedNativeSelect } from '@/components/localized-native-select'
 import { useLocaleText } from '@/lib/i18n'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -120,6 +120,7 @@ function WorkspaceSessionsContent({ workspace, actorId }: { workspace: Workspace
     [queryScope, agentId, workspace.workspace_id],
   )
 
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const agents = useQuery({
     queryKey: agentsKey,
     queryFn: () => api<AgentList>(`${aiPath}/agent/`, { headers: headers(workspace) }),
@@ -135,6 +136,7 @@ function WorkspaceSessionsContent({ workspace, actorId }: { workspace: Workspace
     }
   }
 
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const sessions = useQuery({
     queryKey: sessionListKey,
     queryFn: () => api<SessionList>(`${aiPath}/sessions/?agent_id=${encodeURIComponent(agentId)}`, { headers: headers(workspace) }),
@@ -550,6 +552,7 @@ function SessionMessagesPanel({
     getNextPageParam: () => undefined,
     enabled: workspace.status === 'active',
   })
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const attachments = useQuery({
     queryKey: attachmentKey,
     queryFn: () =>
@@ -562,7 +565,11 @@ function SessionMessagesPanel({
       }),
     enabled: workspace.status === 'active',
   })
-  const allMessages = history.data?.pages.flatMap((page) => page.messages) ?? []
+  const historyPages = history.data?.pages
+  const allMessages = React.useMemo(
+    () => historyPages?.flatMap((page) => page.messages) ?? [],
+    [historyPages],
+  )
   const visibleLiveReplies = liveReplies.filter((reply) => !allMessages.some((message) => message.id === reply.id))
   const toolTimeline = React.useMemo(() => {
     const merged = new Map<string, ToolExecution>()
@@ -590,6 +597,7 @@ function SessionMessagesPanel({
       }),
     [messagesKey, agentId, sessionId, workspace.workspace_id],
   )
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- messagesKey already encodes workspace scope
   const runStatus = useQuery({
     queryKey: runStatusKey,
     queryFn: () => api<ChatStatus>(
@@ -616,8 +624,10 @@ function SessionMessagesPanel({
     for (const item of externalRequests) merged.set(item.key, item)
     return [...merged.values()].filter((item) => !machine.resolvedExternalKeys.includes(item.key))
   }, [allMessages, externalRequests, initialStatus, machine.resolvedExternalKeys, runStatus.data?.status])
-  historyConfirmationsRef.current = collectHistoricalConfirmations(allMessages)
-  historyExternalRequestsRef.current = collectHistoricalExternalRequests(allMessages)
+  React.useEffect(() => {
+    historyConfirmationsRef.current = collectHistoricalConfirmations(allMessages)
+    historyExternalRequestsRef.current = collectHistoricalExternalRequests(allMessages)
+  }, [allMessages])
 
   React.useEffect(() => {
     if (!history.isError) return
@@ -1122,7 +1132,7 @@ function SessionMessagesPanel({
             {sending && <div className='flex items-center gap-2 text-sm text-muted-foreground'><Loader2 className='size-4 animate-spin' /><LocalizedText text={"正在生成回复…"} /></div>}
           </div>
           {activeConfirmations.length > 0 && <section aria-label={t('工具权限确认')} className='space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4'><div><h3 className='font-medium'><LocalizedText text={"需要确认工具操作"} /></h3><p className='mt-1 text-sm text-muted-foreground'><LocalizedText text={"请检查工具名称和参数摘要。允许后该工具会继续执行；工具可能读取、修改数据或访问外部系统。"} /></p></div>{activeConfirmations.map((request) => {
-            const busy = request.status === 'submitting' || confirmationInFlight.current.has(request.key)
+            const busy = request.status === 'submitting'
             const disabled = busy || request.status === 'stale' || accessDenied
             return <article key={request.key} className='space-y-3 rounded-md border bg-background p-3'>
               <div className='flex flex-wrap items-center justify-between gap-2'><span className='font-medium'>{request.toolCall.name}</span><span className='text-xs text-muted-foreground'>{request.status === 'stale' ? <LocalizedText text={"请求已失效"} /> : busy ? <LocalizedText text={"正在提交…"} /> : <LocalizedText text={"等待你的决定"} />}</span></div>
@@ -1132,7 +1142,7 @@ function SessionMessagesPanel({
             </article>
           })}</section>}
           {activeExternalRequests.length > 0 && <section aria-label={t('外部任务结果')} className='space-y-3 rounded-lg border border-sky-500/40 bg-sky-500/5 p-4'><div><h3 className='font-medium'><LocalizedText text={"等待提交外部任务结果"} /></h3><p className='mt-1 text-sm text-muted-foreground'><LocalizedText text={"这些任务需要由外部执行器处理。请只提交任务结果；不要输入密码、访问令牌、密钥或其他凭据。提交内容会保存到当前会话。"} /></p></div>{activeExternalRequests.map((request) => {
-            const busy = request.status === 'submitting' || externalInFlight.current.has(request.key)
+            const busy = request.status === 'submitting'
             const disabled = busy || request.status === 'stale' || accessDenied
             return <article key={request.key} className='space-y-3 rounded-md border bg-background p-3'>
               <div className='flex flex-wrap items-center justify-between gap-2'><span className='font-medium'>{request.toolCall.name}</span><span className='text-xs text-muted-foreground'>{request.status === 'stale' ? <LocalizedText text={"请求已失效"} /> : busy ? <LocalizedText text={"正在提交…"} /> : <LocalizedText text={"等待外部结果"} />}</span></div>

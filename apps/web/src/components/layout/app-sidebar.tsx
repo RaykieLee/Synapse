@@ -235,10 +235,11 @@ export function AppSidebar() {
   )
   const current = contextReady ? detail.data : undefined
   const currentMembershipVersion = current?.membership_version
+  const actorId = authUser?.user_id
   const scope = useMemo<VerifiedNavigationScope | null>(() => {
     if (
       !contextReady ||
-      !authUser?.user_id ||
+      !actorId ||
       !current ||
       !activeWorkspaceId ||
       !Number.isInteger(currentMembershipVersion) ||
@@ -248,14 +249,14 @@ export function AppSidebar() {
     }
     return {
       verified: true,
-      actorId: authUser.user_id,
+      actorId,
       tenantId: current.tenant_id,
       workspaceId: current.workspace_id,
       membershipVersion: currentMembershipVersion!,
     }
   }, [
     activeWorkspaceId,
-    authUser?.user_id,
+    actorId,
     contextReady,
     current,
     currentMembershipVersion,

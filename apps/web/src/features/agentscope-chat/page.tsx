@@ -1,4 +1,4 @@
-﻿import * as React from 'react'
+import * as React from 'react'
 import {
   useInfiniteQuery,
   useMutation,
@@ -199,6 +199,7 @@ function WorkspaceSessionsContent({
     [queryScope, agentId, workspace.workspace_id]
   )
 
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const agents = useQuery({
     queryKey: agentsKey,
     queryFn: () =>
@@ -221,6 +222,7 @@ function WorkspaceSessionsContent({
     }
   }
 
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const sessions = useQuery({
     queryKey: sessionListKey,
     queryFn: () =>
@@ -1331,6 +1333,7 @@ function SessionMessagesPanel({
     getNextPageParam: () => undefined,
     enabled: workspace.status === 'active',
   })
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- queryScope already encodes tenant/workspace/membershipVersion
   const attachments = useQuery({
     queryKey: attachmentKey,
     queryFn: () =>
@@ -1386,6 +1389,7 @@ function SessionMessagesPanel({
       }),
     [messagesKey, agentId, sessionId, workspace.workspace_id]
   )
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps -- messagesKey already encodes workspace scope
   const runStatus = useQuery({
     queryKey: runStatusKey,
     queryFn: () =>
@@ -1440,9 +1444,11 @@ function SessionMessagesPanel({
     machine.resolvedExternalKeys,
     runStatus.data?.status,
   ])
-  historyConfirmationsRef.current = collectHistoricalConfirmations(allMessages)
-  historyExternalRequestsRef.current =
-    collectHistoricalExternalRequests(allMessages)
+  React.useEffect(() => {
+    historyConfirmationsRef.current = collectHistoricalConfirmations(allMessages)
+    historyExternalRequestsRef.current =
+      collectHistoricalExternalRequests(allMessages)
+  }, [allMessages])
 
   React.useEffect(() => {
     if (!history.isError) return
@@ -2189,9 +2195,7 @@ function SessionMessagesPanel({
                   </p>
                 </div>
                 {activeConfirmations.map((request) => {
-                  const busy =
-                    request.status === 'submitting' ||
-                    confirmationInFlight.current.has(request.key)
+                  const busy = request.status === 'submitting'
                   const disabled =
                     busy || request.status === 'stale' || accessDenied
                   return (
@@ -2300,9 +2304,7 @@ function SessionMessagesPanel({
                   </p>
                 </div>
                 {activeExternalRequests.map((request) => {
-                  const busy =
-                    request.status === 'submitting' ||
-                    externalInFlight.current.has(request.key)
+                  const busy = request.status === 'submitting'
                   const disabled =
                     busy || request.status === 'stale' || accessDenied
                   return (

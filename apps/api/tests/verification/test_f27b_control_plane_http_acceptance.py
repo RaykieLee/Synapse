@@ -644,24 +644,28 @@ def test_alembic_team_schema_matches_metadata_and_preserves_preexisting_tables(
     engine = get_engine()
     preserved = {}
     try:
+        alembic = Config("alembic.ini")
         if from_0016:
-            command.upgrade(Config("alembic.ini"), "0016_tenant_validity")
+            command.upgrade(alembic, "0016_tenant_validity")
             preserved = {
                 name: _schema_signature(engine, name)
                 for name in inspect(engine).get_table_names()
             }
             seed = _seed(get_session_factory())
-        command.upgrade(Config("alembic.ini"), "head")
-        for name, signature in preserved.items():
-            assert _schema_signature(engine, name) == signature, name
+            command.upgrade(alembic, "0017_team_orchestration")
+            for name, signature in preserved.items():
+                assert _schema_signature(engine, name) == signature, name
+        command.upgrade(alembic, "head")
         if from_0016:
             with get_session_factory()() as db:
                 assert db.get(User, seed["owner"]).user_name == "f27b-independent-owner"
                 assert db.get(Workspace, seed["workspace"]).tenant_id == seed["tenant"]
                 assert len(db.scalars(select(WorkspaceMember)).all()) == 4
+        from alembic.script import ScriptDirectory
+        expected_head = ScriptDirectory.from_config(alembic).get_current_head()
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
-                "0018_model_provider_management"
+                expected_head
             )
             assert connection.scalar(text("PRAGMA foreign_keys")) == 1
             assert connection.execute(text("PRAGMA foreign_key_check")).all() == []

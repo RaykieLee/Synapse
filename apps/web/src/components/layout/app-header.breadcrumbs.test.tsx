@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   return {
     ...actual,
-    Link: ({ to, ...props }: any) =>
+    Link: ({ to, ...props }: { to?: unknown } & Record<string, unknown>) =>
       React.createElement('a', { ...props, href: String(to) }),
     useRouterState: () => '/settings',
   }

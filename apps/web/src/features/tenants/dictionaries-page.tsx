@@ -77,7 +77,7 @@ export function TenantDictionariesPage() {
   if (normalizedTypeSearch) typeParams.set(typeSearchField, normalizedTypeSearch)
   if (typeStatus) typeParams.set('status', typeStatus)
   const typesKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['dictionaries', 'types', 'list'],
     { page: typePage, query: typeParams.toString() }
   )
@@ -87,7 +87,7 @@ export function TenantDictionariesPage() {
     queryFn: () => api<Page<DictType>>(`/tenants/${tenantId}/dict/types?${typeParams}`),
   })
   const selectedTypeKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['dictionaries', 'types', 'detail'],
     { typeId: selectedTypeId }
   )
@@ -101,7 +101,7 @@ export function TenantDictionariesPage() {
   if (normalizedEntrySearch) entryParams.set('dict_label', normalizedEntrySearch)
   if (entryStatus) entryParams.set('status', entryStatus)
   const entriesKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     dictionaryEntriesResource,
     { typeId: selectedTypeId, page: entryPage, query: entryParams.toString() }
   )

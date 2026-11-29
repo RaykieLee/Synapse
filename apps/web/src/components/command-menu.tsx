@@ -267,24 +267,23 @@ export function CommandMenu() {
     : routeTenantId
       ? tenantContextReady
       : Boolean(authUser?.user_id)
-  const contextScope = React.useMemo<VerifiedNavigationScope | null>(() => {
-    if (
-      !workspaceContextReady ||
-      !authUser?.user_id ||
-      !detail.data ||
-      !workspaceId ||
-      !Number.isInteger(detailVersion) ||
-      detailVersion! < 0
-    )
-      return null
-    return {
-      verified: true,
-      actorId: authUser.user_id,
-      tenantId: detail.data.tenant_id,
-      workspaceId: detail.data.workspace_id,
-      membershipVersion: detailVersion!,
-    }
-  }, [authUser?.user_id, detail.data, detailVersion, workspaceContextReady, workspaceId])
+  const actorId = authUser?.user_id
+  const detailData = detail.data
+  const contextScope: VerifiedNavigationScope | null =
+    !workspaceContextReady ||
+    !actorId ||
+    !detailData ||
+    !workspaceId ||
+    !Number.isInteger(detailVersion) ||
+    detailVersion! < 0
+      ? null
+      : {
+          verified: true,
+          actorId,
+          tenantId: detailData.tenant_id,
+          workspaceId: detailData.workspace_id,
+          membershipVersion: detailVersion!,
+        }
 
   const navigationScope = contextScope
     ? queryKeys.workspaceScope(contextScope.actorId, {
@@ -319,9 +318,12 @@ export function CommandMenu() {
     contextScope
   )
 
-  const [searchState, setSearchState] = React.useState({ scopeKey: '', value: '' })
-  const [activeEntryId, setActiveEntryId] = React.useState('')
-  const [switchTargetUnavailable, setSwitchTargetUnavailable] = React.useState(false)
+  const [searchState, setSearchState] = React.useState({
+    scopeKey: '',
+    value: '',
+    activeEntryId: '',
+    switchTargetUnavailable: false,
+  })
   const closeReason = React.useRef<'dismiss' | 'destination'>('dismiss')
   const stateScopeKey = JSON.stringify([
     authUser?.user_id ?? 'anonymous',
@@ -330,15 +332,54 @@ export function CommandMenu() {
     contextScope?.workspaceId ?? workspaceId ?? 'none',
     contextScope?.membershipVersion ?? detailVersion ?? 0,
   ])
-  const query = searchState.scopeKey === stateScopeKey ? searchState.value : ''
-  const setQuery = (value: string) => setSearchState({ scopeKey: stateScopeKey, value })
-  React.useEffect(() => {
-    if (searchState.scopeKey !== stateScopeKey) {
-      setSearchState({ scopeKey: stateScopeKey, value: '' })
-      setActiveEntryId('')
-      setSwitchTargetUnavailable(false)
-    }
-  }, [searchState.scopeKey, stateScopeKey])
+  const scopedState =
+    searchState.scopeKey === stateScopeKey
+      ? searchState
+      : {
+          scopeKey: stateScopeKey,
+          value: '',
+          activeEntryId: '',
+          switchTargetUnavailable: false,
+        }
+  const query = scopedState.value
+  const activeEntryId = scopedState.activeEntryId
+  const switchTargetUnavailable = scopedState.switchTargetUnavailable
+  const setQuery = (value: string) =>
+    setSearchState((prev) => ({
+      ...(prev.scopeKey === stateScopeKey
+        ? prev
+        : {
+            scopeKey: stateScopeKey,
+            value: '',
+            activeEntryId: '',
+            switchTargetUnavailable: false,
+          }),
+      value,
+    }))
+  const setActiveEntryId = (value: string) =>
+    setSearchState((prev) => ({
+      ...(prev.scopeKey === stateScopeKey
+        ? prev
+        : {
+            scopeKey: stateScopeKey,
+            value: '',
+            activeEntryId: '',
+            switchTargetUnavailable: false,
+          }),
+      activeEntryId: value,
+    }))
+  const setSwitchTargetUnavailable = (value: boolean) =>
+    setSearchState((prev) => ({
+      ...(prev.scopeKey === stateScopeKey
+        ? prev
+        : {
+            scopeKey: stateScopeKey,
+            value: '',
+            activeEntryId: '',
+            switchTargetUnavailable: false,
+          }),
+      switchTargetUnavailable: value,
+    }))
 
   const navGroups: NavGroup[] = []
   const platformGroup = selectPlatformNavigationGroup(

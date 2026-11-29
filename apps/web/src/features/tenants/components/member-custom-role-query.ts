@@ -16,10 +16,9 @@ export function memberCustomRoleQueryOptions({
   userId: string
   enabled: boolean
 }) {
-  const tenantScope = { actorId, tenantId, membershipVersion }
   return queryOptions({
     queryKey: queryKeys.tenant.query(
-      tenantScope,
+      { actorId, tenantId, membershipVersion },
       ['members', 'custom-role'],
       { userId }
     ),

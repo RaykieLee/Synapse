@@ -97,7 +97,7 @@ export function TenantRolesPage() {
   const normalizedSearch = search.trim()
   const membershipVersion = tenant.data?.membership_version ?? 0
   const tenantScope = { actorId, tenantId, membershipVersion }
-  const roleKey = queryKeys.tenant.query(tenantScope, ['roles', 'list'], {
+  const roleKey = queryKeys.tenant.query({ ...tenantScope, tenantId }, ['roles', 'list'], {
     page,
     pageSize: 20,
     search: normalizedSearch,
@@ -345,9 +345,9 @@ function RoleMenuEditor({ tenantId, actorId, membershipVersion, role, onCancel, 
   const [confirmPrune, setConfirmPrune] = useState(false)
   const [saveError, setSaveError] = useState('')
   const tenantScope = { actorId, tenantId, membershipVersion }
-  const menuTreeKey = queryKeys.tenant.query(tenantScope, ['menus', 'tree'])
+  const menuTreeKey = queryKeys.tenant.query({ ...tenantScope, tenantId }, ['menus', 'tree'])
   const roleMenusKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['roles', 'menu-assignments'],
     { roleId: role.role_id }
   )

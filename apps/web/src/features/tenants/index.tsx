@@ -157,13 +157,13 @@ export function Tenants() {
       : undefined,
   }
   const actorScope = queryKeys.actorScope(actor?.user_id ?? 'anonymous')
-  const tenantsResource = [
-    'tenants',
-    admin ? 'platform' : 'member',
-  ] as const
-  const key = queryKeys.global.query(actorScope, tenantsResource, {
-    ...request,
-  })
+  const key = queryKeys.global.query(
+    actorScope,
+    ['tenants', admin ? 'platform' : 'member'],
+    {
+      ...request,
+    }
+  )
   const tenants = useQuery({
     queryKey: key,
     queryFn: () =>
@@ -717,7 +717,7 @@ export function TenantDetail() {
     membershipVersion: tenant.data?.membership_version ?? 0,
   }
   const membersKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['members', 'list'],
     { page: memberPage, pageSize: 20 }
   )
@@ -728,7 +728,7 @@ export function TenantDetail() {
       listTenantMembers(tenantId, { page: memberPage, pageSize: 20 }),
   })
   const rolesKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['roles', 'active-assignment-options']
   )
   const activeRoles = useQuery({
@@ -739,7 +739,7 @@ export function TenantDetail() {
         `/tenants/${tenantId}/roles?page=1&page_size=100&status=active`
       ),
   })
-  const invitationKey = queryKeys.tenant.query(tenantScope, [
+  const invitationKey = queryKeys.tenant.query({ ...tenantScope, tenantId }, [
     'invitations',
     'list',
   ])

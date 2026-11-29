@@ -98,7 +98,7 @@ function TenantConfigsPanel({ tenantId, actorId }: { tenantId: string; actorId: 
     tenantId,
     membershipVersion: tenant.data?.membership_version ?? 0,
   }
-  const listKey = queryKeys.tenant.query(tenantScope, ['configs', 'list'], listParams)
+  const listKey = queryKeys.tenant.query({ ...tenantScope, tenantId }, ['configs', 'list'], listParams)
   const configs = useQuery({
     queryKey: listKey,
     enabled: canManage && tenantActive,

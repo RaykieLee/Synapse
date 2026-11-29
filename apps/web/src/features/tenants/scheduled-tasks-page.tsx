@@ -97,7 +97,7 @@ function TenantScheduledTasksPanel({ tenantId, actorId }: { tenantId: string; ac
   if (scheduleFilter) params.set('schedule_type', scheduleFilter)
   if (enabledFilter) params.set('enabled', enabledFilter)
   const listKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['scheduled-tasks', 'list'],
     { page, query: params.toString() }
   )
@@ -135,7 +135,7 @@ function TenantScheduledTasksPanel({ tenantId, actorId }: { tenantId: string; ac
     }
   )
   const targetKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['scheduled-tasks', 'targets']
   )
   const targets = useQuery({
@@ -336,7 +336,7 @@ function TaskRunsPanel({ tenantId, actorId, membershipVersion, task, initialSele
   if (startedTo) params.set('started_to', new Date(startedTo).toISOString())
   const tenantScope = { actorId, tenantId, membershipVersion }
   const runsKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['scheduled-tasks', 'runs'],
     { taskId: task.task_id, query: params.toString() }
   )
@@ -370,7 +370,7 @@ function TaskRunsPanel({ tenantId, actorId, membershipVersion, task, initialSele
     }
   )
   const detailKey = queryKeys.tenant.query(
-    tenantScope,
+    { ...tenantScope, tenantId },
     ['scheduled-tasks', 'run'],
     { taskId: task.task_id, runId: selectedRunId }
   )

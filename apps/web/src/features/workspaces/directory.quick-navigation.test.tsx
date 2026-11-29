@@ -1,7 +1,8 @@
+import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import {
-  useWorkspaceDirectory,
+  type useWorkspaceDirectory,
   useWorkspaceSwitch,
 } from './directory'
 
@@ -16,8 +17,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
-  useRouterState: ({ select }: { select: (state: any) => unknown }) =>
-    select({ location: { pathname: mocks.pathname } }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string } }) => unknown
+  }) => select({ location: { pathname: mocks.pathname } }),
 }))
 
 vi.mock('@tanstack/react-query', () => ({
@@ -27,8 +31,9 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: any) => unknown) =>
-    selector({ auth: { user: { user_id: mocks.actorId } } }),
+  useAuthStore: (
+    selector: (state: { auth: { user: { user_id: string } } }) => unknown
+  ) => selector({ auth: { user: { user_id: mocks.actorId } } }),
 }))
 
 const tenant = {
@@ -65,7 +70,10 @@ let directory = createDirectory() as unknown as ReturnType<
 let switchWorkspace: ((workspaceId: string) => Promise<boolean>) | null = null
 
 function SwitchProbe() {
-  switchWorkspace = useWorkspaceSwitch(directory)
+  const fn = useWorkspaceSwitch(directory)
+  useEffect(() => {
+    switchWorkspace = fn
+  }, [fn])
   return null
 }
 

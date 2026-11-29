@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { LocalizedNativeSelect } from '@/components/localized-native-select'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
@@ -37,10 +37,10 @@ export function ProfileForm({ onSaved }: { onSaved?: () => void }) {
   })
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const canEdit = Boolean(user && draft.accountId === user.user_id)
-  const form = user && draft.accountId !== user.user_id ? formValues(user) : draft.values
-
-  useEffect(() => {
+  const currentUserId = user?.user_id ?? null
+  const [prevUserId, setPrevUserId] = useState<string | null>(currentUserId)
+  if (prevUserId !== currentUserId) {
+    setPrevUserId(currentUserId)
     if (user) {
       const savedDraft = getProfileDraft(user.user_id)
       setDraft({
@@ -52,7 +52,9 @@ export function ProfileForm({ onSaved }: { onSaved?: () => void }) {
       if (suspendedDraft) setDraft(suspendedDraft)
     }
     setErrorMessage(null)
-  }, [user?.user_id])
+  }
+  const canEdit = Boolean(user && draft.accountId === user.user_id)
+  const form = user && draft.accountId !== user.user_id ? formValues(user) : draft.values
 
   const update = (key: keyof ProfileValues, value: string) => {
     if (!user || !canEdit) return

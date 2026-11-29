@@ -11,17 +11,41 @@ import {
 } from '@/components/command-menu'
 import { setLocale } from '@/lib/i18n'
 
+interface MockQueryState {
+  data?: unknown
+  isSuccess?: boolean
+  isLoading?: boolean
+  isFetching?: boolean
+  isFetched?: boolean
+  isError?: boolean
+  error?: unknown
+  refetch: ReturnType<typeof vi.fn>
+}
+
+interface MockDirectoryState {
+  actorId: string
+  tenants: unknown[]
+  tenantById: Map<string, unknown>
+  workspaces: unknown[]
+  tenantQuery: MockQueryState
+  workspaceQuery: MockQueryState
+}
+
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   setTheme: vi.fn(),
   api: vi.fn(),
   switchWorkspace: vi.fn(),
   pathname: '/w/workspace-1/chat',
-  actor: null as any,
-  directory: null as any,
-  detail: null as any,
-  navigation: null as any,
-  queryConfigs: [] as any[],
+  actor: null as { user_id: string; platform_role: string | null } | null,
+  directory: null as unknown as MockDirectoryState,
+  detail: null as unknown as MockQueryState,
+  navigation: null as unknown as MockQueryState,
+  queryConfigs: [] as Array<{
+    queryKey: unknown[]
+    queryFn?: (...args: unknown[]) => unknown
+    enabled?: boolean
+  }>,
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -29,8 +53,11 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return {
     ...actual,
     useNavigate: () => mocks.navigate,
-    useRouterState: ({ select }: { select: (state: any) => unknown }) =>
-      select({ location: { pathname: mocks.pathname } }),
+    useRouterState: ({
+      select,
+    }: {
+      select: (state: { location: { pathname: string } }) => unknown
+    }) => select({ location: { pathname: mocks.pathname } }),
   }
 })
 
@@ -38,7 +65,11 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
     ...actual,
-    useQuery: (options: any) => {
+    useQuery: (options: {
+      queryKey: unknown[]
+      queryFn?: (...args: unknown[]) => unknown
+      enabled?: boolean
+    }) => {
       mocks.queryConfigs.push(options)
       if (
         options.queryKey[6] === 'workspace' &&
@@ -71,8 +102,11 @@ vi.mock('@/features/workspaces/directory', () => ({
 }))
 
 vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: any) => unknown) =>
-    selector({ auth: { user: mocks.actor } }),
+  useAuthStore: (
+    selector: (state: {
+      auth: { user: { user_id: string; platform_role: string | null } | null }
+    }) => unknown
+  ) => selector({ auth: { user: mocks.actor } }),
 }))
 
 vi.mock('@/api/workspaces', () => ({
@@ -213,7 +247,7 @@ describe('Quick Navigation', () => {
     const navigationQuery = mocks.queryConfigs.find(
       (options) => options.queryKey[7] === 'tenant-navigation'
     )
-    expect(navigationQuery.queryKey).toEqual([
+    expect(navigationQuery?.queryKey).toEqual([
       'synapse',
       'actor-1',
       'tenant-1',
@@ -224,7 +258,7 @@ describe('Quick Navigation', () => {
       'tenant-navigation',
       { tenantId: 'tenant-1' },
     ])
-    await navigationQuery.queryFn()
+    await navigationQuery?.queryFn?.()
     expect(mocks.api).toHaveBeenCalledWith(
       '/tenants/tenant-1/menus/visible-tree'
     )

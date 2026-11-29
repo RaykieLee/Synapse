@@ -56,10 +56,27 @@ def test_f18a_tenant_scheduled_task_definitions_and_migration(tmp_path, monkeypa
         db.flush()
         db.add(WorkspaceMember(workspace_id=workspace.workspace_id, tenant_id=tenant_ids["a"], user_id=ids["f18a-owner-a"],
                                status="active", workspace_role="owner", joined_at=now))
-        attachment = Attachment(attachment_id="f18a-existing-attachment", tenant_id=tenant_ids["a"], workspace_id=workspace.workspace_id,
-                                scope_kind="workspace", owner_user_id=None, original_filename="existing.txt", media_type="text/plain",
-                                size_bytes=4, storage_key="ab" + "1" * 30, created_by=ids["f18a-owner-a"], created_at=now)
-        db.add(attachment)
+        from sqlalchemy import text
+        db.execute(
+            text(
+                "INSERT INTO attachments "
+                "(attachment_id, tenant_id, workspace_id, scope_kind, owner_user_id, original_filename, media_type, size_bytes, storage_key, created_by, created_at) "
+                "VALUES (:attachment_id, :tenant_id, :workspace_id, :scope_kind, :owner_user_id, :original_filename, :media_type, :size_bytes, :storage_key, :created_by, :created_at)"
+            ),
+            {
+                "attachment_id": "f18a-existing-attachment",
+                "tenant_id": tenant_ids["a"],
+                "workspace_id": workspace.workspace_id,
+                "scope_kind": "workspace",
+                "owner_user_id": None,
+                "original_filename": "existing.txt",
+                "media_type": "text/plain",
+                "size_bytes": 4,
+                "storage_key": "ab" + "1" * 30,
+                "created_by": ids["f18a-owner-a"],
+                "created_at": now,
+            },
+        )
         db.commit()
         tenant_a_id, tenant_b_id, workspace_id = tenant_ids["a"], tenant_ids["b"], workspace.workspace_id
 
