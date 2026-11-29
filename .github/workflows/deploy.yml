@@ -97,26 +97,36 @@ jobs:
           username: ${{ secrets.TCR_USERNAME }}
           password: ${{ secrets.TCR_PASSWORD }}
 
-      - name: Build and push API image
+      - name: Build API image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: apps/api/Dockerfile
           platforms: linux/amd64
-          push: true
+          load: true
+          provenance: false
+          sbom: false
           tags: |
             ${{ env.API_IMAGE_REPO }}:${{ github.sha }}
             ${{ env.API_IMAGE_REPO }}:latest
           cache-from: type=gha,scope=synapse-api
           cache-to: type=gha,mode=max,scope=synapse-api
 
-      - name: Build and push web image
+      - name: Push API image to TCR
+        run: |
+          set -euo pipefail
+          docker push "${API_IMAGE_REPO}:${GITHUB_SHA}"
+          docker push "${API_IMAGE_REPO}:latest"
+
+      - name: Build web image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: apps/web/Dockerfile
           platforms: linux/amd64
-          push: true
+          load: true
+          provenance: false
+          sbom: false
           tags: |
             ${{ env.WEB_IMAGE_REPO }}:${{ github.sha }}
             ${{ env.WEB_IMAGE_REPO }}:latest
@@ -124,6 +134,12 @@ jobs:
             VITE_API_BASE_URL=/api/v1
           cache-from: type=gha,scope=synapse-web
           cache-to: type=gha,mode=max,scope=synapse-web
+
+      - name: Push web image to TCR
+        run: |
+          set -euo pipefail
+          docker push "${WEB_IMAGE_REPO}:${GITHUB_SHA}"
+          docker push "${WEB_IMAGE_REPO}:latest"
 
       - name: Deploy to production server via SSH
         env:
