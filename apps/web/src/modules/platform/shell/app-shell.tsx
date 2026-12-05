@@ -10,8 +10,10 @@ import {
   ShieldCheck,
   UserCircle,
 } from 'lucide-react'
+import type { WorkspacePublic } from '@/api/generated'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
+import { workspaceDetailKey } from '@/modules/platform/workspaces/workspace-helpers'
 import { useAuthStore } from '@/stores/auth-store'
 import {
   getRecentWorkspaceId,
@@ -352,9 +354,29 @@ export function AppShell() {
     tenants.find((item) => item.tenant.id === tenantId)
   const currentWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId)
 
+  const workspaceMembersMatch = /^\/workspaces\/([^/]+)\/members\/?$/.exec(
+    location.pathname,
+  )
+  const membersRouteWorkspaceId = workspaceMembersMatch?.[1] ?? null
+  const membersRouteWorkspaceName = useMemo(() => {
+    if (!membersRouteWorkspaceId) return null
+    const fromList = workspaces.find((ws) => ws.id === membersRouteWorkspaceId)
+    if (fromList) return fromList.name
+    const cached = queryClient.getQueryData<WorkspacePublic>(
+      workspaceDetailKey(actorId, tenantId, membersRouteWorkspaceId),
+    )
+    return cached?.name ?? t('shell.workspace')
+  }, [membersRouteWorkspaceId, workspaces, queryClient, actorId, tenantId, t])
+
   const breadcrumbLabel = useMemo(() => {
     if (location.pathname === '/dashboard') return t('menu.dashboard')
     if (location.pathname.startsWith('/profile')) return t('profile.title')
+    if (
+      location.pathname === '/workspaces' ||
+      location.pathname === '/workspaces/'
+    ) {
+      return t('menu.workspaces')
+    }
     if (location.pathname.startsWith('/w/')) {
       return currentWorkspace?.name ?? t('shell.workspace')
     }
@@ -573,7 +595,33 @@ export function AppShell() {
                   </span>
                 </>
               )}
-              <span className='truncate font-medium'>{breadcrumbLabel}</span>
+              {membersRouteWorkspaceId ? (
+                <>
+                  <Link
+                    to='/workspaces'
+                    className='hidden max-w-32 truncate text-muted-foreground hover:text-foreground sm:inline'
+                  >
+                    {t('menu.workspaces')}
+                  </Link>
+                  <span
+                    className='hidden text-muted-foreground sm:inline'
+                    aria-hidden='true'
+                  >
+                    /
+                  </span>
+                  <span className='max-w-36 truncate text-muted-foreground'>
+                    {membersRouteWorkspaceName}
+                  </span>
+                  <span className='text-muted-foreground' aria-hidden='true'>
+                    /
+                  </span>
+                  <span className='truncate font-medium'>
+                    {t('workspaces.members.breadcrumb')}
+                  </span>
+                </>
+              ) : (
+                <span className='truncate font-medium'>{breadcrumbLabel}</span>
+              )}
             </nav>
           </div>
 

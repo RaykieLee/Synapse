@@ -1665,6 +1665,22 @@ export type WorkspaceCreate = {
   settings_json?: Record<string, unknown>
 }
 
+export type WorkspaceMemberCandidatePublic = {
+  user_id: string
+  email: string
+  full_name?: string | null
+  avatar_url?: string | null
+  existing_role?: WorkspaceRole | null
+  existing_status?: WorkspaceMembershipStatus | null
+}
+
+export type WorkspaceMemberCandidatesPublic = {
+  items: WorkspaceMemberCandidatePublic[]
+  total: number
+  page: number
+  page_size: number
+}
+
 export type WorkspaceMemberPublic = {
   id: string
   workspace_id: string
@@ -1705,6 +1721,7 @@ export type WorkspacePublic = {
   settings_json?: Record<string, unknown>
   my_role: WorkspaceRole
   member_count?: number
+  active_owner_count?: number
   item_count?: number | null
   created_by?: string | null
   created_at?: string | null
@@ -2805,6 +2822,12 @@ export interface ApiPaths {
     patch: {
       request: WorkspaceUpdate
       response: WorkspacePublic
+    }
+  }
+  "/api/v1/workspaces/{workspace_id}/member-candidates": {
+    get: {
+      request: never
+      response: WorkspaceMemberCandidatesPublic
     }
   }
   "/api/v1/workspaces/{workspace_id}/members": {

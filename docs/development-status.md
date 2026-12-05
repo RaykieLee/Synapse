@@ -13,9 +13,9 @@
 | W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 通过 | 0 ERP/AgentScope/SQLite 残留；[W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) |
 | W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 通过 | 独立冷启 PG 17 + Redis 8：`148 passed` + `10 passed`（`app_runtime` 双层 RLS）+ 5 项对抗探针；见 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md)（外部 SMTP/SMS/S3/OIDC 仍待真实凭据验收） |
 | W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成（含 F1 修复） | 通过（F1 修复待复验） | 真实 PG 17 + Redis 8 + FastAPI + Vite + Chromium 8/8 E2E + 滑块弹窗渲染通过；见 [W1 前端验收报告](verification/wave1-frontend-e2e-acceptance.md)（人工滑块拖动、真实 SMTP/SMS/TOTP/OIDC/S3 及 F1 补丁待复验） |
-| W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 待开始 | 待开始 | 待开始 | Wave 2 |
-| W2.2 | Workspace 管理与空间成员/所有权转移界面 | 待开始 | 待开始 | 待开始 | Wave 2 |
-| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 待开始 | 待开始 | 待开始 | Wave 2 |
+| W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 已完成 | 待开始 | 待开始 | Wave 2；[W2.1 UX 契约](ux/w2-1-tenant-governance.md)（识别 G1–G10 契约缺口，待 W2.2 完成后实施） |
+| W2.2 | Workspace 管理与空间成员/所有权转移界面 | 已完成 | 已完成 | 进行中 | Wave 2；G1–G8 落地，`test_workspaces.py` 7/7 + `vitest` 31/31 + `build/lint/ruff` 0 错；独立 E2E 验收中 |
+| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 待开始 | 待开始 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（识别 G1–G8 契约与安全缺口） |
 | W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W3.3 | `items` 空间级样板模块前端页面（`/w/$workspaceId/items` CRUD + 导入导出） | 待开始 | 待开始 | 待开始 | Wave 3 |

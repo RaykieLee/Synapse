@@ -134,6 +134,14 @@ class WorkspaceMembership(SQLModel, table=True):
 class WorkspaceCreate(WorkspaceBase):
     settings_json: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Workspace name cannot be empty")
+        return normalized
+
     @field_validator("slug")
     @classmethod
     def validate_slug(cls, value: str) -> str:
@@ -152,6 +160,16 @@ class WorkspaceUpdate(SQLModel):
     status: WorkspaceStatus | None = None
     settings_json: dict[str, Any] | None = None
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Workspace name cannot be empty")
+        return normalized
+
 
 class WorkspacePublic(WorkspaceBase):
     id: uuid.UUID
@@ -161,6 +179,7 @@ class WorkspacePublic(WorkspaceBase):
     settings_json: dict[str, Any] = Field(default_factory=dict)
     my_role: WorkspaceRole
     member_count: int = 0
+    active_owner_count: int = 0
     item_count: int | None = None
     created_by: uuid.UUID | None = None
     created_at: datetime | None = None
@@ -195,6 +214,22 @@ class WorkspaceMemberPublic(SQLModel):
 
 class WorkspaceMembersPublic(SQLModel):
     items: list[WorkspaceMemberPublic]
+    total: int
+    page: int
+    page_size: int
+
+
+class WorkspaceMemberCandidatePublic(SQLModel):
+    user_id: uuid.UUID
+    email: str
+    full_name: str | None = None
+    avatar_url: str | None = None
+    existing_role: WorkspaceRole | None = None
+    existing_status: WorkspaceMembershipStatus | None = None
+
+
+class WorkspaceMemberCandidatesPublic(SQLModel):
+    items: list[WorkspaceMemberCandidatePublic]
     total: int
     page: int
     page_size: int

@@ -27,6 +27,7 @@ import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_au
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
 import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_authenticated/w/$workspaceId/route'
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
+import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
 
 const SignInRoute = SignInRouteImport.update({
@@ -124,6 +125,12 @@ const AuthenticatedWWorkspaceIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWorkspacesWorkspaceIdMembersRoute =
+  AuthenticatedWorkspacesWorkspaceIdMembersRouteImport.update({
+    id: '/workspaces/$workspaceId/members',
+    path: '/workspaces/$workspaceId/members',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdItemsRoute =
   AuthenticatedWWorkspaceIdItemsRouteImport.update({
     id: '/items',
@@ -149,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
+  '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -168,6 +176,7 @@ export interface FileRoutesByTo {
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
+  '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRoutesById {
@@ -190,6 +199,7 @@ export interface FileRoutesById {
   '/_authenticated/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
+  '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/tenants/$'
     | '/workspaces/'
     | '/w/$workspaceId/items'
+    | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/tenants/$'
     | '/workspaces'
     | '/w/$workspaceId/items'
+    | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId'
   id:
     | '__root__'
@@ -252,6 +264,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tenants/$'
     | '/_authenticated/workspaces/'
     | '/_authenticated/w/$workspaceId/items'
+    | '/_authenticated/workspaces/$workspaceId/members'
     | '/_authenticated/w/$workspaceId/'
   fileRoutesById: FileRoutesById
 }
@@ -392,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdIndexRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/workspaces/$workspaceId/members': {
+      id: '/_authenticated/workspaces/$workspaceId/members'
+      path: '/workspaces/$workspaceId/members'
+      fullPath: '/workspaces/$workspaceId/members'
+      preLoaderRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/w/$workspaceId/items': {
       id: '/_authenticated/w/$workspaceId/items'
       path: '/items'
@@ -430,6 +450,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
   AuthenticatedTenantsSplatRoute: typeof AuthenticatedTenantsSplatRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
+  AuthenticatedWorkspacesWorkspaceIdMembersRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -445,6 +466,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
   AuthenticatedTenantsSplatRoute: AuthenticatedTenantsSplatRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
+  AuthenticatedWorkspacesWorkspaceIdMembersRoute:
+    AuthenticatedWorkspacesWorkspaceIdMembersRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

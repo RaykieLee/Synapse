@@ -465,6 +465,392 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '当前角色缺少所需权限码：{permission}',
     'Your current role does not include required permission: {permission}',
   ],
+
+  // W2.2 Workspace & Membership Management
+  'shell.manageWorkspaces': ['管理协作空间', 'Manage workspaces'],
+  'workspaces.title': ['协作空间', 'Workspaces'],
+  'workspaces.subtitle': [
+    '在当前组织下浏览、创建、配置与管理您的协作空间及空间成员。',
+    'Browse, create, configure, and manage workspaces and members in your current organization.',
+  ],
+  'workspaces.create': ['新建协作空间', 'Create workspace'],
+  'workspaces.searchPlaceholder': [
+    '按名称或标识搜索协作空间...',
+    'Search workspaces by name or slug...',
+  ],
+  'workspaces.clearSearch': ['清除搜索', 'Clear search'],
+  'workspaces.includeArchived': ['包含已归档空间', 'Include archived'],
+  'workspaces.includeArchivedHint': [
+    '仅显示您担任所有者或管理员的已归档协作空间',
+    'Shows archived workspaces where you are Owner or Admin',
+  ],
+  'workspaces.col.workspace': ['协作空间', 'Workspace'],
+  'workspaces.col.status': ['状态', 'Status'],
+  'workspaces.col.myRole': ['我的角色', 'My role'],
+  'workspaces.col.stats': ['成员 / 条目', 'Members / Items'],
+  'workspaces.col.updatedAt': ['更新时间', 'Updated'],
+  'workspaces.col.actions': ['操作', 'Actions'],
+  'workspaces.badge.current': ['当前', 'Current'],
+  'workspaces.badge.archivedReadOnly': ['已归档 · 只读', 'Archived · Read-only'],
+  'workspaces.stats.members': ['{count} 名成员', '{count} members'],
+  'workspaces.stats.items': ['{count} 条目', '{count} items'],
+  'workspaces.action.enter': ['进入', 'Enter'],
+  'workspaces.action.open': ['打开', 'Open'],
+  'workspaces.action.viewReadOnly': ['查看（只读）', 'View (Read-only)'],
+  'workspaces.action.members': ['成员', 'Members'],
+  'workspaces.action.edit': ['编辑', 'Edit'],
+  'workspaces.action.archive': ['归档', 'Archive'],
+  'workspaces.action.restore': ['恢复', 'Restore'],
+  'workspaces.empty.noneTitle': ['暂无协作空间', 'No workspaces yet'],
+  'workspaces.empty.noneDesc': [
+    '您在当前组织中尚未加入任何协作空间。创建一个新空间即可开始协作，或联系空间所有者将您添加为成员。',
+    'You are not a member of any workspace in this organization yet. Create a workspace to get started, or ask a workspace owner to add you.',
+  ],
+  'workspaces.empty.filteredTitle': ['未找到匹配的协作空间', 'No matching workspaces'],
+  'workspaces.empty.filteredDesc': [
+    '尝试调整搜索关键词，或开启“包含已归档空间”开关查看您管理的归档空间。',
+    'Try adjusting your search query, or enable "Include archived" to view archived workspaces you manage.',
+  ],
+  'workspaces.empty.resetFilters': ['重置筛选', 'Reset filters'],
+  'workspaces.error.loadFailed': [
+    '加载协作空间列表失败',
+    'Failed to load workspaces',
+  ],
+  'workspaces.pagination.summary': [
+    '共 {total} 项 · 第 {page} / {totalPages} 页',
+    '{total} total · Page {page} of {totalPages}',
+  ],
+  'workspaces.pagination.pageSize': ['每页条数', 'Per page'],
+  'workspaces.pagination.prev': ['上一页', 'Previous'],
+  'workspaces.pagination.next': ['下一页', 'Next'],
+
+  // Workspace Create / Edit Dialog
+  'workspaces.form.createTitle': ['新建协作空间', 'Create workspace'],
+  'workspaces.form.createDesc': [
+    '在当前组织下创建新的协作空间，您将成为该空间的初始所有者。',
+    'Create a new workspace in your current organization. You will become its initial Owner.',
+  ],
+  'workspaces.form.editTitle': ['编辑协作空间', 'Edit workspace'],
+  'workspaces.form.editDesc': [
+    '更新协作空间名称、图标或简介。空间标识创建后不可修改。',
+    'Update workspace name, icon, or description. The workspace slug is immutable.',
+  ],
+  'workspaces.form.name': ['空间名称', 'Workspace name'],
+  'workspaces.form.namePlaceholder': ['例如：产品研发中心', 'e.g. Product Engineering'],
+  'workspaces.form.nameRequired': [
+    '请输入有效的空间名称（1–100 个非空白字符）。',
+    'Enter a valid workspace name (1–100 non-whitespace characters).',
+  ],
+  'workspaces.form.slug': ['空间标识 (Slug)', 'Workspace slug'],
+  'workspaces.form.slugPlaceholder': ['product-engineering', 'product-engineering'],
+  'workspaces.form.slugHint': [
+    '仅支持小写字母、数字和连字符（1–100 字符），创建后不可更改。',
+    'Lowercase letters, numbers, and hyphens only (1–100 chars). Cannot be changed after creation.',
+  ],
+  'workspaces.form.slugImmutable': [
+    '创建后不可更改',
+    'Immutable after creation',
+  ],
+  'workspaces.form.slugPreview': ['路径预览：{preview}', 'Path preview: {preview}'],
+  'workspaces.form.slugInvalid': [
+    '标识必须以小写字母或数字开头和结尾，仅包含小写字母、数字和连字符。',
+    'Slug must start and end with a lowercase letter or number, using only lowercase letters, numbers, and hyphens.',
+  ],
+  'workspaces.form.icon': ['空间图标', 'Workspace icon'],
+  'workspaces.form.iconNone': ['无图标', 'None'],
+  'workspaces.form.description': ['空间简介', 'Description'],
+  'workspaces.form.descriptionPlaceholder': [
+    '简要描述该协作空间的用途或所属团队（选填）',
+    'Briefly describe the purpose or team for this workspace (optional)',
+  ],
+  'workspaces.form.descriptionCounter': ['{count} / 500', '{count} / 500'],
+  'workspaces.form.createSubmit': ['创建空间', 'Create workspace'],
+  'workspaces.form.creating': ['创建中...', 'Creating...'],
+  'workspaces.form.createdToast': [
+    '协作空间“{name}”已创建。',
+    'Workspace "{name}" created.',
+  ],
+  'workspaces.form.updatedToast': [
+    '协作空间“{name}”已更新。',
+    'Workspace "{name}" updated.',
+  ],
+  'workspaces.form.discardTitle': ['放弃未保存的更改？', 'Discard unsaved changes?'],
+  'workspaces.form.discardDesc': [
+    '您有尚未保存的表单内容，关闭后将丢失这些更改。',
+    'You have unsaved changes in this form. Closing will discard them.',
+  ],
+  'workspaces.form.discardKeep': ['继续编辑', 'Keep editing'],
+  'workspaces.form.discardConfirm': ['放弃更改', 'Discard changes'],
+
+  // Workspace Archive / Restore Dialog
+  'workspaces.archive.title': ['归档协作空间“{name}”？', 'Archive workspace "{name}"?'],
+  'workspaces.archive.desc': [
+    '归档后，该空间将立即进入只读锁定状态，所有写入与成员变更操作均会被服务端拒绝。',
+    'Archiving immediately locks this workspace in read-only mode. All write and membership changes will be blocked by the server.',
+  ],
+  'workspaces.archive.impactReadOnly': [
+    '空间内容变为只读，无法新增、编辑或删除数据与成员。',
+    'Workspace data and membership become read-only; no writes are permitted.',
+  ],
+  'workspaces.archive.impactVisibility': [
+    '普通成员与只读成员将默认不再看到此空间；所有者与管理员可通过“包含已归档空间”查找并随时恢复。',
+    'Members and Viewers will no longer see it in default lists; Owners and Admins can still find and restore it via "Include archived".',
+  ],
+  'workspaces.archive.defaultWarning': [
+    '这是当前组织的默认协作空间。归档默认空间被允许，但新成员或默认入口将不再自动进入该空间。',
+    'This is the organization default workspace. Archiving is allowed, but default entry fallback will no longer auto-select an archived workspace.',
+  ],
+  'workspaces.archive.activeWarning': [
+    '该空间正是您当前激活的工作空间。归档后，工作区页面将切换为只读横幅提示。',
+    'This is your currently active workspace. After archiving, workspace views will display a read-only banner.',
+  ],
+  'workspaces.archive.confirm': ['确认归档', 'Archive workspace'],
+  'workspaces.archive.archiving': ['归档中...', 'Archiving...'],
+  'workspaces.archive.successToast': [
+    '协作空间“{name}”已归档。',
+    'Workspace "{name}" archived.',
+  ],
+  'workspaces.restore.title': ['恢复协作空间“{name}”？', 'Restore workspace "{name}"?'],
+  'workspaces.restore.desc': [
+    '恢复后，该空间将重新变为活跃状态，恢复所有活跃成员的默认可见性与写入权限。',
+    'Restoring returns this workspace to Active status, re-enabling write operations and default visibility for all active members.',
+  ],
+  'workspaces.restore.confirm': ['确认恢复', 'Restore workspace'],
+  'workspaces.restore.restoring': ['恢复中...', 'Restoring...'],
+  'workspaces.restore.successToast': [
+    '协作空间“{name}”已恢复为活跃状态。',
+    'Workspace "{name}" restored to Active.',
+  ],
+
+  // Workspace Icons
+  'workspaces.icon.layers': ['层级', 'Layers'],
+  'workspaces.icon.rocket': ['火箭', 'Rocket'],
+  'workspaces.icon.folder': ['文件夹', 'Folder'],
+  'workspaces.icon.building-2': ['大楼', 'Building'],
+  'workspaces.icon.briefcase-business': ['公文包', 'Briefcase'],
+  'workspaces.icon.package': ['包裹', 'Package'],
+  'workspaces.icon.database': ['数据库', 'Database'],
+  'workspaces.icon.shield': ['盾牌', 'Shield'],
+  'workspaces.icon.book-open': ['文档', 'Book'],
+  'workspaces.icon.clipboard-list': ['清单', 'Checklist'],
+  'workspaces.icon.messages-square': ['讨论', 'Messages'],
+  'workspaces.icon.layout-template': ['布局', 'Template'],
+
+  // Workspace Members Page
+  'workspaces.members.title': ['空间成员管理', 'Workspace Members'],
+  'workspaces.members.breadcrumb': ['成员', 'Members'],
+  'workspaces.members.backToDirectory': ['返回协作空间列表', 'Back to Workspaces'],
+  'workspaces.members.activeOwners': ['{count} 名活跃所有者', '{count} active owners'],
+  'workspaces.members.addMember': ['添加成员', 'Add member'],
+  'workspaces.members.transferOwnership': ['转让所有权', 'Transfer ownership'],
+  'workspaces.members.scopeNoticeTitle': ['作用域隔离说明', 'Scope boundary'],
+  'workspaces.members.scopeNoticeDesc': [
+    '在此暂停或移除成员仅影响本协作空间，不会影响其组织成员资格或全局账号。如果某成员在组织层面被停用，其所有空间访问权限会被立即撤销，且重新加入组织后不会自动恢复。',
+    'Suspending or removing a member here only affects this workspace and does not modify their organization membership or global account. If a user is suspended at the organization level, their workspace access is revoked immediately and will not auto-restore upon rejoining.',
+  ],
+  'workspaces.members.searchPlaceholder': [
+    '按姓名或邮箱搜索空间成员...',
+    'Search members by name or email...',
+  ],
+  'workspaces.members.status.all': ['当前成员（正常/暂停）', 'Current (Active & Suspended)'],
+  'workspaces.members.status.active': ['正常', 'Active'],
+  'workspaces.members.status.suspended': ['已暂停', 'Suspended'],
+  'workspaces.members.status.removed': ['已移除', 'Removed'],
+  'workspaces.members.youBadge': ['我', 'You'],
+  'workspaces.members.col.member': ['成员', 'Member'],
+  'workspaces.members.col.role': ['空间角色', 'Role'],
+  'workspaces.members.col.status': ['状态', 'Status'],
+  'workspaces.members.col.joinedAt': ['加入时间', 'Joined'],
+  'workspaces.members.col.actions': ['操作', 'Actions'],
+  'workspaces.members.lastOwnerHint': [
+    '最后一位活跃所有者受保护，请先新增其他所有者或转让所有权。',
+    'Last active owner is protected. Assign another owner or transfer ownership first.',
+  ],
+  'workspaces.members.action.suspend': ['暂停', 'Suspend'],
+  'workspaces.members.action.reactivate': ['重新激活', 'Reactivate'],
+  'workspaces.members.action.remove': ['移除', 'Remove'],
+  'workspaces.members.action.readd': ['重新加入', 'Re-add'],
+  'workspaces.members.emptyTitle': ['暂无匹配的成员记录', 'No matching members'],
+  'workspaces.members.emptyDesc': [
+    '当前筛选条件下没有找到成员记录。',
+    'No workspace members match the current filters.',
+  ],
+  'workspaces.members.errorLoad': ['加载空间成员失败', 'Failed to load workspace members'],
+
+  // Add Member Dialog & Combobox
+  'workspaces.addMember.title': ['添加空间成员', 'Add workspace member'],
+  'workspaces.addMember.desc': [
+    '搜索当前组织下的活跃成员并为其分配协作空间角色。',
+    'Search active members of your current organization and assign a workspace role.',
+  ],
+  'workspaces.addMember.userLabel': ['选择组织成员', 'Select organization member'],
+  'workspaces.addMember.searchPlaceholder': [
+    '输入姓名或邮箱搜索组织成员...',
+    'Type name or email to search organization members...',
+  ],
+  'workspaces.addMember.noCandidates': [
+    '未找到匹配的活跃组织成员',
+    'No matching active organization members found',
+  ],
+  'workspaces.addMember.roleLabel': ['分配角色', 'Workspace role'],
+  'workspaces.addMember.adminRoleNote': [
+    '管理员可分配管理员、成员或只读成员角色；仅所有者可分配所有者角色。',
+    'Admins can assign Admin, Member, or Viewer roles; only Owners can assign Owner.',
+  ],
+  'workspaces.addMember.ownerProtectedNote': [
+    '该用户已是本空间所有者，管理员无权修改所有者角色。',
+    'This user is already a workspace Owner. Admins cannot modify an Owner.',
+  ],
+  'workspaces.addMember.pill.active': ['已是活跃成员（{role}）', 'Already active ({role})'],
+  'workspaces.addMember.pill.suspended': [
+    '已暂停 — 提交将重新激活',
+    'Suspended — will reactivate',
+  ],
+  'workspaces.addMember.pill.removed': [
+    '曾被移除 — 提交将重新加入',
+    'Previously removed — will re-add',
+  ],
+  'workspaces.addMember.submit': ['保存成员', 'Add / Update member'],
+  'workspaces.addMember.submitting': ['提交中...', 'Saving...'],
+  'workspaces.addMember.successToast': [
+    '已更新成员“{name}”的空间角色。',
+    'Updated workspace membership for "{name}".',
+  ],
+
+  // Member Action Confirmations
+  'workspaces.memberConfirm.roleUpdated': [
+    '已将“{name}”的角色更新为{role}。',
+    'Updated role for "{name}" to {role}.',
+  ],
+  'workspaces.memberConfirm.selfDemoteTitle': [
+    '确认降级自己的空间角色？',
+    'Confirm self-demotion?',
+  ],
+  'workspaces.memberConfirm.selfDemoteDesc': [
+    '您将把自己的角色从“{fromRole}”变更为“{toRole}”。变更立即生效，可能会减少您在此空间的管理权限。',
+    'You are changing your own role from "{fromRole}" to "{toRole}". This takes effect immediately and may reduce your management permissions in this workspace.',
+  ],
+  'workspaces.memberConfirm.suspendTitle': [
+    '暂停成员“{name}”？',
+    'Suspend member "{name}"?',
+  ],
+  'workspaces.memberConfirm.suspendDesc': [
+    '暂停后，该成员将无法访问本协作空间，直到由所有者或管理员重新激活。不会影响其组织成员资格。',
+    'Suspending revokes access to this workspace until reactivated by an Owner or Admin. Their organization membership is unaffected.',
+  ],
+  'workspaces.memberConfirm.suspendSelfWarning': [
+    '您正在暂停自己的空间成员资格，确认后您将立即失去本空间访问权。',
+    'You are suspending your own membership. You will immediately lose access to this workspace.',
+  ],
+  'workspaces.memberConfirm.suspendSuccess': [
+    '已暂停成员“{name}”。',
+    'Suspended "{name}".',
+  ],
+  'workspaces.memberConfirm.reactivateTitle': [
+    '重新激活成员“{name}”？',
+    'Reactivate member "{name}"?',
+  ],
+  'workspaces.memberConfirm.reactivateDesc': [
+    '重新激活后，该成员将恢复以“{role}”身份访问本协作空间。',
+    'Reactivating restores access to this workspace with the "{role}" role.',
+  ],
+  'workspaces.memberConfirm.reactivateSuccess': [
+    '已重新激活成员“{name}”。',
+    'Reactivated "{name}".',
+  ],
+  'workspaces.memberConfirm.removeTitle': [
+    '从协作空间移除“{name}”？',
+    'Remove "{name}" from workspace?',
+  ],
+  'workspaces.memberConfirm.removeDesc': [
+    '该操作将软移除此成员在本空间的成员资格，立即撤销访问权限；不会影响其组织账号，日后仍可重新添加。',
+    'This soft-removes the member from this workspace and immediately revokes access. Their organization account is unaffected and they can be re-added later.',
+  ],
+  'workspaces.memberConfirm.removeSelfWarning': [
+    '警告：您正在移除自己！确认后您将立即退出该协作空间，系统将清理该空间本地缓存并返回协作空间列表。',
+    'Warning: You are removing yourself! You will immediately lose access, local workspace cache will be purged, and you will be redirected to Workspaces.',
+  ],
+  'workspaces.memberConfirm.removeSuccess': [
+    '已移除成员“{name}”。',
+    'Removed "{name}" from workspace.',
+  ],
+
+  // Transfer Ownership Dialog
+  'workspaces.transfer.title': ['转让协作空间所有权', 'Transfer workspace ownership'],
+  'workspaces.transfer.desc': [
+    '选择一位当前空间的活跃成员作为新的所有者。',
+    'Choose an active member of this workspace to become the new Owner.',
+  ],
+  'workspaces.transfer.targetLabel': ['选择新所有者', 'Select new Owner'],
+  'workspaces.transfer.searchPlaceholder': [
+    '搜索本空间的活跃成员...',
+    'Search active workspace members...',
+  ],
+  'workspaces.transfer.noCandidates': [
+    '没有其他可转让的活跃空间成员，请先添加成员。',
+    'No other active workspace members available. Add a member first.',
+  ],
+  'workspaces.transfer.warningTitle': ['重要影响提示', 'Important ownership transfer notice'],
+  'workspaces.transfer.warningDesc': [
+    '转让完成后，所选成员将立即成为所有者，而您的空间角色将立即降级为管理员（Admin），且不再拥有转让所有权或管理其他所有者的权限。',
+    'Immediately upon transfer, the selected member becomes Owner and your role will be demoted to Admin. You will no longer be able to transfer ownership or manage Owners.',
+  ],
+  'workspaces.transfer.confirmCheckbox': [
+    '我已了解：确认转让后，我的角色将立即降级为管理员（Admin）',
+    'I understand that my role will be demoted to Admin immediately',
+  ],
+  'workspaces.transfer.submit': ['确认转让所有权', 'Transfer ownership'],
+  'workspaces.transfer.submitting': ['转让中...', 'Transferring...'],
+  'workspaces.transfer.successToast': [
+    '所有权已转让给“{name}”，您的角色已变更为管理员。',
+    'Ownership transferred to "{name}". Your role is now Admin.',
+  ],
+
+  // W2.2 Error code messages
+  'workspaces.error.SLUG_CONFLICT': [
+    '当前组织下已存在相同的空间标识，请更换其他标识。',
+    'A workspace with this slug already exists in your organization.',
+  ],
+  'workspaces.error.WORKSPACE_INACTIVE': [
+    '该协作空间已归档，当前仅支持只读浏览。您的输入已保留，已刷新最新空间状态。',
+    'This workspace is archived and read-only. Your draft was preserved and workspace state was refreshed.',
+  ],
+  'workspaces.error.LAST_OWNER_REQUIRED': [
+    '协作空间必须至少保留一名活跃的所有者。请先添加其他所有者或执行所有权转让。',
+    'A workspace must retain at least one active Owner. Assign another Owner or transfer ownership first.',
+  ],
+  'workspaces.error.WORKSPACE_MEMBER_NOT_FOUND': [
+    '未找到该空间成员记录，列表已尝试刷新。',
+    'Workspace member record was not found.',
+  ],
+  'workspaces.error.WORKSPACE_TRANSFER_SELF_NOT_ALLOWED': [
+    '新所有者必须是与您不同的其他活跃空间成员。',
+    'New owner must be a different active member of this workspace.',
+  ],
+  'workspaces.error.WORKSPACE_MEMBER_NOT_ACTIVE': [
+    '目标用户必须是本协作空间的活跃成员才能接收所有权。',
+    'Target user must be an active member of this workspace.',
+  ],
+  'workspaces.error.TARGET_TENANT_MEMBERSHIP_INACTIVE': [
+    '目标用户在当前组织中没有活跃的组织成员资格，无法添加或转让。',
+    'Target user does not have an active organization membership and cannot be added or promoted.',
+  ],
+  'workspaces.error.USER_FORBIDDEN': [
+    '您当前的空间角色没有权限执行此操作。',
+    'Your current workspace role does not have permission for this action.',
+  ],
+  'workspaces.error.CONTEXT_MISMATCH': [
+    '请求的协作空间上下文与目标路径不一致，请刷新页面后重试。',
+    'Workspace context header did not match the requested workspace. Please refresh and try again.',
+  ],
+  'workspaces.error.VALIDATION_ERROR': [
+    '提交的参数不符合校验要求，请检查输入后重试。',
+    'Submitted fields failed validation. Please review your input and try again.',
+  ],
+  'workspaces.error.NETWORK_ERROR': [
+    '网络请求失败，请检查网络连接后重试。',
+    'Network request failed. Check your connection and retry.',
+  ],
 }
 
 const LEGACY_TEXT_MAP: Record<string, string> = {

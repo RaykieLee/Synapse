@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 import sentry_sdk
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -99,6 +100,10 @@ ERROR_CODE_BY_MESSAGE = {
     "Workspace is archived": "WORKSPACE_INACTIVE",
     "Workspace must retain at least one active owner": "LAST_OWNER_REQUIRED",
     "Workspace slug already exists": "SLUG_CONFLICT",
+    "Workspace member not found": "WORKSPACE_MEMBER_NOT_FOUND",
+    "New owner must be a different active member": "WORKSPACE_TRANSFER_SELF_NOT_ALLOWED",
+    "Target user must be an active member of this workspace": "WORKSPACE_MEMBER_NOT_ACTIVE",
+    "Target user does not have an active tenant membership": "TARGET_TENANT_MEMBERSHIP_INACTIVE",
     "Not enough permissions": "ITEM_FORBIDDEN",
     "The user doesn't have enough privileges": "USER_FORBIDDEN",
     "Module is not installed": "MODULE_NOT_INSTALLED",
@@ -205,7 +210,7 @@ async def validation_exception_handler(
         status_code=422,
         code="VALIDATION_ERROR",
         message="Request validation failed",
-        details={"errors": exc.errors()},
+        details={"errors": jsonable_encoder(exc.errors())},
     )
 
 

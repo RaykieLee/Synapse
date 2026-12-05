@@ -15,9 +15,12 @@ from app.core.clock import get_datetime_utc
 from app.core.tenancy import get_active_tenant_membership
 from app.modules.access import evaluate_module_access
 from app.platform.core.identity_models import User
+from app.platform.core.tenancy_models import TenantMembership
 from app.platform.core.workspace_models import (
     Workspace,
     WorkspaceCreate,
+    WorkspaceMemberCandidatePublic,
+    WorkspaceMemberCandidatesPublic,
     WorkspaceMemberPublic,
     WorkspaceMembership,
     WorkspaceMembershipStatus,
@@ -189,6 +192,11 @@ def _build_workspace_public(
         settings_json=workspace.settings_json or {},
         my_role=my_role,
         member_count=_count_active_members(
+            session=session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.id,
+        ),
+        active_owner_count=_count_active_owners(
             session=session,
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.id,
@@ -506,6 +514,92 @@ def list_workspace_members(
     )
 
 
+@router.get(
+    "/{workspace_id}/member-candidates",
+    response_model=WorkspaceMemberCandidatesPublic,
+)
+def list_workspace_member_candidates(
+    *,
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+    workspace_id: uuid.UUID,
+    page: int = 1,
+    page_size: int = 20,
+    keyword: str | None = None,
+    x_workspace_id: OptionalWorkspaceHeader = None,
+) -> Any:
+    _ensure_header_matches_path(
+        x_workspace_id=x_workspace_id, workspace_id=workspace_id
+    )
+    page, page_size = normalize_pagination(page=page, page_size=page_size)
+    workspace, _ = _get_workspace_and_membership(
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        required_roles={WorkspaceRole.OWNER, WorkspaceRole.ADMIN},
+    )
+
+    filters = [
+        TenantMembership.tenant_id == tenant_context.tenant_id,
+        TenantMembership.is_active,
+        User.is_active,
+    ]
+    if keyword and keyword.strip():
+        escaped = _escape_like(keyword.strip())
+        pattern = f"%{escaped}%"
+        filters.append(
+            or_(
+                col(User.email).ilike(pattern, escape="\\"),
+                col(User.full_name).ilike(pattern, escape="\\"),
+            )
+        )
+
+    total = int(
+        session.exec(
+            select(func.count())
+            .select_from(User)
+            .join(TenantMembership, TenantMembership.user_id == User.id)
+            .where(*filters)
+        ).one()
+    )
+
+    rows = session.exec(
+        select(User, WorkspaceMembership)
+        .join(TenantMembership, TenantMembership.user_id == User.id)
+        .outerjoin(
+            WorkspaceMembership,
+            and_(
+                WorkspaceMembership.user_id == User.id,
+                WorkspaceMembership.workspace_id == workspace.id,
+                WorkspaceMembership.tenant_id == tenant_context.tenant_id,
+            ),
+        )
+        .where(*filters)
+        .order_by(col(User.email).asc(), col(User.id).asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    return WorkspaceMemberCandidatesPublic(
+        items=[
+            WorkspaceMemberCandidatePublic(
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                avatar_url=user.avatar_url,
+                existing_role=membership.role if membership is not None else None,
+                existing_status=membership.status if membership is not None else None,
+            )
+            for user, membership in rows
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
 @router.put("/{workspace_id}/members/{user_id}", response_model=WorkspaceMemberPublic)
 def upsert_workspace_member(
     *,
@@ -532,14 +626,20 @@ def upsert_workspace_member(
 
     target_user = session.get(User, user_id)
     if target_user is None or not target_user.is_active:
-        raise HTTPException(status_code=403, detail="Tenant membership is inactive")
+        raise HTTPException(
+            status_code=409,
+            detail="Target user does not have an active tenant membership",
+        )
     target_tenant_membership = get_active_tenant_membership(
         session=session,
         user_id=user_id,
         tenant_id=tenant_context.tenant_id,
     )
     if target_tenant_membership is None:
-        raise HTTPException(status_code=403, detail="Tenant membership is inactive")
+        raise HTTPException(
+            status_code=409,
+            detail="Target user does not have an active tenant membership",
+        )
 
     existing = session.exec(
         select(WorkspaceMembership).where(
@@ -703,7 +803,10 @@ def transfer_workspace_ownership(
 
     target_user = session.get(User, body.new_owner_user_id)
     if target_user is None or not target_user.is_active:
-        raise HTTPException(status_code=403, detail="Tenant membership is inactive")
+        raise HTTPException(
+            status_code=409,
+            detail="Target user does not have an active tenant membership",
+        )
     if (
         get_active_tenant_membership(
             session=session,
@@ -712,7 +815,10 @@ def transfer_workspace_ownership(
         )
         is None
     ):
-        raise HTTPException(status_code=403, detail="Tenant membership is inactive")
+        raise HTTPException(
+            status_code=409,
+            detail="Target user does not have an active tenant membership",
+        )
 
     target_membership = session.exec(
         select(WorkspaceMembership).where(

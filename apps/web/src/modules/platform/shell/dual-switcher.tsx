@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   Archive,
   Building2,
@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   Layers,
   Loader2,
+  Settings2,
   Star,
 } from 'lucide-react'
 import type { TenantMembershipPublic, WorkspacePublic } from '@/api/generated'
@@ -193,7 +194,9 @@ export function DualSwitcher({
 
     setWorkspaceId(workspace.id)
     if (actorId && tenantId) {
-      setRecentWorkspaceId(actorId, tenantId, workspace.id)
+      if (workspace.status !== 'archived') {
+        setRecentWorkspaceId(actorId, tenantId, workspace.id)
+      }
       if (oldWorkspaceId) {
         queryClient.removeQueries({
           queryKey: workspaceQueryPrefix(actorId, tenantId, oldWorkspaceId),
@@ -336,6 +339,21 @@ export function DualSwitcher({
     </ScrollArea>
   )
 
+  const workspaceSwitcherFooter = (
+    <div className='border-t p-1'>
+      <Button
+        asChild
+        variant='ghost'
+        className='min-h-11 w-full justify-start gap-2 px-2.5 text-sm font-normal'
+      >
+        <Link to='/workspaces' onClick={() => setWorkspaceOpen(false)}>
+          <Settings2 className='size-4 text-muted-foreground' aria-hidden='true' />
+          <span>{t('shell.manageWorkspaces')}</span>
+        </Link>
+      </Button>
+    </div>
+  )
+
   const tenantTrigger = (
     <Button
       type='button'
@@ -417,6 +435,7 @@ export function DualSwitcher({
                 <DialogTitle>{t('shell.selectWorkspace')}</DialogTitle>
               </DialogHeader>
               {workspaceListContent}
+              {workspaceSwitcherFooter}
             </DialogContent>
           </Dialog>
         </>
@@ -439,6 +458,7 @@ export function DualSwitcher({
                 {t('shell.selectWorkspace')}
               </p>
               {workspaceListContent}
+              {workspaceSwitcherFooter}
             </PopoverContent>
           </Popover>
         </>

@@ -1,13 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { PlaceholderRoutePage } from '@/modules/platform/shell/placeholder-route-page'
+import { WorkspaceDirectoryPage } from '@/modules/platform/workspaces/workspace-directory-page'
+import {
+  parseWorkspacesSearch,
+  type WorkspacesSearchParams,
+} from '@/modules/platform/workspaces/workspace-helpers'
 
 export const Route = createFileRoute('/_authenticated/workspaces/')({
-  component: () => (
-    <PlaceholderRoutePage
-      titleKey='menu.workspaces'
-      permissionCode='workspace:list'
-      scopeLabel='Tenant Scope'
-      waveLabel='Wave 2'
-    />
-  ),
+  validateSearch: (search: Record<string, unknown>): WorkspacesSearchParams =>
+    parseWorkspacesSearch(search),
+  component: WorkspacesIndexRouteComponent,
 })
+
+function WorkspacesIndexRouteComponent() {
+  const search = Route.useSearch()
+  return <WorkspaceDirectoryPage search={search} />
+}

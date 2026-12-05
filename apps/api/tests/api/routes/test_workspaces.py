@@ -246,14 +246,14 @@ def test_workspace_crud_members_last_owner_transfer_and_superuser_boundary(
         assert mismatch.status_code == 400
         assert mismatch.json()["code"] == "CONTEXT_MISMATCH"
 
-        # Cannot add user from another tenant -> 403 MEMBERSHIP_INACTIVE
+        # Cannot add user from another tenant -> 409 TARGET_TENANT_MEMBERSHIP_INACTIVE
         add_outsider = client.put(
             f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{outsider.id}",
             headers=owner_headers,
             json={"role": "member"},
         )
-        assert add_outsider.status_code == 403
-        assert add_outsider.json()["code"] == "MEMBERSHIP_INACTIVE"
+        assert add_outsider.status_code == 409
+        assert add_outsider.json()["code"] == "TARGET_TENANT_MEMBERSHIP_INACTIVE"
 
         # Cannot demote, suspend, or remove last active owner -> 409 LAST_OWNER_REQUIRED
         demote_last = client.put(
@@ -977,3 +977,310 @@ def test_bootstrap_default_plan_items_entitlement_and_workspace_item_count(
             headers=superuser_token_headers,
             json={"is_enabled": True if original_enabled is None else original_enabled},
         )
+
+
+def test_workspace_w2_2_gaps_g1_to_g5(
+    client: TestClient,
+    db: Session,
+) -> None:
+    owner_password = random_lower_string()
+    admin_password = random_lower_string()
+    member_password = random_lower_string()
+    candidate_password = random_lower_string()
+    inactive_password = random_lower_string()
+    outsider_password = random_lower_string()
+
+    # Non-superuser, non-system-admin users (do NOT have system:user:list)
+    owner = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=random_email(),
+            password=owner_password,
+            full_name="Workspace Owner",
+        ),
+    )
+    ws_admin = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=random_email(),
+            password=admin_password,
+            full_name="Workspace Admin",
+        ),
+    )
+    member = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=random_email(),
+            password=member_password,
+            full_name="Regular Member",
+        ),
+    )
+    candidate_tag = random_lower_string()[:8]
+    candidate = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=f"cand-{candidate_tag}@example.com",
+            password=candidate_password,
+            full_name=f"Candidate {candidate_tag}",
+        ),
+    )
+    inactive_tm_user = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=f"inact-{candidate_tag}@example.com",
+            password=inactive_password,
+            full_name=f"Inactive {candidate_tag}",
+        ),
+    )
+    outsider_tenant = Tenant(
+        code=f"g1-other-{random_lower_string()[:8]}",
+        name="Other Tenant G1",
+    )
+    db.add(outsider_tenant)
+    db.commit()
+    db.refresh(outsider_tenant)
+    outsider = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=f"out-{candidate_tag}@example.com",
+            password=outsider_password,
+            full_name=f"Outsider {candidate_tag}",
+        ),
+        tenant_id=outsider_tenant.id,
+    )
+
+    # Deactivate inactive_tm_user's TenantMembership in DEFAULT_TENANT_ID
+    inact_tm = db.exec(
+        select(TenantMembership).where(
+            TenantMembership.user_id == inactive_tm_user.id,
+            TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+        )
+    ).one()
+    inact_tm.is_active = False
+    db.add(inact_tm)
+    db.commit()
+
+    owner_headers = user_authentication_headers(
+        client=client, email=owner.email, password=owner_password
+    )
+    admin_headers = user_authentication_headers(
+        client=client, email=ws_admin.email, password=admin_password
+    )
+    member_headers = user_authentication_headers(
+        client=client, email=member.email, password=member_password
+    )
+
+    ws_id: uuid.UUID | None = None
+    try:
+        # G5: Whitespace-only name rejected on create (422 VALIDATION_ERROR)
+        blank_create = client.post(
+            f"{settings.API_V1_STR}/workspaces",
+            headers=owner_headers,
+            json={"slug": f"ws-g5-{random_lower_string()[:6]}", "name": "    "},
+        )
+        assert blank_create.status_code == 422
+        assert blank_create.json()["code"] == "VALIDATION_ERROR"
+
+        # Valid create trims surrounding whitespace and sets active_owner_count = 1 (G2)
+        slug = f"ws-g2-{random_lower_string()[:6]}"
+        created = client.post(
+            f"{settings.API_V1_STR}/workspaces",
+            headers=owner_headers,
+            json={"slug": slug, "name": "  Trimmed Space  "},
+        )
+        assert created.status_code == 200
+        ws_payload = created.json()
+        ws_id = uuid.UUID(ws_payload["id"])
+        assert ws_payload["name"] == "Trimmed Space"
+        assert ws_payload["active_owner_count"] == 1
+
+        ws_owner_headers = {**owner_headers, "X-Workspace-ID": str(ws_id)}
+        ws_admin_headers = {**admin_headers, "X-Workspace-ID": str(ws_id)}
+        ws_member_headers = {**member_headers, "X-Workspace-ID": str(ws_id)}
+
+        # G5: Whitespace-only name rejected on update (422 VALIDATION_ERROR)
+        blank_update = client.patch(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}",
+            headers=ws_owner_headers,
+            json={"name": "  \t  "},
+        )
+        assert blank_update.status_code == 422
+        assert blank_update.json()["code"] == "VALIDATION_ERROR"
+
+        # Add ws_admin as admin, member as member (then suspend member later)
+        assert (
+            client.put(
+                f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{ws_admin.id}",
+                headers=ws_owner_headers,
+                json={"role": "admin"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.put(
+                f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{member.id}",
+                headers=ws_owner_headers,
+                json={"role": "member"},
+            ).status_code
+            == 200
+        )
+
+        # G2: Promote ws_admin to second active owner -> active_owner_count == 2
+        assert (
+            client.put(
+                f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{ws_admin.id}",
+                headers=ws_owner_headers,
+                json={"role": "owner"},
+            ).status_code
+            == 200
+        )
+        detail_two = client.get(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}",
+            headers=ws_owner_headers,
+        )
+        assert detail_two.status_code == 200
+        assert detail_two.json()["active_owner_count"] == 2
+
+        list_resp = client.get(
+            f"{settings.API_V1_STR}/workspaces",
+            headers=owner_headers,
+            params={"keyword": slug},
+        )
+        assert list_resp.status_code == 200
+        assert list_resp.json()["items"][0]["active_owner_count"] == 2
+
+        # Demote ws_admin back to admin -> active_owner_count == 1
+        assert (
+            client.put(
+                f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{ws_admin.id}",
+                headers=ws_owner_headers,
+                json={"role": "admin"},
+            ).status_code
+            == 200
+        )
+        detail_one = client.get(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}",
+            headers=ws_owner_headers,
+        )
+        assert detail_one.status_code == 200
+        assert detail_one.json()["active_owner_count"] == 1
+
+        # G1: Non-system-admin owner & admin can search member-candidates without system:user:list
+        owner_sys_users = client.get(
+            f"{settings.API_V1_STR}/users",
+            headers=owner_headers,
+        )
+        assert owner_sys_users.status_code == 403
+
+        cands_resp = client.get(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/member-candidates",
+            headers=ws_owner_headers,
+            params={"keyword": candidate_tag},
+        )
+        assert cands_resp.status_code == 200
+        cands_data = cands_resp.json()
+        cand_ids = {item["user_id"] for item in cands_data["items"]}
+        assert str(candidate.id) in cand_ids
+        assert str(inactive_tm_user.id) not in cand_ids
+        assert str(outsider.id) not in cand_ids
+        cand_entry = next(
+            item for item in cands_data["items"] if item["user_id"] == str(candidate.id)
+        )
+        assert cand_entry["email"] == candidate.email
+        assert cand_entry["full_name"] == candidate.full_name
+        assert cand_entry["existing_role"] is None
+        assert cand_entry["existing_status"] is None
+
+        # Existing member shows existing_role and existing_status in candidates
+        member_cand = client.get(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/member-candidates",
+            headers=ws_admin_headers,
+            params={"keyword": member.email},
+        )
+        assert member_cand.status_code == 200
+        assert member_cand.json()["items"][0]["existing_role"] == "member"
+        assert member_cand.json()["items"][0]["existing_status"] == "active"
+
+        # Regular member cannot list member-candidates -> 403 USER_FORBIDDEN
+        member_forbidden = client.get(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/member-candidates",
+            headers=ws_member_headers,
+        )
+        assert member_forbidden.status_code == 403
+        assert member_forbidden.json()["code"] == "USER_FORBIDDEN"
+
+        # G3: Removing non-member -> 404 WORKSPACE_MEMBER_NOT_FOUND
+        remove_missing = client.delete(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{candidate.id}",
+            headers=ws_owner_headers,
+        )
+        assert remove_missing.status_code == 404
+        assert remove_missing.json()["code"] == "WORKSPACE_MEMBER_NOT_FOUND"
+
+        # G3: Transferring ownership to self -> 400 WORKSPACE_TRANSFER_SELF_NOT_ALLOWED
+        transfer_self = client.post(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/transfer-ownership",
+            headers=ws_owner_headers,
+            json={"new_owner_user_id": str(owner.id)},
+        )
+        assert transfer_self.status_code == 400
+        assert transfer_self.json()["code"] == "WORKSPACE_TRANSFER_SELF_NOT_ALLOWED"
+
+        # G3: Transferring ownership to non-member in same tenant -> 400 WORKSPACE_MEMBER_NOT_ACTIVE
+        transfer_non_member = client.post(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/transfer-ownership",
+            headers=ws_owner_headers,
+            json={"new_owner_user_id": str(candidate.id)},
+        )
+        assert transfer_non_member.status_code == 400
+        assert transfer_non_member.json()["code"] == "WORKSPACE_MEMBER_NOT_ACTIVE"
+
+        # G4: Adding or transferring to inactive-tenant-membership target -> 409 TARGET_TENANT_MEMBERSHIP_INACTIVE
+        add_inactive = client.put(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/members/{inactive_tm_user.id}",
+            headers=ws_owner_headers,
+            json={"role": "member"},
+        )
+        assert add_inactive.status_code == 409
+        assert add_inactive.json()["code"] == "TARGET_TENANT_MEMBERSHIP_INACTIVE"
+
+        transfer_inactive = client.post(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/transfer-ownership",
+            headers=ws_owner_headers,
+            json={"new_owner_user_id": str(inactive_tm_user.id)},
+        )
+        assert transfer_inactive.status_code == 409
+        assert transfer_inactive.json()["code"] == "TARGET_TENANT_MEMBERSHIP_INACTIVE"
+
+        # Transfer ownership succeeds and preserves active_owner_count == 1
+        transfer_ok = client.post(
+            f"{settings.API_V1_STR}/workspaces/{ws_id}/transfer-ownership",
+            headers=ws_owner_headers,
+            json={"new_owner_user_id": str(ws_admin.id)},
+        )
+        assert transfer_ok.status_code == 200
+        assert transfer_ok.json()["my_role"] == "admin"
+        assert transfer_ok.json()["active_owner_count"] == 1
+    finally:
+        if ws_id is not None:
+            with PlatformTenantUnitOfWork(db, DEFAULT_TENANT_ID, privileged=True):
+                ws_row = db.get(Workspace, ws_id)
+                if ws_row is not None:
+                    db.delete(ws_row)
+                    db.commit()
+        for uid in (
+            owner.id,
+            ws_admin.id,
+            member.id,
+            candidate.id,
+            inactive_tm_user.id,
+            outsider.id,
+        ):
+            u = db.get(User, uid)
+            if u is not None:
+                db.delete(u)
+        db.commit()
+        ot = db.get(Tenant, outsider_tenant.id)
+        if ot is not None:
+            db.delete(ot)
+            db.commit()
