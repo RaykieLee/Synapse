@@ -36,6 +36,7 @@ from app.core.security import get_password_hash, verify_password
 from app.models import Message
 from app.modules.outbox import enqueue_event
 from app.modules.platform_events import UserAnonymizedV1, UserArchivedV1
+from app.platform.bootstrap_rbac import revoke_user_workspace_memberships
 from app.platform.core.authorization_models import (
     Department,
     Post,
@@ -64,6 +65,7 @@ from app.platform.core.identity_models import (
     UserUpdateMe,
 )
 from app.platform.core.tenancy_models import TenantMembership
+from app.platform.core.workspace_models import WorkspaceMembershipStatus
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -393,6 +395,20 @@ def update_user_me(
                 status_code=409, detail="User with this email already exists"
             )
     user_data = user_in.model_dump(exclude_unset=True)
+    if "mobile" in user_data:
+        normalized_mobile = (
+            user_data["mobile"].strip() if user_data["mobile"] else None
+        )
+        if normalized_mobile:
+            existing_mobile_user = crud.get_user_by_mobile(
+                session=session, mobile=normalized_mobile
+            )
+            if existing_mobile_user and existing_mobile_user.id != current_user.id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="User with this mobile already exists",
+                )
+        user_data["mobile"] = normalized_mobile
     current_user.sqlmodel_update(user_data)
     current_user.updated_at = get_datetime_utc()
     session.add(current_user)
@@ -1110,6 +1126,15 @@ def update_user(
         membership.department_id = None
         session.add(membership)
 
+    if user_in.is_active is False:
+        revoke_user_workspace_memberships(
+            session=session,
+            tenant_id=tenant_context.tenant_id,
+            user_id=db_user.id,
+            status=WorkspaceMembershipStatus.SUSPENDED,
+        )
+        crud.revoke_user_sessions(session=session, user_id=db_user.id)
+
     db_user = crud.update_user(session=session, db_user=db_user, user_in=user_in)
     if user_in.is_superuser is not None:
         redis_cache.bump_namespace(CacheNamespace.RBAC)
@@ -1172,6 +1197,12 @@ def delete_user(
     membership.is_active = False
     membership.is_default = False
     session.add(membership)
+    revoke_user_workspace_memberships(
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+        user_id=user.id,
+        status=WorkspaceMembershipStatus.REMOVED,
+    )
     if memberships_count > 1:
         if was_default:
             next_membership = session.exec(
@@ -1240,6 +1271,13 @@ def anonymize_user(
     user.anonymized_at = now
     user.updated_at = now
     session.add(user)
+    revoke_user_workspace_memberships(
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+        user_id=user.id,
+        status=WorkspaceMembershipStatus.REMOVED,
+    )
+    crud.revoke_user_sessions(session=session, user_id=user.id)
     enqueue_event(
         session=session,
         module_code="platform",

@@ -19,6 +19,7 @@ from app.platform.bootstrap_rbac import (
     bind_role_menus,
     bind_user_role,
     ensure_default_tenant_plan_menus,
+    ensure_default_workspace,
     ensure_department,
     ensure_role,
     ensure_tenant_membership,
@@ -246,7 +247,8 @@ def _seed_system_data(*, session: Session, superuser: User, tenant: Tenant) -> N
             if menu.permission_code
             and (
                 menu.permission_code.startswith("system:")
-                or menu.permission_code in {"dashboard:view", "personal:message:list"}
+                or menu.permission_code
+                in {"dashboard:view", "personal:message:list", "workspace:list"}
             )
             or menu.type == "directory"
         ],
@@ -260,6 +262,7 @@ def _seed_system_data(*, session: Session, superuser: User, tenant: Tenant) -> N
             if menu.permission_code
             in {
                 "dashboard:view",
+                "workspace:list",
                 "personal:message:list",
                 "business:item:list",
                 "business:item:create",
@@ -269,4 +272,13 @@ def _seed_system_data(*, session: Session, superuser: User, tenant: Tenant) -> N
         ],
     )
     bind_user_role(session=session, user=superuser, role=super_admin)
+    template = session.get(
+        TenantInitializationTemplate, tenant.initialization_template_id
+    )
+    if template is None or template.seed_default_workspace:
+        ensure_default_workspace(
+            session=session,
+            tenant=tenant,
+            owners=[superuser],
+        )
     session.commit()

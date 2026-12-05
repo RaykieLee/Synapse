@@ -1,7 +1,10 @@
 """Tenant RBAC, membership, and default role bootstrap service."""
 
-from sqlmodel import Session, delete, select
+import uuid
 
+from sqlmodel import Session, delete, or_, select
+
+from app.core.clock import get_datetime_utc
 from app.platform.bootstrap_configuration import (
     seed_dictionaries,
     seed_mail_accounts,
@@ -26,6 +29,13 @@ from app.platform.core.tenancy_models import (
     TenantMembership,
     TenantPlan,
     TenantPlanMenu,
+)
+from app.platform.core.workspace_models import (
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceMembershipStatus,
+    WorkspaceRole,
+    WorkspaceStatus,
 )
 from app.platform.tenant_uow import PlatformTenantUnitOfWork
 
@@ -56,6 +66,87 @@ def ensure_tenant_membership(
     session.add(membership)
     session.flush()
     return membership
+
+
+def ensure_default_workspace(
+    *,
+    session: Session,
+    tenant: Tenant,
+    owners: list[User] | None = None,
+) -> Workspace:
+    workspace = session.exec(
+        select(Workspace).where(
+            Workspace.tenant_id == tenant.id,
+            or_(Workspace.is_default, Workspace.slug == "default"),
+        )
+    ).first()
+    owner_list = [user for user in (owners or []) if user is not None]
+    if workspace is None:
+        workspace = Workspace(
+            tenant_id=tenant.id,
+            slug="default",
+            name="默认空间",
+            status=WorkspaceStatus.ACTIVE,
+            is_default=True,
+            created_by=owner_list[0].id if owner_list else None,
+        )
+        session.add(workspace)
+        session.flush()
+
+    for owner in owner_list:
+        membership = session.exec(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == workspace.id,
+                WorkspaceMembership.user_id == owner.id,
+            )
+        ).first()
+        if membership is None:
+            session.add(
+                WorkspaceMembership(
+                    tenant_id=tenant.id,
+                    workspace_id=workspace.id,
+                    user_id=owner.id,
+                    role=WorkspaceRole.OWNER,
+                    status=WorkspaceMembershipStatus.ACTIVE,
+                )
+            )
+    session.flush()
+    return workspace
+
+
+def revoke_user_workspace_memberships(
+    *,
+    session: Session,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    status: WorkspaceMembershipStatus = WorkspaceMembershipStatus.REMOVED,
+) -> None:
+    now = get_datetime_utc()
+
+    def _revoke() -> None:
+        memberships = session.exec(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.tenant_id == tenant_id,
+                WorkspaceMembership.user_id == user_id,
+                WorkspaceMembership.status != WorkspaceMembershipStatus.REMOVED,
+            )
+        ).all()
+        for membership in memberships:
+            if (
+                status == WorkspaceMembershipStatus.SUSPENDED
+                and membership.status != WorkspaceMembershipStatus.ACTIVE
+            ):
+                continue
+            membership.status = status
+            membership.updated_at = now
+            session.add(membership)
+
+    if session.info.get("platform_tenant_id") == tenant_id:
+        _revoke()
+    else:
+        with PlatformTenantUnitOfWork(session, tenant_id, privileged=True):
+            _revoke()
+            session.flush()
 
 def ensure_default_tenant_plan_menus(
     *, session: Session, plan: TenantPlan | None, menus: list[Menu]
@@ -242,7 +333,8 @@ def _provision_tenant_roles(
             if menu.permission_code
             and (
                 menu.permission_code.startswith("system:")
-                or menu.permission_code in {"dashboard:view", "personal:message:list"}
+                or menu.permission_code
+                in {"dashboard:view", "personal:message:list", "workspace:list"}
             )
             or menu.type == "directory"
         ],
@@ -256,6 +348,7 @@ def _provision_tenant_roles(
             if menu.permission_code
             in {
                 "dashboard:view",
+                "workspace:list",
                 "personal:message:list",
                 "business:item:list",
                 "business:item:create",
@@ -276,6 +369,8 @@ def _provision_tenant_roles(
             membership.department_id = default_department.id
             session.add(membership)
         bind_user_role(session=session, user=tenant_owner, role=super_admin)
+    if template.seed_default_workspace:
+        ensure_default_workspace(session=session, tenant=tenant, owners=owners)
     return super_admin, admin, default_user
 
 

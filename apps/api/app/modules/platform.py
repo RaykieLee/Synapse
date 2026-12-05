@@ -15,6 +15,7 @@ from app.api.routes import (
     tenants,
     users,
     utils,
+    workspaces,
 )
 from app.api.routes import settings as system_settings
 from app.modules.contracts import EventContract, MigrationSpec, ModuleDefinition
@@ -45,6 +46,7 @@ definition = ModuleDefinition(
         oauth2.router,
         social.router,
         tenants.router,
+        workspaces.router,
         modules.router,
     ),
     api_prefix="/api/v1/platform",

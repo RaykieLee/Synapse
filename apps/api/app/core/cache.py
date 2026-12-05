@@ -20,6 +20,7 @@ class CacheNamespace:
     LOGIN_RATE_LIMIT = "login-rate-limit"
     LOGIN_CAPTCHA = "login-captcha"
     LOGIN_SLIDER_CAPTCHA = "login-slider-captcha"
+    LOGIN_MFA_CHALLENGE = "login-mfa-challenge"
     SMS_VERIFICATION = "sms-verification"
     QR_CODE_LOGIN = "qr-code-login"
 

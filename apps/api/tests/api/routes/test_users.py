@@ -545,7 +545,8 @@ def test_update_password_me_revokes_existing_session(
         f"{settings.API_V1_STR}/users/me",
         headers=headers,
     )
-    assert rejected_response.status_code == 403
+    assert rejected_response.status_code == 401
+    assert rejected_response.json()["code"] == "AUTH_TOKEN_INVALID"
 
 
 def test_update_password_me_incorrect_password(

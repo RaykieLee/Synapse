@@ -37,16 +37,25 @@ def ensure_menu(
             "parent_id": parent_id,
             "route_path": route_path,
             "route_name": route_name,
-            "component": component,
             "icon": icon,
             "sort": sort,
             "is_visible": is_visible,
             "is_active": is_active,
         }.items():
-            if value is not None and getattr(menu, field) != value:
+            if (value is not None or field == "parent_id") and getattr(
+                menu, field
+            ) != value:
                 setattr(menu, field, value)
                 changed = True
+        if component is not None:
+            if menu.component != component:
+                menu.component = component
+                changed = True
+        elif (menu.component or "").endswith(".vue"):
+            menu.component = None
+            changed = True
         if changed:
+            menu.updated_at = get_datetime_utc()
             session.add(menu)
             session.flush()
         return menu
@@ -77,10 +86,29 @@ def seed_menus(*, session: Session) -> list[Menu]:
         type="menu",
         route_path="/dashboard",
         route_name="Dashboard",
-        component="#/views/dashboard/analytics/index.vue",
         icon="lucide:layout-dashboard",
         permission_code="dashboard:view",
         sort=0,
+    )
+    profile = ensure_menu(
+        session=session,
+        title="menu.profile",
+        type="menu",
+        route_path="/profile",
+        route_name="Profile",
+        icon="lucide:user-circle",
+        is_visible=False,
+        sort=2,
+    )
+    workspaces = ensure_menu(
+        session=session,
+        title="menu.workspaces",
+        type="menu",
+        route_path="/workspaces",
+        route_name="Workspaces",
+        icon="lucide:layers",
+        permission_code="workspace:list",
+        sort=5,
     )
     system = ensure_menu(
         session=session,
@@ -91,22 +119,41 @@ def seed_menus(*, session: Session) -> list[Menu]:
         icon="lucide:settings",
         sort=10,
     )
+    migrate_directory_menu(
+        session=session,
+        parent=None,
+        route_name="SystemTenantCenter",
+        legacy_paths=("/system/tenant-center",),
+        target_path="/tenants",
+        target_route_name="Tenants",
+        sort=12,
+    )
     tenant_center = ensure_menu(
         session=session,
         title="menu.systemTenantCenter",
         type="directory",
-        parent_id=system.id,
-        route_path="/system/tenant-center",
-        route_name="SystemTenantCenter",
+        parent_id=None,
+        route_path="/tenants",
+        route_name="Tenants",
         icon="lucide:building",
-        sort=5,
+        sort=12,
     )
-    basic_settings = ensure_menu(
+    migrate_directory_menu(
+        session=session,
+        parent=None,
+        route_name="BasicSettings",
+        legacy_paths=("/basic-settings",),
+        target_path="/infra",
+        target_route_name="Infrastructure",
+        sort=15,
+    )
+    infra = ensure_menu(
         session=session,
         title="menu.infrastructure",
         type="directory",
-        route_path="/basic-settings",
-        route_name="BasicSettings",
+        parent_id=None,
+        route_path="/infra",
+        route_name="Infrastructure",
         icon="lucide:settings-2",
         sort=15,
     )
@@ -115,9 +162,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.systemTenants",
         type="menu",
         parent_id=tenant_center.id,
-        route_path="/system/tenants",
+        route_path="/tenants/list",
         route_name="SystemTenants",
-        component="#/views/system/tenants/index.vue",
         icon="lucide:building-2",
         permission_code="platform:tenant:list",
         sort=10,
@@ -127,9 +173,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.systemTenantPlans",
         type="menu",
         parent_id=tenant_center.id,
-        route_path="/system/tenant-plans",
+        route_path="/tenants/plans",
         route_name="SystemTenantPlans",
-        component="#/views/system/tenant-plans/index.vue",
         icon="lucide:package",
         permission_code="platform:plan:list",
         sort=20,
@@ -139,9 +184,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.systemTenantTemplates",
         type="menu",
         parent_id=tenant_center.id,
-        route_path="/system/tenant-templates",
+        route_path="/tenants/templates",
         route_name="SystemTenantTemplates",
-        component="#/views/system/tenant-templates/index.vue",
         icon="lucide:layout-template",
         permission_code="platform:template:list",
         sort=30,
@@ -153,7 +197,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/users",
         route_name="SystemUsers",
-        component="#/views/system/users/index.vue",
         icon="lucide:users",
         permission_code="system:user:list",
         sort=10,
@@ -165,7 +208,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/roles",
         route_name="SystemRoles",
-        component="#/views/system/roles/index.vue",
         icon="lucide:shield-check",
         permission_code="system:role:list",
         sort=20,
@@ -177,7 +219,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/menus",
         route_name="SystemMenus",
-        component="#/views/system/menus/index.vue",
         icon="lucide:menu",
         permission_code="system:menu:list",
         sort=30,
@@ -189,7 +230,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/departments",
         route_name="SystemDepartments",
-        component="#/views/system/departments/index.vue",
         icon="lucide:building-2",
         permission_code="system:department:list",
         sort=40,
@@ -201,7 +241,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/posts",
         route_name="SystemPosts",
-        component="#/views/system/posts/index.vue",
         icon="lucide:briefcase-business",
         permission_code="system:post:list",
         sort=50,
@@ -213,7 +252,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=system.id,
         route_path="/system/dictionaries",
         route_name="SystemDictionaries",
-        component="#/views/system/dictionaries/index.vue",
         icon="lucide:book-open",
         permission_code="system:dict:list",
         sort=60,
@@ -222,10 +260,9 @@ def seed_menus(*, session: Session) -> list[Menu]:
         session=session,
         title="menu.systemSettings",
         type="menu",
-        parent_id=basic_settings.id,
-        route_path="/basic-settings/settings",
+        parent_id=infra.id,
+        route_path="/infra/settings",
         route_name="SystemSettings",
-        component="#/views/system/settings/index.vue",
         icon="lucide:sliders-horizontal",
         permission_code="system:setting:list",
         sort=10,
@@ -247,7 +284,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=oauth2.id,
         route_path="/system/oauth2/clients",
         route_name="OAuth2Clients",
-        component="#/views/oauth2/clients/index.vue",
         icon="lucide:hard-drive",
         permission_code="system:oauth2-client:list",
         sort=10,
@@ -259,7 +295,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=oauth2.id,
         route_path="/system/oauth2/tokens",
         route_name="OAuth2Tokens",
-        component="#/views/oauth2/tokens/index.vue",
         icon="lucide:key-round",
         permission_code="system:oauth2-token:list",
         sort=20,
@@ -281,7 +316,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=social.id,
         route_path="/system/social/clients",
         route_name="SocialClients",
-        component="#/views/social/clients/index.vue",
         icon="lucide:settings-2",
         permission_code="system:social-client:list",
         sort=10,
@@ -293,37 +327,35 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=social.id,
         route_path="/system/social/users",
         route_name="SocialUsers",
-        component="#/views/social/users/index.vue",
         icon="lucide:users-round",
         permission_code="system:social-user:list",
         sort=20,
     )
     migrate_directory_menu(
         session=session,
-        parent=system,
+        parent=None,
         route_name="Logs",
-        legacy_paths=("/logs",),
-        target_path="/system/logs",
-        sort=90,
+        legacy_paths=("/system/logs",),
+        target_path="/logs",
+        sort=18,
     )
     logs = ensure_menu(
         session=session,
         title="menu.logs",
         type="directory",
-        parent_id=system.id,
-        route_path="/system/logs",
+        parent_id=None,
+        route_path="/logs",
         route_name="Logs",
         icon="lucide:clipboard-list",
-        sort=90,
+        sort=18,
     )
     login_logs = ensure_menu(
         session=session,
         title="menu.loginLogs",
         type="menu",
         parent_id=logs.id,
-        route_path="/system/logs/login",
+        route_path="/logs/login",
         route_name="LoginLogs",
-        component="#/views/logs/login/index.vue",
         icon="lucide:log-in",
         permission_code="system:login-log:list",
         sort=10,
@@ -333,27 +365,26 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.operationLogs",
         type="menu",
         parent_id=logs.id,
-        route_path="/system/logs/operation",
+        route_path="/logs/operation",
         route_name="OperationLogs",
-        component="#/views/logs/operation/index.vue",
         icon="lucide:history",
         permission_code="system:operation-log:list",
         sort=20,
     )
     migrate_directory_menu(
         session=session,
-        parent=basic_settings,
+        parent=infra,
         route_name="Files",
-        legacy_paths=("/files", "/system/files"),
-        target_path="/basic-settings/files",
+        legacy_paths=("/files", "/system/files", "/basic-settings/files"),
+        target_path="/infra/files",
         sort=20,
     )
     files = ensure_menu(
         session=session,
         title="menu.files",
         type="directory",
-        parent_id=basic_settings.id,
-        route_path="/basic-settings/files",
+        parent_id=infra.id,
+        route_path="/infra/files",
         route_name="Files",
         icon="lucide:folder",
         sort=20,
@@ -368,9 +399,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.fileChannels",
         type="menu",
         parent_id=files.id,
-        route_path="/basic-settings/files/channels",
+        route_path="/infra/files/channels",
         route_name="FileChannels",
-        component="#/views/files/channels/index.vue",
         icon="lucide:database",
         permission_code="system:file:channel:list",
         sort=10,
@@ -380,9 +410,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.fileConfig",
         type="menu",
         parent_id=files.id,
-        route_path="/basic-settings/files/config",
+        route_path="/infra/files/config",
         route_name="FileConfig",
-        component="#/views/files/config/index.vue",
         icon="lucide:settings-2",
         permission_code="system:file:config:list",
         sort=20,
@@ -392,9 +421,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         title="menu.fileList",
         type="menu",
         parent_id=files.id,
-        route_path="/basic-settings/files/list",
+        route_path="/infra/files/list",
         route_name="FileList",
-        component="#/views/files/index.vue",
         icon="lucide:files",
         permission_code="system:file:list",
         sort=30,
@@ -416,7 +444,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=message_center.id,
         route_path="/system/message-center/notices",
         route_name="Notices",
-        component="#/views/notices/index.vue",
         icon="lucide:megaphone",
         permission_code="system:notice:list",
         sort=10,
@@ -428,7 +455,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=message_center.id,
         route_path="/system/message-center/messages",
         route_name="Messages",
-        component="#/views/messages/index.vue",
         icon="lucide:mail",
         permission_code="personal:message:list",
         sort=20,
@@ -440,7 +466,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=message_center.id,
         route_path="/system/message-center/site-messages",
         route_name="SiteMessages",
-        component="#/views/_core/router-view.vue",
         icon="lucide:inbox",
         sort=30,
     )
@@ -451,7 +476,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=site_messages.id,
         route_path="/system/message-center/site-messages/templates",
         route_name="SiteMessageTemplates",
-        component="#/views/site-messages/templates/index.vue",
         icon="lucide:archive",
         permission_code="system:site-message-template:list",
         sort=10,
@@ -463,7 +487,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=site_messages.id,
         route_path="/system/message-center/site-messages/list",
         route_name="SiteMessageList",
-        component="#/views/site-messages/messages/index.vue",
         icon="lucide:edit-3",
         permission_code="system:site-message:list",
         sort=20,
@@ -475,7 +498,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=message_center.id,
         route_path="/system/message-center/sms",
         route_name="Sms",
-        component="#/views/_core/router-view.vue",
         icon="lucide:message-square-more",
         sort=40,
     )
@@ -486,7 +508,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=sms.id,
         route_path="/system/message-center/sms/channels",
         route_name="SmsChannels",
-        component="#/views/sms/channels/index.vue",
         icon="lucide:messages-square",
         permission_code="system:sms-channel:list",
         sort=10,
@@ -498,7 +519,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=sms.id,
         route_path="/system/message-center/sms/templates",
         route_name="SmsTemplates",
-        component="#/views/sms/templates/index.vue",
         icon="lucide:scroll-text",
         permission_code="system:sms-template:list",
         sort=20,
@@ -510,7 +530,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=sms.id,
         route_path="/system/message-center/sms/logs",
         route_name="SmsLogs",
-        component="#/views/sms/logs/index.vue",
         icon="lucide:send",
         permission_code="system:sms-log:list",
         sort=30,
@@ -522,7 +541,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=message_center.id,
         route_path="/system/message-center/mail",
         route_name="Mail",
-        component="#/views/_core/router-view.vue",
         icon="lucide:mail",
         sort=50,
     )
@@ -533,7 +551,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=mail.id,
         route_path="/system/message-center/mail/accounts",
         route_name="MailAccounts",
-        component="#/views/mail/accounts/index.vue",
         icon="lucide:mail-check",
         permission_code="system:mail-account:list",
         sort=10,
@@ -545,7 +562,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=mail.id,
         route_path="/system/message-center/mail/templates",
         route_name="MailTemplates",
-        component="#/views/mail/templates/index.vue",
         icon="lucide:scroll-text",
         permission_code="system:mail-template:list",
         sort=20,
@@ -557,7 +573,6 @@ def seed_menus(*, session: Session) -> list[Menu]:
         parent_id=mail.id,
         route_path="/system/message-center/mail/logs",
         route_name="MailLogs",
-        component="#/views/mail/logs/index.vue",
         icon="lucide:send",
         permission_code="system:mail-log:list",
         sort=30,
@@ -566,9 +581,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         session=session,
         title="menu.items",
         type="menu",
-        route_path="/items",
+        route_path="/w/:workspaceId/items",
         route_name="Items",
-        component="#/modules/items/views/index.vue",
         icon="lucide:list-todo",
         permission_code="business:item:list",
         sort=20,
@@ -685,9 +699,11 @@ def seed_menus(*, session: Session) -> list[Menu]:
     ]
     return [
         dashboard,
+        profile,
+        workspaces,
         system,
         tenant_center,
-        basic_settings,
+        infra,
         tenants,
         tenant_plans,
         tenant_templates,
@@ -782,11 +798,12 @@ def remove_obsolete_menus(*, session: Session) -> None:
 def migrate_directory_menu(
     *,
     session: Session,
-    parent: Menu,
+    parent: Menu | None,
     route_name: str,
     legacy_paths: tuple[str, ...],
     target_path: str,
     sort: int,
+    target_route_name: str | None = None,
 ) -> None:
     legacy_menu = session.exec(
         select(Menu).where(
@@ -801,8 +818,10 @@ def migrate_directory_menu(
         select(Menu).where(Menu.route_path == target_path)
     ).first()
     if not target_menu:
-        legacy_menu.parent_id = parent.id
+        legacy_menu.parent_id = parent.id if parent is not None else None
         legacy_menu.route_path = target_path
+        if target_route_name is not None:
+            legacy_menu.route_name = target_route_name
         legacy_menu.sort = sort
         legacy_menu.updated_at = get_datetime_utc()
         session.add(legacy_menu)

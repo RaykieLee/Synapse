@@ -1,9 +1,10 @@
 import uuid
 from collections.abc import Generator
+from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
@@ -23,6 +24,14 @@ from app.models import TokenPayload
 from app.modules.access import evaluate_module_access
 from app.platform.core.authorization_models import Menu, Role, RoleMenu, UserRole
 from app.platform.core.identity_models import User, UserSession
+from app.platform.core.tenancy_models import TenantMembership
+from app.platform.core.workspace_models import (
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceMembershipStatus,
+    WorkspaceRole,
+    WorkspaceStatus,
+)
 from app.platform.tenant_uow import activate_platform_tenant_scope
 
 reusable_oauth2 = OAuth2PasswordBearer(
@@ -32,6 +41,18 @@ optional_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token",
     auto_error=False,
 )
+
+UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
+
+
+@dataclass(frozen=True)
+class WorkspaceContext:
+    tenant_id: uuid.UUID
+    workspace_id: uuid.UUID
+    workspace_slug: str
+    workspace_status: WorkspaceStatus
+    user_id: uuid.UUID
+    workspace_role: WorkspaceRole
 
 
 def get_db() -> Generator[Session]:
@@ -52,8 +73,9 @@ def get_token_payload(token: TokenDep) -> TokenPayload:
         return TokenPayload(**payload)
     except InvalidTokenError, ValidationError:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
         )
 
 
@@ -67,8 +89,9 @@ def get_current_user(session: SessionDep, token_data: CurrentTokenPayload) -> Us
 def get_user_from_token_payload(*, session: Session, token_data: TokenPayload) -> User:
     if not token_data.sub or not token_data.jti or token_data.tenant_id is None:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
         )
     activate_platform_tenant_scope(session, token_data.tenant_id)
     user = session.get(User, token_data.sub)
@@ -88,8 +111,9 @@ def get_user_from_token_payload(*, session: Session, token_data: TokenPayload) -
     ).first()
     if not user_session:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
         )
     if token_data.tenant_id != user_session.tenant_id:
         raise HTTPException(
@@ -112,7 +136,11 @@ def get_current_tenant_context(
     token_data: CurrentTokenPayload,
 ) -> TenantContext:
     if not token_data.jti:
-        raise HTTPException(status_code=403, detail="Tenant context is invalid")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
+        )
     user_session = session.exec(
         select(UserSession).where(
             UserSession.user_id == current_user.id,
@@ -121,7 +149,11 @@ def get_current_tenant_context(
         )
     ).first()
     if user_session is None:
-        raise HTTPException(status_code=403, detail="Tenant context is invalid")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
+        )
     tenant_id = token_data.tenant_id
     if tenant_id != user_session.tenant_id:
         raise HTTPException(status_code=403, detail="Tenant context is invalid")
@@ -131,6 +163,17 @@ def get_current_tenant_context(
         tenant_id=tenant_id,
     )
     if membership is None:
+        raw_membership = session.exec(
+            select(TenantMembership).where(
+                TenantMembership.user_id == current_user.id,
+                TenantMembership.tenant_id == tenant_id,
+            )
+        ).first()
+        if raw_membership is None or not raw_membership.is_active:
+            raise HTTPException(
+                status_code=403,
+                detail="Tenant membership is inactive",
+            )
         raise HTTPException(status_code=403, detail="Tenant context is invalid")
     _, tenant = membership
     activate_platform_tenant_scope(session, tenant.id)
@@ -142,6 +185,113 @@ def get_current_tenant_context(
 
 
 CurrentTenant = Annotated[TenantContext, Depends(get_current_tenant_context)]
+
+
+def get_current_workspace_context(
+    request: Request,
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+    x_workspace_id: Annotated[str | None, Header(alias="X-Workspace-ID")] = None,
+) -> WorkspaceContext:
+    raw_header = (x_workspace_id or "").strip()
+    if not raw_header:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Workspace context is required",
+        )
+    try:
+        workspace_uuid = uuid.UUID(raw_header)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found",
+        )
+
+    path_workspace_id = request.path_params.get("workspace_id")
+    if path_workspace_id is not None:
+        try:
+            path_uuid = uuid.UUID(str(path_workspace_id))
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Workspace context does not match request path",
+            )
+        if path_uuid != workspace_uuid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Workspace context does not match request path",
+            )
+
+    active_tenant_membership = get_active_tenant_membership(
+        session=session,
+        user_id=current_user.id,
+        tenant_id=tenant_context.tenant_id,
+    )
+    if active_tenant_membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tenant membership is inactive",
+        )
+
+    activate_platform_tenant_scope(session, tenant_context.tenant_id)
+    workspace = session.exec(
+        select(Workspace).where(
+            Workspace.id == workspace_uuid,
+            Workspace.tenant_id == tenant_context.tenant_id,
+        )
+    ).first()
+    if workspace is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found",
+        )
+
+    workspace_membership = session.exec(
+        select(WorkspaceMembership).where(
+            WorkspaceMembership.workspace_id == workspace.id,
+            WorkspaceMembership.tenant_id == tenant_context.tenant_id,
+            WorkspaceMembership.user_id == current_user.id,
+        )
+    ).first()
+    if (
+        workspace_membership is None
+        or workspace_membership.status != WorkspaceMembershipStatus.ACTIVE
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Current user does not have active access to this workspace",
+        )
+
+    return WorkspaceContext(
+        tenant_id=tenant_context.tenant_id,
+        workspace_id=workspace.id,
+        workspace_slug=workspace.slug,
+        workspace_status=workspace.status,
+        user_id=current_user.id,
+        workspace_role=workspace_membership.role,
+    )
+
+
+CurrentWorkspace = Annotated[WorkspaceContext, Depends(get_current_workspace_context)]
+
+
+def require_workspace_write(workspace_context: WorkspaceContext) -> WorkspaceContext:
+    if workspace_context.workspace_status != WorkspaceStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Workspace is archived",
+        )
+    if workspace_context.workspace_role not in {
+        WorkspaceRole.OWNER,
+        WorkspaceRole.ADMIN,
+        WorkspaceRole.MEMBER,
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The user doesn't have enough privileges",
+        )
+    return workspace_context
 
 
 def get_public_tenant_id(session: SessionDep, token: OptionalTokenDep) -> uuid.UUID:
@@ -156,8 +306,9 @@ def get_public_tenant_id(session: SessionDep, token: OptionalTokenDep) -> uuid.U
         )
     except InvalidTokenError, ValidationError:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
         )
     current_user = get_user_from_token_payload(
         session=session,
@@ -193,8 +344,9 @@ def get_optional_current_user(
         )
     except InvalidTokenError, ValidationError:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
+            headers=UNAUTHORIZED_HEADERS,
         )
     return get_user_from_token_payload(session=session, token_data=token_data)
 
@@ -290,7 +442,9 @@ def require_module_access(module_code: str, permission_code: str):
             module_code=module_code,
         )
         if not decision.allowed:
-            status_code, detail = MODULE_ACCESS_ERRORS[decision.error_code or "MODULE_UNAVAILABLE"]
+            status_code, detail = MODULE_ACCESS_ERRORS[
+                decision.error_code or "MODULE_UNAVAILABLE"
+            ]
             raise HTTPException(status_code=status_code, detail=detail)
         if user_has_permission(
             session=session,

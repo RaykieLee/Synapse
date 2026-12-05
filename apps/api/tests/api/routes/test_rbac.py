@@ -41,31 +41,27 @@ def test_required_permissions_are_seeded(db: Session) -> None:
 
 
 def test_seeded_menu_components_exist(db: Session) -> None:
-    project_root = Path(__file__).resolve().parents[5]
-    frontend_src = project_root / "apps" / "web" / "apps" / "web-antd" / "src"
-    menus = db.exec(select(Menu).where(Menu.component != None)).all()  # noqa: E711
-
-    missing_components = []
+    menus = db.exec(select(Menu).where(Menu.type != "button")).all()
+    assert menus
     for menu in menus:
-        assert menu.component
-        if not menu.component.startswith("#/"):
-            continue
-        component_path = frontend_src / menu.component.removeprefix("#/")
-        if not component_path.exists():
-            missing_components.append(menu.component)
-
-    assert missing_components == []
+        assert menu.route_path is not None
+        assert menu.route_path.startswith("/")
+        assert not (menu.component or "").endswith(".vue")
 
 
 def test_basic_settings_menu_hierarchy(db: Session) -> None:
-    basic_settings = db.exec(
-        select(Menu).where(Menu.route_path == "/basic-settings")
-    ).one()
+    infra = db.exec(select(Menu).where(Menu.route_path == "/infra")).one()
     system_settings = db.exec(
         select(Menu).where(Menu.permission_code == "system:setting:list")
     ).one()
-    files = db.exec(
-        select(Menu).where(Menu.route_path == "/basic-settings/files")
+    files = db.exec(select(Menu).where(Menu.route_path == "/infra/files")).one()
+    logs = db.exec(select(Menu).where(Menu.route_path == "/logs")).one()
+    tenants = db.exec(select(Menu).where(Menu.route_path == "/tenants")).one()
+    workspaces = db.exec(
+        select(Menu).where(Menu.route_path == "/workspaces")
+    ).one()
+    items = db.exec(
+        select(Menu).where(Menu.permission_code == "business:item:list")
     ).one()
     message_center = db.exec(
         select(Menu).where(Menu.route_name == "MessageCenter")
@@ -77,18 +73,33 @@ def test_basic_settings_menu_hierarchy(db: Session) -> None:
         select(Menu).where(Menu.route_path == "/system/message-center/messages")
     ).one()
     file_children = db.exec(select(Menu).where(Menu.parent_id == files.id)).all()
+    log_children = db.exec(select(Menu).where(Menu.parent_id == logs.id)).all()
+    tenant_children = db.exec(select(Menu).where(Menu.parent_id == tenants.id)).all()
 
-    assert basic_settings.parent_id is None
-    assert basic_settings.title == "menu.infrastructure"
-    assert basic_settings.sort == 15
-    assert system_settings.parent_id == basic_settings.id
-    assert system_settings.route_path == "/basic-settings/settings"
-    assert files.parent_id == basic_settings.id
+    assert infra.parent_id is None
+    assert infra.title == "menu.infrastructure"
+    assert infra.sort == 15
+    assert system_settings.parent_id == infra.id
+    assert system_settings.route_path == "/infra/settings"
+    assert files.parent_id == infra.id
     assert {menu.route_path for menu in file_children} == {
-        "/basic-settings/files/channels",
-        "/basic-settings/files/config",
-        "/basic-settings/files/list",
+        "/infra/files/channels",
+        "/infra/files/config",
+        "/infra/files/list",
     }
+    assert logs.parent_id is None
+    assert {menu.route_path for menu in log_children} == {
+        "/logs/login",
+        "/logs/operation",
+    }
+    assert tenants.parent_id is None
+    assert {menu.route_path for menu in tenant_children} == {
+        "/tenants/list",
+        "/tenants/plans",
+        "/tenants/templates",
+    }
+    assert workspaces.permission_code == "workspace:list"
+    assert items.route_path == "/w/:workspaceId/items"
     assert message_center.route_path == "/system/message-center"
     assert notices.parent_id == message_center.id
     assert messages.parent_id == message_center.id

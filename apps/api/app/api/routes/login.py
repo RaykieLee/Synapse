@@ -12,11 +12,13 @@ from io import BytesIO
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
+import jwt
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
+from jwt.exceptions import InvalidTokenError
 from PIL import Image, ImageDraw
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 
@@ -24,6 +26,7 @@ from app import crud
 from app.api.deps import (
     CurrentTenant,
     CurrentUser,
+    OptionalTokenDep,
     SessionDep,
     get_current_active_superuser,
 )
@@ -50,6 +53,7 @@ from app.models import (
     NewPassword,
     SmsTemplate,
     Token,
+    TokenPayload,
 )
 from app.platform.bootstrap_rbac import provision_tenant_roles
 from app.platform.core.authorization_models import Role, UserRole
@@ -60,6 +64,7 @@ from app.platform.core.identity_models import (
     EnterpriseOidcLoginTicket,
     EnterpriseOidcStatus,
     EnterpriseOidcTicketExchange,
+    LoginConfig,
     QrCodeLoginChallenge,
     QrCodeLoginConfirmRequest,
     QrCodeLoginConfirmResult,
@@ -85,7 +90,10 @@ from app.platform.core.tenancy_models import (
 )
 from app.platform.infra.audit import create_login_log, get_client_ip, get_user_agent
 from app.platform.infra.sms_router import create_sms_log, get_template_channel
-from app.platform.tenant_uow import activate_platform_tenant_scope
+from app.platform.tenant_uow import (
+    PlatformTenantUnitOfWork,
+    activate_platform_tenant_scope,
+)
 from app.utils import (
     generate_password_reset_token,
     generate_reset_password_email,
@@ -224,6 +232,7 @@ class LoginFormData(BaseModel):
     captcha_id: str | None = None
     captcha_verification: str | None = None
     mfa_code: str | None = None
+    mfa_challenge_token: str | None = None
 
 
 def get_login_form_data(
@@ -234,6 +243,7 @@ def get_login_form_data(
     captcha_id: Annotated[str | None, Form()] = None,
     captcha_verification: Annotated[str | None, Form()] = None,
     mfa_code: Annotated[str | None, Form()] = None,
+    mfa_challenge_token: Annotated[str | None, Form()] = None,
 ) -> LoginFormData:
     return LoginFormData(
         username=username,
@@ -243,6 +253,7 @@ def get_login_form_data(
         captcha_id=captcha_id,
         captcha_verification=captcha_verification,
         mfa_code=mfa_code,
+        mfa_challenge_token=mfa_challenge_token,
     )
 
 
@@ -344,6 +355,70 @@ SLIDER_BAR_WIDTH = 310
 SLIDER_PIECE_SIZE = 52
 SLIDER_PIECE_Y = 72
 _slider_memory: dict[str, dict[str, Any]] = {}
+MFA_CHALLENGE_TTL_SECONDS = 300
+_mfa_challenge_memory: dict[str, dict[str, Any]] = {}
+
+
+def _mfa_challenge_key(token: str) -> str:
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return redis_cache.build_key(CacheNamespace.LOGIN_MFA_CHALLENGE, digest)
+
+
+def _mfa_challenge_memory_cleanup() -> None:
+    now = time.time()
+    for key, payload in list(_mfa_challenge_memory.items()):
+        if float(payload.get("expires_at", 0)) <= now:
+            _mfa_challenge_memory.pop(key, None)
+
+
+def issue_mfa_challenge_token(
+    *, request: Request, user_id: uuid.UUID, identifier: str
+) -> str:
+    token = secrets.token_urlsafe(32)
+    key = _mfa_challenge_key(token)
+    payload = {
+        "user_id": str(user_id),
+        "identifier": identifier,
+        "ip": get_client_ip(request) or "unknown",
+    }
+    if not redis_cache.set_json(
+        key, payload, ttl_seconds=MFA_CHALLENGE_TTL_SECONDS
+    ):
+        _mfa_challenge_memory[key] = {
+            **payload,
+            "expires_at": time.time() + MFA_CHALLENGE_TTL_SECONDS,
+        }
+    return token
+
+
+def verify_mfa_challenge_token(
+    request: Request, identifier: str, token: str | None
+) -> dict[str, Any] | None:
+    if not token:
+        return None
+    key = _mfa_challenge_key(token)
+    payload = redis_cache.get_json(key)
+    if not isinstance(payload, dict):
+        _mfa_challenge_memory_cleanup()
+        cached = _mfa_challenge_memory.get(key)
+        payload = cached if isinstance(cached, dict) else None
+    if not payload:
+        return None
+    client_ip = get_client_ip(request) or "unknown"
+    if (
+        payload.get("identifier") != identifier
+        or payload.get("ip") != client_ip
+    ):
+        return None
+    return payload
+
+
+def consume_mfa_challenge_token(token: str | None) -> None:
+    if not token:
+        return
+    key = _mfa_challenge_key(token)
+    redis_cache.delete(key)
+    _mfa_challenge_memory.pop(key, None)
 
 
 def get_slider_captcha_key(token: str) -> str:
@@ -984,6 +1059,53 @@ def login_with_sms_code(
     return token
 
 
+@router.get("/login/config", response_model=LoginConfig)
+def read_login_config(session: SessionDep) -> LoginConfig:
+    return LoginConfig(
+        slider_captcha_enabled=settings.LOGIN_SLIDER_CAPTCHA_ENABLED,
+        math_captcha_enabled=settings.LOGIN_CAPTCHA_ENABLED,
+        registration_enabled=is_public_registration_enabled(session=session),
+        emails_enabled=settings.emails_enabled,
+        mfa_enabled=settings.MFA_TOTP_ENABLED,
+        default_tenant_code=DEFAULT_TENANT_CODE,
+    )
+
+
+@router.post("/login/logout", status_code=204)
+def logout(
+    *,
+    session: SessionDep,
+    token: OptionalTokenDep,
+) -> Response:
+    if not token:
+        return Response(status_code=204)
+    try:
+        token_data = TokenPayload(
+            **jwt.decode(token, settings.SECRET_KEY, algorithms=[security.ALGORITHM])
+        )
+    except InvalidTokenError, ValidationError:
+        return Response(status_code=204)
+    if not token_data.sub or not token_data.jti or token_data.tenant_id is None:
+        return Response(status_code=204)
+    try:
+        user_id = uuid.UUID(token_data.sub)
+    except ValueError:
+        return Response(status_code=204)
+    with PlatformTenantUnitOfWork(session, token_data.tenant_id, privileged=True):
+        user_session = session.exec(
+            select(UserSession).where(
+                UserSession.user_id == user_id,
+                UserSession.token_jti == token_data.jti,
+                UserSession.revoked_at.is_(None),
+            )
+        ).first()
+        if user_session is not None:
+            user_session.revoked_at = get_datetime_utc()
+            session.add(user_session)
+            session.commit()
+    return Response(status_code=204)
+
+
 @router.get("/login/registration/status", response_model=RegistrationStatus)
 def read_registration_status(session: SessionDep) -> RegistrationStatus:
     return RegistrationStatus(enabled=is_public_registration_enabled(session=session))
@@ -1323,50 +1445,62 @@ def login_access_token(
             failure_reason=LOGIN_RATE_LIMIT_MESSAGE,
         )
         raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_MESSAGE)
-    if (
-        settings.LOGIN_SLIDER_CAPTCHA_ENABLED
-        and not validate_slider_captcha_verification(form_data.captcha_verification)
-    ):
-        create_login_log(
-            session=session,
-            request=request,
-            email=login_identifier,
-            status="fail",
-            failure_reason=LOGIN_SLIDER_CAPTCHA_INVALID_MESSAGE,
+
+    mfa_challenge_payload = (
+        verify_mfa_challenge_token(
+            request, login_identifier, form_data.mfa_challenge_token
         )
-        raise HTTPException(
-            status_code=400, detail=LOGIN_SLIDER_CAPTCHA_INVALID_MESSAGE
-        )
-    if requires_login_captcha(request, login_identifier) and not validate_login_captcha(
-        request,
-        login_identifier,
-        captcha_id=form_data.captcha_id,
-        captcha_code=form_data.captcha_code,
-    ):
-        create_login_log(
-            session=session,
-            request=request,
-            email=login_identifier,
-            status="fail",
-            failure_reason=(
-                LOGIN_CAPTCHA_INVALID_MESSAGE
-                if form_data.captcha_id or form_data.captcha_code
-                else LOGIN_CAPTCHA_REQUIRED_MESSAGE
-            ),
-        )
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                LOGIN_CAPTCHA_INVALID_MESSAGE
-                if form_data.captcha_id or form_data.captcha_code
-                else LOGIN_CAPTCHA_REQUIRED_MESSAGE
-            ),
-        )
+        if form_data.mfa_challenge_token and form_data.mfa_code
+        else None
+    )
+    if mfa_challenge_payload is None:
+        if requires_login_captcha(
+            request, login_identifier
+        ) and not validate_login_captcha(
+            request,
+            login_identifier,
+            captcha_id=form_data.captcha_id,
+            captcha_code=form_data.captcha_code,
+        ):
+            create_login_log(
+                session=session,
+                request=request,
+                email=login_identifier,
+                status="fail",
+                failure_reason=(
+                    LOGIN_CAPTCHA_INVALID_MESSAGE
+                    if form_data.captcha_id or form_data.captcha_code
+                    else LOGIN_CAPTCHA_REQUIRED_MESSAGE
+                ),
+            )
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    LOGIN_CAPTCHA_INVALID_MESSAGE
+                    if form_data.captcha_id or form_data.captcha_code
+                    else LOGIN_CAPTCHA_REQUIRED_MESSAGE
+                ),
+            )
+        if (
+            settings.LOGIN_SLIDER_CAPTCHA_ENABLED
+            and not validate_slider_captcha_verification(form_data.captcha_verification)
+        ):
+            create_login_log(
+                session=session,
+                request=request,
+                email=login_identifier,
+                status="fail",
+                failure_reason=LOGIN_SLIDER_CAPTCHA_INVALID_MESSAGE,
+            )
+            raise HTTPException(
+                status_code=400, detail=LOGIN_SLIDER_CAPTCHA_INVALID_MESSAGE
+            )
 
     user = crud.authenticate(
         session=session, email=login_identifier, password=form_data.password
     )
     if not user:
+        consume_mfa_challenge_token(form_data.mfa_challenge_token)
         rate_limited = record_failed_login_attempt(request, login_identifier)
         create_login_log(
             session=session,
@@ -1383,6 +1517,7 @@ def login_access_token(
             raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_MESSAGE)
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     elif not user.is_active:
+        consume_mfa_challenge_token(form_data.mfa_challenge_token)
         rate_limited = record_failed_login_attempt(request, login_identifier)
         create_login_log(
             session=session,
@@ -1400,6 +1535,7 @@ def login_access_token(
 
     if user.mfa_enabled:
         if not user.mfa_secret_encrypted:
+            consume_mfa_challenge_token(form_data.mfa_challenge_token)
             create_login_log(
                 session=session,
                 request=request,
@@ -1410,6 +1546,11 @@ def login_access_token(
             )
             raise HTTPException(status_code=400, detail=LOGIN_MFA_SETUP_INVALID_MESSAGE)
         if not form_data.mfa_code:
+            challenge_token = issue_mfa_challenge_token(
+                request=request,
+                user_id=user.id,
+                identifier=login_identifier,
+            )
             create_login_log(
                 session=session,
                 request=request,
@@ -1418,10 +1559,17 @@ def login_access_token(
                 user=user,
                 failure_reason=LOGIN_MFA_REQUIRED_MESSAGE,
             )
-            raise HTTPException(status_code=400, detail=LOGIN_MFA_REQUIRED_MESSAGE)
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "message": LOGIN_MFA_REQUIRED_MESSAGE,
+                    "details": {"mfa_challenge_token": challenge_token},
+                },
+            )
         try:
             mfa_secret = decrypt_totp_secret(user.mfa_secret_encrypted)
         except ValueError:
+            consume_mfa_challenge_token(form_data.mfa_challenge_token)
             create_login_log(
                 session=session,
                 request=request,
@@ -1443,6 +1591,8 @@ def login_access_token(
                 mfa_verified = True
         if not mfa_verified:
             rate_limited = record_failed_login_attempt(request, login_identifier)
+            if rate_limited:
+                consume_mfa_challenge_token(form_data.mfa_challenge_token)
             create_login_log(
                 session=session,
                 request=request,
@@ -1458,6 +1608,8 @@ def login_access_token(
             if rate_limited:
                 raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_MESSAGE)
             raise HTTPException(status_code=400, detail=LOGIN_MFA_INVALID_MESSAGE)
+
+    consume_mfa_challenge_token(form_data.mfa_challenge_token)
 
     tenant_id: uuid.UUID | None = None
     if form_data.tenant_code:
@@ -1672,6 +1824,11 @@ def recover_password(email: str, session: SessionDep) -> Message:
     """
     Password Recovery
     """
+    if not settings.emails_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery is unavailable",
+        )
     user = crud.get_user_by_email(session=session, email=email)
 
     # Always return the same response to prevent email enumeration attacks

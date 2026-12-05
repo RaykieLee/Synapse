@@ -46,6 +46,16 @@ PLATFORM_MODEL_GROUPS = (
         ),
     ),
     PlatformModelGroup(
+        owner="core.workspace",
+        module="app.platform.core.workspace_models",
+        tables=frozenset(
+            {
+                "workspace",
+                "workspacemembership",
+            }
+        ),
+    ),
+    PlatformModelGroup(
         owner="core.authorization",
         module="app.platform.core.authorization_models",
         tables=frozenset(

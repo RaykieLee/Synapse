@@ -22,6 +22,7 @@ class ItemPublic(BaseModel):
     description: str | None = None
     owner_id: uuid.UUID
     tenant_id: uuid.UUID
+    workspace_id: uuid.UUID
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

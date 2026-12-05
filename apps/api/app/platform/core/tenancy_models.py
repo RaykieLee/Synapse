@@ -115,6 +115,7 @@ class TenantInitializationTemplateBase(SQLModel):
     seed_message_templates: bool = True
     seed_sms_channels: bool = True
     seed_mail_accounts: bool = True
+    seed_default_workspace: bool = True
     is_default: bool = False
     is_active: bool = True
 
@@ -148,6 +149,7 @@ class TenantInitializationTemplateUpdate(SQLModel):
     seed_message_templates: bool | None = None
     seed_sms_channels: bool | None = None
     seed_mail_accounts: bool | None = None
+    seed_default_workspace: bool | None = None
     is_default: bool | None = None
     is_active: bool | None = None
 

@@ -86,7 +86,7 @@ def test_superuser_can_create_switch_and_archive_tenant(
         }
         assert (
             client.get(f"{settings.API_V1_STR}/users/me", headers=headers).status_code
-            == 403
+            == 401
         )
         assert (
             client.get(
@@ -702,7 +702,7 @@ def test_tenant_operations_lifecycle_and_administrator_provisioning(
             client.get(
                 f"{settings.API_V1_STR}/users/me", headers=administrator_headers
             ).status_code
-            == 403
+            == 401
         )
 
         unfreeze_response = client.post(

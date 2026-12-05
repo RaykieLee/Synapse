@@ -25,3 +25,4 @@ class Item(SQLModel, table=True):
     )
     owner_id: uuid.UUID = Field(nullable=False)
     tenant_id: uuid.UUID = Field(index=True, nullable=False)
+    workspace_id: uuid.UUID = Field(index=True, nullable=False)

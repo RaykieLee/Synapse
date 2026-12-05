@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import extract, func
 from sqlmodel import Session, col, select
 
-from app.api.deps import SessionDep, require_permission
+from app.api.deps import CurrentTenant, SessionDep, require_permission
 from app.models import (
     DashboardAnalytics,
     DashboardHourlyTrend,
@@ -17,7 +17,7 @@ from app.models import (
     LoginLog,
     OperationLog,
 )
-from app.platform.core.identity_models import User
+from app.platform.core.tenancy_models import TenantMembership
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -226,14 +226,35 @@ def get_method_distribution(session: Session) -> list[DashboardNamedValue]:
     dependencies=[Depends(require_permission("dashboard:view"))],
     response_model=DashboardAnalytics,
 )
-def read_dashboard_analytics(session: SessionDep) -> Any:
+def read_dashboard_analytics(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+) -> Any:
     now = datetime.now(UTC)
     today_start = start_of_day(now)
     month_start = start_of_month(now)
 
+    tenant_user_count = session.exec(
+        select(func.count())
+        .select_from(TenantMembership)
+        .where(
+            TenantMembership.tenant_id == tenant_context.tenant_id,
+            TenantMembership.is_active,
+            col(TenantMembership.created_at) >= month_start,
+        )
+    ).one()
+    tenant_user_total = session.exec(
+        select(func.count())
+        .select_from(TenantMembership)
+        .where(
+            TenantMembership.tenant_id == tenant_context.tenant_id,
+            TenantMembership.is_active,
+        )
+    ).one()
+
     overview = DashboardOverview(
-        user_count=count_since(session, User, "created_at", month_start),
-        user_total=count_total(session, User),
+        user_count=int(tenant_user_count),
+        user_total=int(tenant_user_total),
         login_count=count_login_since(session, today_start, success_only=True),
         login_total=count_login_total(session, success_only=True),
         file_count=count_since(session, FileAsset, "created_at", month_start),
@@ -258,15 +279,9 @@ def read_dashboard_analytics(session: SessionDep) -> Any:
     ]
 
     login_sources = get_login_sources(session)
-    if not login_sources:
-        login_sources = [DashboardNamedValue(name="暂无数据", value=0)]
-
     module_distribution = get_module_distribution(session)
     if not module_distribution:
-        method_distribution = get_method_distribution(session)
-        module_distribution = method_distribution or [
-            DashboardNamedValue(name="暂无数据", value=0)
-        ]
+        module_distribution = get_method_distribution(session)
 
     return DashboardAnalytics(
         overview=overview,

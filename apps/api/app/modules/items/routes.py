@@ -20,10 +20,11 @@ from app.modules.items.public_api.dto import (
 )
 from app.platform.web_api import (
     CurrentPrincipal,
-    CurrentTenant,
+    CurrentWorkspace,
     build_owner_data_scope_filter,
     normalize_pagination,
     require_module_access,
+    require_workspace_write,
 )
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -71,13 +72,13 @@ def ensure_item_in_data_scope(
 def read_items(
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     page: int = 1,
     page_size: int = 20,
     keyword: str | None = None,
 ) -> Any:
     """
-    Retrieve items.
+    Retrieve items in the active workspace.
     """
     page, page_size = normalize_pagination(page=page, page_size=page_size)
 
@@ -93,7 +94,7 @@ def read_items(
         build_owner_data_scope_filter(
             session=uow.session,
             current_principal=current_principal,
-            tenant_id=tenant_context.tenant_id,
+            tenant_id=workspace_context.tenant_id,
             owner_id_column=Item.owner_id,
         )
     )
@@ -115,21 +116,23 @@ def read_items(
 def export_items(
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
 ) -> StreamingResponse:
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(
         ["id", "title", "description", "owner_id", "created_at", "updated_at"]
     )
-    items = ItemsRepository(uow).all(filters=[
-        build_owner_data_scope_filter(
-            session=uow.session,
-            current_principal=current_principal,
-            tenant_id=tenant_context.tenant_id,
-            owner_id_column=Item.owner_id,
-        )
-    ])
+    items = ItemsRepository(uow).all(
+        filters=[
+            build_owner_data_scope_filter(
+                session=uow.session,
+                current_principal=current_principal,
+                tenant_id=workspace_context.tenant_id,
+                owner_id_column=Item.owner_id,
+            )
+        ]
+    )
     for item in items:
         writer.writerow(item_to_csv_row(item))
     output.seek(0)
@@ -144,7 +147,9 @@ def export_items(
     "/import-template",
     dependencies=[Depends(require_module_access("items", "business:item:create"))],
 )
-def download_import_template() -> StreamingResponse:
+def download_import_template(
+    _workspace_context: CurrentWorkspace,
+) -> StreamingResponse:
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["title", "description"])
@@ -166,9 +171,10 @@ def download_import_template() -> StreamingResponse:
 async def import_items(
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     file: UploadFile = File(...),
 ) -> dict[str, Any]:
+    require_workspace_write(workspace_context)
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are supported")
 
@@ -194,7 +200,8 @@ async def import_items(
             title=title[:255],
             description=description[:255] if description else None,
             owner_id=current_principal.id,
-            tenant_id=tenant_context.tenant_id,
+            tenant_id=workspace_context.tenant_id,
+            workspace_id=workspace_context.workspace_id,
         )
         ItemsRepository(uow).add(item)
         success_count += 1
@@ -216,11 +223,11 @@ async def import_items(
 def read_item(
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     id: uuid.UUID,
 ) -> Any:
     """
-    Get item by ID.
+    Get item by ID in the active workspace.
     """
     item = ItemsRepository(uow).get(id)
     if not item:
@@ -228,7 +235,7 @@ def read_item(
     ensure_item_in_data_scope(
         uow=uow,
         current_principal=current_principal,
-        tenant_id=tenant_context.tenant_id,
+        tenant_id=workspace_context.tenant_id,
         item=item,
     )
     return item
@@ -243,17 +250,19 @@ def create_item(
     *,
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     item_in: ItemCreate,
 ) -> Any:
     """
-    Create new item.
+    Create new item in the active workspace.
     """
+    require_workspace_write(workspace_context)
     item = Item.model_validate(
         item_in,
         update={
             "owner_id": current_principal.id,
-            "tenant_id": tenant_context.tenant_id,
+            "tenant_id": workspace_context.tenant_id,
+            "workspace_id": workspace_context.workspace_id,
         },
     )
     ItemsRepository(uow).add(item)
@@ -271,20 +280,21 @@ def update_item(
     *,
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     id: uuid.UUID,
     item_in: ItemUpdate,
 ) -> Any:
     """
-    Update an item.
+    Update an item in the active workspace.
     """
+    require_workspace_write(workspace_context)
     item = ItemsRepository(uow).get(id)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     ensure_item_in_data_scope(
         uow=uow,
         current_principal=current_principal,
-        tenant_id=tenant_context.tenant_id,
+        tenant_id=workspace_context.tenant_id,
         item=item,
     )
     update_dict = item_in.model_dump(exclude_unset=True)
@@ -302,19 +312,20 @@ def update_item(
 def delete_item(
     uow: ItemsTenantUowDep,
     current_principal: CurrentPrincipal,
-    tenant_context: CurrentTenant,
+    workspace_context: CurrentWorkspace,
     id: uuid.UUID,
 ) -> Response:
     """
-    Delete an item.
+    Delete an item in the active workspace.
     """
+    require_workspace_write(workspace_context)
     item = ItemsRepository(uow).get(id)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     ensure_item_in_data_scope(
         uow=uow,
         current_principal=current_principal,
-        tenant_id=tenant_context.tenant_id,
+        tenant_id=workspace_context.tenant_id,
         item=item,
     )
     ItemsRepository(uow).delete(item)

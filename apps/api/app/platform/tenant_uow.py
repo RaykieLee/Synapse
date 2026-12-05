@@ -30,6 +30,7 @@ from app.platform.core.runtime_models import (
     TenantModule,
     TenantModuleEntitlementOverride,
 )
+from app.platform.core.workspace_models import Workspace, WorkspaceMembership
 from app.platform.infra.audit_models import LoginLog, OperationLog
 from app.platform.infra.file_models import FileAsset, FileStorageChannel
 from app.platform.infra.mail_models import MailAccount, MailLog, MailTemplate
@@ -68,6 +69,8 @@ TENANT_SCOPED_MODELS = (
     UserSession,
     TenantModule,
     TenantModuleEntitlementOverride,
+    Workspace,
+    WorkspaceMembership,
 )
 
 

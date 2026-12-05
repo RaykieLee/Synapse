@@ -57,6 +57,15 @@ class RegistrationStatus(SQLModel):
     enabled: bool
 
 
+class LoginConfig(SQLModel):
+    slider_captcha_enabled: bool
+    math_captcha_enabled: bool
+    registration_enabled: bool
+    emails_enabled: bool
+    mfa_enabled: bool
+    default_tenant_code: str
+
+
 class QrCodeLoginCreate(SQLModel):
     tenant_code: str = Field(min_length=1, max_length=100)
 
@@ -108,6 +117,7 @@ class UserUpdate(SQLModel):
 class UserUpdateMe(SQLModel):
     full_name: str | None = Field(default=None, max_length=255)
     email: EmailStr | None = Field(default=None, max_length=255)
+    mobile: str | None = Field(default=None, max_length=32)
 
 
 class MasterDataAnonymizeRequest(SQLModel):

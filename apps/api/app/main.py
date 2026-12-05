@@ -31,6 +31,7 @@ ERROR_CODE_BY_STATUS = {
     409: "CONFLICT",
     422: "VALIDATION_ERROR",
     500: "INTERNAL_SERVER_ERROR",
+    503: "SERVICE_UNAVAILABLE",
 }
 
 ERROR_CODE_BY_MESSAGE = {
@@ -50,8 +51,12 @@ ERROR_CODE_BY_MESSAGE = {
     "Public registration is disabled": "AUTH_REGISTER_DISABLED",
     "Invalid tenant code": "TENANT_CODE_INVALID",
     "Email already exists": "USER_EMAIL_CONFLICT",
+    "User with this email already exists": "USER_EMAIL_CONFLICT",
     "Mobile already exists": "USER_MOBILE_CONFLICT",
     "User with this mobile already exists": "USER_MOBILE_CONFLICT",
+    "Incorrect password": "AUTH_CURRENT_PASSWORD_INVALID",
+    "New password cannot be the same as the current one": "AUTH_PASSWORD_UNCHANGED",
+    "Email delivery is unavailable": "EMAIL_DELIVERY_UNAVAILABLE",
     "Tenant registration is not configured": "TENANT_REGISTER_NOT_CONFIGURED",
     "Tenant registration conflicts with existing data": "TENANT_REGISTER_CONFLICT",
     "MFA verification required.": "AUTH_MFA_REQUIRED",
@@ -77,6 +82,7 @@ ERROR_CODE_BY_MESSAGE = {
     "Built-in administrator cannot be modified": "USER_PROTECTED",
     "User has no active tenant": "TENANT_MEMBERSHIP_REQUIRED",
     "Tenant context is invalid": "TENANT_CONTEXT_INVALID",
+    "Tenant membership is inactive": "MEMBERSHIP_INACTIVE",
     "Tenant not found": "TENANT_NOT_FOUND",
     "Tenant code already exists": "TENANT_CODE_CONFLICT",
     "Default tenant cannot be disabled": "TENANT_DEFAULT_PROTECTED",
@@ -86,6 +92,13 @@ ERROR_CODE_BY_MESSAGE = {
     "Tenant member quota exceeded": "TENANT_MEMBER_QUOTA_EXCEEDED",
     "Tenant file quota exceeded": "TENANT_FILE_QUOTA_EXCEEDED",
     "Tenant storage quota exceeded": "TENANT_STORAGE_QUOTA_EXCEEDED",
+    "Workspace context is required": "WORKSPACE_CONTEXT_REQUIRED",
+    "Workspace context does not match request path": "CONTEXT_MISMATCH",
+    "Current user does not have active access to this workspace": "WORKSPACE_MEMBERSHIP_REQUIRED",
+    "Workspace not found": "WORKSPACE_NOT_FOUND",
+    "Workspace is archived": "WORKSPACE_INACTIVE",
+    "Workspace must retain at least one active owner": "LAST_OWNER_REQUIRED",
+    "Workspace slug already exists": "SLUG_CONFLICT",
     "Not enough permissions": "ITEM_FORBIDDEN",
     "The user doesn't have enough privileges": "USER_FORBIDDEN",
     "Module is not installed": "MODULE_NOT_INSTALLED",
@@ -108,15 +121,21 @@ def resolve_error_code(*, status_code: int, detail: str, path: str) -> str:
 
 
 def error_response(
-    *, status_code: int, code: str, message: str, details: dict | list | None = None
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    details: dict | list | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={
             "code": code,
             "message": message,
-            "details": details or {},
+            "details": details if details is not None else {},
         },
+        headers=headers,
     )
 
 
@@ -147,6 +166,25 @@ app.middleware("http")(metrics_middleware)
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    if isinstance(exc.detail, dict) and isinstance(exc.detail.get("message"), str):
+        detail = exc.detail["message"]
+        explicit_code = exc.detail.get("code")
+        code = (
+            explicit_code
+            if isinstance(explicit_code, str) and explicit_code
+            else resolve_error_code(
+                status_code=exc.status_code, detail=detail, path=_request.url.path
+            )
+        )
+        raw_details = exc.detail.get("details")
+        details = raw_details if isinstance(raw_details, (dict, list)) else {}
+        return error_response(
+            status_code=exc.status_code,
+            code=code,
+            message=detail,
+            details=details,
+            headers=dict(exc.headers) if exc.headers else None,
+        )
     detail = exc.detail if isinstance(exc.detail, str) else "Request failed"
     return error_response(
         status_code=exc.status_code,
@@ -155,6 +193,7 @@ async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONR
         ),
         message=detail,
         details={} if isinstance(exc.detail, str) else {"detail": exc.detail},
+        headers=dict(exc.headers) if exc.headers else None,
     )
 
 
