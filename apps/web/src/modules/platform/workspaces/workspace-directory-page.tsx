@@ -67,6 +67,7 @@ import {
   canRestoreWorkspace,
   formatWorkspaceTimestamp,
   getWorkspaceErrorMessage,
+  mergeWorkspacesSearch,
   type WorkspacePageSize,
   type WorkspacesSearchParams,
 } from './workspace-helpers'
@@ -159,32 +160,9 @@ export function WorkspaceDirectoryPage({
   }>({ open: false, mode: 'archive', workspace: null })
 
   const updateSearch = (next: Partial<WorkspacesSearchParams>) => {
-    const merged: WorkspacesSearchParams = {
-      keyword: next.keyword !== undefined ? next.keyword : search.keyword,
-      include_archived:
-        next.include_archived !== undefined
-          ? next.include_archived
-          : search.include_archived,
-      page: next.page !== undefined ? next.page : search.page,
-      page_size:
-        next.page_size !== undefined ? next.page_size : search.page_size,
-    }
-    const clean: WorkspacesSearchParams = {}
-    if (merged.keyword && merged.keyword.trim()) {
-      clean.keyword = merged.keyword.trim()
-    }
-    if (merged.include_archived) {
-      clean.include_archived = true
-    }
-    if (merged.page && merged.page > 1) {
-      clean.page = merged.page
-    }
-    if (merged.page_size && merged.page_size !== 20) {
-      clean.page_size = merged.page_size
-    }
     void navigate({
       to: '/workspaces',
-      search: clean,
+      search: (prev) => mergeWorkspacesSearch(prev, next),
       replace: true,
     })
   }

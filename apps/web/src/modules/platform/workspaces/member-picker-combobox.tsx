@@ -56,12 +56,38 @@ export function MemberPickerCombobox({
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const lastKeyWasTabRef = useRef(false)
+  const isOpen = open && !disabled
 
   const selectedOption =
     options.find((item) => item.userId === selectedUserId) ?? null
 
   const safeHighlightedIndex =
     options.length > 0 ? Math.min(highlightedIndex, options.length - 1) : 0
+
+  useEffect(() => {
+    const handleDocumentKeyDown = (event: KeyboardEvent) => {
+      lastKeyWasTabRef.current = event.key === 'Tab'
+    }
+    const handleDocumentPointerDown = () => {
+      lastKeyWasTabRef.current = false
+    }
+    document.addEventListener('keydown', handleDocumentKeyDown, {
+      capture: true,
+    })
+    document.addEventListener('pointerdown', handleDocumentPointerDown, {
+      capture: true,
+    })
+    return () => {
+      document.removeEventListener('keydown', handleDocumentKeyDown, {
+        capture: true,
+      })
+      document.removeEventListener('pointerdown', handleDocumentPointerDown, {
+        capture: true,
+      })
+    }
+  }, [])
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -76,8 +102,24 @@ export function MemberPickerCombobox({
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
+  useEffect(() => {
+    if (!isOpen) return
+    const handleCaptureEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('keydown', handleCaptureEscape, { capture: true })
+    return () =>
+      document.removeEventListener('keydown', handleCaptureEscape, {
+        capture: true,
+      })
+  }, [isOpen])
+
   const activeDescendantId =
-    open && options[safeHighlightedIndex]
+    isOpen && options[safeHighlightedIndex]
       ? `${listboxId}-opt-${safeHighlightedIndex}`
       : undefined
 
@@ -85,7 +127,7 @@ export function MemberPickerCombobox({
     if (disabled) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      if (!open) {
+      if (!isOpen) {
         setOpen(true)
         setHighlightedIndex(0)
       } else if (options.length > 0) {
@@ -93,7 +135,7 @@ export function MemberPickerCombobox({
       }
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      if (!open) {
+      if (!isOpen) {
         setOpen(true)
         setHighlightedIndex(Math.max(0, options.length - 1))
       } else if (options.length > 0) {
@@ -101,40 +143,54 @@ export function MemberPickerCombobox({
           prev <= 0 ? options.length - 1 : prev - 1,
         )
       }
-    } else if (event.key === 'Enter' && open) {
+    } else if (event.key === 'Enter' && isOpen) {
       event.preventDefault()
       const current = options[safeHighlightedIndex]
       if (current && !current.disabled) {
         onSelect(current)
         setOpen(false)
       }
-    } else if (event.key === 'Escape' && open) {
+    } else if (event.key === 'Escape' && isOpen) {
       event.preventDefault()
       event.stopPropagation()
+      event.nativeEvent?.stopImmediatePropagation?.()
       setOpen(false)
     }
   }
 
   return (
-    <div ref={containerRef} className='space-y-2'>
-      <div className='relative'>
+    <div className='space-y-2'>
+      <div ref={containerRef} className='relative'>
         <Search
           className='pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground'
           aria-hidden='true'
         />
         <Input
+          ref={inputRef}
           id={inputId}
           type='text'
           role='combobox'
           aria-labelledby={labelId}
-          aria-expanded={open}
+          aria-expanded={isOpen}
           aria-controls={listboxId}
           aria-autocomplete='list'
           aria-activedescendant={activeDescendantId}
           value={searchValue}
           disabled={disabled}
           placeholder={placeholder}
-          onFocus={() => setOpen(true)}
+          onPointerDown={() => {
+            lastKeyWasTabRef.current = false
+            if (!disabled) setOpen(true)
+          }}
+          onClick={() => {
+            if (!disabled) setOpen(true)
+          }}
+          onFocus={() => {
+            if (lastKeyWasTabRef.current && !disabled) {
+              lastKeyWasTabRef.current = false
+              setOpen(true)
+            }
+          }}
           onChange={(e) => {
             onSearchChange(e.target.value)
             setOpen(true)
@@ -156,12 +212,108 @@ export function MemberPickerCombobox({
             onClick={() => {
               onSearchChange('')
               setOpen(true)
+              setHighlightedIndex(0)
+              inputRef.current?.focus()
             }}
             className='absolute inset-e-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground'
           >
             <X className='size-4' aria-hidden='true' />
           </button>
         ) : null}
+
+        {/* Dropdown listbox overlay */}
+        {isOpen && (
+          <div
+            id={listboxId}
+            role='listbox'
+            aria-labelledby={labelId}
+            className='absolute inset-x-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md'
+          >
+            {isError ? (
+              <div className='flex flex-col items-center gap-2 px-3 py-4 text-center text-xs text-destructive'>
+                <p>{errorText || t('common.retry')}</p>
+                {onRetry && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='outline'
+                    className='min-h-9'
+                    onClick={onRetry}
+                  >
+                    <RefreshCw className='me-1 size-3' aria-hidden='true' />
+                    {t('common.retry')}
+                  </Button>
+                )}
+              </div>
+            ) : isLoading && options.length === 0 ? (
+              <div className='flex items-center justify-center gap-2 px-3 py-6 text-xs text-muted-foreground'>
+                <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+                <span>{t('common.loading')}</span>
+              </div>
+            ) : options.length === 0 ? (
+              <p className='px-3 py-6 text-center text-xs text-muted-foreground'>
+                {emptyText}
+              </p>
+            ) : (
+              options.map((option, index) => {
+                const isSelected = option.userId === selectedUserId
+                const isHighlighted = index === safeHighlightedIndex
+                const display = option.fullName?.trim() || option.email
+                const initials = display.slice(0, 2).toUpperCase()
+                return (
+                  <div
+                    key={option.userId}
+                    id={`${listboxId}-opt-${index}`}
+                    role='option'
+                    aria-selected={isSelected}
+                    aria-disabled={option.disabled}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      if (!option.disabled) {
+                        onSelect(option)
+                        setOpen(false)
+                      }
+                    }}
+                    className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-sm transition-colors ${
+                      isHighlighted ? 'bg-accent text-accent-foreground' : ''
+                    } ${option.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+                  >
+                    <div className='flex min-w-0 flex-1 items-center gap-2.5'>
+                      <Avatar className='size-7 shrink-0'>
+                        <AvatarFallback className='text-[11px]'>
+                          {initials}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className='min-w-0 flex-1'>
+                        <p className='truncate font-medium'>{display}</p>
+                        <p className='truncate text-xs text-muted-foreground'>
+                          {option.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className='flex shrink-0 items-center gap-1.5'>
+                      {option.pillLabel && (
+                        <Badge
+                          variant={option.pillVariant ?? 'secondary'}
+                          className='max-w-36 truncate text-[10px]'
+                        >
+                          {option.pillLabel}
+                        </Badge>
+                      )}
+                      {isSelected && (
+                        <Check
+                          className='size-4 shrink-0 text-primary'
+                          aria-hidden='true'
+                        />
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
       </div>
 
       {/* Selected preview chip */}
@@ -196,100 +348,6 @@ export function MemberPickerCombobox({
               <X className='size-3.5' aria-hidden='true' />
             </Button>
           </div>
-        </div>
-      )}
-
-      {/* Dropdown listbox */}
-      {open && (
-        <div
-          id={listboxId}
-          role='listbox'
-          aria-labelledby={labelId}
-          className='max-h-56 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md'
-        >
-          {isError ? (
-            <div className='flex flex-col items-center gap-2 px-3 py-4 text-center text-xs text-destructive'>
-              <p>{errorText || t('common.retry')}</p>
-              {onRetry && (
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='outline'
-                  className='min-h-9'
-                  onClick={onRetry}
-                >
-                  <RefreshCw className='me-1 size-3' aria-hidden='true' />
-                  {t('common.retry')}
-                </Button>
-              )}
-            </div>
-          ) : isLoading && options.length === 0 ? (
-            <div className='flex items-center justify-center gap-2 px-3 py-6 text-xs text-muted-foreground'>
-              <Loader2 className='size-4 animate-spin' aria-hidden='true' />
-              <span>{t('common.loading')}</span>
-            </div>
-          ) : options.length === 0 ? (
-            <p className='px-3 py-6 text-center text-xs text-muted-foreground'>
-              {emptyText}
-            </p>
-          ) : (
-            options.map((option, index) => {
-              const isSelected = option.userId === selectedUserId
-              const isHighlighted = index === safeHighlightedIndex
-              const display = option.fullName?.trim() || option.email
-              const initials = display.slice(0, 2).toUpperCase()
-              return (
-                <div
-                  key={option.userId}
-                  id={`${listboxId}-opt-${index}`}
-                  role='option'
-                  aria-selected={isSelected}
-                  aria-disabled={option.disabled}
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    if (!option.disabled) {
-                      onSelect(option)
-                      setOpen(false)
-                    }
-                  }}
-                  className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-sm transition-colors ${
-                    isHighlighted ? 'bg-accent text-accent-foreground' : ''
-                  } ${option.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-                >
-                  <div className='flex min-w-0 flex-1 items-center gap-2.5'>
-                    <Avatar className='size-7 shrink-0'>
-                      <AvatarFallback className='text-[11px]'>
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className='min-w-0 flex-1'>
-                      <p className='truncate font-medium'>{display}</p>
-                      <p className='truncate text-xs text-muted-foreground'>
-                        {option.email}
-                      </p>
-                    </div>
-                  </div>
-                  <div className='flex shrink-0 items-center gap-1.5'>
-                    {option.pillLabel && (
-                      <Badge
-                        variant={option.pillVariant ?? 'secondary'}
-                        className='max-w-36 truncate text-[10px]'
-                      >
-                        {option.pillLabel}
-                      </Badge>
-                    )}
-                    {isSelected && (
-                      <Check
-                        className='size-4 shrink-0 text-primary'
-                        aria-hidden='true'
-                      />
-                    )}
-                  </div>
-                </div>
-              )
-            })
-          )}
         </div>
       )}
     </div>

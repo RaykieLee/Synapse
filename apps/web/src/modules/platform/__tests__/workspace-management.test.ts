@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api-client'
 import { translate } from '@/lib/i18n'
-import { synapseQueryKey } from '@/lib/query-keys'
+import { synapseQueryKey, workspaceQueryPrefix } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
 import {
   getRecentWorkspaceId,
@@ -35,6 +35,8 @@ import {
   isLastActiveOwner,
   isRoleDemotion,
   isValidWorkspaceSlug,
+  mergeWorkspaceMembersSearch,
+  mergeWorkspacesSearch,
   parseWorkspaceMembersSearch,
   parseWorkspacesSearch,
   purgeSelfRemovedWorkspace,
@@ -111,6 +113,108 @@ describe('URL search parameter normalizers', () => {
     expect(
       parseWorkspaceMembersSearch({ status: 'invalid', page: '-1' }),
     ).toEqual({})
+  })
+
+  it('merges and clears directory search params via property-presence checks (F-W22-1)', () => {
+    const active = {
+      keyword: 'alpha',
+      include_archived: true,
+      page: 3,
+      page_size: 50 as const,
+    }
+
+    // Clearing keyword via explicit undefined drops keyword & resets page while preserving other filters
+    expect(
+      mergeWorkspacesSearch(active, { keyword: undefined, page: 1 }),
+    ).toEqual({
+      include_archived: true,
+      page_size: 50,
+    })
+
+    // Toggling include_archived OFF via explicit undefined drops include_archived while preserving keyword
+    expect(
+      mergeWorkspacesSearch(active, { include_archived: undefined, page: 1 }),
+    ).toEqual({
+      keyword: 'alpha',
+      page_size: 50,
+    })
+
+    // Reset filters clears keyword and include_archived cleanly
+    expect(
+      mergeWorkspacesSearch(active, {
+        keyword: undefined,
+        include_archived: undefined,
+        page: 1,
+      }),
+    ).toEqual({
+      page_size: 50,
+    })
+
+    // Updating only page preserves existing filters when keys are omitted
+    expect(mergeWorkspacesSearch(active, { page: 2 })).toEqual({
+      keyword: 'alpha',
+      include_archived: true,
+      page: 2,
+      page_size: 50,
+    })
+
+    // Whitespace keyword and default page_size=20 normalize to empty object
+    expect(
+      mergeWorkspacesSearch(
+        { keyword: 'alpha', include_archived: true },
+        { keyword: '   ', include_archived: false, page: 1, page_size: 20 },
+      ),
+    ).toEqual({})
+  })
+
+  it('merges and clears members search params via property-presence checks (F-W22-1)', () => {
+    const active = {
+      keyword: 'alice@example.com',
+      status: 'removed' as const,
+      page: 2,
+      page_size: 10 as const,
+    }
+
+    // Clearing keyword via explicit undefined drops keyword & resets page while preserving status
+    expect(
+      mergeWorkspaceMembersSearch(active, { keyword: undefined, page: 1 }),
+    ).toEqual({
+      status: 'removed',
+      page_size: 10,
+    })
+
+    // Switching status to 'all' or undefined drops status while preserving keyword
+    expect(
+      mergeWorkspaceMembersSearch(active, { status: 'all', page: 1 }),
+    ).toEqual({
+      keyword: 'alice@example.com',
+      page_size: 10,
+    })
+    expect(
+      mergeWorkspaceMembersSearch(active, { status: undefined, page: 1 }),
+    ).toEqual({
+      keyword: 'alice@example.com',
+      page_size: 10,
+    })
+
+    // Reset filters clears keyword and status cleanly
+    expect(
+      mergeWorkspaceMembersSearch(active, {
+        keyword: undefined,
+        status: 'all',
+        page: 1,
+      }),
+    ).toEqual({
+      page_size: 10,
+    })
+
+    // Omitting keyword/status while paginating preserves them
+    expect(mergeWorkspaceMembersSearch(active, { page: 4 })).toEqual({
+      keyword: 'alice@example.com',
+      status: 'removed',
+      page: 4,
+      page_size: 10,
+    })
   })
 })
 
@@ -274,8 +378,10 @@ describe('cache invalidation and self-removal cleanup helpers', () => {
     )
   })
 
-  it('purges workspace cache, clears matching activeWorkspaceId and recent entry on self-removal', async () => {
+  it('cancels and purges workspace cache, clears matching activeWorkspaceId and recent entry on self-removal', async () => {
     const queryClient = new QueryClient()
+    const cancelSpy = vi.spyOn(queryClient, 'cancelQueries')
+    const removeSpy = vi.spyOn(queryClient, 'removeQueries')
     const detailKey = synapseQueryKey('u-1', 't-1', 'ws-target', 'workspace-detail')
     const otherKey = synapseQueryKey('u-1', 't-1', 'ws-other', 'workspace-detail')
     queryClient.setQueryData(detailKey, { id: 'ws-target' })
@@ -290,6 +396,9 @@ describe('cache invalidation and self-removal cleanup helpers', () => {
       workspaceId: 'ws-target',
     })
 
+    const expectedPrefix = workspaceQueryPrefix('u-1', 't-1', 'ws-target')
+    expect(cancelSpy).toHaveBeenCalledWith({ queryKey: expectedPrefix })
+    expect(removeSpy).toHaveBeenCalledWith({ queryKey: expectedPrefix })
     expect(queryClient.getQueryData(detailKey)).toBeUndefined()
     expect(queryClient.getQueryData(otherKey)).toEqual({ id: 'ws-other' })
     expect(useContextStore.getState().workspaceId).toBeNull()

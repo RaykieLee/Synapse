@@ -210,7 +210,7 @@ function AddWorkspaceMemberDialogInner({
         <form
           id='add-workspace-member-form'
           onSubmit={handleSubmit}
-          className='flex-1 space-y-5 overflow-y-auto px-6 py-4'
+          className='min-h-[18rem] flex-1 space-y-5 overflow-y-auto px-6 py-4'
         >
           {formError && (
             <Alert variant='destructive' role='alert'>
@@ -485,7 +485,7 @@ function TransferOwnershipDialogInner({
         <form
           id='transfer-ownership-form'
           onSubmit={handleSubmit}
-          className='flex-1 space-y-5 overflow-y-auto px-6 py-4'
+          className='min-h-[18rem] flex-1 space-y-5 overflow-y-auto px-6 py-4'
         >
           {formError && (
             <Alert variant='destructive' role='alert'>

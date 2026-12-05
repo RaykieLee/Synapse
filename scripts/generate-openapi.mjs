@@ -321,6 +321,7 @@ function generateBuildManifestTs(manifest) {
 
 function main() {
   const edition = getEdition();
+  const hasExplicitManifest = process.argv.includes('--manifest');
   const manifestPath = getManifestPath(edition);
   const env = {
     ...process.env,
@@ -328,7 +329,7 @@ function main() {
     APP_EDITION: edition,
   };
 
-  if (!existsSync(manifestPath)) {
+  if (!(hasExplicitManifest && existsSync(manifestPath))) {
     mkdirSync(dirname(manifestPath), { recursive: true });
     run(
       'uv',

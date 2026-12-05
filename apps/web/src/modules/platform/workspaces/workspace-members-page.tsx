@@ -35,7 +35,7 @@ import type {
 } from '@/api/generated'
 import { ApiError } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
-import { synapseQueryKey } from '@/lib/query-keys'
+import { synapseQueryKey, workspaceQueryPrefix } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -89,6 +89,7 @@ import {
   invalidateWorkspaceMutationCaches,
   isLastActiveOwner,
   isRoleDemotion,
+  mergeWorkspaceMembersSearch,
   purgeSelfRemovedWorkspace,
   workspaceDetailKey,
   type MemberStatusFilter,
@@ -216,30 +217,10 @@ export function WorkspaceMembersPage({
   )
 
   const updateSearch = (next: Partial<WorkspaceMembersSearchParams>) => {
-    const merged: WorkspaceMembersSearchParams = {
-      keyword: next.keyword !== undefined ? next.keyword : search.keyword,
-      status: next.status !== undefined ? next.status : search.status,
-      page: next.page !== undefined ? next.page : search.page,
-      page_size:
-        next.page_size !== undefined ? next.page_size : search.page_size,
-    }
-    const clean: WorkspaceMembersSearchParams = {}
-    if (merged.keyword && merged.keyword.trim()) {
-      clean.keyword = merged.keyword.trim()
-    }
-    if (merged.status && merged.status !== 'all') {
-      clean.status = merged.status
-    }
-    if (merged.page && merged.page > 1) {
-      clean.page = merged.page
-    }
-    if (merged.page_size && merged.page_size !== 20) {
-      clean.page_size = merged.page_size
-    }
     void navigate({
       to: '/workspaces/$workspaceId/members',
       params: { workspaceId },
-      search: clean,
+      search: (prev) => mergeWorkspaceMembersSearch(prev, next),
       replace: true,
     })
   }
@@ -298,18 +279,23 @@ export function WorkspaceMembersPage({
       const isSelf = variables.member.user_id === actorId
 
       if (variables.kind === 'suspend' && isSelf) {
-        await purgeSelfRemovedWorkspace(queryClient, {
-          actorId,
-          tenantId,
-          workspaceId,
-        })
         const msg = t('workspaces.memberConfirm.suspendSuccess', {
           name: displayName,
         })
         announce(msg)
         toast.success(msg)
+        setInlineBannerError(null)
+        setActionError(null)
         setPendingAction(null)
+        await queryClient.cancelQueries({
+          queryKey: workspaceQueryPrefix(actorId, tenantId, workspaceId),
+        })
         await navigate({ to: '/workspaces', replace: true })
+        await purgeSelfRemovedWorkspace(queryClient, {
+          actorId,
+          tenantId,
+          workspaceId,
+        })
         return
       }
 
@@ -382,12 +368,15 @@ export function WorkspaceMembersPage({
       setPendingAction(null)
 
       if (isSelf) {
+        await queryClient.cancelQueries({
+          queryKey: workspaceQueryPrefix(actorId, tenantId, workspaceId),
+        })
+        await navigate({ to: '/workspaces', replace: true })
         await purgeSelfRemovedWorkspace(queryClient, {
           actorId,
           tenantId,
           workspaceId,
         })
-        await navigate({ to: '/workspaces', replace: true })
         return
       }
 

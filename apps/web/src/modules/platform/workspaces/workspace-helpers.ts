@@ -155,6 +155,65 @@ export function parseWorkspaceMembersSearch(
   return result
 }
 
+export function mergeWorkspacesSearch(
+  current: WorkspacesSearchParams,
+  next: Partial<WorkspacesSearchParams>,
+): WorkspacesSearchParams {
+  const merged: WorkspacesSearchParams = {
+    keyword: 'keyword' in next ? next.keyword : current.keyword,
+    include_archived:
+      'include_archived' in next
+        ? next.include_archived
+        : current.include_archived,
+    page: 'page' in next ? next.page : current.page,
+    page_size: 'page_size' in next ? next.page_size : current.page_size,
+  }
+  const clean: WorkspacesSearchParams = {}
+  if (merged.keyword && merged.keyword.trim()) {
+    clean.keyword = merged.keyword.trim()
+  }
+  if (merged.include_archived) {
+    clean.include_archived = true
+  }
+  if (merged.page && merged.page > 1) {
+    clean.page = merged.page
+  }
+  if (merged.page_size && merged.page_size !== 20) {
+    clean.page_size = merged.page_size
+  }
+  return clean
+}
+
+export function mergeWorkspaceMembersSearch(
+  current: WorkspaceMembersSearchParams,
+  next: Partial<WorkspaceMembersSearchParams>,
+): WorkspaceMembersSearchParams {
+  const merged: WorkspaceMembersSearchParams = {
+    keyword: 'keyword' in next ? next.keyword : current.keyword,
+    status: 'status' in next ? next.status : current.status,
+    page: 'page' in next ? next.page : current.page,
+    page_size: 'page_size' in next ? next.page_size : current.page_size,
+  }
+  const clean: WorkspaceMembersSearchParams = {}
+  if (merged.keyword && merged.keyword.trim()) {
+    clean.keyword = merged.keyword.trim()
+  }
+  if (
+    merged.status &&
+    VALID_MEMBER_STATUSES.has(merged.status) &&
+    merged.status !== 'all'
+  ) {
+    clean.status = merged.status
+  }
+  if (merged.page && merged.page > 1) {
+    clean.page = merged.page
+  }
+  if (merged.page_size && merged.page_size !== 20) {
+    clean.page_size = merged.page_size
+  }
+  return clean
+}
+
 // Role & action gating helpers (aligned with backend contract & UX spec §3)
 
 export function canManageWorkspace(
@@ -361,9 +420,9 @@ export async function purgeSelfRemovedWorkspace(
   },
 ): Promise<void> {
   const { actorId, tenantId, workspaceId } = params
-  queryClient.removeQueries({
-    queryKey: workspaceQueryPrefix(actorId, tenantId, workspaceId),
-  })
+  const prefix = workspaceQueryPrefix(actorId, tenantId, workspaceId)
+  await queryClient.cancelQueries({ queryKey: prefix })
+  queryClient.removeQueries({ queryKey: prefix })
   const contextState = useContextStore.getState()
   if (contextState.workspaceId === workspaceId) {
     contextState.setWorkspaceId(null)

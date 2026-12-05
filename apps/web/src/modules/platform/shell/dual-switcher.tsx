@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
+import { useSidebar } from '@/components/ui/sidebar'
 import { switchTenant } from '@/modules/platform/api/tenants'
 import { listWorkspaces } from '@/modules/platform/api/workspaces'
 import { toast } from 'sonner'
@@ -74,6 +75,7 @@ export function DualSwitcher({
 }) {
   const { t } = useI18n()
   const isMobile = useIsMobile()
+  const { setOpenMobile } = useSidebar()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -176,6 +178,7 @@ export function DualSwitcher({
       })
 
       announce(t('shell.switchedTenant', { name: membership.tenant.name }))
+      setOpenMobile(false)
       await navigate({ to: '/dashboard' })
     } catch (err) {
       const message =
@@ -188,7 +191,10 @@ export function DualSwitcher({
 
   const handleSelectWorkspace = async (workspace: WorkspacePublic) => {
     setWorkspaceOpen(false)
-    if (workspace.id === activeWorkspaceId) return
+    if (workspace.id === activeWorkspaceId) {
+      setOpenMobile(false)
+      return
+    }
     const actorId = user?.id
     const oldWorkspaceId = activeWorkspaceId
 
@@ -205,6 +211,7 @@ export function DualSwitcher({
     }
 
     announce(t('shell.switchedWorkspace', { name: workspace.name }))
+    setOpenMobile(false)
     const targetPath = resolveWorkspaceSwitchPath(
       location.pathname,
       workspace.id,
@@ -346,7 +353,13 @@ export function DualSwitcher({
         variant='ghost'
         className='min-h-11 w-full justify-start gap-2 px-2.5 text-sm font-normal'
       >
-        <Link to='/workspaces' onClick={() => setWorkspaceOpen(false)}>
+        <Link
+          to='/workspaces'
+          onClick={() => {
+            setWorkspaceOpen(false)
+            setOpenMobile(false)
+          }}
+        >
           <Settings2 className='size-4 text-muted-foreground' aria-hidden='true' />
           <span>{t('shell.manageWorkspaces')}</span>
         </Link>
