@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { Check, Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { flushSync } from 'react-dom'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -71,7 +72,23 @@ export function MemberPickerCombobox({
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const lastKeyWasTabRef = useRef(false)
+  const blurRafRef = useRef<number | null>(null)
+  const tabResetRafRef = useRef<number | null>(null)
   const isOpen = open && !disabled
+
+  const cancelBlurRaf = useCallback(() => {
+    if (blurRafRef.current !== null) {
+      window.cancelAnimationFrame(blurRafRef.current)
+      blurRafRef.current = null
+    }
+  }, [])
+
+  const cancelTabResetRaf = useCallback(() => {
+    if (tabResetRafRef.current !== null) {
+      window.cancelAnimationFrame(tabResetRafRef.current)
+      tabResetRafRef.current = null
+    }
+  }, [])
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {
@@ -80,7 +97,7 @@ export function MemberPickerCombobox({
       }
       onOpenChange?.(nextOpen)
     },
-    [isControlled, onOpenChange],
+    [isControlled, onOpenChange]
   )
 
   const isOpenRef = useRef(isOpen)
@@ -99,9 +116,22 @@ export function MemberPickerCombobox({
 
   useEffect(() => {
     const handleDocumentKeyDown = (event: KeyboardEvent) => {
-      lastKeyWasTabRef.current = event.key === 'Tab'
+      const isTabKey =
+        event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey
+      if (isTabKey) {
+        lastKeyWasTabRef.current = true
+        cancelTabResetRaf()
+        tabResetRafRef.current = window.requestAnimationFrame(() => {
+          tabResetRafRef.current = null
+          lastKeyWasTabRef.current = false
+        })
+      } else {
+        cancelTabResetRaf()
+        lastKeyWasTabRef.current = false
+      }
     }
     const handleDocumentPointerDown = () => {
+      cancelTabResetRaf()
       lastKeyWasTabRef.current = false
     }
     document.addEventListener('keydown', handleDocumentKeyDown, {
@@ -117,8 +147,10 @@ export function MemberPickerCombobox({
       document.removeEventListener('pointerdown', handleDocumentPointerDown, {
         capture: true,
       })
+      cancelBlurRaf()
+      cancelTabResetRaf()
     }
-  }, [])
+  }, [cancelBlurRaf, cancelTabResetRaf])
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -176,7 +208,7 @@ export function MemberPickerCombobox({
         setHighlightedIndex(Math.max(0, options.length - 1))
       } else if (options.length > 0) {
         setHighlightedIndex((prev) =>
-          prev <= 0 ? options.length - 1 : prev - 1,
+          prev <= 0 ? options.length - 1 : prev - 1
         )
       }
     } else if (event.key === 'Enter' && isOpen) {
@@ -192,6 +224,20 @@ export function MemberPickerCombobox({
       event.stopPropagation()
       event.nativeEvent?.stopImmediatePropagation?.()
       setOpen(false)
+    } else if (
+      event.key === 'Tab' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      cancelTabResetRaf()
+      lastKeyWasTabRef.current = false
+      if (isOpen) {
+        isOpenRef.current = false
+        flushSync(() => {
+          setOpen(false)
+        })
+      }
     }
   }
 
@@ -200,16 +246,24 @@ export function MemberPickerCombobox({
       <div
         ref={containerRef}
         className='relative'
-        onBlur={(event) => {
-          const nextFocused = event.relatedTarget as Node | null
-          if (
-            isOpen &&
-            nextFocused &&
-            containerRef.current &&
-            !containerRef.current.contains(nextFocused)
-          ) {
-            setOpen(false)
-          }
+        onFocus={() => {
+          cancelBlurRaf()
+        }}
+        onBlur={() => {
+          cancelBlurRaf()
+          blurRafRef.current = window.requestAnimationFrame(() => {
+            blurRafRef.current = null
+            if (
+              isOpenRef.current &&
+              containerRef.current &&
+              document.activeElement &&
+              !containerRef.current.contains(document.activeElement) &&
+              document.activeElement !== document.body
+            ) {
+              isOpenRef.current = false
+              setOpenRef.current(false)
+            }
+          })
         }}
       >
         <Search
@@ -237,7 +291,9 @@ export function MemberPickerCombobox({
             if (!disabled) setOpen(true)
           }}
           onFocus={() => {
+            cancelBlurRaf()
             if (lastKeyWasTabRef.current && !disabled) {
+              cancelTabResetRaf()
               lastKeyWasTabRef.current = false
               setOpen(true)
             }
@@ -277,6 +333,7 @@ export function MemberPickerCombobox({
           <div
             id={listboxId}
             role='listbox'
+            tabIndex={-1}
             aria-labelledby={labelId}
             className='absolute inset-x-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md'
           >
