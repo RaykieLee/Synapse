@@ -9,223 +9,109 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as ClerkRouteRouteImport } from './routes/clerk/route'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
-import { Route as ClerkIndexRouteImport } from './routes/clerk/index'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
-import { Route as InviteAcceptRouteImport } from './routes/invite/accept'
-import { Route as AuthenticatedSetupRouteImport } from './routes/_authenticated/setup'
-import { Route as errors503RouteImport } from './routes/(errors)/503'
-import { Route as errors500RouteImport } from './routes/(errors)/500'
-import { Route as errors404RouteImport } from './routes/(errors)/404'
-import { Route as errors403RouteImport } from './routes/(errors)/403'
-import { Route as errors401RouteImport } from './routes/(errors)/401'
-import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
-import { Route as authSignIn2RouteImport } from './routes/(auth)/sign-in-2'
-import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
-import { Route as authOtpRouteImport } from './routes/(auth)/otp'
-import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
-import { Route as ClerkAuthenticatedRouteRouteImport } from './routes/clerk/_authenticated/route'
-import { Route as ClerkauthRouteRouteImport } from './routes/clerk/(auth)/route'
-import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authenticated/settings/route'
-import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
-import { Route as AuthenticatedTenantsIndexRouteImport } from './routes/_authenticated/tenants/index'
-import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
-import { Route as ClerkAuthenticatedUserManagementRouteImport } from './routes/clerk/_authenticated/user-management'
-import { Route as ClerkauthSignUpRouteImport } from './routes/clerk/(auth)/sign-up'
-import { Route as ClerkauthSignInRouteImport } from './routes/clerk/(auth)/sign-in'
-import { Route as AuthenticatedTenantsTenantIdRouteImport } from './routes/_authenticated/tenants/$tenantId'
-import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
-import { Route as AuthenticatedSettingsDisplayRouteImport } from './routes/_authenticated/settings/display'
-import { Route as AuthenticatedSettingsAppearanceRouteImport } from './routes/_authenticated/settings/appearance'
-import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
-import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
+import { Route as AuthRegisterRouteImport } from './routes/auth/register'
+import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedWorkspacesIndexRouteImport } from './routes/_authenticated/workspaces/index'
+import { Route as AuthenticatedTenantsSplatRouteImport } from './routes/_authenticated/tenants/$'
+import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
+import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
+import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
+import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
 import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_authenticated/w/$workspaceId/route'
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
-import { Route as AuthenticatedWWorkspaceIdTeamsRouteImport } from './routes/_authenticated/w/$workspaceId/teams'
-import { Route as AuthenticatedWWorkspaceIdSopRouteImport } from './routes/_authenticated/w/$workspaceId/sop'
-import { Route as AuthenticatedWWorkspaceIdSkillsRouteImport } from './routes/_authenticated/w/$workspaceId/skills'
-import { Route as AuthenticatedWWorkspaceIdSettingsRouteImport } from './routes/_authenticated/w/$workspaceId/settings'
-import { Route as AuthenticatedWWorkspaceIdSessionsRouteImport } from './routes/_authenticated/w/$workspaceId/sessions'
-import { Route as AuthenticatedWWorkspaceIdScheduleRouteImport } from './routes/_authenticated/w/$workspaceId/schedule'
-import { Route as AuthenticatedWWorkspaceIdModelsRouteImport } from './routes/_authenticated/w/$workspaceId/models'
-import { Route as AuthenticatedWWorkspaceIdMembersRouteImport } from './routes/_authenticated/w/$workspaceId/members'
-import { Route as AuthenticatedWWorkspaceIdMcpRouteImport } from './routes/_authenticated/w/$workspaceId/mcp'
-import { Route as AuthenticatedWWorkspaceIdKnowledgeRouteImport } from './routes/_authenticated/w/$workspaceId/knowledge'
-import { Route as AuthenticatedWWorkspaceIdCredentialRouteImport } from './routes/_authenticated/w/$workspaceId/credential'
-import { Route as AuthenticatedWWorkspaceIdChatRouteImport } from './routes/_authenticated/w/$workspaceId/chat'
-import { Route as AuthenticatedWWorkspaceIdChannelRouteImport } from './routes/_authenticated/w/$workspaceId/channel'
-import { Route as AuthenticatedWWorkspaceIdAttachmentsRouteImport } from './routes/_authenticated/w/$workspaceId/attachments'
-import { Route as AuthenticatedWWorkspaceIdAgentsRouteImport } from './routes/_authenticated/w/$workspaceId/agents'
-import { Route as AuthenticatedTenantsTenantIdScheduledTasksRouteImport } from './routes/_authenticated/tenants/$tenantId/scheduled-tasks'
-import { Route as AuthenticatedTenantsTenantIdRolesRouteImport } from './routes/_authenticated/tenants/$tenantId/roles'
-import { Route as AuthenticatedTenantsTenantIdMenusRouteImport } from './routes/_authenticated/tenants/$tenantId/menus'
-import { Route as AuthenticatedTenantsTenantIdDictionariesRouteImport } from './routes/_authenticated/tenants/$tenantId/dictionaries'
-import { Route as AuthenticatedTenantsTenantIdDepartmentsRouteImport } from './routes/_authenticated/tenants/$tenantId/departments'
-import { Route as AuthenticatedTenantsTenantIdConfigsRouteImport } from './routes/_authenticated/tenants/$tenantId/configs'
+import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
 
-const ClerkRouteRoute = ClerkRouteRouteImport.update({
-  id: '/clerk',
-  path: '/clerk',
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClerkIndexRoute = ClerkIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ClerkRouteRoute,
-} as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const InviteAcceptRoute = InviteAcceptRouteImport.update({
-  id: '/invite/accept',
-  path: '/invite/accept',
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedSetupRoute = AuthenticatedSetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
+const AuthRegisterRoute = AuthRegisterRouteImport.update({
+  id: '/auth/register',
+  path: '/auth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/auth/login',
+  path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
+  id: '/auth/forgot-password',
+  path: '/auth/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const errors503Route = errors503RouteImport.update({
-  id: '/(errors)/503',
-  path: '/503',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors500Route = errors500RouteImport.update({
-  id: '/(errors)/500',
-  path: '/500',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors404Route = errors404RouteImport.update({
-  id: '/(errors)/404',
-  path: '/404',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors403Route = errors403RouteImport.update({
-  id: '/(errors)/403',
-  path: '/403',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors401Route = errors401RouteImport.update({
-  id: '/(errors)/401',
-  path: '/401',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authSignUpRoute = authSignUpRouteImport.update({
-  id: '/(auth)/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authSignIn2Route = authSignIn2RouteImport.update({
-  id: '/(auth)/sign-in-2',
-  path: '/sign-in-2',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authSignInRoute = authSignInRouteImport.update({
-  id: '/(auth)/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authOtpRoute = authOtpRouteImport.update({
-  id: '/(auth)/otp',
-  path: '/otp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
-  id: '/(auth)/forgot-password',
-  path: '/forgot-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClerkAuthenticatedRouteRoute = ClerkAuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
-  getParentRoute: () => ClerkRouteRoute,
-} as any)
-const ClerkauthRouteRoute = ClerkauthRouteRouteImport.update({
-  id: '/(auth)',
-  getParentRoute: () => ClerkRouteRoute,
-} as any)
-const AuthenticatedSettingsRouteRoute =
-  AuthenticatedSettingsRouteRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
-  id: '/users/',
-  path: '/users/',
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedTenantsIndexRoute =
-  AuthenticatedTenantsIndexRouteImport.update({
-    id: '/tenants/',
-    path: '/tenants/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedSettingsIndexRoute =
-  AuthenticatedSettingsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const ClerkAuthenticatedUserManagementRoute =
-  ClerkAuthenticatedUserManagementRouteImport.update({
-    id: '/user-management',
-    path: '/user-management',
-    getParentRoute: () => ClerkAuthenticatedRouteRoute,
-  } as any)
-const ClerkauthSignUpRoute = ClerkauthSignUpRouteImport.update({
-  id: '/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => ClerkauthRouteRoute,
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ClerkauthSignInRoute = ClerkauthSignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => ClerkauthRouteRoute,
+const AuthenticatedWorkspacesIndexRoute =
+  AuthenticatedWorkspacesIndexRouteImport.update({
+    id: '/workspaces/',
+    path: '/workspaces/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTenantsSplatRoute =
+  AuthenticatedTenantsSplatRouteImport.update({
+    id: '/tenants/$',
+    path: '/tenants/$',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemSplatRoute =
+  AuthenticatedSystemSplatRouteImport.update({
+    id: '/system/$',
+    path: '/system/$',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedLogsSplatRoute = AuthenticatedLogsSplatRouteImport.update({
+  id: '/logs/$',
+  path: '/logs/$',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedTenantsTenantIdRoute =
-  AuthenticatedTenantsTenantIdRouteImport.update({
-    id: '/tenants/$tenantId',
-    path: '/tenants/$tenantId',
+const AuthenticatedIntegrationsSplatRoute =
+  AuthenticatedIntegrationsSplatRouteImport.update({
+    id: '/integrations/$',
+    path: '/integrations/$',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedSettingsNotificationsRoute =
-  AuthenticatedSettingsNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsDisplayRoute =
-  AuthenticatedSettingsDisplayRouteImport.update({
-    id: '/display',
-    path: '/display',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsAppearanceRoute =
-  AuthenticatedSettingsAppearanceRouteImport.update({
-    id: '/appearance',
-    path: '/appearance',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsAccountRoute =
-  AuthenticatedSettingsAccountRouteImport.update({
-    id: '/account',
-    path: '/account',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedErrorsErrorRoute =
-  AuthenticatedErrorsErrorRouteImport.update({
-    id: '/errors/$error',
-    path: '/errors/$error',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
+const AuthenticatedInfraSplatRoute = AuthenticatedInfraSplatRouteImport.update({
+  id: '/infra/$',
+  path: '/infra/$',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedWWorkspaceIdRouteRoute =
   AuthenticatedWWorkspaceIdRouteRouteImport.update({
     id: '/w/$workspaceId',
@@ -238,478 +124,153 @@ const AuthenticatedWWorkspaceIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
-const AuthenticatedWWorkspaceIdTeamsRoute =
-  AuthenticatedWWorkspaceIdTeamsRouteImport.update({
-    id: '/teams',
-    path: '/teams',
+const AuthenticatedWWorkspaceIdItemsRoute =
+  AuthenticatedWWorkspaceIdItemsRouteImport.update({
+    id: '/items',
+    path: '/items',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdSopRoute =
-  AuthenticatedWWorkspaceIdSopRouteImport.update({
-    id: '/sop',
-    path: '/sop',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdSkillsRoute =
-  AuthenticatedWWorkspaceIdSkillsRouteImport.update({
-    id: '/skills',
-    path: '/skills',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdSettingsRoute =
-  AuthenticatedWWorkspaceIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdSessionsRoute =
-  AuthenticatedWWorkspaceIdSessionsRouteImport.update({
-    id: '/sessions',
-    path: '/sessions',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdScheduleRoute =
-  AuthenticatedWWorkspaceIdScheduleRouteImport.update({
-    id: '/schedule',
-    path: '/schedule',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdModelsRoute =
-  AuthenticatedWWorkspaceIdModelsRouteImport.update({
-    id: '/models',
-    path: '/models',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdMembersRoute =
-  AuthenticatedWWorkspaceIdMembersRouteImport.update({
-    id: '/members',
-    path: '/members',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdMcpRoute =
-  AuthenticatedWWorkspaceIdMcpRouteImport.update({
-    id: '/mcp',
-    path: '/mcp',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdKnowledgeRoute =
-  AuthenticatedWWorkspaceIdKnowledgeRouteImport.update({
-    id: '/knowledge',
-    path: '/knowledge',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdCredentialRoute =
-  AuthenticatedWWorkspaceIdCredentialRouteImport.update({
-    id: '/credential',
-    path: '/credential',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdChatRoute =
-  AuthenticatedWWorkspaceIdChatRouteImport.update({
-    id: '/chat',
-    path: '/chat',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdChannelRoute =
-  AuthenticatedWWorkspaceIdChannelRouteImport.update({
-    id: '/channel',
-    path: '/channel',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdAttachmentsRoute =
-  AuthenticatedWWorkspaceIdAttachmentsRouteImport.update({
-    id: '/attachments',
-    path: '/attachments',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceIdAgentsRoute =
-  AuthenticatedWWorkspaceIdAgentsRouteImport.update({
-    id: '/agents',
-    path: '/agents',
-    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdScheduledTasksRoute =
-  AuthenticatedTenantsTenantIdScheduledTasksRouteImport.update({
-    id: '/scheduled-tasks',
-    path: '/scheduled-tasks',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdRolesRoute =
-  AuthenticatedTenantsTenantIdRolesRouteImport.update({
-    id: '/roles',
-    path: '/roles',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdMenusRoute =
-  AuthenticatedTenantsTenantIdMenusRouteImport.update({
-    id: '/menus',
-    path: '/menus',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdDictionariesRoute =
-  AuthenticatedTenantsTenantIdDictionariesRouteImport.update({
-    id: '/dictionaries',
-    path: '/dictionaries',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdDepartmentsRoute =
-  AuthenticatedTenantsTenantIdDepartmentsRouteImport.update({
-    id: '/departments',
-    path: '/departments',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
-  } as any)
-const AuthenticatedTenantsTenantIdConfigsRoute =
-  AuthenticatedTenantsTenantIdConfigsRouteImport.update({
-    id: '/configs',
-    path: '/configs',
-    getParentRoute: () => AuthenticatedTenantsTenantIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
-  '/clerk': typeof ClerkAuthenticatedRouteRouteWithChildren
-  '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
-  '/forgot-password': typeof authForgotPasswordRoute
-  '/otp': typeof authOtpRoute
-  '/sign-in': typeof authSignInRoute
-  '/sign-in-2': typeof authSignIn2Route
-  '/sign-up': typeof authSignUpRoute
-  '/401': typeof errors401Route
-  '/403': typeof errors403Route
-  '/404': typeof errors404Route
-  '/500': typeof errors500Route
-  '/503': typeof errors503Route
-  '/setup': typeof AuthenticatedSetupRoute
-  '/invite/accept': typeof InviteAcceptRoute
-  '/clerk/': typeof ClerkIndexRoute
+  '/sign-in': typeof SignInRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/profile': typeof AuthenticatedProfileRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/register': typeof AuthRegisterRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
-  '/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/settings/account': typeof AuthenticatedSettingsAccountRoute
-  '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
-  '/settings/display': typeof AuthenticatedSettingsDisplayRoute
-  '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
-  '/tenants/$tenantId': typeof AuthenticatedTenantsTenantIdRouteWithChildren
-  '/clerk/sign-in': typeof ClerkauthSignInRoute
-  '/clerk/sign-up': typeof ClerkauthSignUpRoute
-  '/clerk/user-management': typeof ClerkAuthenticatedUserManagementRoute
-  '/settings/': typeof AuthenticatedSettingsIndexRoute
-  '/tenants/': typeof AuthenticatedTenantsIndexRoute
-  '/users/': typeof AuthenticatedUsersIndexRoute
-  '/tenants/$tenantId/configs': typeof AuthenticatedTenantsTenantIdConfigsRoute
-  '/tenants/$tenantId/departments': typeof AuthenticatedTenantsTenantIdDepartmentsRoute
-  '/tenants/$tenantId/dictionaries': typeof AuthenticatedTenantsTenantIdDictionariesRoute
-  '/tenants/$tenantId/menus': typeof AuthenticatedTenantsTenantIdMenusRoute
-  '/tenants/$tenantId/roles': typeof AuthenticatedTenantsTenantIdRolesRoute
-  '/tenants/$tenantId/scheduled-tasks': typeof AuthenticatedTenantsTenantIdScheduledTasksRoute
-  '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
-  '/w/$workspaceId/attachments': typeof AuthenticatedWWorkspaceIdAttachmentsRoute
-  '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
-  '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
-  '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
-  '/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
-  '/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
-  '/w/$workspaceId/members': typeof AuthenticatedWWorkspaceIdMembersRoute
-  '/w/$workspaceId/models': typeof AuthenticatedWWorkspaceIdModelsRoute
-  '/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
-  '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
-  '/w/$workspaceId/settings': typeof AuthenticatedWWorkspaceIdSettingsRoute
-  '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
-  '/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
-  '/w/$workspaceId/teams': typeof AuthenticatedWWorkspaceIdTeamsRoute
+  '/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/system/$': typeof AuthenticatedSystemSplatRoute
+  '/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRoutesByTo {
-  '/clerk': typeof ClerkIndexRoute
-  '/forgot-password': typeof authForgotPasswordRoute
-  '/otp': typeof authOtpRoute
-  '/sign-in': typeof authSignInRoute
-  '/sign-in-2': typeof authSignIn2Route
-  '/sign-up': typeof authSignUpRoute
-  '/401': typeof errors401Route
-  '/403': typeof errors403Route
-  '/404': typeof errors404Route
-  '/500': typeof errors500Route
-  '/503': typeof errors503Route
-  '/setup': typeof AuthenticatedSetupRoute
-  '/invite/accept': typeof InviteAcceptRoute
+  '/sign-in': typeof SignInRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/profile': typeof AuthenticatedProfileRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/register': typeof AuthRegisterRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/': typeof AuthenticatedIndexRoute
-  '/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/settings/account': typeof AuthenticatedSettingsAccountRoute
-  '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
-  '/settings/display': typeof AuthenticatedSettingsDisplayRoute
-  '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
-  '/tenants/$tenantId': typeof AuthenticatedTenantsTenantIdRouteWithChildren
-  '/clerk/sign-in': typeof ClerkauthSignInRoute
-  '/clerk/sign-up': typeof ClerkauthSignUpRoute
-  '/clerk/user-management': typeof ClerkAuthenticatedUserManagementRoute
-  '/settings': typeof AuthenticatedSettingsIndexRoute
-  '/tenants': typeof AuthenticatedTenantsIndexRoute
-  '/users': typeof AuthenticatedUsersIndexRoute
-  '/tenants/$tenantId/configs': typeof AuthenticatedTenantsTenantIdConfigsRoute
-  '/tenants/$tenantId/departments': typeof AuthenticatedTenantsTenantIdDepartmentsRoute
-  '/tenants/$tenantId/dictionaries': typeof AuthenticatedTenantsTenantIdDictionariesRoute
-  '/tenants/$tenantId/menus': typeof AuthenticatedTenantsTenantIdMenusRoute
-  '/tenants/$tenantId/roles': typeof AuthenticatedTenantsTenantIdRolesRoute
-  '/tenants/$tenantId/scheduled-tasks': typeof AuthenticatedTenantsTenantIdScheduledTasksRoute
-  '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
-  '/w/$workspaceId/attachments': typeof AuthenticatedWWorkspaceIdAttachmentsRoute
-  '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
-  '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
-  '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
-  '/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
-  '/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
-  '/w/$workspaceId/members': typeof AuthenticatedWWorkspaceIdMembersRoute
-  '/w/$workspaceId/models': typeof AuthenticatedWWorkspaceIdModelsRoute
-  '/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
-  '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
-  '/w/$workspaceId/settings': typeof AuthenticatedWWorkspaceIdSettingsRoute
-  '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
-  '/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
-  '/w/$workspaceId/teams': typeof AuthenticatedWWorkspaceIdTeamsRoute
+  '/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/system/$': typeof AuthenticatedSystemSplatRoute
+  '/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
+  '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/clerk': typeof ClerkRouteRouteWithChildren
-  '/_authenticated/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
-  '/clerk/(auth)': typeof ClerkauthRouteRouteWithChildren
-  '/clerk/_authenticated': typeof ClerkAuthenticatedRouteRouteWithChildren
-  '/(auth)/forgot-password': typeof authForgotPasswordRoute
-  '/(auth)/otp': typeof authOtpRoute
-  '/(auth)/sign-in': typeof authSignInRoute
-  '/(auth)/sign-in-2': typeof authSignIn2Route
-  '/(auth)/sign-up': typeof authSignUpRoute
-  '/(errors)/401': typeof errors401Route
-  '/(errors)/403': typeof errors403Route
-  '/(errors)/404': typeof errors404Route
-  '/(errors)/500': typeof errors500Route
-  '/(errors)/503': typeof errors503Route
-  '/_authenticated/setup': typeof AuthenticatedSetupRoute
-  '/invite/accept': typeof InviteAcceptRoute
+  '/sign-in': typeof SignInRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/register': typeof AuthRegisterRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
-  '/clerk/': typeof ClerkIndexRoute
   '/_authenticated/w/$workspaceId': typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
-  '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
-  '/_authenticated/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
-  '/_authenticated/settings/display': typeof AuthenticatedSettingsDisplayRoute
-  '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
-  '/_authenticated/tenants/$tenantId': typeof AuthenticatedTenantsTenantIdRouteWithChildren
-  '/clerk/(auth)/sign-in': typeof ClerkauthSignInRoute
-  '/clerk/(auth)/sign-up': typeof ClerkauthSignUpRoute
-  '/clerk/_authenticated/user-management': typeof ClerkAuthenticatedUserManagementRoute
-  '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
-  '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
-  '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
-  '/_authenticated/tenants/$tenantId/configs': typeof AuthenticatedTenantsTenantIdConfigsRoute
-  '/_authenticated/tenants/$tenantId/departments': typeof AuthenticatedTenantsTenantIdDepartmentsRoute
-  '/_authenticated/tenants/$tenantId/dictionaries': typeof AuthenticatedTenantsTenantIdDictionariesRoute
-  '/_authenticated/tenants/$tenantId/menus': typeof AuthenticatedTenantsTenantIdMenusRoute
-  '/_authenticated/tenants/$tenantId/roles': typeof AuthenticatedTenantsTenantIdRolesRoute
-  '/_authenticated/tenants/$tenantId/scheduled-tasks': typeof AuthenticatedTenantsTenantIdScheduledTasksRoute
-  '/_authenticated/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
-  '/_authenticated/w/$workspaceId/attachments': typeof AuthenticatedWWorkspaceIdAttachmentsRoute
-  '/_authenticated/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
-  '/_authenticated/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
-  '/_authenticated/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
-  '/_authenticated/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
-  '/_authenticated/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
-  '/_authenticated/w/$workspaceId/members': typeof AuthenticatedWWorkspaceIdMembersRoute
-  '/_authenticated/w/$workspaceId/models': typeof AuthenticatedWWorkspaceIdModelsRoute
-  '/_authenticated/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
-  '/_authenticated/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
-  '/_authenticated/w/$workspaceId/settings': typeof AuthenticatedWWorkspaceIdSettingsRoute
-  '/_authenticated/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
-  '/_authenticated/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
-  '/_authenticated/w/$workspaceId/teams': typeof AuthenticatedWWorkspaceIdTeamsRoute
+  '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
+  '/_authenticated/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/clerk'
-    | '/settings'
-    | '/forgot-password'
-    | '/otp'
     | '/sign-in'
-    | '/sign-in-2'
-    | '/sign-up'
-    | '/401'
-    | '/403'
-    | '/404'
-    | '/500'
-    | '/503'
-    | '/setup'
-    | '/invite/accept'
-    | '/clerk/'
+    | '/dashboard'
+    | '/profile'
+    | '/settings'
+    | '/auth/forgot-password'
+    | '/auth/login'
+    | '/auth/register'
+    | '/auth/reset-password'
     | '/w/$workspaceId'
-    | '/errors/$error'
-    | '/settings/account'
-    | '/settings/appearance'
-    | '/settings/display'
-    | '/settings/notifications'
-    | '/tenants/$tenantId'
-    | '/clerk/sign-in'
-    | '/clerk/sign-up'
-    | '/clerk/user-management'
-    | '/settings/'
-    | '/tenants/'
-    | '/users/'
-    | '/tenants/$tenantId/configs'
-    | '/tenants/$tenantId/departments'
-    | '/tenants/$tenantId/dictionaries'
-    | '/tenants/$tenantId/menus'
-    | '/tenants/$tenantId/roles'
-    | '/tenants/$tenantId/scheduled-tasks'
-    | '/w/$workspaceId/agents'
-    | '/w/$workspaceId/attachments'
-    | '/w/$workspaceId/channel'
-    | '/w/$workspaceId/chat'
-    | '/w/$workspaceId/credential'
-    | '/w/$workspaceId/knowledge'
-    | '/w/$workspaceId/mcp'
-    | '/w/$workspaceId/members'
-    | '/w/$workspaceId/models'
-    | '/w/$workspaceId/schedule'
-    | '/w/$workspaceId/sessions'
-    | '/w/$workspaceId/settings'
-    | '/w/$workspaceId/skills'
-    | '/w/$workspaceId/sop'
-    | '/w/$workspaceId/teams'
+    | '/infra/$'
+    | '/integrations/$'
+    | '/logs/$'
+    | '/system/$'
+    | '/tenants/$'
+    | '/workspaces/'
+    | '/w/$workspaceId/items'
     | '/w/$workspaceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/clerk'
-    | '/forgot-password'
-    | '/otp'
     | '/sign-in'
-    | '/sign-in-2'
-    | '/sign-up'
-    | '/401'
-    | '/403'
-    | '/404'
-    | '/500'
-    | '/503'
-    | '/setup'
-    | '/invite/accept'
-    | '/'
-    | '/errors/$error'
-    | '/settings/account'
-    | '/settings/appearance'
-    | '/settings/display'
-    | '/settings/notifications'
-    | '/tenants/$tenantId'
-    | '/clerk/sign-in'
-    | '/clerk/sign-up'
-    | '/clerk/user-management'
+    | '/dashboard'
+    | '/profile'
     | '/settings'
-    | '/tenants'
-    | '/users'
-    | '/tenants/$tenantId/configs'
-    | '/tenants/$tenantId/departments'
-    | '/tenants/$tenantId/dictionaries'
-    | '/tenants/$tenantId/menus'
-    | '/tenants/$tenantId/roles'
-    | '/tenants/$tenantId/scheduled-tasks'
-    | '/w/$workspaceId/agents'
-    | '/w/$workspaceId/attachments'
-    | '/w/$workspaceId/channel'
-    | '/w/$workspaceId/chat'
-    | '/w/$workspaceId/credential'
-    | '/w/$workspaceId/knowledge'
-    | '/w/$workspaceId/mcp'
-    | '/w/$workspaceId/members'
-    | '/w/$workspaceId/models'
-    | '/w/$workspaceId/schedule'
-    | '/w/$workspaceId/sessions'
-    | '/w/$workspaceId/settings'
-    | '/w/$workspaceId/skills'
-    | '/w/$workspaceId/sop'
-    | '/w/$workspaceId/teams'
+    | '/auth/forgot-password'
+    | '/auth/login'
+    | '/auth/register'
+    | '/auth/reset-password'
+    | '/'
+    | '/infra/$'
+    | '/integrations/$'
+    | '/logs/$'
+    | '/system/$'
+    | '/tenants/$'
+    | '/workspaces'
+    | '/w/$workspaceId/items'
     | '/w/$workspaceId'
   id:
     | '__root__'
     | '/_authenticated'
-    | '/clerk'
+    | '/sign-in'
+    | '/_authenticated/dashboard'
+    | '/_authenticated/profile'
     | '/_authenticated/settings'
-    | '/clerk/(auth)'
-    | '/clerk/_authenticated'
-    | '/(auth)/forgot-password'
-    | '/(auth)/otp'
-    | '/(auth)/sign-in'
-    | '/(auth)/sign-in-2'
-    | '/(auth)/sign-up'
-    | '/(errors)/401'
-    | '/(errors)/403'
-    | '/(errors)/404'
-    | '/(errors)/500'
-    | '/(errors)/503'
-    | '/_authenticated/setup'
-    | '/invite/accept'
+    | '/auth/forgot-password'
+    | '/auth/login'
+    | '/auth/register'
+    | '/auth/reset-password'
     | '/_authenticated/'
-    | '/clerk/'
     | '/_authenticated/w/$workspaceId'
-    | '/_authenticated/errors/$error'
-    | '/_authenticated/settings/account'
-    | '/_authenticated/settings/appearance'
-    | '/_authenticated/settings/display'
-    | '/_authenticated/settings/notifications'
-    | '/_authenticated/tenants/$tenantId'
-    | '/clerk/(auth)/sign-in'
-    | '/clerk/(auth)/sign-up'
-    | '/clerk/_authenticated/user-management'
-    | '/_authenticated/settings/'
-    | '/_authenticated/tenants/'
-    | '/_authenticated/users/'
-    | '/_authenticated/tenants/$tenantId/configs'
-    | '/_authenticated/tenants/$tenantId/departments'
-    | '/_authenticated/tenants/$tenantId/dictionaries'
-    | '/_authenticated/tenants/$tenantId/menus'
-    | '/_authenticated/tenants/$tenantId/roles'
-    | '/_authenticated/tenants/$tenantId/scheduled-tasks'
-    | '/_authenticated/w/$workspaceId/agents'
-    | '/_authenticated/w/$workspaceId/attachments'
-    | '/_authenticated/w/$workspaceId/channel'
-    | '/_authenticated/w/$workspaceId/chat'
-    | '/_authenticated/w/$workspaceId/credential'
-    | '/_authenticated/w/$workspaceId/knowledge'
-    | '/_authenticated/w/$workspaceId/mcp'
-    | '/_authenticated/w/$workspaceId/members'
-    | '/_authenticated/w/$workspaceId/models'
-    | '/_authenticated/w/$workspaceId/schedule'
-    | '/_authenticated/w/$workspaceId/sessions'
-    | '/_authenticated/w/$workspaceId/settings'
-    | '/_authenticated/w/$workspaceId/skills'
-    | '/_authenticated/w/$workspaceId/sop'
-    | '/_authenticated/w/$workspaceId/teams'
+    | '/_authenticated/infra/$'
+    | '/_authenticated/integrations/$'
+    | '/_authenticated/logs/$'
+    | '/_authenticated/system/$'
+    | '/_authenticated/tenants/$'
+    | '/_authenticated/workspaces/'
+    | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/w/$workspaceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  ClerkRouteRoute: typeof ClerkRouteRouteWithChildren
-  authForgotPasswordRoute: typeof authForgotPasswordRoute
-  authOtpRoute: typeof authOtpRoute
-  authSignInRoute: typeof authSignInRoute
-  authSignIn2Route: typeof authSignIn2Route
-  authSignUpRoute: typeof authSignUpRoute
-  errors401Route: typeof errors401Route
-  errors403Route: typeof errors403Route
-  errors404Route: typeof errors404Route
-  errors500Route: typeof errors500Route
-  errors503Route: typeof errors503Route
-  InviteAcceptRoute: typeof InviteAcceptRoute
+  SignInRoute: typeof SignInRoute
+  AuthForgotPasswordRoute: typeof AuthForgotPasswordRoute
+  AuthLoginRoute: typeof AuthLoginRoute
+  AuthRegisterRoute: typeof AuthRegisterRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/clerk': {
-      id: '/clerk'
-      path: '/clerk'
-      fullPath: '/clerk'
-      preLoaderRoute: typeof ClerkRouteRouteImport
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -719,13 +280,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clerk/': {
-      id: '/clerk/'
-      path: '/'
-      fullPath: '/clerk/'
-      preLoaderRoute: typeof ClerkIndexRouteImport
-      parentRoute: typeof ClerkRouteRoute
-    }
     '/_authenticated/': {
       id: '/_authenticated/'
       path: '/'
@@ -733,193 +287,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/invite/accept': {
-      id: '/invite/accept'
-      path: '/invite/accept'
-      fullPath: '/invite/accept'
-      preLoaderRoute: typeof InviteAcceptRouteImport
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/setup': {
-      id: '/_authenticated/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof AuthenticatedSetupRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/(errors)/503': {
-      id: '/(errors)/503'
-      path: '/503'
-      fullPath: '/503'
-      preLoaderRoute: typeof errors503RouteImport
+    '/auth/register': {
+      id: '/auth/register'
+      path: '/auth/register'
+      fullPath: '/auth/register'
+      preLoaderRoute: typeof AuthRegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/(errors)/500': {
-      id: '/(errors)/500'
-      path: '/500'
-      fullPath: '/500'
-      preLoaderRoute: typeof errors500RouteImport
+    '/auth/login': {
+      id: '/auth/login'
+      path: '/auth/login'
+      fullPath: '/auth/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/(errors)/404': {
-      id: '/(errors)/404'
-      path: '/404'
-      fullPath: '/404'
-      preLoaderRoute: typeof errors404RouteImport
+    '/auth/forgot-password': {
+      id: '/auth/forgot-password'
+      path: '/auth/forgot-password'
+      fullPath: '/auth/forgot-password'
+      preLoaderRoute: typeof AuthForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/403': {
-      id: '/(errors)/403'
-      path: '/403'
-      fullPath: '/403'
-      preLoaderRoute: typeof errors403RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/401': {
-      id: '/(errors)/401'
-      path: '/401'
-      fullPath: '/401'
-      preLoaderRoute: typeof errors401RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/sign-up': {
-      id: '/(auth)/sign-up'
-      path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof authSignUpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/sign-in-2': {
-      id: '/(auth)/sign-in-2'
-      path: '/sign-in-2'
-      fullPath: '/sign-in-2'
-      preLoaderRoute: typeof authSignIn2RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/sign-in': {
-      id: '/(auth)/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof authSignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/otp': {
-      id: '/(auth)/otp'
-      path: '/otp'
-      fullPath: '/otp'
-      preLoaderRoute: typeof authOtpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/forgot-password': {
-      id: '/(auth)/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof authForgotPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clerk/_authenticated': {
-      id: '/clerk/_authenticated'
-      path: ''
-      fullPath: '/clerk'
-      preLoaderRoute: typeof ClerkAuthenticatedRouteRouteImport
-      parentRoute: typeof ClerkRouteRoute
-    }
-    '/clerk/(auth)': {
-      id: '/clerk/(auth)'
-      path: ''
-      fullPath: '/clerk'
-      preLoaderRoute: typeof ClerkauthRouteRouteImport
-      parentRoute: typeof ClerkRouteRoute
     }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof AuthenticatedSettingsRouteRouteImport
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/users/': {
-      id: '/_authenticated/users/'
-      path: '/users'
-      fullPath: '/users/'
-      preLoaderRoute: typeof AuthenticatedUsersIndexRouteImport
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/tenants/': {
-      id: '/_authenticated/tenants/'
-      path: '/tenants'
-      fullPath: '/tenants/'
-      preLoaderRoute: typeof AuthenticatedTenantsIndexRouteImport
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/': {
-      id: '/_authenticated/settings/'
-      path: '/'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/clerk/_authenticated/user-management': {
-      id: '/clerk/_authenticated/user-management'
-      path: '/user-management'
-      fullPath: '/clerk/user-management'
-      preLoaderRoute: typeof ClerkAuthenticatedUserManagementRouteImport
-      parentRoute: typeof ClerkAuthenticatedRouteRoute
-    }
-    '/clerk/(auth)/sign-up': {
-      id: '/clerk/(auth)/sign-up'
-      path: '/sign-up'
-      fullPath: '/clerk/sign-up'
-      preLoaderRoute: typeof ClerkauthSignUpRouteImport
-      parentRoute: typeof ClerkauthRouteRoute
-    }
-    '/clerk/(auth)/sign-in': {
-      id: '/clerk/(auth)/sign-in'
-      path: '/sign-in'
-      fullPath: '/clerk/sign-in'
-      preLoaderRoute: typeof ClerkauthSignInRouteImport
-      parentRoute: typeof ClerkauthRouteRoute
-    }
-    '/_authenticated/tenants/$tenantId': {
-      id: '/_authenticated/tenants/$tenantId'
-      path: '/tenants/$tenantId'
-      fullPath: '/tenants/$tenantId'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdRouteImport
+    '/_authenticated/workspaces/': {
+      id: '/_authenticated/workspaces/'
+      path: '/workspaces'
+      fullPath: '/workspaces/'
+      preLoaderRoute: typeof AuthenticatedWorkspacesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/notifications': {
-      id: '/_authenticated/settings/notifications'
-      path: '/notifications'
-      fullPath: '/settings/notifications'
-      preLoaderRoute: typeof AuthenticatedSettingsNotificationsRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    '/_authenticated/tenants/$': {
+      id: '/_authenticated/tenants/$'
+      path: '/tenants/$'
+      fullPath: '/tenants/$'
+      preLoaderRoute: typeof AuthenticatedTenantsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/display': {
-      id: '/_authenticated/settings/display'
-      path: '/display'
-      fullPath: '/settings/display'
-      preLoaderRoute: typeof AuthenticatedSettingsDisplayRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    '/_authenticated/system/$': {
+      id: '/_authenticated/system/$'
+      path: '/system/$'
+      fullPath: '/system/$'
+      preLoaderRoute: typeof AuthenticatedSystemSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/appearance': {
-      id: '/_authenticated/settings/appearance'
-      path: '/appearance'
-      fullPath: '/settings/appearance'
-      preLoaderRoute: typeof AuthenticatedSettingsAppearanceRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    '/_authenticated/logs/$': {
+      id: '/_authenticated/logs/$'
+      path: '/logs/$'
+      fullPath: '/logs/$'
+      preLoaderRoute: typeof AuthenticatedLogsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/account': {
-      id: '/_authenticated/settings/account'
-      path: '/account'
-      fullPath: '/settings/account'
-      preLoaderRoute: typeof AuthenticatedSettingsAccountRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    '/_authenticated/integrations/$': {
+      id: '/_authenticated/integrations/$'
+      path: '/integrations/$'
+      fullPath: '/integrations/$'
+      preLoaderRoute: typeof AuthenticatedIntegrationsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/errors/$error': {
-      id: '/_authenticated/errors/$error'
-      path: '/errors/$error'
-      fullPath: '/errors/$error'
-      preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
+    '/_authenticated/infra/$': {
+      id: '/_authenticated/infra/$'
+      path: '/infra/$'
+      fullPath: '/infra/$'
+      preLoaderRoute: typeof AuthenticatedInfraSplatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/w/$workspaceId': {
@@ -936,223 +392,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdIndexRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
-    '/_authenticated/w/$workspaceId/teams': {
-      id: '/_authenticated/w/$workspaceId/teams'
-      path: '/teams'
-      fullPath: '/w/$workspaceId/teams'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdTeamsRouteImport
+    '/_authenticated/w/$workspaceId/items': {
+      id: '/_authenticated/w/$workspaceId/items'
+      path: '/items'
+      fullPath: '/w/$workspaceId/items'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdItemsRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/sop': {
-      id: '/_authenticated/w/$workspaceId/sop'
-      path: '/sop'
-      fullPath: '/w/$workspaceId/sop'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdSopRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/skills': {
-      id: '/_authenticated/w/$workspaceId/skills'
-      path: '/skills'
-      fullPath: '/w/$workspaceId/skills'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdSkillsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/settings': {
-      id: '/_authenticated/w/$workspaceId/settings'
-      path: '/settings'
-      fullPath: '/w/$workspaceId/settings'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdSettingsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/sessions': {
-      id: '/_authenticated/w/$workspaceId/sessions'
-      path: '/sessions'
-      fullPath: '/w/$workspaceId/sessions'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdSessionsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/schedule': {
-      id: '/_authenticated/w/$workspaceId/schedule'
-      path: '/schedule'
-      fullPath: '/w/$workspaceId/schedule'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdScheduleRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/models': {
-      id: '/_authenticated/w/$workspaceId/models'
-      path: '/models'
-      fullPath: '/w/$workspaceId/models'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdModelsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/members': {
-      id: '/_authenticated/w/$workspaceId/members'
-      path: '/members'
-      fullPath: '/w/$workspaceId/members'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdMembersRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/mcp': {
-      id: '/_authenticated/w/$workspaceId/mcp'
-      path: '/mcp'
-      fullPath: '/w/$workspaceId/mcp'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdMcpRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/knowledge': {
-      id: '/_authenticated/w/$workspaceId/knowledge'
-      path: '/knowledge'
-      fullPath: '/w/$workspaceId/knowledge'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdKnowledgeRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/credential': {
-      id: '/_authenticated/w/$workspaceId/credential'
-      path: '/credential'
-      fullPath: '/w/$workspaceId/credential'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdCredentialRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/chat': {
-      id: '/_authenticated/w/$workspaceId/chat'
-      path: '/chat'
-      fullPath: '/w/$workspaceId/chat'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdChatRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/channel': {
-      id: '/_authenticated/w/$workspaceId/channel'
-      path: '/channel'
-      fullPath: '/w/$workspaceId/channel'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdChannelRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/attachments': {
-      id: '/_authenticated/w/$workspaceId/attachments'
-      path: '/attachments'
-      fullPath: '/w/$workspaceId/attachments'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdAttachmentsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/w/$workspaceId/agents': {
-      id: '/_authenticated/w/$workspaceId/agents'
-      path: '/agents'
-      fullPath: '/w/$workspaceId/agents'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceIdAgentsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
-    }
-    '/_authenticated/tenants/$tenantId/scheduled-tasks': {
-      id: '/_authenticated/tenants/$tenantId/scheduled-tasks'
-      path: '/scheduled-tasks'
-      fullPath: '/tenants/$tenantId/scheduled-tasks'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdScheduledTasksRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
-    }
-    '/_authenticated/tenants/$tenantId/roles': {
-      id: '/_authenticated/tenants/$tenantId/roles'
-      path: '/roles'
-      fullPath: '/tenants/$tenantId/roles'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdRolesRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
-    }
-    '/_authenticated/tenants/$tenantId/menus': {
-      id: '/_authenticated/tenants/$tenantId/menus'
-      path: '/menus'
-      fullPath: '/tenants/$tenantId/menus'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdMenusRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
-    }
-    '/_authenticated/tenants/$tenantId/dictionaries': {
-      id: '/_authenticated/tenants/$tenantId/dictionaries'
-      path: '/dictionaries'
-      fullPath: '/tenants/$tenantId/dictionaries'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdDictionariesRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
-    }
-    '/_authenticated/tenants/$tenantId/departments': {
-      id: '/_authenticated/tenants/$tenantId/departments'
-      path: '/departments'
-      fullPath: '/tenants/$tenantId/departments'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdDepartmentsRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
-    }
-    '/_authenticated/tenants/$tenantId/configs': {
-      id: '/_authenticated/tenants/$tenantId/configs'
-      path: '/configs'
-      fullPath: '/tenants/$tenantId/configs'
-      preLoaderRoute: typeof AuthenticatedTenantsTenantIdConfigsRouteImport
-      parentRoute: typeof AuthenticatedTenantsTenantIdRoute
     }
   }
 }
-
-interface AuthenticatedSettingsRouteRouteChildren {
-  AuthenticatedSettingsAccountRoute: typeof AuthenticatedSettingsAccountRoute
-  AuthenticatedSettingsAppearanceRoute: typeof AuthenticatedSettingsAppearanceRoute
-  AuthenticatedSettingsDisplayRoute: typeof AuthenticatedSettingsDisplayRoute
-  AuthenticatedSettingsNotificationsRoute: typeof AuthenticatedSettingsNotificationsRoute
-  AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
-}
-
-const AuthenticatedSettingsRouteRouteChildren: AuthenticatedSettingsRouteRouteChildren =
-  {
-    AuthenticatedSettingsAccountRoute: AuthenticatedSettingsAccountRoute,
-    AuthenticatedSettingsAppearanceRoute: AuthenticatedSettingsAppearanceRoute,
-    AuthenticatedSettingsDisplayRoute: AuthenticatedSettingsDisplayRoute,
-    AuthenticatedSettingsNotificationsRoute:
-      AuthenticatedSettingsNotificationsRoute,
-    AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
-  }
-
-const AuthenticatedSettingsRouteRouteWithChildren =
-  AuthenticatedSettingsRouteRoute._addFileChildren(
-    AuthenticatedSettingsRouteRouteChildren,
-  )
 
 interface AuthenticatedWWorkspaceIdRouteRouteChildren {
-  AuthenticatedWWorkspaceIdAgentsRoute: typeof AuthenticatedWWorkspaceIdAgentsRoute
-  AuthenticatedWWorkspaceIdAttachmentsRoute: typeof AuthenticatedWWorkspaceIdAttachmentsRoute
-  AuthenticatedWWorkspaceIdChannelRoute: typeof AuthenticatedWWorkspaceIdChannelRoute
-  AuthenticatedWWorkspaceIdChatRoute: typeof AuthenticatedWWorkspaceIdChatRoute
-  AuthenticatedWWorkspaceIdCredentialRoute: typeof AuthenticatedWWorkspaceIdCredentialRoute
-  AuthenticatedWWorkspaceIdKnowledgeRoute: typeof AuthenticatedWWorkspaceIdKnowledgeRoute
-  AuthenticatedWWorkspaceIdMcpRoute: typeof AuthenticatedWWorkspaceIdMcpRoute
-  AuthenticatedWWorkspaceIdMembersRoute: typeof AuthenticatedWWorkspaceIdMembersRoute
-  AuthenticatedWWorkspaceIdModelsRoute: typeof AuthenticatedWWorkspaceIdModelsRoute
-  AuthenticatedWWorkspaceIdScheduleRoute: typeof AuthenticatedWWorkspaceIdScheduleRoute
-  AuthenticatedWWorkspaceIdSessionsRoute: typeof AuthenticatedWWorkspaceIdSessionsRoute
-  AuthenticatedWWorkspaceIdSettingsRoute: typeof AuthenticatedWWorkspaceIdSettingsRoute
-  AuthenticatedWWorkspaceIdSkillsRoute: typeof AuthenticatedWWorkspaceIdSkillsRoute
-  AuthenticatedWWorkspaceIdSopRoute: typeof AuthenticatedWWorkspaceIdSopRoute
-  AuthenticatedWWorkspaceIdTeamsRoute: typeof AuthenticatedWWorkspaceIdTeamsRoute
+  AuthenticatedWWorkspaceIdItemsRoute: typeof AuthenticatedWWorkspaceIdItemsRoute
   AuthenticatedWWorkspaceIdIndexRoute: typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 
 const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRouteRouteChildren =
   {
-    AuthenticatedWWorkspaceIdAgentsRoute: AuthenticatedWWorkspaceIdAgentsRoute,
-    AuthenticatedWWorkspaceIdAttachmentsRoute:
-      AuthenticatedWWorkspaceIdAttachmentsRoute,
-    AuthenticatedWWorkspaceIdChannelRoute:
-      AuthenticatedWWorkspaceIdChannelRoute,
-    AuthenticatedWWorkspaceIdChatRoute: AuthenticatedWWorkspaceIdChatRoute,
-    AuthenticatedWWorkspaceIdCredentialRoute:
-      AuthenticatedWWorkspaceIdCredentialRoute,
-    AuthenticatedWWorkspaceIdKnowledgeRoute:
-      AuthenticatedWWorkspaceIdKnowledgeRoute,
-    AuthenticatedWWorkspaceIdMcpRoute: AuthenticatedWWorkspaceIdMcpRoute,
-    AuthenticatedWWorkspaceIdMembersRoute:
-      AuthenticatedWWorkspaceIdMembersRoute,
-    AuthenticatedWWorkspaceIdModelsRoute: AuthenticatedWWorkspaceIdModelsRoute,
-    AuthenticatedWWorkspaceIdScheduleRoute:
-      AuthenticatedWWorkspaceIdScheduleRoute,
-    AuthenticatedWWorkspaceIdSessionsRoute:
-      AuthenticatedWWorkspaceIdSessionsRoute,
-    AuthenticatedWWorkspaceIdSettingsRoute:
-      AuthenticatedWWorkspaceIdSettingsRoute,
-    AuthenticatedWWorkspaceIdSkillsRoute: AuthenticatedWWorkspaceIdSkillsRoute,
-    AuthenticatedWWorkspaceIdSopRoute: AuthenticatedWWorkspaceIdSopRoute,
-    AuthenticatedWWorkspaceIdTeamsRoute: AuthenticatedWWorkspaceIdTeamsRoute,
+    AuthenticatedWWorkspaceIdItemsRoute: AuthenticatedWWorkspaceIdItemsRoute,
     AuthenticatedWWorkspaceIdIndexRoute: AuthenticatedWWorkspaceIdIndexRoute,
   }
 
@@ -1161,122 +418,45 @@ const AuthenticatedWWorkspaceIdRouteRouteWithChildren =
     AuthenticatedWWorkspaceIdRouteRouteChildren,
   )
 
-interface AuthenticatedTenantsTenantIdRouteChildren {
-  AuthenticatedTenantsTenantIdConfigsRoute: typeof AuthenticatedTenantsTenantIdConfigsRoute
-  AuthenticatedTenantsTenantIdDepartmentsRoute: typeof AuthenticatedTenantsTenantIdDepartmentsRoute
-  AuthenticatedTenantsTenantIdDictionariesRoute: typeof AuthenticatedTenantsTenantIdDictionariesRoute
-  AuthenticatedTenantsTenantIdMenusRoute: typeof AuthenticatedTenantsTenantIdMenusRoute
-  AuthenticatedTenantsTenantIdRolesRoute: typeof AuthenticatedTenantsTenantIdRolesRoute
-  AuthenticatedTenantsTenantIdScheduledTasksRoute: typeof AuthenticatedTenantsTenantIdScheduledTasksRoute
-}
-
-const AuthenticatedTenantsTenantIdRouteChildren: AuthenticatedTenantsTenantIdRouteChildren =
-  {
-    AuthenticatedTenantsTenantIdConfigsRoute:
-      AuthenticatedTenantsTenantIdConfigsRoute,
-    AuthenticatedTenantsTenantIdDepartmentsRoute:
-      AuthenticatedTenantsTenantIdDepartmentsRoute,
-    AuthenticatedTenantsTenantIdDictionariesRoute:
-      AuthenticatedTenantsTenantIdDictionariesRoute,
-    AuthenticatedTenantsTenantIdMenusRoute:
-      AuthenticatedTenantsTenantIdMenusRoute,
-    AuthenticatedTenantsTenantIdRolesRoute:
-      AuthenticatedTenantsTenantIdRolesRoute,
-    AuthenticatedTenantsTenantIdScheduledTasksRoute:
-      AuthenticatedTenantsTenantIdScheduledTasksRoute,
-  }
-
-const AuthenticatedTenantsTenantIdRouteWithChildren =
-  AuthenticatedTenantsTenantIdRoute._addFileChildren(
-    AuthenticatedTenantsTenantIdRouteChildren,
-  )
-
 interface AuthenticatedRouteRouteChildren {
-  AuthenticatedSettingsRouteRoute: typeof AuthenticatedSettingsRouteRouteWithChildren
-  AuthenticatedSetupRoute: typeof AuthenticatedSetupRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedWWorkspaceIdRouteRoute: typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
-  AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
-  AuthenticatedTenantsTenantIdRoute: typeof AuthenticatedTenantsTenantIdRouteWithChildren
-  AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
-  AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
+  AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
+  AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
+  AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
+  AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
+  AuthenticatedTenantsSplatRoute: typeof AuthenticatedTenantsSplatRoute
+  AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedSettingsRouteRoute: AuthenticatedSettingsRouteRouteWithChildren,
-  AuthenticatedSetupRoute: AuthenticatedSetupRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedWWorkspaceIdRouteRoute:
     AuthenticatedWWorkspaceIdRouteRouteWithChildren,
-  AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
-  AuthenticatedTenantsTenantIdRoute:
-    AuthenticatedTenantsTenantIdRouteWithChildren,
-  AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
-  AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
+  AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
+  AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
+  AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
+  AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
+  AuthenticatedTenantsSplatRoute: AuthenticatedTenantsSplatRoute,
+  AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
-interface ClerkauthRouteRouteChildren {
-  ClerkauthSignInRoute: typeof ClerkauthSignInRoute
-  ClerkauthSignUpRoute: typeof ClerkauthSignUpRoute
-}
-
-const ClerkauthRouteRouteChildren: ClerkauthRouteRouteChildren = {
-  ClerkauthSignInRoute: ClerkauthSignInRoute,
-  ClerkauthSignUpRoute: ClerkauthSignUpRoute,
-}
-
-const ClerkauthRouteRouteWithChildren = ClerkauthRouteRoute._addFileChildren(
-  ClerkauthRouteRouteChildren,
-)
-
-interface ClerkAuthenticatedRouteRouteChildren {
-  ClerkAuthenticatedUserManagementRoute: typeof ClerkAuthenticatedUserManagementRoute
-}
-
-const ClerkAuthenticatedRouteRouteChildren: ClerkAuthenticatedRouteRouteChildren =
-  {
-    ClerkAuthenticatedUserManagementRoute:
-      ClerkAuthenticatedUserManagementRoute,
-  }
-
-const ClerkAuthenticatedRouteRouteWithChildren =
-  ClerkAuthenticatedRouteRoute._addFileChildren(
-    ClerkAuthenticatedRouteRouteChildren,
-  )
-
-interface ClerkRouteRouteChildren {
-  ClerkauthRouteRoute: typeof ClerkauthRouteRouteWithChildren
-  ClerkAuthenticatedRouteRoute: typeof ClerkAuthenticatedRouteRouteWithChildren
-  ClerkIndexRoute: typeof ClerkIndexRoute
-}
-
-const ClerkRouteRouteChildren: ClerkRouteRouteChildren = {
-  ClerkauthRouteRoute: ClerkauthRouteRouteWithChildren,
-  ClerkAuthenticatedRouteRoute: ClerkAuthenticatedRouteRouteWithChildren,
-  ClerkIndexRoute: ClerkIndexRoute,
-}
-
-const ClerkRouteRouteWithChildren = ClerkRouteRoute._addFileChildren(
-  ClerkRouteRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  ClerkRouteRoute: ClerkRouteRouteWithChildren,
-  authForgotPasswordRoute: authForgotPasswordRoute,
-  authOtpRoute: authOtpRoute,
-  authSignInRoute: authSignInRoute,
-  authSignIn2Route: authSignIn2Route,
-  authSignUpRoute: authSignUpRoute,
-  errors401Route: errors401Route,
-  errors403Route: errors403Route,
-  errors404Route: errors404Route,
-  errors500Route: errors500Route,
-  errors503Route: errors503Route,
-  InviteAcceptRoute: InviteAcceptRoute,
+  SignInRoute: SignInRoute,
+  AuthForgotPasswordRoute: AuthForgotPasswordRoute,
+  AuthLoginRoute: AuthLoginRoute,
+  AuthRegisterRoute: AuthRegisterRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

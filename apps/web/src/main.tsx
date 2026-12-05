@@ -1,70 +1,41 @@
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
-import {
-  QueryCache,
-  QueryClient,
-  QueryClientProvider,
-} from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
-import { toast } from 'sonner'
-import { ApiProblem } from '@/lib/api'
-import { handleServerError } from '@/lib/handle-server-error'
+import {
+  ApiError,
+  isSafeRedirectPath,
+  registerUnauthorizedHandler,
+} from '@/lib/api-client'
+import { actorQueryPrefix } from '@/lib/query-keys'
+import { useAuthStore } from '@/stores/auth-store'
+import { useContextStore } from '@/stores/context-store'
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
-// Generated Routes
 import { routeTree } from './routeTree.gen'
-// Styles
 import './styles/index.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => {
-        // eslint-disable-next-line no-console
-        if (import.meta.env.DEV) console.log({ failureCount, error })
-
-        if (failureCount >= 0 && import.meta.env.DEV) return false
-        if (failureCount > 3 && import.meta.env.PROD) return false
-
-        return !(
-          error instanceof ApiProblem && [401, 403].includes(error.status)
-        )
+        if (import.meta.env.DEV) return false
+        if (failureCount >= 2) return false
+        if (
+          error instanceof ApiError &&
+          [400, 401, 403, 404, 409, 422].includes(error.status)
+        ) {
+          return false
+        }
+        return true
       },
       refetchOnWindowFocus: import.meta.env.PROD,
-      staleTime: 10 * 1000, // 10s
-    },
-    mutations: {
-      onError: (error) => {
-        if (error instanceof ApiProblem && error.status === 304) {
-          toast.error('Content not modified!')
-          return
-        }
-        handleServerError(error)
-      },
+      staleTime: 10 * 1000,
     },
   },
-  queryCache: new QueryCache({
-    onError: (error) => {
-      if (error instanceof ApiProblem) {
-        if (error.status === 401) {
-          toast.error('Session expired!')
-          const redirect = `${router.history.location.href}`
-          router.navigate({ to: '/sign-in', search: { redirect } })
-        }
-        if (error.status === 500) {
-          toast.error('Internal Server Error!')
-          // Only navigate to error page in production to avoid disrupting HMR in development
-          if (import.meta.env.PROD) {
-            router.navigate({ to: '/500' })
-          }
-        }
-      }
-    },
-  }),
 })
 
-// Create a new router instance
 const router = createRouter({
   routeTree,
   context: { queryClient },
@@ -72,14 +43,34 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
 })
 
-// Register the router instance for type safety
+registerUnauthorizedHandler(() => {
+  const actorId = useAuthStore.getState().user?.id
+  useAuthStore.getState().clearSession()
+  useContextStore.getState().resetContext()
+  if (actorId) {
+    queryClient.removeQueries({ queryKey: actorQueryPrefix(actorId) })
+  }
+  queryClient.clear()
+
+  const currentHref = `${router.history.location.pathname}${router.history.location.search}`
+  if (!router.history.location.pathname.startsWith('/auth/')) {
+    void router.navigate({
+      to: '/auth/login',
+      search: {
+        redirect: isSafeRedirectPath(currentHref) ? currentHref : undefined,
+        reason: 'session_expired',
+      },
+      replace: true,
+    })
+  }
+})
+
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
   }
 }
 
-// Render the app
 const rootElement = document.getElementById('root')!
 if (!rootElement.innerHTML) {
   const root = ReactDOM.createRoot(rootElement)
@@ -94,6 +85,6 @@ if (!rootElement.innerHTML) {
           </FontProvider>
         </ThemeProvider>
       </QueryClientProvider>
-    </StrictMode>
+    </StrictMode>,
   )
 }

@@ -8,11 +8,11 @@
 
 | ID | 波次 / 功能点 | UX 审视 | 开发实现 | 独立验收 | 备注 / 产物 |
 | --- | --- | --- | --- | --- | --- |
-| W1.1 | 新分支 `feat/fast-vben-platform`、MIT 来源声明、租户/Workspace 双层契约与工程文档更新 | 不适用 | 已完成 | 待 W1 联合验收 | `THIRD_PARTY_NOTICES.md`、`CONTEXT.md`、`docs/tenancy-contract.md` |
+| W1.1 | 新分支 `feat/fast-vben-platform`、MIT 来源声明、租户/Workspace 双层契约与工程文档更新 | 不适用 | 已完成 | 通过 | `THIRD_PARTY_NOTICES.md`、`CONTEXT.md`、`docs/tenancy-contract.md`；已随 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) 核验 |
 | W1.UX | Wave 1 核心流程（认证/滑块与MFA/双切换器/动态菜单/个人中心/仪表盘）UX 与契约审视 | 已完成 | 不适用 | 不适用 | [Wave 1 UX 契约](ux/wave1-core-auth-shell-workspace.md)（识别 G1–G11 契约缺口） |
-| W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 待 W1 联合验收 | Python 3.14 + PG 17 RLS + Redis 8 + Workers；145 OpenAPI 路径，0 ERP 引用，34 架构测试通过 |
-| W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 进行中 | 148 项后端测试 + 10 项 `app_runtime` 双层 RLS 实测通过；`ruff` 0 错 |
-| W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 进行中 | 待开始 | TanStack Router + Query 双层缓存键 + G11 滑块坐标归一化 |
+| W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 通过 | 0 ERP/AgentScope/SQLite 残留；[W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) |
+| W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 通过 | 独立冷启 PG 17 + Redis 8：`148 passed` + `10 passed`（`app_runtime` 双层 RLS）+ 5 项对抗探针；见 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md)（外部 SMTP/SMS/S3/OIDC 仍待真实凭据验收） |
+| W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成 | 进行中 | `generate-openapi` + `tsc/vite build` + `eslint 0 err` + `vitest 20/20`；独立前后端联调验收中 |
 | W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 待开始 | 待开始 | 待开始 | Wave 2 |
 | W2.2 | Workspace 管理与空间成员/所有权转移界面 | 待开始 | 待开始 | 待开始 | Wave 2 |
 | W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 待开始 | 待开始 | 待开始 | Wave 2 |

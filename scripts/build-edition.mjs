@@ -51,24 +51,43 @@ if (releaseBuild) {
   }
 }
 
+const manifestEnv = {
+  UV_PYTHON: process.env.UV_PYTHON || '3.14',
+  ENVIRONMENT: process.env.ENVIRONMENT || 'local',
+  PROJECT_NAME: process.env.PROJECT_NAME || 'Synapse',
+  POSTGRES_SERVER: process.env.POSTGRES_SERVER || 'localhost',
+  POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
+  POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'postgres',
+  POSTGRES_DB: process.env.POSTGRES_DB || 'app',
+  SECRET_KEY:
+    process.env.SECRET_KEY || 'openapi-codegen-secret-key-0123456789abcdef',
+  FIRST_SUPERUSER: process.env.FIRST_SUPERUSER || 'admin@example.com',
+  FIRST_SUPERUSER_PASSWORD:
+    process.env.FIRST_SUPERUSER_PASSWORD || 'changethis',
+  ...process.env,
+  APP_EDITION: edition,
+};
+
 mkdirSync(artifactDir, { recursive: true });
 run('uv', [
   'run',
   'python',
+  '-W',
+  'ignore',
   '-m',
   'app.modules.generate_manifest',
   '--edition',
   edition,
   '--output',
   manifestPath,
-], { cwd: apiDir, env: { ...process.env, APP_EDITION: edition } });
+], { cwd: apiDir, env: manifestEnv });
 
 if (!skipFrontend) {
   const openApiScript = join(rootDir, 'scripts', 'generate-openapi.mjs');
   if (existsSync(openApiScript)) {
     run('node', ['scripts/generate-openapi.mjs', '--edition', edition, '--manifest', manifestPath]);
   }
-  run('pnpm', ['--dir', 'apps/web', '-F', '@vben/web-antd', 'run', 'build']);
+  run('pnpm', ['--dir', 'apps/web', 'run', 'build']);
 }
 
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));

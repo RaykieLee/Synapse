@@ -8,8 +8,10 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import { Toaster } from '@/components/ui/sonner'
 import { NavigationProgress } from '@/components/navigation-progress'
-import { GeneralError } from '@/features/errors/general-error'
-import { NotFoundError } from '@/features/errors/not-found-error'
+import {
+  GeneralError,
+  NotFoundError,
+} from '@/modules/platform/errors/error-pages'
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -20,15 +22,15 @@ export const Route = createRootRouteWithContext<{
 })
 
 function RootLayout() {
-  const isLoginPage = useRouterState({
-    select: (state) => state.location.pathname === '/sign-in',
+  const isAuthPage = useRouterState({
+    select: (state) => state.location.pathname.startsWith('/auth/'),
   })
   return (
     <>
       <NavigationProgress />
       <Outlet />
       <Toaster duration={5000} />
-      {import.meta.env.MODE === 'development' && !isLoginPage && (
+      {import.meta.env.MODE === 'development' && !isAuthPage && (
         <>
           <ReactQueryDevtools buttonPosition='bottom-left' />
           <TanStackRouterDevtools position='bottom-right' />

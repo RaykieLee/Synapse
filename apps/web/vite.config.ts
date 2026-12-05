@@ -4,12 +4,11 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
-import { playwright } from '@vitest/browser-playwright'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8010'
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000'
   return {
     plugins: [
       tanstackRouter({
@@ -26,24 +25,21 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
-        '/api/v1': {
+        '/api': {
           target: apiProxyTarget,
           changeOrigin: true,
         },
       },
     },
     test: {
-      silent: 'passed-only',
+      environment: 'node',
+      include: ['src/**/*.test.{ts,tsx}'],
       unstubEnvs: true,
-      browser: {
-        enabled: true,
-        provider: playwright(),
-        instances: [{ browser: 'chromium' }],
-      },
       coverage: {
-        // include: ['src/**/*.{js,jsx,ts,tsx}'], // Uncomment to expand the report to all src/**/* so untested modules appear as 0% coverage.
         exclude: [
           'src/components/ui/**',
+          'src/api/generated/**',
+          'src/modules/**/api/generated/**',
           'src/assets/**',
           'src/tanstack-table.d.ts',
           'src/routeTree.gen.ts',

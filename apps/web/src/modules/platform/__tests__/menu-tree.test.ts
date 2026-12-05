@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import type { MenuPublic } from '@/api/generated'
+import {
+  buildDynamicMenuTree,
+  resolveMenuRoutePath,
+} from '@/modules/platform/shell/menu-tree'
+
+function makeMenu(overrides: Partial<MenuPublic> & { id: string; title: string }): MenuPublic {
+  return {
+    type: 'menu',
+    parent_id: null,
+    route_path: null,
+    route_name: null,
+    component: null,
+    icon: null,
+    permission_code: null,
+    sort: 0,
+    is_visible: true,
+    is_active: true,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('buildDynamicMenuTree', () => {
+  it('builds nested tree, sorts by sort/created_at, filters inactive/hidden/buttons, and prunes empty directories', () => {
+    const menus: MenuPublic[] = [
+      makeMenu({
+        id: 'dir-system',
+        title: 'menu.system',
+        type: 'directory',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'dir-empty',
+        title: 'menu.emptyDir',
+        type: 'directory',
+        sort: 5,
+      }),
+      makeMenu({
+        id: 'dir-only-button',
+        title: 'menu.onlyButtons',
+        type: 'directory',
+        sort: 6,
+      }),
+      makeMenu({
+        id: 'btn-1',
+        title: 'Create User',
+        type: 'button',
+        parent_id: 'dir-only-button',
+        permission_code: 'system:user:create',
+      }),
+      makeMenu({
+        id: 'menu-roles',
+        title: 'menu.systemRoles',
+        parent_id: 'dir-system',
+        route_path: '/system/roles',
+        sort: 20,
+      }),
+      makeMenu({
+        id: 'menu-users',
+        title: 'menu.systemUsers',
+        parent_id: 'dir-system',
+        route_path: '/system/users',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'menu-hidden',
+        title: 'menu.profile',
+        route_path: '/profile',
+        is_visible: false,
+      }),
+      makeMenu({
+        id: 'menu-inactive',
+        title: 'menu.disabled',
+        route_path: '/disabled',
+        is_active: false,
+      }),
+      makeMenu({
+        id: 'menu-dashboard',
+        title: 'menu.dashboard',
+        route_path: '/dashboard',
+        sort: 0,
+      }),
+    ]
+
+    const { platformMenus, workspaceMenus } = buildDynamicMenuTree(menus, [
+      'platform',
+      'items',
+    ])
+
+    expect(workspaceMenus).toHaveLength(0)
+    expect(platformMenus.map((m) => m.id)).toEqual([
+      'menu-dashboard',
+      'dir-system',
+    ])
+    expect(platformMenus[1].children.map((m) => m.id)).toEqual([
+      'menu-users',
+      'menu-roles',
+    ])
+  })
+
+  it('gates business module menus by edition and separates workspace-scoped menus', () => {
+    const menus: MenuPublic[] = [
+      makeMenu({
+        id: 'menu-dashboard',
+        title: 'menu.dashboard',
+        route_path: '/dashboard',
+        sort: 0,
+      }),
+      makeMenu({
+        id: 'menu-items',
+        title: 'menu.items',
+        route_path: '/w/:workspaceId/items',
+        permission_code: 'business:item:list',
+        sort: 20,
+      }),
+    ]
+
+    const withItems = buildDynamicMenuTree(menus, ['platform', 'items'])
+    expect(withItems.platformMenus.map((m) => m.id)).toEqual(['menu-dashboard'])
+    expect(withItems.workspaceMenus.map((m) => m.id)).toEqual(['menu-items'])
+
+    const withoutItems = buildDynamicMenuTree(menus, ['platform'])
+    expect(withoutItems.workspaceMenus).toHaveLength(0)
+  })
+
+  it('interpolates workspace route placeholders safely', () => {
+    expect(resolveMenuRoutePath('/w/:workspaceId/items', 'ws-123')).toBe(
+      '/w/ws-123/items',
+    )
+    expect(resolveMenuRoutePath('/w/:workspaceId/items', null)).toBeNull()
+    expect(resolveMenuRoutePath('/dashboard', null)).toBe('/dashboard')
+  })
+})

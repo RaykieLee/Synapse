@@ -1,1 +1,0 @@
-export { AgentScopeSopPage } from './page'
