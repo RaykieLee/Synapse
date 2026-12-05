@@ -49,10 +49,6 @@ export function DashboardPage() {
     'dashboard:view',
     Boolean(user?.is_superuser),
   )
-  const canOpenItems =
-    isModuleEnabled('items') &&
-    hasPermission(permissions, 'business:item:list', Boolean(user?.is_superuser))
-
   // Query A: Active Workspace Summary (independent failure domain)
   const workspaceSummaryQuery = useQuery({
     queryKey: synapseQueryKey(
@@ -65,6 +61,18 @@ export function DashboardPage() {
     enabled: Boolean(user?.id && activeWorkspaceId),
     retry: false,
   })
+
+  const hasItemsEntitlement =
+    workspaceSummaryQuery.data?.item_count !== null &&
+    workspaceSummaryQuery.data?.item_count !== undefined
+  const canOpenItems =
+    isModuleEnabled('items') &&
+    hasPermission(
+      permissions,
+      'business:item:list',
+      Boolean(user?.is_superuser),
+    ) &&
+    hasItemsEntitlement
 
   // Query B: Tenant Analytics (independent failure domain, gated by dashboard:view)
   const analyticsQuery = useQuery({

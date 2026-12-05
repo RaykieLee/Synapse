@@ -17,6 +17,8 @@ from app.models import (
     Tenant,
     TenantInitializationTemplate,
     TenantMembership,
+    TenantPlan,
+    TenantPlanModule,
     User,
     UserCreate,
     Workspace,
@@ -25,6 +27,7 @@ from app.models import (
     WorkspaceStatus,
 )
 from app.modules.items.infrastructure.models import Item
+from app.platform.bootstrap import init_db
 from app.platform.tenant_uow import PlatformTenantUnitOfWork
 from app.platform.workspace_uow import WorkspaceUnitOfWork
 from tests.utils.item import get_default_workspace_id
@@ -916,3 +919,61 @@ def test_wave1_gaps_g1_g2_g3_g4_g5_g7_g9_g10(
         if tb is not None:
             db.delete(tb)
             db.commit()
+
+
+def test_bootstrap_default_plan_items_entitlement_and_workspace_item_count(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    db: Session,
+) -> None:
+    plan = db.exec(select(TenantPlan).where(TenantPlan.code == "standard")).one()
+    default_ws_id = get_default_workspace_id(db, DEFAULT_TENANT_ID)
+    original = db.get(TenantPlanModule, (plan.id, "items"))
+    original_enabled = original.is_enabled if original is not None else None
+
+    try:
+        # Fresh bootstrap (no row yet) seeds items entitlement as enabled
+        if original is not None:
+            db.delete(original)
+            db.commit()
+        assert db.get(TenantPlanModule, (plan.id, "items")) is None
+
+        init_db(db)
+        seeded = db.get(TenantPlanModule, (plan.id, "items"))
+        assert seeded is not None
+        assert seeded.is_enabled is True
+
+        enabled_ws = client.get(
+            f"{settings.API_V1_STR}/workspaces/{default_ws_id}",
+            headers=superuser_token_headers,
+        )
+        assert enabled_ws.status_code == 200
+        assert isinstance(enabled_ws.json()["item_count"], int)
+
+        # Explicit admin disable must be preserved across subsequent init_db runs
+        disable_resp = client.put(
+            f"{settings.API_V1_STR}/platform/modules/plans/{plan.id}/items",
+            headers=superuser_token_headers,
+            json={"is_enabled": False},
+        )
+        assert disable_resp.status_code == 200
+
+        init_db(db)
+        db.expire_all()
+        preserved = db.get(TenantPlanModule, (plan.id, "items"))
+        assert preserved is not None
+        assert preserved.is_enabled is False
+
+        # When items is not entitled, workspace detail exposes item_count=None so UI hides CTA
+        disabled_ws = client.get(
+            f"{settings.API_V1_STR}/workspaces/{default_ws_id}",
+            headers=superuser_token_headers,
+        )
+        assert disabled_ws.status_code == 200
+        assert disabled_ws.json()["item_count"] is None
+    finally:
+        client.put(
+            f"{settings.API_V1_STR}/platform/modules/plans/{plan.id}/items",
+            headers=superuser_token_headers,
+            json={"is_enabled": True if original_enabled is None else original_enabled},
+        )

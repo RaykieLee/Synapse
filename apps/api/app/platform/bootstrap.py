@@ -4,6 +4,7 @@ from app import crud
 from app.core.cache import CacheNamespace, redis_cache
 from app.core.config import settings
 from app.core.tenancy import DEFAULT_TENANT_CODE, DEFAULT_TENANT_ID
+from app.modules.access import get_runtime_manifest
 from app.platform.bootstrap_configuration import (
     seed_dictionaries,
     seed_mail_accounts,
@@ -26,6 +27,7 @@ from app.platform.bootstrap_rbac import (
     seed_posts,
 )
 from app.platform.core.identity_models import User, UserCreate
+from app.platform.core.runtime_models import TenantPlanModule
 from app.platform.core.tenancy_models import (
     Tenant,
     TenantInitializationTemplate,
@@ -46,6 +48,7 @@ def init_db(session: Session) -> None:
     # SQLModel.metadata.create_all(engine)
 
     default_plan = ensure_default_tenant_plan(session=session)
+    ensure_default_tenant_plan_modules(session=session, plan=default_plan)
     default_template = ensure_default_tenant_template(session=session)
     default_tenant = ensure_default_tenant(
         session=session,
@@ -93,6 +96,27 @@ def ensure_default_tenant_plan(*, session: Session) -> TenantPlan:
     session.flush()
     ensure_tenant_plan_profile(session=session, plan=plan)
     return plan
+
+
+def ensure_default_tenant_plan_modules(
+    *, session: Session, plan: TenantPlan
+) -> None:
+    if not plan.is_default:
+        return
+    manifest = get_runtime_manifest()
+    bundled_codes = {module.code for module in manifest.modules}
+    if "items" not in bundled_codes:
+        return
+    mapping = session.get(TenantPlanModule, (plan.id, "items"))
+    if mapping is None:
+        session.add(
+            TenantPlanModule(
+                plan_id=plan.id,
+                module_code="items",
+                is_enabled=True,
+            )
+        )
+        session.flush()
 
 
 def ensure_default_tenant_template(*, session: Session) -> TenantInitializationTemplate:

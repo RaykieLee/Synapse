@@ -12,7 +12,7 @@
 | W1.UX | Wave 1 核心流程（认证/滑块与MFA/双切换器/动态菜单/个人中心/仪表盘）UX 与契约审视 | 已完成 | 不适用 | 不适用 | [Wave 1 UX 契约](ux/wave1-core-auth-shell-workspace.md)（识别 G1–G11 契约缺口） |
 | W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 通过 | 0 ERP/AgentScope/SQLite 残留；[W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) |
 | W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 通过 | 独立冷启 PG 17 + Redis 8：`148 passed` + `10 passed`（`app_runtime` 双层 RLS）+ 5 项对抗探针；见 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md)（外部 SMTP/SMS/S3/OIDC 仍待真实凭据验收） |
-| W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成 | 进行中 | `generate-openapi` + `tsc/vite build` + `eslint 0 err` + `vitest 20/20`；独立前后端联调验收中 |
+| W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成（含 F1 修复） | 通过（F1 修复待复验） | 真实 PG 17 + Redis 8 + FastAPI + Vite + Chromium 8/8 E2E + 滑块弹窗渲染通过；见 [W1 前端验收报告](verification/wave1-frontend-e2e-acceptance.md)（人工滑块拖动、真实 SMTP/SMS/TOTP/OIDC/S3 及 F1 补丁待复验） |
 | W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 待开始 | 待开始 | 待开始 | Wave 2 |
 | W2.2 | Workspace 管理与空间成员/所有权转移界面 | 待开始 | 待开始 | 待开始 | Wave 2 |
 | W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 待开始 | 待开始 | 待开始 | Wave 2 |
