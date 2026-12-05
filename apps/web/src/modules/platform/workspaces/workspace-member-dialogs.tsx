@@ -81,6 +81,7 @@ function AddWorkspaceMemberDialogInner({
   const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [selectedCandidate, setSelectedCandidate] =
     useState<WorkspaceMemberCandidatePublic | null>(null)
+  const [listboxOpen, setListboxOpen] = useState(false)
   const [role, setRole] = useState<WorkspaceRole>('member')
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -184,6 +185,7 @@ function AddWorkspaceMemberDialogInner({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     if (!selectedCandidate || isAdminModifyingOwner) return
+    setListboxOpen(false)
     setFormError(null)
     upsertMutation.mutate()
   }
@@ -196,7 +198,15 @@ function AddWorkspaceMemberDialogInner({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-lg'>
+      <DialogContent
+        className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-lg'
+        onEscapeKeyDown={(event) => {
+          if (listboxOpen) {
+            event.preventDefault()
+            setListboxOpen(false)
+          }
+        }}
+      >
         <DialogHeader className='border-b px-6 pt-6 pb-4'>
           <DialogTitle className='flex items-center gap-2'>
             <UserPlus className='size-5 text-primary' aria-hidden='true' />
@@ -227,6 +237,8 @@ function AddWorkspaceMemberDialogInner({
               </span>
             </Label>
             <MemberPickerCombobox
+              open={listboxOpen}
+              onOpenChange={setListboxOpen}
               labelId={userLabelId}
               options={pickerOptions}
               selectedUserId={selectedCandidate?.user_id ?? null}
@@ -356,6 +368,7 @@ function TransferOwnershipDialogInner({
   const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [selectedMember, setSelectedMember] =
     useState<WorkspaceMemberPublic | null>(null)
+  const [listboxOpen, setListboxOpen] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -458,6 +471,7 @@ function TransferOwnershipDialogInner({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     if (!selectedMember || !confirmed) return
+    setListboxOpen(false)
     setFormError(null)
     transferMutation.mutate()
   }
@@ -470,7 +484,15 @@ function TransferOwnershipDialogInner({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-lg'>
+      <DialogContent
+        className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-lg'
+        onEscapeKeyDown={(event) => {
+          if (listboxOpen) {
+            event.preventDefault()
+            setListboxOpen(false)
+          }
+        }}
+      >
         <DialogHeader className='border-b px-6 pt-6 pb-4'>
           <DialogTitle className='flex items-center gap-2'>
             <Crown
@@ -502,6 +524,8 @@ function TransferOwnershipDialogInner({
               </span>
             </Label>
             <MemberPickerCombobox
+              open={listboxOpen}
+              onOpenChange={setListboxOpen}
               labelId={targetLabelId}
               options={pickerOptions}
               selectedUserId={selectedMember?.user_id ?? null}

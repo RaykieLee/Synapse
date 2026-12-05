@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Check, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -18,6 +25,8 @@ export interface MemberPickerOption {
 export interface MemberPickerComboboxProps {
   id?: string
   labelId?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   options: readonly MemberPickerOption[]
   selectedUserId: string | null
   searchValue: string
@@ -35,6 +44,8 @@ export interface MemberPickerComboboxProps {
 export function MemberPickerCombobox({
   id,
   labelId,
+  open: openProp,
+  onOpenChange,
   options,
   selectedUserId,
   searchValue,
@@ -53,12 +64,32 @@ export function MemberPickerCombobox({
   const inputId = id ?? generatedId
   const listboxId = `${inputId}-listbox`
 
-  const [open, setOpen] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const isControlled = openProp !== undefined
+  const open = isControlled ? openProp : uncontrolledOpen
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const lastKeyWasTabRef = useRef(false)
   const isOpen = open && !disabled
+
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (!isControlled) {
+        setUncontrolledOpen(nextOpen)
+      }
+      onOpenChange?.(nextOpen)
+    },
+    [isControlled, onOpenChange],
+  )
+
+  const isOpenRef = useRef(isOpen)
+  const setOpenRef = useRef(setOpen)
+
+  useLayoutEffect(() => {
+    isOpenRef.current = isOpen
+    setOpenRef.current = setOpen
+  }, [isOpen, setOpen])
 
   const selectedOption =
     options.find((item) => item.userId === selectedUserId) ?? null
@@ -92,31 +123,36 @@ export function MemberPickerCombobox({
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       if (
+        isOpenRef.current &&
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
       ) {
-        setOpen(false)
+        isOpenRef.current = false
+        setOpenRef.current(false)
       }
     }
     document.addEventListener('mousedown', handleOutsideClick)
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
+  // Register on window during mount so capture-phase Escape ALWAYS runs before
+  // Radix DismissableLayer's document-level capture listener regardless of mount order.
   useEffect(() => {
-    if (!isOpen) return
     const handleCaptureEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (isOpenRef.current && event.key === 'Escape') {
+        isOpenRef.current = false
         event.preventDefault()
+        event.stopPropagation()
         event.stopImmediatePropagation()
-        setOpen(false)
+        setOpenRef.current(false)
       }
     }
-    document.addEventListener('keydown', handleCaptureEscape, { capture: true })
+    window.addEventListener('keydown', handleCaptureEscape, { capture: true })
     return () =>
-      document.removeEventListener('keydown', handleCaptureEscape, {
+      window.removeEventListener('keydown', handleCaptureEscape, {
         capture: true,
       })
-  }, [isOpen])
+  }, [])
 
   const activeDescendantId =
     isOpen && options[safeHighlightedIndex]
@@ -151,6 +187,7 @@ export function MemberPickerCombobox({
         setOpen(false)
       }
     } else if (event.key === 'Escape' && isOpen) {
+      isOpenRef.current = false
       event.preventDefault()
       event.stopPropagation()
       event.nativeEvent?.stopImmediatePropagation?.()
@@ -160,7 +197,21 @@ export function MemberPickerCombobox({
 
   return (
     <div className='space-y-2'>
-      <div ref={containerRef} className='relative'>
+      <div
+        ref={containerRef}
+        className='relative'
+        onBlur={(event) => {
+          const nextFocused = event.relatedTarget as Node | null
+          if (
+            isOpen &&
+            nextFocused &&
+            containerRef.current &&
+            !containerRef.current.contains(nextFocused)
+          ) {
+            setOpen(false)
+          }
+        }}
+      >
         <Search
           className='pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground'
           aria-hidden='true'
