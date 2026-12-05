@@ -1,5 +1,32 @@
 # Synapse 开发与独立验收台账
 
+## `feat/fast-vben-platform` 分支迁移台账（2026-12-04 启动）
+
+目标：在 `feat/fast-vben-platform` 分支整体迁入 `Fast-Vben-Admin`（MIT）后端模块化底座（`platform` + `items`，不含 `erp`），在 `platform.core` 保留并重构 `Workspace` 聚合根与双层 RLS（`Tenant + Workspace`），并将 Synapse React/TanStack Router 前端按 Fast-Vben-Admin 的 4 项模块化机制改造、全量打通后端接口并补齐界面。旧后端框架与 AgentScope 代码保留在 `main` 分支。
+
+状态口径：待开始 → UX 审查中 → 开发中 → 待独立验收 → 通过；验证失败转回修复；模拟外部服务/凭据不足项记为带局限通过或待实际验收。
+
+| ID | 波次 / 功能点 | UX 审视 | 开发实现 | 独立验收 | 备注 / 产物 |
+| --- | --- | --- | --- | --- | --- |
+| W1.1 | 新分支 `feat/fast-vben-platform`、MIT 来源声明、租户/Workspace 双层契约与工程文档更新 | 不适用 | 已完成 | 待 W1 联合验收 | `THIRD_PARTY_NOTICES.md`、`CONTEXT.md`、`docs/tenancy-contract.md` |
+| W1.UX | Wave 1 核心流程（认证/滑块与MFA/双切换器/动态菜单/个人中心/仪表盘）UX 与契约审视 | 已完成 | 不适用 | 不适用 | [Wave 1 UX 契约](ux/wave1-core-auth-shell-workspace.md)（识别 G1–G11 契约缺口） |
+| W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 待 W1 联合验收 | Python 3.14 + PG 17 RLS + Redis 8 + Workers；145 OpenAPI 路径，0 ERP 引用，34 架构测试通过 |
+| W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 进行中 | 待开始 | 含租户停用联动失效、最后 owner 保护、G1–G10 |
+| W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 依赖 W1.UX | 待开始 | 待开始 | TanStack Router + Query 双层缓存键 |
+| W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 待开始 | 待开始 | 待开始 | Wave 2 |
+| W2.2 | Workspace 管理与空间成员/所有权转移界面 | 待开始 | 待开始 | 待开始 | Wave 2 |
+| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 待开始 | 待开始 | 待开始 | Wave 2 |
+| W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 待开始 | 待开始 | 待开始 | Wave 3 |
+| W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 待开始 | 待开始 | 待开始 | Wave 3 |
+| W3.3 | `items` 空间级样板模块前端页面（`/w/$workspaceId/items` CRUD + 导入导出） | 待开始 | 待开始 | 待开始 | Wave 3 |
+| W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 待开始 | 待开始 | 待开始 | Wave 4 |
+| W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 待开始 | 待开始 | 待开始 | Wave 4 |
+| W4.3 | 代码生成器前端界面打通 | 待开始 | 待开始 | 待开始 | Wave 4 |
+
+---
+
+## 历史 `main` 分支记录（归档参考）
+
 目标：完成 integration-plan.md 全部明确范围。租户与 Workspace 为所有业务迁移的前置条件。
 
 用户要求：子智能体全部使用 gpt-6-luna / medium；每个任务只做一个功能或一个验证；每项验证由独立子智能体执行。主智能体负责协调、契约和进度记录。开发完成不等于验收通过。

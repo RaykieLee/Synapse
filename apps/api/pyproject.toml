@@ -1,43 +1,90 @@
-[build-system]
-requires = ["setuptools>=69"]
-build-backend = "setuptools.build_meta"
-
 [project]
-name = "synapse-api"
+name = "app"
 version = "0.1.0"
-description = "Synapse FastAPI service"
-requires-python = ">=3.11"
+description = ""
+requires-python = ">=3.14,<4.0"
 dependencies = [
-    "alembic>=1.13,<2",
-    "bcrypt>=4.2,<5",
-    "fastapi>=0.115,<1",
-    "email-validator>=2.2,<3",
-    "python-multipart>=0.0.9,<1",
-    "croniter>=3.0,<7",
-    "pydantic-settings>=2.6,<3",
-    "sqlalchemy>=2.0,<3",
-    "uvicorn[standard]>=0.32,<1",
-    "agentscope[channel,service,storage-redis,vdb-qdrant,realtime] @ git+https://github.com/agentscope-ai/agentscope.git@42410aff0c007f6fb1687bb749d657108ec48af5",
-    "ag-ui-protocol>=0.1.10,<1",
-    "apscheduler>=3.10,<4",
-    "redis>=5,<7",
-    "cryptography>=44,<51",
-    "boto3>=1.35,<2",
+    "fastapi[standard]>=0.138.1,<1.0.0",
+    "python-multipart<1.0.0,>=0.0.27",
+    "email-validator<3.0.0.0,>=2.1.0.post1",
+    "tenacity<10.0.0,>=8.2.3",
+    "pydantic>2.0",
+    "emails>=1.1.2,<2.0",
+    "jinja2<4.0.0,>=3.1.4",
+    "alembic<2.0.0,>=1.12.1",
+    "httpx<1.0.0,>=0.25.1",
+    "psycopg[binary]<4.0.0,>=3.1.13",
+    "sqlmodel>=0.0.39,<1.0.0",
+    "pydantic-settings<3.0.0,>=2.2.1",
+    "sentry-sdk[fastapi]>=2.0.0,<3.0.0",
+    "pyjwt<3.0.0,>=2.13.0",
+    "pwdlib[argon2,bcrypt]>=0.3.0",
+    "boto3>=1.40.0,<2.0.0",
+    "redis>=6.4.0,<7.0.0",
+    "cryptography>=46.0.0,<47.0.0",
+    "pyotp>=2.9.0,<3.0.0",
+    "prometheus-client>=0.23.0,<1.0.0",
+    "pillow>=11.0.0,<13.0.0",
+    "pyyaml>=6.0.3,<7.0.0",
 ]
 
-[project.optional-dependencies]
-postgres = ["psycopg[binary]>=3.2,<4"]
-dev = ["pytest>=8,<10"]
-
-[tool.pytest.ini_options]
-addopts = "-m 'not redis and not browser and not windows_symlink and not integration'"
-markers = [
-    "redis: requires a live Redis/AgentScope endpoint; run with -m redis",
-    "browser: starts Vite/API and a real browser; run with -m browser",
-    "windows_symlink: depends on OS symlink privileges; run with -m windows_symlink",
-    "integration: exercises multiple processes or live external services",
+[dependency-groups]
+dev = [
+    "pytest<10.0.0,>=7.4.3",
+    "mypy<3.0.0,>=1.8.0",
+    "ty>=0.0.25",
+    "ruff<1.0.0,>=0.2.2",
+    "coverage<8.0.0,>=7.4.3",
 ]
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["app*"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.mypy]
+strict = true
+exclude = ["venv", ".venv", "alembic"]
+
+[tool.ruff]
+target-version = "py314"
+exclude = ["alembic"]
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+    "I",  # isort
+    "B",  # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "ARG001", # unused arguments in functions
+    "T201",   # print statements are not allowed
+]
+ignore = [
+    "E501",  # line too long, handled by black
+    "B008",  # do not perform function calls in argument defaults
+    "W191",  # indentation contains tabs
+    "B904",  # Allow raising exceptions without from e, for HTTPException
+]
+
+[tool.ruff.lint.pyupgrade]
+# Preserve types, even if a file imports `from __future__ import annotations`.
+keep-runtime-typing = true
+
+[tool.coverage.run]
+source = ["app"]
+dynamic_context = "test_function"
+
+[tool.coverage.report]
+show_missing = true
+sort = "-Cover"
+
+[tool.coverage.html]
+show_contexts = true
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.fastapi]
+entrypoint = "app.main:app"

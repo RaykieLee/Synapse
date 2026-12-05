@@ -1,122 +1,178 @@
 services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - synapse-db-data:/var/lib/postgresql/data/pgdata
+    env_file:
+      - .env
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD?Variable not set}
+      POSTGRES_USER: ${POSTGRES_USER?Variable not set}
+      POSTGRES_DB: ${POSTGRES_DB?Variable not set}
+    ports:
+      - "127.0.0.1:${POSTGRES_PUBLISH_PORT:-5432}:5432"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-1080}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - synapse-redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PUBLISH_PORT:-6379}:6379"
+
+  prestart:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    depends_on:
+      db:
+        condition: service_healthy
+    command: bash scripts/prestart.sh
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      APP_RUNTIME_DB_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    environment:
-      SYNAPSE_ENV: ${SYNAPSE_ENV:-production}
-      SYNAPSE_DEBUG: ${SYNAPSE_DEBUG:-false}
-      SYNAPSE_API_PREFIX: /api/v1
-      SYNAPSE_DATABASE_URL: sqlite:////data/synapse/synapse.db
-      SYNAPSE_JWT_SECRET: ${SYNAPSE_JWT_SECRET:?Set SYNAPSE_JWT_SECRET in .env.docker}
-      SYNAPSE_AUTH_COOKIE_SECURE: ${SYNAPSE_AUTH_COOKIE_SECURE:-false}
-      SYNAPSE_ATTACHMENTS_STORAGE_PATH: /data/attachments
-      SYNAPSE_ATTACHMENTS_STORAGE_BACKEND: ${SYNAPSE_ATTACHMENTS_STORAGE_BACKEND:-local}
-      SYNAPSE_ATTACHMENTS_S3_ENDPOINT_URL: ${SYNAPSE_ATTACHMENTS_S3_ENDPOINT_URL:-}
-      SYNAPSE_ATTACHMENTS_S3_BUCKET: ${SYNAPSE_ATTACHMENTS_S3_BUCKET:-synapse-attachments}
-      SYNAPSE_ATTACHMENTS_S3_REGION: ${SYNAPSE_ATTACHMENTS_S3_REGION:-us-east-1}
-      SYNAPSE_ATTACHMENTS_S3_ACCESS_KEY_ID: ${SYNAPSE_ATTACHMENTS_S3_ACCESS_KEY_ID:-}
-      SYNAPSE_ATTACHMENTS_S3_SECRET_ACCESS_KEY: ${SYNAPSE_ATTACHMENTS_S3_SECRET_ACCESS_KEY:-}
-      SYNAPSE_ATTACHMENTS_S3_FORCE_PATH_STYLE: ${SYNAPSE_ATTACHMENTS_S3_FORCE_PATH_STYLE:-true}
-      SYNAPSE_AGENTSCOPE_REDIS_HOST: redis
-      SYNAPSE_AGENTSCOPE_REDIS_PORT: "6379"
-      SYNAPSE_AGENTSCOPE_STORAGE_REDIS_DB: "1"
-      SYNAPSE_AGENTSCOPE_BUS_REDIS_DB: "2"
-      SYNAPSE_AGENTSCOPE_WORKSPACE_PATH: /data/agentscope/workspaces
-      SYNAPSE_AGENTSCOPE_BLOB_PATH: /data/agentscope/blobs
-      SYNAPSE_AGENTSCOPE_QDRANT_URL: http://qdrant:6333
-      SYNAPSE_AGENTSCOPE_KNOWLEDGE_ENABLED: ${SYNAPSE_AGENTSCOPE_KNOWLEDGE_ENABLED:-true}
-      SYNAPSE_AGENTSCOPE_HUBS_ENABLED: ${SYNAPSE_AGENTSCOPE_HUBS_ENABLED:-false}
-      SYNAPSE_AGENTSCOPE_SCHEDULER_ENABLED: ${SYNAPSE_AGENTSCOPE_SCHEDULER_ENABLED:-true}
-      SYNAPSE_AGENTSCOPE_CHANNEL_ENABLED: ${SYNAPSE_AGENTSCOPE_CHANNEL_ENABLED:-false}
-      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: ${SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY:?Set SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY in .env.docker}
-      SYNAPSE_SCHEDULED_TASKS_ENABLED: ${SYNAPSE_SCHEDULED_TASKS_ENABLED:-true}
-    volumes:
-      - synapse-api-data:/data
-    ports:
-      - "127.0.0.1:${SYNAPSE_API_PORT:-8010}:8010"
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
     depends_on:
+      db:
+        condition: service_healthy
       redis:
         condition: service_healthy
-      qdrant:
-        condition: service_healthy
-    networks:
-      - default
-      - attachments
-    restart: unless-stopped
+      prestart:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
+    volumes:
+      - synapse-uploads:/app/apps/api/uploads
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import urllib.request;
-          urllib.request.urlopen("http://127.0.0.1:8010/api/v1/health", timeout=3)
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/utils/health-check', timeout=5)\"",
+        ]
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 5
+    ports:
+      - "127.0.0.1:${SYNAPSE_API_PORT:-8000}:8000"
+
+  outbox-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    command: python -m app.modules.outbox_worker
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
+
+  schedule-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    command: python -m app.modules.schedule_worker
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_BASE_URL: /api/v1
-    ports:
-      - "${SYNAPSE_WEB_PORT:-5173}:80"
+        VITE_GLOB_API_URL: /api/v1
+    restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
-    restart: unless-stopped
-    healthcheck:
-      test:
-        - CMD
-        - wget
-        - --spider
-        - --quiet
-        - http://127.0.0.1/
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 5s
-
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - synapse-redis-data:/data
     ports:
-      - "127.0.0.1:${SYNAPSE_REDIS_PUBLISH_PORT:-16382}:6379"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
+      - "${SYNAPSE_WEB_PORT:-5173}:80"
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    volumes:
-      - synapse-qdrant-data:/qdrant/storage
-    ports:
-      - "127.0.0.1:${SYNAPSE_QDRANT_PUBLISH_PORT:-16334}:6333"
+  minio:
+    image: minio/minio:latest
+    profiles: ["storage"]
     restart: unless-stopped
-    healthcheck:
-      test:
-        - CMD-SHELL
-        # Qdrant's image has no curl/wget; 6333 is 18BD in /proc/net/tcp.
-        - grep -q "00000000:18BD " /proc/net/tcp
-      interval: 5s
-      timeout: 3s
-      retries: 12
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    volumes:
+      - synapse-minio-data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
 
 volumes:
-  synapse-api-data:
+  synapse-db-data:
   synapse-redis-data:
-  synapse-qdrant-data:
-
-networks:
-  attachments:
-    name: ${SYNAPSE_ATTACHMENTS_NETWORK:-synapse_attachments}
-    internal: true
+  synapse-uploads:
+  synapse-minio-data:

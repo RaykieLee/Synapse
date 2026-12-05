@@ -1,37 +1,28 @@
-# Synapse 工程上下文
+# Synapse 工程上下文（`feat/fast-vben-platform`）
 
-本文记录当前主干的代码组织约定，供后续按业务域迁移时保持一致。功能范围和阶段目标见 [集成计划](docs/integration-plan.md)。
+本文记录 `feat/fast-vben-platform` 分支的代码组织与架构约定。旧后端框架与 AgentScope 代码保留在 `main` 分支，本分支基于 `Fast-Vben-Admin`（MIT）模块化单体底座重构，并保留 `Workspace` 聚合根与双层隔离能力。
 
-## 后端分层
+## 后端架构（`apps/api`）
 
-```text
-HTTP router
-  -> application service
-    -> SQLAlchemy ORM / Session
-```
+- **运行基线**：Python 3.14（`uv` 维护 `apps/api/.venv`）、FastAPI、SQLModel、Alembic（模块编排迁移）、PostgreSQL 17（RLS + 受限运行角色 `app_runtime`）、Redis 8、`outbox-worker`、`schedule-worker`。
+- **Edition 模块组合**：`editions/base.yaml`（`platform`）、`editions/items.yaml`（`platform` + `items`，默认开发版）。Build Manifest 由构建脚本生成，驱动后端模块注册、迁移编排、OpenAPI 导出与前端模块装配。
+- **双层隔离边界**：
+  - **租户级 Platform 运营数据**：`PlatformTenantUnitOfWork` + ORM `with_loader_criteria` + PostgreSQL RLS (`app.tenant_id`)。
+  - **空间级业务数据（`items` 及后续业务模块）**：`WorkspaceUnitOfWork` + ORM 自动过滤 + PostgreSQL 双层 RLS (`app.tenant_id` + `app.workspace_id`) + `(workspace_id, tenant_id)` 复合外键。
+- **API 契约**：统一挂在 `/api/v1`，主键采用 UUID，认证使用 Bearer JWT（绑定 `UserSession`），错误响应采用 `{code, message, details}`；空间级业务接口必须校验 `X-Workspace-ID`。
 
-- `app/api/*`：HTTP 边界。只负责依赖注入、路径/查询参数、调用 service、声明 response model 和状态码；不直接查询数据库，不手写响应 dict，不管理事务。
-- `app/services/*`：业务用例。接收 Pydantic 请求模型和轻量 `ActorContext`，执行权限相关的业务规则、跨表不变量和 `flush()`；不抛 `HTTPException`，不拼 HTTP 响应。
-- `app/schemas/*`：HTTP 请求与响应契约，OpenAPI 以这里为准。
-- `app/models/*`：SQLAlchemy ORM 模型，不包含 HTTP 语义。
-- 不引入 repository 层。SQLAlchemy Session 已提供工作单元和查询能力，额外包装只增加样板。
+## 前端架构（`apps/web`）
 
-已迁移完成的域：租户与租户成员（`app/services/tenants.py`）、Workspace 与空间成员（`app/services/workspaces.py`）、租户邀请（`app/services/tenant_invitations.py`）、全局用户（`app/services/users.py`）。其他既有 router 仍保持旧写法，后续按业务域逐个迁移，不做一次性大爆炸重写。
+- **技术栈**：React 19 + Vite + TypeScript + TanStack Router + TanStack Query + TanStack Table + Shadcn/Radix + Tailwind v4 + Zustand + Zod。
+- **模块化机制**（参考 Fast-Vben-Admin）：
+  1. `apps/web/src/modules/build-manifest.ts` 与模块页面注册表由 Edition 构建命令生成，启动时与 `/api/v1/platform/modules/manifest` 核验兼容性；
+  2. OpenAPI 按 `platform`（`src/api/generated`）和业务模块（`src/modules/<mod>/api/generated`）分别生成 TypeScript 类型与客户端；
+  3. 业务与平台模块按 `src/modules/platform/` 与 `src/modules/items/` 自包含组织；
+  4. 侧边栏导航和按钮权限由后端动态菜单 + 权限码驱动，顶栏/侧边栏提供「租户 + Workspace」双切换器。
+- **路由与缓存**：租户级系统页走 `/system/*`、`/tenants/*`、`/workspaces/*`；空间级业务页走 `/w/$workspaceId/<module>`。TanStack Query 缓存键必须包含 `actorUserId`、`tenantId` 与 `workspaceId`，切换租户或空间时清理旧上下文缓存。
 
-## 事务与错误
+## 开发与验收约定
 
-- `app/database/session.py:get_db()` 提供请求级托管事务：请求成功统一 commit，任何异常统一 rollback，最后 close。
-- service 只 `flush()` 获取数据库生成值并暴露约束冲突；事务提交归 `get_db()`。
-- service 抛 `ServiceError` 子类表达领域失败。全局 handler 在 `app/auth/errors.py` 统一映射为 `application/problem+json`：400 / 404 / 403 / 409 / 410 / 422，未知 `ServiceError` 为 500。
-- 领域专属错误如 `TenantSlugConflict`、`TenantValidityError`、`WorkspaceSlugConflict`、`LastWorkspaceOwnerRequired` 放在对应 service 文件，继承共享错误类型。
-
-## 前端 API 方向
-
-前端按域集中到 `apps/web/src/api/*.ts`，导出带入参/出参类型的 API 函数；`useQuery` / `useMutation` 仍留在组件中。当前已完成 `tenants.ts`、`workspaces.ts`、`tenant-invitations.ts` 与 `users.ts`，其余领域继续按此方向迁移。契约稳定后再评估从 OpenAPI 生成 typed client，不在本次重构中同时引入。
-
-## 迁移规则
-
-1. 一次只迁移一个业务域，先补测试再移动逻辑。
-2. 严格保持现有 API 字段名、状态码、错误 code 和 ID 字符串化，不借重构改变 wire contract。
-3. service 使用真实临时数据库做集成测试，不 mock SQLAlchemy Session。
-4. 每个域迁移完成后单独提交，功能提交与结构重构不混合。
+1. 每个功能点遵循「独立 UX 审视 → 限域开发 → 独立验证」流程，验证报告写入 `docs/verification/`。
+2. 禁止复制真实 `.env`、运行数据库、密钥、上游 `.git` 或 `node_modules`。
+3. 模拟外部服务（如 Mailpit、本地存储、模拟短信/OIDC）必须在验证报告中明确标注为模拟。
