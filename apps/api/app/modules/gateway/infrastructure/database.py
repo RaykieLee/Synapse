@@ -5,11 +5,30 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.core.config import settings
 from app.core.database import engine as shared_engine
+
+
+class GatewayTenantSession(Session):
+    """Bind tenant RLS when a transaction actually acquires a connection."""
+
+
+@event.listens_for(GatewayTenantSession, "after_begin")
+def _bind_tenant_on_begin(
+    session: GatewayTenantSession,
+    _transaction: SessionTransaction,
+    connection: Connection,
+) -> None:
+    tenant_id = session.info.get("gateway_tenant_id")
+    if tenant_id is not None and connection.dialect.name == "postgresql":
+        connection.execute(
+            text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+            {"tenant_id": str(tenant_id)},
+        )
 
 
 @lru_cache(maxsize=1)
@@ -38,8 +57,9 @@ def gateway_tenant_session(
 ) -> Iterator[Session]:
     """Open a tenant-scoped SQLAlchemy session with PG RLS bound on every transaction."""
     eng = engine_override or get_gateway_engine()
-    with Session(eng, expire_on_commit=False) as session:
-        bind_tenant_rls(session, tenant_id)
+    with GatewayTenantSession(
+        eng, expire_on_commit=False, info={"gateway_tenant_id": tenant_id}
+    ) as session:
         try:
             yield session
         except Exception:
@@ -48,9 +68,10 @@ def gateway_tenant_session(
 
 
 def commit_and_rebind(session: Session, tenant_id: uuid.UUID) -> None:
-    """Commit current transaction and immediately re-bind SET LOCAL app.tenant_id for subsequent queries."""
+    """Commit and release the connection; the next transaction binds RLS on begin."""
+    if session.info.get("gateway_tenant_id") != tenant_id:
+        raise ValueError("Gateway tenant session does not match the requested tenant")
     session.commit()
-    bind_tenant_rls(session, tenant_id)
 
 
 def resolve_api_key_tenant_id(

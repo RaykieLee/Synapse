@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.core.config import settings
 from app.modules.gateway.domain.balance import parse_vendor_balance
@@ -17,13 +18,38 @@ from app.modules.gateway.domain.redaction import (
     RedactionEngine,
     StreamUnredactor,
 )
-from app.modules.gateway.infrastructure.database import gateway_tenant_session
+from app.modules.gateway.infrastructure.database import (
+    commit_and_rebind,
+    gateway_tenant_session,
+    get_gateway_engine,
+)
 from app.modules.gateway.infrastructure.redis_store import GatewayRedisRuntimeState
 from app.modules.gateway.infrastructure.seed import (
     BUILTIN_RULES,
     ensure_tenant_gateway_defaults,
 )
 from app.modules.gateway.standalone_app import app as standalone_gateway_app
+
+
+def test_tenant_rls_rebinds_only_when_next_transaction_starts() -> None:
+    engine = get_gateway_engine()
+    if engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL RLS transaction test")
+
+    tenant_id = uuid.uuid4()
+    baseline = engine.pool.checkedout()
+    with gateway_tenant_session(tenant_id) as db:
+        assert not db.in_transaction()
+        assert engine.pool.checkedout() == baseline
+        first = db.execute(text("SELECT current_setting('app.tenant_id')")).scalar_one()
+        assert first == str(tenant_id)
+        commit_and_rebind(db, tenant_id)
+        assert not db.in_transaction()
+        assert engine.pool.checkedout() == baseline
+        second = db.execute(
+            text("SELECT current_setting('app.tenant_id')")
+        ).scalar_one()
+        assert second == str(tenant_id)
 
 
 def test_redaction_engine_and_stream_unredactor_split_chunks() -> None:
@@ -152,8 +178,16 @@ def test_standalone_internal_auth_and_multi_tenant_isolation_e2e() -> None:
             "slug": "ta-failover",
             "strategy": "priority",
             "members": [
-                {"provider_id": p_flaky.json()["id"], "model_id": "deepseek-chat", "position": 0},
-                {"provider_id": p_ok.json()["id"], "model_id": "gpt-4o-mini", "position": 1},
+                {
+                    "provider_id": p_flaky.json()["id"],
+                    "model_id": "deepseek-chat",
+                    "position": 0,
+                },
+                {
+                    "provider_id": p_ok.json()["id"],
+                    "model_id": "gpt-4o-mini",
+                    "position": 1,
+                },
             ],
         },
     )
@@ -223,7 +257,10 @@ def test_standalone_internal_auth_and_multi_tenant_isolation_e2e() -> None:
             "model": "ta-failover",
             "stream": True,
             "messages": [
-                {"role": "user", "content": "Stream reply to carol@synapse.local please."}
+                {
+                    "role": "user",
+                    "content": "Stream reply to carol@synapse.local please.",
+                }
             ],
         },
     )

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import litellm
+from sqlalchemy import update
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.gateway.application.alert_service import alert_service
@@ -298,9 +299,7 @@ def build_redaction_engine(
     db: Session, tenant_id: uuid.UUID
 ) -> tuple[bool, RedactionEngine | None]:
     cfg = (
-        db.query(RedactionConfig)
-        .filter(RedactionConfig.tenant_id == tenant_id)
-        .first()
+        db.query(RedactionConfig).filter(RedactionConfig.tenant_id == tenant_id).first()
     )
     if cfg is None:
         from app.modules.gateway.infrastructure.seed import (
@@ -648,13 +647,16 @@ async def execute_non_stream_chat(
     session_id: str,
     agent_name: str = "",
     workspace_id: uuid.UUID | None = None,
+    upstream_loop: asyncio.AbstractEventLoop | None = None,
 ) -> dict[str, Any]:
     req_id = f"req_{uuid.uuid4().hex[:16]}"
     requested_model = str(payload.get("model", ""))
     started = time.perf_counter()
     eff_workspace_id = workspace_id or (api_key.workspace_id if api_key else None)
 
-    scope = f"t:{tenant_id}:key:{api_key.id if api_key else 'playground'}:sess:{session_id}"
+    scope = (
+        f"t:{tenant_id}:key:{api_key.id if api_key else 'playground'}:sess:{session_id}"
+    )
     masking_enabled, engine = build_redaction_engine(db, tenant_id)
 
     gw_req = GatewayRequest(
@@ -721,7 +723,9 @@ async def execute_non_stream_chat(
 
     initial_breakdown = analyze_prompt_context(redacted_payload, requested_model)
     gw_req.prompt_breakdown = initial_breakdown
-    gw_req.context_window = int(initial_breakdown.get("window") or gw_req.context_window)
+    gw_req.context_window = int(
+        initial_breakdown.get("window") or gw_req.context_window
+    )
     commit_and_rebind(db, tenant_id)
 
     attempts_trace: list[dict[str, Any]] = []
@@ -730,7 +734,15 @@ async def execute_non_stream_chat(
     for idx, cand in enumerate(candidates, start=1):
         att_start = time.perf_counter()
         try:
-            upstream_resp = await call_upstream_non_stream(cand, redacted_payload)
+            if upstream_loop is None:
+                upstream_resp = await call_upstream_non_stream(cand, redacted_payload)
+            else:
+                upstream_resp = await asyncio.wrap_future(
+                    asyncio.run_coroutine_threadsafe(
+                        call_upstream_non_stream(cand, redacted_payload),
+                        upstream_loop,
+                    )
+                )
             att_ms = int((time.perf_counter() - att_start) * 1000)
 
             db.add(
@@ -800,21 +812,27 @@ async def execute_non_stream_chat(
             gw_req.tps = tps
 
             if api_key is not None:
-                api_key.total_requests += 1
-                api_key.total_tokens += gw_req.total_tokens
-                api_key.last_used_at = datetime.now(UTC)
+                db.execute(
+                    update(ApiKey)
+                    .where(ApiKey.tenant_id == tenant_id, ApiKey.id == api_key.id)
+                    .values(
+                        total_requests=ApiKey.total_requests + 1,
+                        total_tokens=ApiKey.total_tokens + gw_req.total_tokens,
+                        last_used_at=datetime.now(UTC),
+                    )
+                    .execution_options(synchronize_session=False)
+                )
 
             if cand.key_id is not None:
-                pkey = (
-                    db.query(ProviderKey)
-                    .filter(
+                db.execute(
+                    update(ProviderKey)
+                    .where(
                         ProviderKey.tenant_id == tenant_id,
                         ProviderKey.id == cand.key_id,
                     )
-                    .first()
+                    .values(request_count=ProviderKey.request_count + 1)
+                    .execution_options(synchronize_session=False)
                 )
-                if pkey is not None:
-                    pkey.request_count += 1
 
             commit_and_rebind(db, tenant_id)
 
@@ -946,7 +964,9 @@ async def prepare_stream_chat(
     started = time.perf_counter()
     eff_workspace_id = workspace_id or (api_key.workspace_id if api_key else None)
 
-    scope = f"t:{tenant_id}:key:{api_key.id if api_key else 'playground'}:sess:{session_id}"
+    scope = (
+        f"t:{tenant_id}:key:{api_key.id if api_key else 'playground'}:sess:{session_id}"
+    )
     masking_enabled, engine = build_redaction_engine(db, tenant_id)
 
     gw_req = GatewayRequest(
@@ -1007,7 +1027,9 @@ async def prepare_stream_chat(
 
     initial_breakdown = analyze_prompt_context(redacted_payload, requested_model)
     gw_req.prompt_breakdown = initial_breakdown
-    gw_req.context_window = int(initial_breakdown.get("window") or gw_req.context_window)
+    gw_req.context_window = int(
+        initial_breakdown.get("window") or gw_req.context_window
+    )
     commit_and_rebind(db, tenant_id)
 
     chosen_cand: RouteCandidate | None = None
@@ -1099,17 +1121,16 @@ async def prepare_stream_chat(
         )
 
     if chosen_cand.key_id is not None:
-        pkey = (
-            db.query(ProviderKey)
-            .filter(
+        db.execute(
+            update(ProviderKey)
+            .where(
                 ProviderKey.tenant_id == tenant_id,
                 ProviderKey.id == chosen_cand.key_id,
             )
-            .first()
+            .values(request_count=ProviderKey.request_count + 1)
+            .execution_options(synchronize_session=False)
         )
-        if pkey is not None:
-            pkey.request_count += 1
-            commit_and_rebind(db, tenant_id)
+        commit_and_rebind(db, tenant_id)
 
     if chosen_attempt_idx > 1 and first_fail_info is not None:
         alert_service.emit_failover(
@@ -1215,69 +1236,74 @@ async def prepare_stream_chat(
             )
             eff_prompt = prompt_t or int(final_breakdown.get("tokens") or 0)
             eff_total = total_t or (eff_prompt + comp_t)
-            with gateway_tenant_session(
-                tenant_id, engine_override=engine_bind.engine
-            ) as sdb:
-                req_row = (
-                    sdb.query(GatewayRequest)
-                    .filter(
-                        GatewayRequest.tenant_id == tenant_id,
-                        GatewayRequest.id == req_id,
-                    )
-                    .first()
-                )
-                if req_row:
-                    req_row.final_provider_slug = cand_ref.provider_slug
-                    req_row.final_model = cand_ref.model_id
-                    req_row.prompt_tokens = eff_prompt
-                    req_row.completion_tokens = comp_t
-                    req_row.total_tokens = eff_total
-                    req_row.cache_read_tokens = cache_read
-                    req_row.cache_write_tokens = cache_write
-                    req_row.context_window = int(
-                        final_breakdown.get("window")
-                        or lookup_context_window(cand_ref.model_id)
-                    )
-                    req_row.prompt_breakdown = final_breakdown
-                    req_row.latency_ms = total_ms
-                    req_row.ttft_ms = ttft_ms
-                    req_row.tps = tps
-                    if stream_err:
-                        req_row.status = "failed"
-                        req_row.http_status = 502
-                        req_row.error_message = stream_err
-                    else:
-                        req_row.status = "succeeded"
-                        req_row.http_status = 200
 
-                sdb.add(
-                    RequestAttempt(
-                        tenant_id=tenant_id,
-                        request_id=req_id,
-                        attempt_index=chosen_attempt_idx,
-                        provider_slug=cand_ref.provider_slug,
-                        provider_name=cand_ref.provider_name,
-                        model_id=cand_ref.model_id,
-                        status="failed" if stream_err else "succeeded",
-                        http_status=502 if stream_err else 200,
-                        latency_ms=att_ms,
-                        error_type="mid_stream_error" if stream_err else None,
-                        error_message=stream_err,
-                    )
-                )
-                if api_key_id and not stream_err:
-                    key_row = (
-                        sdb.query(ApiKey)
+            def _finalize() -> None:
+                with gateway_tenant_session(
+                    tenant_id, engine_override=engine_bind.engine
+                ) as sdb:
+                    req_row = (
+                        sdb.query(GatewayRequest)
                         .filter(
-                            ApiKey.tenant_id == tenant_id,
-                            ApiKey.id == api_key_id,
+                            GatewayRequest.tenant_id == tenant_id,
+                            GatewayRequest.id == req_id,
                         )
                         .first()
                     )
-                    if key_row:
-                        key_row.total_requests += 1
-                        key_row.total_tokens += eff_total
-                        key_row.last_used_at = datetime.now(UTC)
-                sdb.commit()
+                    if req_row:
+                        req_row.final_provider_slug = cand_ref.provider_slug
+                        req_row.final_model = cand_ref.model_id
+                        req_row.prompt_tokens = eff_prompt
+                        req_row.completion_tokens = comp_t
+                        req_row.total_tokens = eff_total
+                        req_row.cache_read_tokens = cache_read
+                        req_row.cache_write_tokens = cache_write
+                        req_row.context_window = int(
+                            final_breakdown.get("window")
+                            or lookup_context_window(cand_ref.model_id)
+                        )
+                        req_row.prompt_breakdown = final_breakdown
+                        req_row.latency_ms = total_ms
+                        req_row.ttft_ms = ttft_ms
+                        req_row.tps = tps
+                        if stream_err:
+                            req_row.status = "failed"
+                            req_row.http_status = 502
+                            req_row.error_message = stream_err
+                        else:
+                            req_row.status = "succeeded"
+                            req_row.http_status = 200
+
+                    sdb.add(
+                        RequestAttempt(
+                            tenant_id=tenant_id,
+                            request_id=req_id,
+                            attempt_index=chosen_attempt_idx,
+                            provider_slug=cand_ref.provider_slug,
+                            provider_name=cand_ref.provider_name,
+                            model_id=cand_ref.model_id,
+                            status="failed" if stream_err else "succeeded",
+                            http_status=502 if stream_err else 200,
+                            latency_ms=att_ms,
+                            error_type="mid_stream_error" if stream_err else None,
+                            error_message=stream_err,
+                        )
+                    )
+                    if api_key_id and not stream_err:
+                        sdb.execute(
+                            update(ApiKey)
+                            .where(
+                                ApiKey.tenant_id == tenant_id,
+                                ApiKey.id == api_key_id,
+                            )
+                            .values(
+                                total_requests=ApiKey.total_requests + 1,
+                                total_tokens=ApiKey.total_tokens + eff_total,
+                                last_used_at=datetime.now(UTC),
+                            )
+                            .execution_options(synchronize_session=False)
+                        )
+                    sdb.commit()
+
+            await asyncio.to_thread(_finalize)
 
     return headers, sse_generator()

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy.orm import Session
 
 from app.modules.gateway.application.routing_service import (
     execute_non_stream_chat,
@@ -39,6 +41,57 @@ def _resolve_tenant_and_key_hash(authorization: str | None) -> tuple[uuid.UUID, 
     if tenant_id is None:
         raise HTTPException(status_code=401, detail="Invalid or disabled API key")
     return tenant_id, key_hash
+
+
+def _load_api_key(db: Session, tenant_id: uuid.UUID, key_hash: str) -> ApiKey:
+    api_key = (
+        db.query(ApiKey)
+        .filter(
+            ApiKey.tenant_id == tenant_id,
+            ApiKey.key_hash == key_hash,
+            ApiKey.enabled.is_(True),
+        )
+        .first()
+    )
+    if api_key is None:
+        raise HTTPException(status_code=401, detail="Invalid or disabled API key")
+    return api_key
+
+
+def _enforce_rate_limit(tenant_id: uuid.UUID, key_hash: str) -> None:
+    with gateway_tenant_session(tenant_id) as db:
+        api_key = _load_api_key(db, tenant_id, key_hash)
+        key_id, rate_limit_rpm = api_key.id, api_key.rate_limit_rpm
+    if not gateway_runtime_state.check_and_record_rpm(str(key_id), rate_limit_rpm):
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded ({rate_limit_rpm} RPM)",
+        )
+
+
+def _run_non_stream_chat(
+    tenant_id: uuid.UUID,
+    key_hash: str,
+    payload: dict[str, Any],
+    session_id: str,
+    agent_name: str,
+    upstream_loop: asyncio.AbstractEventLoop,
+) -> dict[str, Any]:
+    # The legacy routing service uses a synchronous Session. Keep pool waits off
+    # the ASGI loop while its transactions are reduced to short DB-only phases.
+    with gateway_tenant_session(tenant_id) as db:
+        api_key = _load_api_key(db, tenant_id, key_hash)
+        return asyncio.run(
+            execute_non_stream_chat(
+                db,
+                tenant_id,
+                payload,
+                api_key,
+                session_id,
+                agent_name,
+                upstream_loop=upstream_loop,
+            )
+        )
 
 
 @router.get("/v1/models")
@@ -107,46 +160,29 @@ async def v1_chat_completions(
     x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
     x_agent_name: str | None = Header(default=None, alias="X-Agent-Name"),
 ):
-    tenant_id, key_hash = _resolve_tenant_and_key_hash(authorization)
+    tenant_id, key_hash = await asyncio.to_thread(
+        _resolve_tenant_and_key_hash, authorization
+    )
     try:
         payload = await request.json()
     except Exception as exc:
-        raise HTTPException(status_code=400, detail="Invalid JSON request body") from exc
+        raise HTTPException(
+            status_code=400, detail="Invalid JSON request body"
+        ) from exc
 
     if not isinstance(payload, dict) or not payload.get("model"):
         raise HTTPException(status_code=400, detail="Field 'model' is required")
 
-    session_id = (
-        x_session_id
-        or str(payload.get("user") or "").strip()
-        or "default"
-    )
+    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash)
+
+    session_id = x_session_id or str(payload.get("user") or "").strip() or "default"
     agent_name = (x_agent_name or "").strip()
 
-    with gateway_tenant_session(tenant_id) as db:
-        api_key = (
-            db.query(ApiKey)
-            .filter(
-                ApiKey.tenant_id == tenant_id,
-                ApiKey.key_hash == key_hash,
-                ApiKey.enabled.is_(True),
-            )
-            .first()
-        )
-        if api_key is None:
-            raise HTTPException(status_code=401, detail="Invalid or disabled API key")
-
-        if not gateway_runtime_state.check_and_record_rpm(
-            str(api_key.id), api_key.rate_limit_rpm
-        ):
-            raise HTTPException(
-                status_code=429,
-                detail=f"Rate limit exceeded ({api_key.rate_limit_rpm} RPM)",
-            )
-
-        stream = bool(payload.get("stream", False))
-        try:
-            if stream:
+    stream = bool(payload.get("stream", False))
+    try:
+        if stream:
+            with gateway_tenant_session(tenant_id) as db:
+                api_key = _load_api_key(db, tenant_id, key_hash)
                 headers, gen = await prepare_stream_chat(
                     db,
                     tenant_id,
@@ -155,40 +191,41 @@ async def v1_chat_completions(
                     session_id,
                     agent_name,
                 )
-                return StreamingResponse(
-                    gen,
-                    media_type="text/event-stream",
-                    headers={
-                        "Cache-Control": "no-cache",
-                        "X-Accel-Buffering": "no",
-                        **headers,
-                    },
-                )
-
-            result = await execute_non_stream_chat(
-                db,
-                tenant_id,
-                payload,
-                api_key,
-                session_id,
-                agent_name,
-            )
-            return JSONResponse(
-                content=result["response"],
+            return StreamingResponse(
+                gen,
+                media_type="text/event-stream",
                 headers={
-                    "X-Gateway-Request-Id": str(result["request_id"]),
-                    "X-Gateway-Provider": str(result["provider_slug"]),
-                    "X-Gateway-Model": str(result["model_id"]),
-                    "X-Gateway-Redactions": str(result["redaction_count"]),
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                    **headers,
                 },
             )
-        except GatewayHttpError as exc:
-            return JSONResponse(
-                status_code=exc.status_code,
-                content={
-                    "error": {
-                        "message": exc.message,
-                        "type": exc.error_type,
-                    }
-                },
-            )
+
+        result = await asyncio.to_thread(
+            _run_non_stream_chat,
+            tenant_id,
+            key_hash,
+            payload,
+            session_id,
+            agent_name,
+            asyncio.get_running_loop(),
+        )
+        return JSONResponse(
+            content=result["response"],
+            headers={
+                "X-Gateway-Request-Id": str(result["request_id"]),
+                "X-Gateway-Provider": str(result["provider_slug"]),
+                "X-Gateway-Model": str(result["model_id"]),
+                "X-Gateway-Redactions": str(result["redaction_count"]),
+            },
+        )
+    except GatewayHttpError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "message": exc.message,
+                    "type": exc.error_type,
+                }
+            },
+        )
