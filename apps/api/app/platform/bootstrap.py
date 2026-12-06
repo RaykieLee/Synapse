@@ -104,18 +104,21 @@ def ensure_default_tenant_plan_modules(
     if not plan.is_default:
         return
     manifest = get_runtime_manifest()
-    bundled_codes = {module.code for module in manifest.modules}
-    if "items" not in bundled_codes:
-        return
-    mapping = session.get(TenantPlanModule, (plan.id, "items"))
-    if mapping is None:
-        session.add(
-            TenantPlanModule(
-                plan_id=plan.id,
-                module_code="items",
-                is_enabled=True,
+    changed = False
+    for module in manifest.modules:
+        if module.code == "platform":
+            continue
+        mapping = session.get(TenantPlanModule, (plan.id, module.code))
+        if mapping is None:
+            session.add(
+                TenantPlanModule(
+                    plan_id=plan.id,
+                    module_code=module.code,
+                    is_enabled=True,
+                )
             )
-        )
+            changed = True
+    if changed:
         session.flush()
 
 

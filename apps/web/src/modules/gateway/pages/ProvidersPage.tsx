@@ -1,0 +1,956 @@
+import { useState } from "react";
+import {
+  Plus,
+  Trash2,
+  Zap,
+  KeyRound,
+  Globe,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Pencil,
+  Wallet,
+  RefreshCw,
+  Lock,
+  RotateCw,
+} from "lucide-react";
+import { api, type Provider, type ProviderKeyItem } from "@/modules/gateway/api/gateway";
+import { useI18n } from "@/modules/gateway/lib/i18n";
+import { VENDOR_CATALOG, type VendorCategory, type VendorPreset } from "@/modules/gateway/lib/vendors";
+import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
+import { PageHeader } from "@/modules/gateway/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface ProvidersPageProps {
+  providers: Provider[];
+  onRefresh: () => Promise<void>;
+}
+
+const KEY_ROUTING_MODES = [
+  { id: "order", en: "In order", zh: "按顺序", descEn: "Use #1 until rate-limited or failed", descZh: "优先用第 1 个，失败/限流才切下一个" },
+  { id: "rotate", en: "Rotate", zh: "轮询", descEn: "Take turns across enabled keys", descZh: "每次请求轮流使用已启用的 Key" },
+  { id: "weighted", en: "Weighted", zh: "加权", descEn: "Spread by each key's weight", descZh: "按每个 Key 的权重比例分配" },
+  { id: "least_used", en: "Least used", zh: "最少使用", descEn: "Pick the key with fewest calls", descZh: "优先选择调用次数最少的 Key" },
+] as const;
+
+export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
+  const { locale, t } = useI18n();
+  const zh = locale === "zh";
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId !== null ? providers.find((p) => p.id === editingId) || null : null;
+
+  const [vendorTab, setVendorTab] = useState<VendorCategory>("international");
+  const [vendor, setVendor] = useState("openai");
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [protocol, setProtocol] = useState<Provider["protocol"]>("openai_compatible");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [modelsText, setModelsText] = useState("");
+  const [simulateError, setSimulateError] = useState<string>("none");
+
+  // Multi-key routing & creation draft keys
+  const [keyRouting, setKeyRouting] = useState<Provider["key_routing"]>("order");
+  const [sinkOn429, setSinkOn429] = useState(false);
+  const [draftKeys, setDraftKeys] = useState<Array<{ label: string; api_key: string; weight: number }>>([
+    { label: "Primary", api_key: "", weight: 1 },
+  ]);
+
+  // Existing provider key inline editing (replace-only: never shows plaintext!)
+  const [newKeyLabel, setNewKeyLabel] = useState("");
+  const [newKeySecret, setNewKeySecret] = useState("");
+  const [newKeyWeight, setNewKeyWeight] = useState(1);
+  const [replacingKeyId, setReplacingKeyId] = useState<string | null>(null);
+  const [replaceKeyValue, setReplaceKeyValue] = useState("");
+  const [editingLabelMap, setEditingLabelMap] = useState<Record<string, string>>({});
+  const [keyBusy, setKeyBusy] = useState(false);
+
+  // Magpie-style Balance Query & Low-Balance Alert config
+  const [balanceUrl, setBalanceUrl] = useState("");
+  const [balancePath, setBalancePath] = useState("");
+  const [balanceToken, setBalanceToken] = useState("");
+  const [lowBalanceThreshold, setLowBalanceThreshold] = useState("");
+
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<
+    Record<string, { loading: boolean; ok?: boolean; latency_ms?: number; preview?: string; error?: string }>
+  >({});
+  const [balanceLoading, setBalanceLoading] = useState<Record<string, boolean>>({});
+
+  function openCreate() {
+    setEditingId(null);
+    setVendorTab("international");
+    setVendor("openai");
+    setName("OpenAI");
+    setSlug("openai");
+    setProtocol("openai_compatible");
+    setBaseUrl("https://api.openai.com/v1");
+    setModelsText("gpt-4o, gpt-4o-mini, o3-mini");
+    setKeyRouting("order");
+    setSinkOn429(false);
+    setDraftKeys([{ label: zh ? "主力 Key" : "Primary", api_key: "", weight: 1 }]);
+    setBalanceUrl("");
+    setBalancePath("");
+    setBalanceToken("");
+    setLowBalanceThreshold("");
+    setSimulateError("none");
+    setFormError(null);
+    setDialogOpen(true);
+  }
+
+  function openEdit(p: Provider) {
+    setEditingId(p.id);
+    setVendor(p.vendor || "");
+    setName(p.name);
+    setSlug(p.slug);
+    setProtocol(p.protocol);
+    setBaseUrl(p.base_url);
+    setModelsText(p.models.join(", "));
+    setKeyRouting(p.key_routing || "order");
+    setSinkOn429(Boolean(p.sink_on_429));
+    setBalanceUrl(p.balance_url || "");
+    setBalancePath(p.balance_path || "");
+    setBalanceToken(""); // Never prefill secret token — replace-only!
+    setLowBalanceThreshold(p.low_balance_threshold != null ? String(p.low_balance_threshold) : "");
+    setSimulateError(p.extra_config?.simulate_error ? String(p.extra_config.simulate_error) : "none");
+    setReplacingKeyId(null);
+    setReplaceKeyValue("");
+    setNewKeyLabel("");
+    setNewKeySecret("");
+    setNewKeyWeight(1);
+    const lmap: Record<string, string> = {};
+    for (const k of p.keys || []) lmap[k.id] = k.label;
+    setEditingLabelMap(lmap);
+    setFormError(null);
+    setDialogOpen(true);
+  }
+
+  function applyPreset(preset: VendorPreset) {
+    setVendor(preset.id);
+    setName(zh ? preset.labelZh : preset.label);
+    setSlug(preset.id);
+    setProtocol(preset.protocol);
+    setBaseUrl(preset.base_url);
+    setModelsText(preset.models.join(", "));
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    setFormError(null);
+    try {
+      const models = modelsText
+        .split(/[,\n]/)
+        .map((m) => m.trim())
+        .filter(Boolean);
+      const extra_config: Record<string, unknown> = editing ? { ...editing.extra_config } : {};
+      if (protocol === "mock") {
+        if (simulateError !== "none") {
+          extra_config.simulate_error = Number(simulateError);
+        } else {
+          delete extra_config.simulate_error;
+        }
+      }
+      const thresholdVal = lowBalanceThreshold.trim() !== "" ? Number(lowBalanceThreshold) : null;
+
+      if (editing) {
+        await api.updateProvider(editing.id, {
+          name,
+          vendor,
+          protocol,
+          base_url: baseUrl,
+          key_routing: keyRouting,
+          sink_on_429: sinkOn429,
+          balance_url: balanceUrl,
+          balance_path: balancePath,
+          balance_token: balanceToken.trim() ? balanceToken.trim() : undefined,
+          low_balance_threshold: thresholdVal,
+          models,
+          extra_config,
+        });
+      } else {
+        const cleanKeys = draftKeys
+          .filter((k) => k.api_key.trim())
+          .map((k) => ({ label: k.label.trim(), api_key: k.api_key.trim(), enabled: true, weight: k.weight || 1 }));
+        await api.createProvider({
+          name,
+          slug: slug.toLowerCase().replace(/[^a-z0-9_-]/g, "-"),
+          vendor,
+          protocol,
+          base_url: baseUrl,
+          api_key: cleanKeys[0]?.api_key || "",
+          keys: cleanKeys,
+          key_routing: keyRouting,
+          sink_on_429: sinkOn429,
+          balance_url: balanceUrl,
+          balance_path: balancePath,
+          balance_token: balanceToken.trim(),
+          low_balance_threshold: thresholdVal,
+          models,
+          enabled: true,
+          extra_config,
+        });
+      }
+      setDialogOpen(false);
+      await onRefresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to save provider");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddExistingKey() {
+    if (!editing || !newKeySecret.trim()) return;
+    setKeyBusy(true);
+    try {
+      const created = await api.addProviderKey(editing.id, {
+        label: newKeyLabel.trim(),
+        api_key: newKeySecret.trim(),
+        weight: newKeyWeight || 1,
+      });
+      setEditingLabelMap((prev) => ({ ...prev, [created.id]: created.label }));
+      setNewKeyLabel("");
+      setNewKeySecret("");
+      setNewKeyWeight(1);
+      await onRefresh();
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function handleSaveKeyLabel(pId: string, k: ProviderKeyItem) {
+    const nextLabel = editingLabelMap[k.id] ?? k.label;
+    if (nextLabel === k.label) return;
+    await api.updateProviderKey(pId, k.id, { label: nextLabel });
+    await onRefresh();
+  }
+
+  async function handleReplaceKeySecret(pId: string, keyId: string) {
+    if (!replaceKeyValue.trim()) return;
+    setKeyBusy(true);
+    try {
+      await api.updateProviderKey(pId, keyId, { api_key: replaceKeyValue.trim() });
+      setReplacingKeyId(null);
+      setReplaceKeyValue("");
+      await onRefresh();
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function handleToggleKey(pId: string, k: ProviderKeyItem, enabled: boolean) {
+    await api.updateProviderKey(pId, k.id, { enabled });
+    await onRefresh();
+  }
+
+  async function handleUpdateKeyWeight(pId: string, k: ProviderKeyItem, weight: number) {
+    await api.updateProviderKey(pId, k.id, { weight: Math.max(1, weight) });
+    await onRefresh();
+  }
+
+  async function handleDeleteKey(pId: string, k: ProviderKeyItem) {
+    if (!confirm(zh ? `确定删除密钥 ${k.label || k.api_key_masked}？` : `Delete key ${k.label || k.api_key_masked}?`))
+      return;
+    await api.deleteProviderKey(pId, k.id);
+    await onRefresh();
+  }
+
+  async function handleCheckProviderBalance(p: Provider) {
+    const tag = `p:${p.id}`;
+    setBalanceLoading((prev) => ({ ...prev, [tag]: true }));
+    try {
+      await api.checkProviderBalance(p.id);
+      await onRefresh();
+    } finally {
+      setBalanceLoading((prev) => ({ ...prev, [tag]: false }));
+    }
+  }
+
+  async function handleCheckSingleKeyBalance(pId: string, kId: string) {
+    const tag = `k:${kId}`;
+    setBalanceLoading((prev) => ({ ...prev, [tag]: true }));
+    try {
+      await api.checkSingleKeyBalance(pId, kId);
+      await onRefresh();
+    } finally {
+      setBalanceLoading((prev) => ({ ...prev, [tag]: false }));
+    }
+  }
+
+  async function handleToggle(p: Provider, checked: boolean) {
+    await api.updateProvider(p.id, { enabled: checked });
+    await onRefresh();
+  }
+
+  async function handleDelete(p: Provider) {
+    if (!confirm(t("deleteProviderConfirm", { name: p.name }))) return;
+    await api.deleteProvider(p.id);
+    await onRefresh();
+  }
+
+  async function handleTest(p: Provider) {
+    setTestResults((prev) => ({ ...prev, [p.id]: { loading: true } }));
+    try {
+      const res = await api.testProvider(p.id);
+      setTestResults((prev) => ({ ...prev, [p.id]: { loading: false, ...res } }));
+    } catch (err) {
+      setTestResults((prev) => ({
+        ...prev,
+        [p.id]: { loading: false, ok: false, error: err instanceof Error ? err.message : "Test failed" },
+      }));
+    }
+  }
+
+  const protocolLabel = (proto: string) => {
+    if (proto === "openai_compatible") return t("protocolOpenAI");
+    if (proto === "anthropic") return t("protocolAnthropic");
+    if (proto === "gemini") return "Gemini Native";
+    if (proto === "litellm_native") return "LiteLLM Native";
+    return t("protocolMock");
+  };
+
+  const keyRoutingLabel = (mode: string) => {
+    const found = KEY_ROUTING_MODES.find((m) => m.id === mode);
+    if (!found) return mode;
+    return zh ? found.zh : found.en;
+  };
+
+  const tabVendors = VENDOR_CATALOG.filter((v) => v.category === vendorTab);
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={t("providersTitle")}
+        description={t("providersDesc")}
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-3.5 w-3.5" />
+            {t("addProvider")}
+          </Button>
+        }
+      />
+
+      <div className="space-y-2.5">
+        {providers.map((p) => {
+          const tr = testResults[p.id];
+          const isSimulatingError = Boolean(p.extra_config?.simulate_error);
+          const isCheckingAll = Boolean(balanceLoading[`p:${p.id}`]);
+          return (
+            <Card key={p.id} className="p-4 transition-colors hover:border-border/80">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  {/* Official LobeHub Vendor Icon */}
+                  <div className="h-9 w-9 rounded-lg border border-border bg-secondary/45 flex items-center justify-center shrink-0 mt-0.5">
+                    <VendorIcon vendor={p.vendor} slug={p.slug} modelId={p.models[0]} size={20} />
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: !p.enabled
+                            ? "var(--muted-foreground)"
+                            : p.in_cooldown || isSimulatingError
+                            ? "var(--status-amber)"
+                            : "var(--status-green)",
+                        }}
+                        title={p.enabled ? (p.in_cooldown ? t("inCooldown") : t("healthy")) : t("disabled")}
+                      />
+                      <span className="text-[14px] font-semibold">{p.name}</span>
+                      <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground">
+                        {p.slug}
+                      </code>
+                      <Badge variant="outline" className="text-[11px]">
+                        {protocolLabel(p.protocol)}
+                      </Badge>
+                      {p.in_cooldown && (
+                        <Badge variant="warning">
+                          <AlertTriangle className="h-3 w-3" /> {t("inCooldown")}
+                        </Badge>
+                      )}
+                      {isSimulatingError && (
+                        <Badge variant="warning">
+                          {t("simulatingHttp", { code: String(p.extra_config.simulate_error) })}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 flex-wrap text-[12px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 font-mono truncate max-w-[340px]">
+                        <Globe className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                        {p.base_url || t("defaultEndpoint")}
+                      </span>
+                      {p.keys.length > 1 && (
+                        <span className="inline-flex items-center gap-1 text-[11.5px]">
+                          <RotateCw className="h-3 w-3 opacity-70" />
+                          {keyRoutingLabel(p.key_routing)} · {p.keys.length} Keys
+                          {p.sink_on_429 && p.key_routing !== "rotate" ? (zh ? " · 429沉底" : " · Sink 429") : ""}
+                        </span>
+                      )}
+                      {p.low_balance_threshold != null && (
+                        <span className="inline-flex items-center gap-1 text-[11.5px]">
+                          <Wallet className="h-3 w-3 opacity-70" />
+                          {zh ? `预警阈值 ≤ ${p.low_balance_threshold}` : `Low alert ≤ ${p.low_balance_threshold}`}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Magpie-style Multi-API-Key Aligned Grid (*** masked + notes + balance pills) */}
+                    {p.keys.length > 0 && (
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70 bg-secondary/25 overflow-hidden">
+                        {p.keys.map((k) => {
+                          const checkingK = Boolean(balanceLoading[`k:${k.id}`]);
+                          return (
+                            <div
+                              key={k.id}
+                              className={`grid grid-cols-[minmax(110px,1fr)_minmax(140px,1.2fr)_72px_minmax(100px,0.9fr)_auto] items-center gap-3 px-3 py-1.5 text-[12px] ${
+                                !k.enabled ? "opacity-55" : ""
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <KeyRound className="h-3 w-3 text-muted-foreground shrink-0" />
+                                <span className="font-medium text-foreground truncate">
+                                  {k.label || (zh ? "未命名 Key" : "Unnamed")}
+                                </span>
+                              </div>
+
+                              <code className="font-mono text-[11.5px] text-muted-foreground truncate">
+                                {k.api_key_masked}
+                              </code>
+
+                              <div className="text-[11px] text-muted-foreground tabular-nums text-right">
+                                {p.key_routing === "weighted" ? `w:${k.weight}` : `${k.request_count} ${zh ? "次" : "req"}`}
+                              </div>
+
+                              <div className="flex items-center justify-end min-w-0">
+                                {k.in_cooldown ? (
+                                  <Badge variant="warning" className="text-[10px] px-1.5 py-0">
+                                    {t("inCooldown")}
+                                  </Badge>
+                                ) : k.last_balance ? (
+                                  <Badge
+                                    variant={k.is_low_balance ? "warning" : "success"}
+                                    className="font-mono text-[11px] tabular-nums"
+                                    title={k.last_balance_detail || ""}
+                                  >
+                                    {k.is_low_balance && <AlertTriangle className="h-3 w-3" />}
+                                    {k.last_balance}
+                                  </Badge>
+                                ) : k.last_balance_error ? (
+                                  <span
+                                    className="text-[11px] text-[var(--status-red)] truncate"
+                                    title={k.last_balance_error}
+                                  >
+                                    {k.last_balance_error}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-muted-foreground/60">—</span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCheckSingleKeyBalance(p.id, k.id)}
+                                  disabled={checkingK}
+                                  className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                                  title={zh ? "查询此 Key 余额" : "Query this key's balance"}
+                                >
+                                  <RefreshCw className={`h-3 w-3 ${checkingK ? "animate-spin" : ""}`} />
+                                </button>
+                                <Switch checked={k.enabled} onCheckedChange={(v) => handleToggleKey(p.id, k, v)} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      {p.models.map((m) => (
+                        <span
+                          key={m}
+                          className="rounded-md bg-secondary/80 px-2 py-0.5 font-mono text-[11.5px] text-foreground/85"
+                        >
+                          {m}
+                        </span>
+                      ))}
+                    </div>
+
+                    {tr && !tr.loading && (
+                      <div
+                        className={`mt-2 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] ${
+                          tr.ok
+                            ? "bg-[var(--status-green-soft)] text-[var(--status-green)]"
+                            : "bg-[var(--status-red-soft)] text-[var(--status-red)]"
+                        }`}
+                      >
+                        {tr.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0" />}
+                        <span className="truncate">
+                          {tr.ok
+                            ? t("connectedMsg", { ms: tr.latency_ms ?? 0, preview: tr.preview || "OK" })
+                            : t("failedMsg", { ms: tr.latency_ms ?? 0, error: tr.error || "" })}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleCheckProviderBalance(p)}
+                    disabled={isCheckingAll || p.keys.length === 0}
+                    title={zh ? "查询该供应商全部 Key 余额" : "Check balance for all keys"}
+                  >
+                    <Wallet className={`h-3.5 w-3.5 ${isCheckingAll ? "animate-pulse" : ""}`} />
+                    {zh ? "查余额" : "Balance"}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handleTest(p)} disabled={tr?.loading}>
+                    <Zap className="h-3.5 w-3.5" />
+                    {tr?.loading ? t("testingBtn") : t("testBtn")}
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(p)}>
+                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                  </Button>
+                  <Switch checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Add / Edit Provider Dialog: Vendor Picker + Multi-Key Manager + Balance Query Settings */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? t("editProvider", { name: editing.name }) : t("addProvider")}</DialogTitle>
+            <DialogDescription>{t("providerDialogDesc")}</DialogDescription>
+          </DialogHeader>
+
+          {!editing && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: "international", en: "International", zh: "国际主流" },
+                    { id: "china", en: "China Domestic", zh: "国内主流" },
+                    { id: "cloud_local", en: "Cloud / Local", zh: "云托管 / 本地" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setVendorTab(tab.id)}
+                    className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                      vendorTab === tab.id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-secondary/70 text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {zh ? tab.zh : tab.en}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-[168px] overflow-y-auto pr-1">
+                {tabVendors.map((preset) => {
+                  const selected = vendor === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset)}
+                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                        selected
+                          ? "border-primary bg-secondary shadow-sm"
+                          : "border-border bg-card hover:bg-secondary/50"
+                      }`}
+                    >
+                      <VendorIcon vendor={preset.id} size={18} />
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium truncate">{zh ? preset.labelZh : preset.label}</div>
+                        <div className="text-[10.5px] text-muted-foreground truncate">{preset.models[0]}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Basic Info */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>{t("displayName")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenAI Production" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("slugId")}</Label>
+              <Input
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                disabled={Boolean(editing)}
+                placeholder="openai-prod"
+                className="font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>{t("protocol")}</Label>
+              <Select value={protocol} onValueChange={(v) => setProtocol(v as Provider["protocol"])}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="openai_compatible">{t("protocolOpenAI")}</SelectItem>
+                  <SelectItem value="anthropic">{t("protocolAnthropicMessages")}</SelectItem>
+                  <SelectItem value="gemini">Google Gemini (LiteLLM)</SelectItem>
+                  <SelectItem value="litellm_native">LiteLLM Native (100+ Vendors)</SelectItem>
+                  <SelectItem value="mock">{t("protocolMockDesc")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("baseUrl")}</Label>
+              <Input
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="https://api.openai.com/v1"
+                className="font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{t("modelsLabel")}</Label>
+            <Input
+              value={modelsText}
+              onChange={(e) => setModelsText(e.target.value)}
+              placeholder="gpt-4o, gpt-4o-mini"
+              className="font-mono"
+            />
+          </div>
+
+          {/* Magpie-style Multi-API Key Pool + Key Routing */}
+          <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5" />
+                {zh ? "多 API Key 与调度策略（只能替换，不展示明文）" : "API Keys & Key Routing (Replace-Only)"}
+              </div>
+              <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+                {KEY_ROUTING_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setKeyRouting(m.id)}
+                    title={zh ? m.descZh : m.descEn}
+                    className={`rounded-md px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
+                      keyRouting === m.id
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {zh ? m.zh : m.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {keyRouting !== "rotate" && (
+              <label className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-[12px] cursor-pointer">
+                <span className="text-muted-foreground">
+                  {zh
+                    ? "429 限流时沉底（发配至队尾，等其他未限流 Key 用完再试）"
+                    : "Sink on 429 rate limit (demote to back of order until others are tried)"}
+                </span>
+                <Switch checked={sinkOn429} onCheckedChange={setSinkOn429} />
+              </label>
+            )}
+
+            {editing ? (
+              <div className="space-y-2">
+                {editing.keys.map((k) => {
+                  const isReplacing = replacingKeyId === k.id;
+                  return (
+                    <div key={k.id} className="rounded-lg border border-border bg-card p-2 space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Input
+                          value={editingLabelMap[k.id] ?? k.label}
+                          onChange={(e) => setEditingLabelMap((prev) => ({ ...prev, [k.id]: e.target.value }))}
+                          onBlur={() => handleSaveKeyLabel(editing.id, k)}
+                          placeholder={zh ? "备注（如：个人主力）" : "Note (e.g. Primary)"}
+                          className="w-[150px] h-7 text-[12px]"
+                        />
+                        <div className="flex items-center gap-1.5 rounded-md bg-secondary/70 px-2 py-1 font-mono text-[11.5px] text-muted-foreground flex-1 min-w-[130px]">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          <span>{k.api_key_masked}</span>
+                        </div>
+                        {keyRouting === "weighted" && (
+                          <Input
+                            type="number"
+                            min={1}
+                            value={k.weight}
+                            onChange={(e) => handleUpdateKeyWeight(editing.id, k, Number(e.target.value) || 1)}
+                            className="w-16 h-7 font-mono text-[12px]"
+                            title={zh ? "权重" : "Weight"}
+                          />
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11.5px]"
+                          onClick={() => {
+                            setReplacingKeyId(isReplacing ? null : k.id);
+                            setReplaceKeyValue("");
+                          }}
+                        >
+                          {isReplacing ? t("cancel") : zh ? "替换" : "Replace"}
+                        </Button>
+                        <Switch checked={k.enabled} onCheckedChange={(v) => handleToggleKey(editing.id, k, v)} />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          onClick={() => handleDeleteKey(editing.id, k)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
+
+                      {isReplacing && (
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <Input
+                            type="password"
+                            value={replaceKeyValue}
+                            onChange={(e) => setReplaceKeyValue(e.target.value)}
+                            placeholder={zh ? "粘贴新的完整 API Key 覆盖原密钥" : "Paste new full API key to replace"}
+                            className="h-7 font-mono text-[12px]"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7"
+                            disabled={keyBusy || !replaceKeyValue.trim()}
+                            onClick={() => handleReplaceKeySecret(editing.id, k.id)}
+                          >
+                            {zh ? "确认替换" : "Confirm"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Add new key row */}
+                <div className="flex items-center gap-2 pt-1">
+                  <Input
+                    value={newKeyLabel}
+                    onChange={(e) => setNewKeyLabel(e.target.value)}
+                    placeholder={zh ? "新 Key 备注" : "New key note"}
+                    className="w-[140px] h-8 text-[12px]"
+                  />
+                  <Input
+                    type="password"
+                    value={newKeySecret}
+                    onChange={(e) => setNewKeySecret(e.target.value)}
+                    placeholder="sk-..."
+                    className="flex-1 h-8 font-mono text-[12px]"
+                  />
+                  {keyRouting === "weighted" && (
+                    <Input
+                      type="number"
+                      min={1}
+                      value={newKeyWeight}
+                      onChange={(e) => setNewKeyWeight(Number(e.target.value) || 1)}
+                      className="w-16 h-8 font-mono text-[12px]"
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={keyBusy || !newKeySecret.trim()}
+                    onClick={handleAddExistingKey}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {zh ? "添加" : "Add"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {draftKeys.map((dk, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Input
+                      value={dk.label}
+                      onChange={(e) =>
+                        setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
+                      }
+                      placeholder={zh ? "备注（如：主力）" : "Note"}
+                      className="w-[140px] h-8 text-[12px]"
+                    />
+                    <Input
+                      type="password"
+                      value={dk.api_key}
+                      onChange={(e) =>
+                        setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, api_key: e.target.value } : x)))
+                      }
+                      placeholder="sk-..."
+                      className="flex-1 h-8 font-mono text-[12px]"
+                    />
+                    {keyRouting === "weighted" && (
+                      <Input
+                        type="number"
+                        min={1}
+                        value={dk.weight}
+                        onChange={(e) =>
+                          setDraftKeys((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, weight: Number(e.target.value) || 1 } : x))
+                          )
+                        }
+                        className="w-16 h-8 font-mono text-[12px]"
+                      />
+                    )}
+                    {draftKeys.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => setDraftKeys((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDraftKeys((prev) => [...prev, { label: "", api_key: "", weight: 1 }])}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {zh ? "添加另一个 API Key" : "Add another API key"}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Magpie-style Balance Query & Low Balance Alert Settings */}
+          <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-2.5">
+            <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
+              <Wallet className="h-3.5 w-3.5" />
+              {zh ? "余额查询与低余额预警（DeepSeek / Kimi / OpenRouter 自动识别）" : "Balance Query & Low-Balance Alert"}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <Label className="text-[11.5px]">{zh ? "自定义余额 URL（可选，支持 {key}）" : "Custom Balance URL (optional, {key})"}</Label>
+                <Input
+                  value={balanceUrl}
+                  onChange={(e) => setBalanceUrl(e.target.value)}
+                  placeholder="https://relay.example.com/api/user/self"
+                  className="h-8 font-mono text-[12px]"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11.5px]">{zh ? "JSON 提取路径（Balance Path）" : "JSON Path (Balance Path)"}</Label>
+                <Input
+                  value={balancePath}
+                  onChange={(e) => setBalancePath(e.target.value)}
+                  placeholder="data.available_balance"
+                  className="h-8 font-mono text-[12px]"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11.5px]">
+                  {zh
+                    ? editing?.has_balance_token
+                      ? `独立查询 Token（已加密 ${editing.balance_token_masked}，仅替换）`
+                      : "独立查询 Token（可选，如中转站 Access Token）"
+                    : editing?.has_balance_token
+                    ? `Balance Token (${editing.balance_token_masked}, replace-only)`
+                    : "Balance Token (optional)"}
+                </Label>
+                <Input
+                  type="password"
+                  value={balanceToken}
+                  onChange={(e) => setBalanceToken(e.target.value)}
+                  placeholder={editing?.has_balance_token ? editing.balance_token_masked : "Optional separate auth token"}
+                  className="h-8 font-mono text-[12px]"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11.5px]">{zh ? "低余额 SMTP 预警阈值（数值）" : "Low-Balance Alert Threshold"}</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={lowBalanceThreshold}
+                  onChange={(e) => setLowBalanceThreshold(e.target.value)}
+                  placeholder={zh ? "如 10（低于 10 发邮件预警）" : "e.g. 10.00"}
+                  className="h-8 font-mono text-[12px]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {protocol === "mock" && (
+            <div className="space-y-1.5">
+              <Label>{t("mockSimLabel")}</Label>
+              <Select value={simulateError} onValueChange={setSimulateError}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t("mockHealthy")}</SelectItem>
+                  <SelectItem value="429">{t("mockSim429")}</SelectItem>
+                  <SelectItem value="503">{t("mockSim503")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {formError && <p className="text-[12.5px] text-destructive">{formError}</p>}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+              {t("cancel")}
+            </Button>
+            <Button onClick={handleSave} disabled={saving || !name || !slug}>
+              {saving ? t("saving") : editing ? t("saveChanges") : t("addProvider")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -17,11 +17,13 @@ export interface MenuTreeNode {
 
 const MODULE_PERMISSION_PREFIX_MAP: Record<string, string> = {
   'business:item:': 'items',
+  'gateway:': 'gateway',
 }
 
 const MODULE_ROUTE_PREFIX_MAP: Record<string, string> = {
   '/w/:workspaceId/items': 'items',
   '/items': 'items',
+  '/gateway': 'gateway',
 }
 
 export function resolveMenuModuleCode(menu: Pick<MenuPublic, 'permission_code' | 'route_path'>): string {

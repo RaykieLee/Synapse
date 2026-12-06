@@ -598,6 +598,81 @@ def seed_menus(*, session: Session) -> list[Menu]:
         permission_code="business:item:list",
         sort=20,
     )
+    gateway = ensure_menu(
+        session=session,
+        title="menu.gateway",
+        type="directory",
+        route_path="/gateway",
+        route_name="Gateway",
+        icon="lucide:cpu",
+        sort=15,
+    )
+    gateway_providers = ensure_menu(
+        session=session,
+        title="menu.gatewayProviders",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/providers",
+        route_name="GatewayProviders",
+        icon="lucide:key-round",
+        permission_code="gateway:provider:list",
+        sort=10,
+    )
+    gateway_groups = ensure_menu(
+        session=session,
+        title="menu.gatewayGroups",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/groups",
+        route_name="GatewayGroups",
+        icon="lucide:layers",
+        permission_code="gateway:group:list",
+        sort=20,
+    )
+    gateway_keys = ensure_menu(
+        session=session,
+        title="menu.gatewayKeys",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/keys",
+        route_name="GatewayKeys",
+        icon="lucide:server",
+        permission_code="gateway:key:list",
+        sort=30,
+    )
+    gateway_usage = ensure_menu(
+        session=session,
+        title="menu.gatewayUsage",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/usage",
+        route_name="GatewayUsage",
+        icon="lucide:bar-chart-3",
+        permission_code="gateway:usage:list",
+        sort=40,
+    )
+    gateway_masking = ensure_menu(
+        session=session,
+        title="menu.gatewayMasking",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/masking",
+        route_name="GatewayMasking",
+        icon="lucide:shield",
+        permission_code="gateway:masking:list",
+        sort=50,
+    )
+    gateway_alerts = ensure_menu(
+        session=session,
+        title="menu.gatewayAlerts",
+        type="menu",
+        parent_id=gateway.id,
+        route_path="/gateway/alerts",
+        route_name="GatewayAlerts",
+        icon="lucide:mail",
+        permission_code="gateway:alert:list",
+        sort=60,
+    )
     button_permissions = [
         (tenants.id, "新增租户", "platform:tenant:create", 6),
         (tenants.id, "编辑租户", "platform:tenant:update", 7),
@@ -696,6 +771,12 @@ def seed_menus(*, session: Session) -> list[Menu]:
         (items.id, "新增示例", "business:item:create", 51),
         (items.id, "编辑示例", "business:item:update", 52),
         (items.id, "删除示例", "business:item:delete", 53),
+        (gateway_providers.id, "管理供应商与密钥池", "gateway:provider:manage", 11),
+        (gateway_groups.id, "管理路由组", "gateway:group:manage", 21),
+        (gateway_keys.id, "管理网关密钥", "gateway:key:manage", 31),
+        (gateway_keys.id, "使用演练场", "gateway:playground:use", 32),
+        (gateway_masking.id, "管理隐私脱敏", "gateway:masking:manage", 51),
+        (gateway_alerts.id, "管理网关告警", "gateway:alert:manage", 61),
     ]
     buttons = [
         ensure_menu(
@@ -755,6 +836,13 @@ def seed_menus(*, session: Session) -> list[Menu]:
         mail_templates,
         mail_logs,
         items,
+        gateway,
+        gateway_providers,
+        gateway_groups,
+        gateway_keys,
+        gateway_usage,
+        gateway_masking,
+        gateway_alerts,
         *buttons,
     ]
 

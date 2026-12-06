@@ -333,6 +333,7 @@ def _provision_tenant_roles(
             if menu.permission_code
             and (
                 menu.permission_code.startswith("system:")
+                or menu.permission_code.startswith("gateway:")
                 or menu.permission_code
                 in {"dashboard:view", "personal:message:list", "workspace:list"}
             )

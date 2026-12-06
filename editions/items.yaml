@@ -2,3 +2,4 @@ name: items
 modules:
   - platform
   - items
+  - gateway

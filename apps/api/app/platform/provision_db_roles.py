@@ -9,7 +9,7 @@ from psycopg import sql
 from app.core.config import settings
 
 ROLE_NAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
-SCHEMAS = ("public", "items")
+SCHEMAS = ("public", "items", "gateway")
 
 
 def runtime_role_credentials() -> tuple[str, str]:
@@ -55,6 +55,11 @@ def grant_schema_access(
         )
     )
     cursor.execute(
+        sql.SQL("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {} TO {}").format(
+            schema_identifier, role_identifier
+        )
+    )
+    cursor.execute(
         sql.SQL(
             "ALTER DEFAULT PRIVILEGES IN SCHEMA {} "
             "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}"
@@ -64,6 +69,12 @@ def grant_schema_access(
         sql.SQL(
             "ALTER DEFAULT PRIVILEGES IN SCHEMA {} "
             "GRANT USAGE, SELECT ON SEQUENCES TO {}"
+        ).format(schema_identifier, role_identifier)
+    )
+    cursor.execute(
+        sql.SQL(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA {} "
+            "GRANT EXECUTE ON FUNCTIONS TO {}"
         ).format(schema_identifier, role_identifier)
     )
 

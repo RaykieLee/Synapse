@@ -2,7 +2,7 @@ import json
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlmodel import col, func, or_, select
 
 from app.api.deps import (
@@ -753,3 +753,60 @@ def resend_mail_log(
             from_name=log.from_name,
         )
     )
+
+
+@router.post("/internal/dispatch", include_in_schema=False)
+def internal_dispatch_mail(
+    body: dict[str, Any],
+    x_gateway_internal_secret: str | None = Header(
+        default=None, alias="X-Gateway-Internal-Secret"
+    ),
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-ID"),
+) -> dict[str, Any]:
+    import hmac
+
+    from app.core.config import settings
+    from app.modules.gateway.infrastructure.alert_dispatcher import (
+        _dispatch_via_synapse_platform_sync,
+    )
+
+    expected = settings.GATEWAY_INTERNAL_SECRET
+    if (
+        not x_gateway_internal_secret
+        or not expected
+        or not hmac.compare_digest(x_gateway_internal_secret, expected)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid internal secret")
+    if not x_tenant_id:
+        raise HTTPException(status_code=400, detail="Missing X-Tenant-ID")
+    try:
+        tenant_uuid = uuid.UUID(x_tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid X-Tenant-ID") from exc
+
+    raw_acc_id = body.get("mail_account_id")
+    mail_account_uuid: uuid.UUID | None = None
+    if raw_acc_id:
+        try:
+            mail_account_uuid = uuid.UUID(str(raw_acc_id))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="Invalid mail_account_id"
+            ) from exc
+
+    to_emails = [
+        str(item).strip()
+        for item in (body.get("to_emails") or [])
+        if str(item).strip()
+    ]
+    subject = str(body.get("subject") or "").strip() or "[Synapse Gateway] Alert"
+    text_body = str(body.get("body") or "")
+
+    ok, err = _dispatch_via_synapse_platform_sync(
+        tenant_id=tenant_uuid,
+        mail_account_id=mail_account_uuid,
+        to_emails=to_emails,
+        subject=subject,
+        body=text_body,
+    )
+    return {"ok": ok, "error": err}

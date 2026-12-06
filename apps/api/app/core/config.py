@@ -152,6 +152,15 @@ class Settings(BaseSettings):
     S3_AUTO_CREATE_BUCKET: bool = False
     S3_PRESIGNED_URL_EXPIRE_SECONDS: int = 300
 
+    # Model Gateway (DDD module supporting embedded & standalone microservice proxy modes)
+    GATEWAY_MODE: Literal["proxy", "embedded"] = "proxy"
+    GATEWAY_BASE_URL: str = "http://127.0.0.1:8010"
+    GATEWAY_INTERNAL_SECRET: str = "dev-gateway-internal-secret"
+    GATEWAY_MASTER_KEY: str | None = None
+    GATEWAY_DATABASE_URL: str | None = None
+    GATEWAY_SYNAPSE_INTERNAL_URL: str = "http://127.0.0.1:8000"
+    GATEWAY_PROXY_TIMEOUT_SECONDS: float = 120.0
+
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":
             message = (

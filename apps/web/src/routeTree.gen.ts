@@ -27,6 +27,7 @@ import { Route as errors401RouteImport } from './routes/(errors)/401'
 import { Route as AuthenticatedWorkspacesIndexRouteImport } from './routes/_authenticated/workspaces/index'
 import { Route as AuthenticatedTenantsIndexRouteImport } from './routes/_authenticated/tenants/index'
 import { Route as AuthenticatedSystemIndexRouteImport } from './routes/_authenticated/system/index'
+import { Route as AuthenticatedGatewayIndexRouteImport } from './routes/_authenticated/gateway/index'
 import { Route as AuthenticatedTenantsTemplatesRouteImport } from './routes/_authenticated/tenants/templates'
 import { Route as AuthenticatedTenantsPlansRouteImport } from './routes/_authenticated/tenants/plans'
 import { Route as AuthenticatedTenantsModulesRouteImport } from './routes/_authenticated/tenants/modules'
@@ -40,6 +41,12 @@ import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenti
 import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
+import { Route as AuthenticatedGatewayUsageRouteImport } from './routes/_authenticated/gateway/usage'
+import { Route as AuthenticatedGatewayProvidersRouteImport } from './routes/_authenticated/gateway/providers'
+import { Route as AuthenticatedGatewayMaskingRouteImport } from './routes/_authenticated/gateway/masking'
+import { Route as AuthenticatedGatewayKeysRouteImport } from './routes/_authenticated/gateway/keys'
+import { Route as AuthenticatedGatewayGroupsRouteImport } from './routes/_authenticated/gateway/groups'
+import { Route as AuthenticatedGatewayAlertsRouteImport } from './routes/_authenticated/gateway/alerts'
 import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_authenticated/w/$workspaceId/route'
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
 import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
@@ -137,6 +144,12 @@ const AuthenticatedSystemIndexRoute =
     path: '/system/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedGatewayIndexRoute =
+  AuthenticatedGatewayIndexRouteImport.update({
+    id: '/gateway/',
+    path: '/gateway/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTenantsTemplatesRoute =
   AuthenticatedTenantsTemplatesRouteImport.update({
     id: '/tenants/templates',
@@ -213,6 +226,42 @@ const AuthenticatedInfraSplatRoute = AuthenticatedInfraSplatRouteImport.update({
   path: '/infra/$',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedGatewayUsageRoute =
+  AuthenticatedGatewayUsageRouteImport.update({
+    id: '/gateway/usage',
+    path: '/gateway/usage',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayProvidersRoute =
+  AuthenticatedGatewayProvidersRouteImport.update({
+    id: '/gateway/providers',
+    path: '/gateway/providers',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayMaskingRoute =
+  AuthenticatedGatewayMaskingRouteImport.update({
+    id: '/gateway/masking',
+    path: '/gateway/masking',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayKeysRoute =
+  AuthenticatedGatewayKeysRouteImport.update({
+    id: '/gateway/keys',
+    path: '/gateway/keys',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayGroupsRoute =
+  AuthenticatedGatewayGroupsRouteImport.update({
+    id: '/gateway/groups',
+    path: '/gateway/groups',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayAlertsRoute =
+  AuthenticatedGatewayAlertsRouteImport.update({
+    id: '/gateway/alerts',
+    path: '/gateway/alerts',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdRouteRoute =
   AuthenticatedWWorkspaceIdRouteRouteImport.update({
     id: '/w/$workspaceId',
@@ -254,6 +303,12 @@ export interface FileRoutesByFullPath {
   '/auth/register': typeof AuthRegisterRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
+  '/gateway/alerts': typeof AuthenticatedGatewayAlertsRoute
+  '/gateway/groups': typeof AuthenticatedGatewayGroupsRoute
+  '/gateway/keys': typeof AuthenticatedGatewayKeysRoute
+  '/gateway/masking': typeof AuthenticatedGatewayMaskingRoute
+  '/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
+  '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/logs/$': typeof AuthenticatedLogsSplatRoute
@@ -267,6 +322,7 @@ export interface FileRoutesByFullPath {
   '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/gateway/': typeof AuthenticatedGatewayIndexRoute
   '/system/': typeof AuthenticatedSystemIndexRoute
   '/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
@@ -289,6 +345,12 @@ export interface FileRoutesByTo {
   '/auth/register': typeof AuthRegisterRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/': typeof AuthenticatedIndexRoute
+  '/gateway/alerts': typeof AuthenticatedGatewayAlertsRoute
+  '/gateway/groups': typeof AuthenticatedGatewayGroupsRoute
+  '/gateway/keys': typeof AuthenticatedGatewayKeysRoute
+  '/gateway/masking': typeof AuthenticatedGatewayMaskingRoute
+  '/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
+  '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/logs/$': typeof AuthenticatedLogsSplatRoute
@@ -302,6 +364,7 @@ export interface FileRoutesByTo {
   '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/gateway': typeof AuthenticatedGatewayIndexRoute
   '/system': typeof AuthenticatedSystemIndexRoute
   '/tenants': typeof AuthenticatedTenantsIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
@@ -327,6 +390,12 @@ export interface FileRoutesById {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/w/$workspaceId': typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
+  '/_authenticated/gateway/alerts': typeof AuthenticatedGatewayAlertsRoute
+  '/_authenticated/gateway/groups': typeof AuthenticatedGatewayGroupsRoute
+  '/_authenticated/gateway/keys': typeof AuthenticatedGatewayKeysRoute
+  '/_authenticated/gateway/masking': typeof AuthenticatedGatewayMaskingRoute
+  '/_authenticated/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
+  '/_authenticated/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
@@ -340,6 +409,7 @@ export interface FileRoutesById {
   '/_authenticated/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/_authenticated/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/_authenticated/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/_authenticated/gateway/': typeof AuthenticatedGatewayIndexRoute
   '/_authenticated/system/': typeof AuthenticatedSystemIndexRoute
   '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
@@ -365,6 +435,12 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/auth/reset-password'
     | '/w/$workspaceId'
+    | '/gateway/alerts'
+    | '/gateway/groups'
+    | '/gateway/keys'
+    | '/gateway/masking'
+    | '/gateway/providers'
+    | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
     | '/logs/$'
@@ -378,6 +454,7 @@ export interface FileRouteTypes {
     | '/tenants/modules'
     | '/tenants/plans'
     | '/tenants/templates'
+    | '/gateway/'
     | '/system/'
     | '/tenants/'
     | '/workspaces/'
@@ -400,6 +477,12 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/auth/reset-password'
     | '/'
+    | '/gateway/alerts'
+    | '/gateway/groups'
+    | '/gateway/keys'
+    | '/gateway/masking'
+    | '/gateway/providers'
+    | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
     | '/logs/$'
@@ -413,6 +496,7 @@ export interface FileRouteTypes {
     | '/tenants/modules'
     | '/tenants/plans'
     | '/tenants/templates'
+    | '/gateway'
     | '/system'
     | '/tenants'
     | '/workspaces'
@@ -437,6 +521,12 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/_authenticated/'
     | '/_authenticated/w/$workspaceId'
+    | '/_authenticated/gateway/alerts'
+    | '/_authenticated/gateway/groups'
+    | '/_authenticated/gateway/keys'
+    | '/_authenticated/gateway/masking'
+    | '/_authenticated/gateway/providers'
+    | '/_authenticated/gateway/usage'
     | '/_authenticated/infra/$'
     | '/_authenticated/integrations/$'
     | '/_authenticated/logs/$'
@@ -450,6 +540,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tenants/modules'
     | '/_authenticated/tenants/plans'
     | '/_authenticated/tenants/templates'
+    | '/_authenticated/gateway/'
     | '/_authenticated/system/'
     | '/_authenticated/tenants/'
     | '/_authenticated/workspaces/'
@@ -600,6 +691,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/gateway/': {
+      id: '/_authenticated/gateway/'
+      path: '/gateway'
+      fullPath: '/gateway/'
+      preLoaderRoute: typeof AuthenticatedGatewayIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tenants/templates': {
       id: '/_authenticated/tenants/templates'
       path: '/tenants/templates'
@@ -691,6 +789,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInfraSplatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/gateway/usage': {
+      id: '/_authenticated/gateway/usage'
+      path: '/gateway/usage'
+      fullPath: '/gateway/usage'
+      preLoaderRoute: typeof AuthenticatedGatewayUsageRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/providers': {
+      id: '/_authenticated/gateway/providers'
+      path: '/gateway/providers'
+      fullPath: '/gateway/providers'
+      preLoaderRoute: typeof AuthenticatedGatewayProvidersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/masking': {
+      id: '/_authenticated/gateway/masking'
+      path: '/gateway/masking'
+      fullPath: '/gateway/masking'
+      preLoaderRoute: typeof AuthenticatedGatewayMaskingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/keys': {
+      id: '/_authenticated/gateway/keys'
+      path: '/gateway/keys'
+      fullPath: '/gateway/keys'
+      preLoaderRoute: typeof AuthenticatedGatewayKeysRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/groups': {
+      id: '/_authenticated/gateway/groups'
+      path: '/gateway/groups'
+      fullPath: '/gateway/groups'
+      preLoaderRoute: typeof AuthenticatedGatewayGroupsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/alerts': {
+      id: '/_authenticated/gateway/alerts'
+      path: '/gateway/alerts'
+      fullPath: '/gateway/alerts'
+      preLoaderRoute: typeof AuthenticatedGatewayAlertsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/w/$workspaceId': {
       id: '/_authenticated/w/$workspaceId'
       path: '/w/$workspaceId'
@@ -744,6 +884,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedWWorkspaceIdRouteRoute: typeof AuthenticatedWWorkspaceIdRouteRouteWithChildren
+  AuthenticatedGatewayAlertsRoute: typeof AuthenticatedGatewayAlertsRoute
+  AuthenticatedGatewayGroupsRoute: typeof AuthenticatedGatewayGroupsRoute
+  AuthenticatedGatewayKeysRoute: typeof AuthenticatedGatewayKeysRoute
+  AuthenticatedGatewayMaskingRoute: typeof AuthenticatedGatewayMaskingRoute
+  AuthenticatedGatewayProvidersRoute: typeof AuthenticatedGatewayProvidersRoute
+  AuthenticatedGatewayUsageRoute: typeof AuthenticatedGatewayUsageRoute
   AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
   AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
@@ -757,6 +903,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTenantsModulesRoute: typeof AuthenticatedTenantsModulesRoute
   AuthenticatedTenantsPlansRoute: typeof AuthenticatedTenantsPlansRoute
   AuthenticatedTenantsTemplatesRoute: typeof AuthenticatedTenantsTemplatesRoute
+  AuthenticatedGatewayIndexRoute: typeof AuthenticatedGatewayIndexRoute
   AuthenticatedSystemIndexRoute: typeof AuthenticatedSystemIndexRoute
   AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
@@ -770,6 +917,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedWWorkspaceIdRouteRoute:
     AuthenticatedWWorkspaceIdRouteRouteWithChildren,
+  AuthenticatedGatewayAlertsRoute: AuthenticatedGatewayAlertsRoute,
+  AuthenticatedGatewayGroupsRoute: AuthenticatedGatewayGroupsRoute,
+  AuthenticatedGatewayKeysRoute: AuthenticatedGatewayKeysRoute,
+  AuthenticatedGatewayMaskingRoute: AuthenticatedGatewayMaskingRoute,
+  AuthenticatedGatewayProvidersRoute: AuthenticatedGatewayProvidersRoute,
+  AuthenticatedGatewayUsageRoute: AuthenticatedGatewayUsageRoute,
   AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
   AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
@@ -783,6 +936,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTenantsModulesRoute: AuthenticatedTenantsModulesRoute,
   AuthenticatedTenantsPlansRoute: AuthenticatedTenantsPlansRoute,
   AuthenticatedTenantsTemplatesRoute: AuthenticatedTenantsTemplatesRoute,
+  AuthenticatedGatewayIndexRoute: AuthenticatedGatewayIndexRoute,
   AuthenticatedSystemIndexRoute: AuthenticatedSystemIndexRoute,
   AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,

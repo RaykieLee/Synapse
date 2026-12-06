@@ -32,6 +32,13 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+  --status-green: #189a58;
+  --status-green-soft: #e4f6ec;
+  --status-amber: #b45309;
+  --status-amber-soft: #fbf0df;
+  --status-red: #d64545;
+  --status-red-soft: #fbe9e9;
+  --brand-indigo: #4f46e5;
 }
 
 .dark {
@@ -58,6 +65,13 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+  --status-green: #6fd99b;
+  --status-green-soft: #1e3a2b;
+  --status-amber: #f2b544;
+  --status-amber-soft: #3f3220;
+  --status-red: #f28b82;
+  --status-red-soft: #45272a;
+  --brand-indigo: #60a5fa;
 }
 
 @theme inline {

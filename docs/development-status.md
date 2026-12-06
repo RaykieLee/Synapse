@@ -24,6 +24,7 @@
 | W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 待开始 | 待开始 | 待开始 | Wave 4 |
 | W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 待开始 | 部分完成（企业 OIDC SSO 已打通） | 企业 OIDC 已完成本地 Keycloak 端到端联调 | Wave 4；已在 `/auth/login` 与后端打通 Keycloak 26 真实 OIDC PKCE 握手与 `enterprise_ticket` 兑换；OAuth2 客户端/社交登录/二维码登录待迁 |
 | W4.3 | 代码生成器前端界面打通 | 待开始 | 待开始 | 待开始 | Wave 4 |
+| MG-1 | 模型网关 DDD 模块迁入（`RaykieLee/magpie-python-gateway`：独立部署 + 双模式代理 + PG 17 RLS + Redis 8 + 6 前端页） | 已达成一致（`/grill-me`） | 已完成 | 待独立验收 | 架构方案见 [gateway-migration-design.md](architecture/gateway-migration-design.md)；后端 `apps/api/app/modules/gateway/` 支持 `GATEWAY_MODE=proxy\|embedded` 与独立 `:8010` 启动，前端落地 `/gateway/{providers,groups,keys,usage,masking,alerts}` 并复用平台 `MailAccount` 告警，通过 `ruff` / `pytest` / `build` / `lint`（0 errors） / `vitest`（46/46）及 10 步实机联调 |
 
 ---
 

@@ -1,12 +1,14 @@
 import { createElement } from 'react'
 import {
   Archive,
+  BarChart3,
   BookOpen,
   BriefcaseBusiness,
   Building,
   Building2,
   Circle,
   ClipboardList,
+  Cpu,
   Database,
   FilePenLine,
   Files,
@@ -30,6 +32,7 @@ import {
   Rocket,
   ScrollText,
   Send,
+  Server,
   Settings,
   Settings2,
   Shield,
@@ -79,6 +82,9 @@ const ICON_MAP: Record<string, LucideIcon> = {
   'scroll-text': ScrollText,
   send: Send,
   'list-todo': ListTodo,
+  cpu: Cpu,
+  server: Server,
+  'bar-chart-3': BarChart3,
 }
 
 export function resolveMenuIcon(iconName: string | null | undefined): LucideIcon {
