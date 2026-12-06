@@ -31,6 +31,29 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    preview: {
+      proxy: {
+        '/api': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+        },
+      },
+    },
+    build: {
+      chunkSizeWarningLimit: 1000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              return 'vendor'
+            }
+            if (id.includes('/src/') && !id.endsWith('/src/main.tsx')) {
+              return 'app'
+            }
+          },
+        },
+      },
+    },
     test: {
       environment: 'node',
       include: ['src/**/*.test.{ts,tsx}'],

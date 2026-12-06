@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import teammates from './assets/digital-teammates.png'
+import teammates from './assets/digital-teammates.webp'
 import './sign-in.css'
 import './auth-layout.css'
 

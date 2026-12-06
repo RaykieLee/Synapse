@@ -49,6 +49,7 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CommandMenu } from '@/components/command-menu'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { LanguageSwitch } from '@/components/language-switch'
 import { Header } from '@/components/layout/header'
@@ -155,6 +156,7 @@ export function AppShell() {
         <SearchProvider>
           <SkipToMain />
           <AppShellInner />
+          <CommandMenu />
         </SearchProvider>
       </SidebarProvider>
     </LayoutProvider>
