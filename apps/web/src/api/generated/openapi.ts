@@ -1341,11 +1341,35 @@ export type TenantMenuSyncResult = {
   skipped_count?: number
 }
 
+export type TenantModuleAccessPublic = {
+  module_code: string
+  version: string
+  desired_state: ModuleDesiredState
+  observed_state: ModuleObservedState
+  plan_enabled: boolean
+  active_override_effect?: ModuleEntitlementEffect | null
+  preference_enabled: boolean
+  effective_allowed: boolean
+  error_code?: string | null
+}
+
 export type TenantModuleEntitlementOverrideCreate = {
   effect: ModuleEntitlementEffect
   starts_at?: string | null
   ends_at?: string | null
   reason: string
+}
+
+export type TenantModuleEntitlementOverridePublic = {
+  id: string
+  tenant_id: string
+  module_code: string
+  effect: ModuleEntitlementEffect
+  starts_at?: string | null
+  ends_at?: string | null
+  reason: string
+  operator_user_id?: string | null
+  created_at?: string | null
 }
 
 export type TenantModuleUpdate = {
@@ -1373,6 +1397,14 @@ export type TenantPlanMenuUpdate = {
   menu_ids: string[]
 }
 
+export type TenantPlanModulePublic = {
+  plan_id: string
+  module_code: string
+  is_enabled: boolean
+  is_locked?: boolean
+  updated_at?: string | null
+}
+
 export type TenantPlanModuleUpdate = {
   is_enabled: boolean
 }
@@ -1398,6 +1430,7 @@ export type TenantPlanPublic = {
   subscription_total_amount?: number
   remark?: string | null
   menu_count?: number
+  enabled_modules?: string[]
 }
 
 export type TenantPlanUpdate = {
@@ -1432,6 +1465,7 @@ export type TenantPublic = {
   id: string
   plan_id: string
   plan_name?: string | null
+  is_default?: boolean
   initialization_template_id: string
   initialization_template_name?: string | null
   created_at?: string | null
@@ -2286,10 +2320,22 @@ export interface ApiPaths {
       response: Record<string, unknown>
     }
   }
+  "/api/v1/platform/modules/plans/{plan_id}": {
+    get: {
+      request: never
+      response: TenantPlanModulePublic[]
+    }
+  }
   "/api/v1/platform/modules/plans/{plan_id}/{module_code}": {
     put: {
       request: TenantPlanModuleUpdate
       response: Record<string, unknown>
+    }
+  }
+  "/api/v1/platform/modules/tenants/{tenant_id}": {
+    get: {
+      request: never
+      response: TenantModuleAccessPublic[]
     }
   }
   "/api/v1/platform/modules/tenants/{tenant_id}/{module_code}": {
@@ -2298,10 +2344,22 @@ export interface ApiPaths {
       response: Record<string, unknown>
     }
   }
+  "/api/v1/platform/modules/tenants/{tenant_id}/overrides": {
+    get: {
+      request: never
+      response: TenantModuleEntitlementOverridePublic[]
+    }
+  }
   "/api/v1/platform/modules/tenants/{tenant_id}/overrides/{module_code}": {
     post: {
       request: TenantModuleEntitlementOverrideCreate
-      response: Record<string, unknown>
+      response: TenantModuleEntitlementOverridePublic
+    }
+  }
+  "/api/v1/platform/modules/tenants/{tenant_id}/overrides/{override_id}": {
+    delete: {
+      request: never
+      response: void
     }
   }
   "/api/v1/posts": {

@@ -25,6 +25,11 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors403RouteImport } from './routes/(errors)/403'
 import { Route as errors401RouteImport } from './routes/(errors)/401'
 import { Route as AuthenticatedWorkspacesIndexRouteImport } from './routes/_authenticated/workspaces/index'
+import { Route as AuthenticatedTenantsIndexRouteImport } from './routes/_authenticated/tenants/index'
+import { Route as AuthenticatedTenantsTemplatesRouteImport } from './routes/_authenticated/tenants/templates'
+import { Route as AuthenticatedTenantsPlansRouteImport } from './routes/_authenticated/tenants/plans'
+import { Route as AuthenticatedTenantsModulesRouteImport } from './routes/_authenticated/tenants/modules'
+import { Route as AuthenticatedTenantsListRouteImport } from './routes/_authenticated/tenants/list'
 import { Route as AuthenticatedTenantsSplatRouteImport } from './routes/_authenticated/tenants/$'
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
 import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
@@ -115,6 +120,36 @@ const AuthenticatedWorkspacesIndexRoute =
     path: '/workspaces/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedTenantsIndexRoute =
+  AuthenticatedTenantsIndexRouteImport.update({
+    id: '/tenants/',
+    path: '/tenants/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTenantsTemplatesRoute =
+  AuthenticatedTenantsTemplatesRouteImport.update({
+    id: '/tenants/templates',
+    path: '/tenants/templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTenantsPlansRoute =
+  AuthenticatedTenantsPlansRouteImport.update({
+    id: '/tenants/plans',
+    path: '/tenants/plans',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTenantsModulesRoute =
+  AuthenticatedTenantsModulesRouteImport.update({
+    id: '/tenants/modules',
+    path: '/tenants/modules',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTenantsListRoute =
+  AuthenticatedTenantsListRouteImport.update({
+    id: '/tenants/list',
+    path: '/tenants/list',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTenantsSplatRoute =
   AuthenticatedTenantsSplatRouteImport.update({
     id: '/tenants/$',
@@ -189,6 +224,11 @@ export interface FileRoutesByFullPath {
   '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/tenants/list': typeof AuthenticatedTenantsListRoute
+  '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
+  '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
+  '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
@@ -214,6 +254,11 @@ export interface FileRoutesByTo {
   '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/tenants/list': typeof AuthenticatedTenantsListRoute
+  '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
+  '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
+  '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/tenants': typeof AuthenticatedTenantsIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
@@ -242,6 +287,11 @@ export interface FileRoutesById {
   '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
   '/_authenticated/tenants/$': typeof AuthenticatedTenantsSplatRoute
+  '/_authenticated/tenants/list': typeof AuthenticatedTenantsListRoute
+  '/_authenticated/tenants/modules': typeof AuthenticatedTenantsModulesRoute
+  '/_authenticated/tenants/plans': typeof AuthenticatedTenantsPlansRoute
+  '/_authenticated/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
@@ -270,6 +320,11 @@ export interface FileRouteTypes {
     | '/logs/$'
     | '/system/$'
     | '/tenants/$'
+    | '/tenants/list'
+    | '/tenants/modules'
+    | '/tenants/plans'
+    | '/tenants/templates'
+    | '/tenants/'
     | '/workspaces/'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
@@ -295,6 +350,11 @@ export interface FileRouteTypes {
     | '/logs/$'
     | '/system/$'
     | '/tenants/$'
+    | '/tenants/list'
+    | '/tenants/modules'
+    | '/tenants/plans'
+    | '/tenants/templates'
+    | '/tenants'
     | '/workspaces'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
@@ -322,6 +382,11 @@ export interface FileRouteTypes {
     | '/_authenticated/logs/$'
     | '/_authenticated/system/$'
     | '/_authenticated/tenants/$'
+    | '/_authenticated/tenants/list'
+    | '/_authenticated/tenants/modules'
+    | '/_authenticated/tenants/plans'
+    | '/_authenticated/tenants/templates'
+    | '/_authenticated/tenants/'
     | '/_authenticated/workspaces/'
     | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/workspaces/$workspaceId/members'
@@ -456,6 +521,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspacesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tenants/': {
+      id: '/_authenticated/tenants/'
+      path: '/tenants'
+      fullPath: '/tenants/'
+      preLoaderRoute: typeof AuthenticatedTenantsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tenants/templates': {
+      id: '/_authenticated/tenants/templates'
+      path: '/tenants/templates'
+      fullPath: '/tenants/templates'
+      preLoaderRoute: typeof AuthenticatedTenantsTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tenants/plans': {
+      id: '/_authenticated/tenants/plans'
+      path: '/tenants/plans'
+      fullPath: '/tenants/plans'
+      preLoaderRoute: typeof AuthenticatedTenantsPlansRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tenants/modules': {
+      id: '/_authenticated/tenants/modules'
+      path: '/tenants/modules'
+      fullPath: '/tenants/modules'
+      preLoaderRoute: typeof AuthenticatedTenantsModulesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tenants/list': {
+      id: '/_authenticated/tenants/list'
+      path: '/tenants/list'
+      fullPath: '/tenants/list'
+      preLoaderRoute: typeof AuthenticatedTenantsListRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tenants/$': {
       id: '/_authenticated/tenants/$'
       path: '/tenants/$'
@@ -549,6 +649,11 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
   AuthenticatedTenantsSplatRoute: typeof AuthenticatedTenantsSplatRoute
+  AuthenticatedTenantsListRoute: typeof AuthenticatedTenantsListRoute
+  AuthenticatedTenantsModulesRoute: typeof AuthenticatedTenantsModulesRoute
+  AuthenticatedTenantsPlansRoute: typeof AuthenticatedTenantsPlansRoute
+  AuthenticatedTenantsTemplatesRoute: typeof AuthenticatedTenantsTemplatesRoute
+  AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
   AuthenticatedWorkspacesWorkspaceIdMembersRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
 }
@@ -565,6 +670,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
   AuthenticatedTenantsSplatRoute: AuthenticatedTenantsSplatRoute,
+  AuthenticatedTenantsListRoute: AuthenticatedTenantsListRoute,
+  AuthenticatedTenantsModulesRoute: AuthenticatedTenantsModulesRoute,
+  AuthenticatedTenantsPlansRoute: AuthenticatedTenantsPlansRoute,
+  AuthenticatedTenantsTemplatesRoute: AuthenticatedTenantsTemplatesRoute,
+  AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
   AuthenticatedWorkspacesWorkspaceIdMembersRoute:
     AuthenticatedWorkspacesWorkspaceIdMembersRoute,

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { ORIGINAL_UI_MESSAGES } from './i18n-original-ui'
+import { TENANT_CENTER_MESSAGES } from './i18n-tenants'
 
 export type Locale = 'zh-CN' | 'en-US'
 
@@ -853,6 +854,7 @@ export const MESSAGES: Record<string, TranslationPair> = {
     'Network request failed. Check your connection and retry.',
   ],
   ...ORIGINAL_UI_MESSAGES,
+  ...TENANT_CENTER_MESSAGES,
 }
 
 const LEGACY_TEXT_MAP: Record<string, string> = {

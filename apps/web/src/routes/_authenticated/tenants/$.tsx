@@ -21,6 +21,10 @@ const TENANT_ROUTES: Record<
     titleKey: 'menu.systemTenantTemplates',
     permissionCode: 'platform:template:list',
   },
+  modules: {
+    titleKey: 'menu.systemModules',
+    permissionCode: 'platform:module:list',
+  },
 }
 
 export const Route = createFileRoute('/_authenticated/tenants/$')({

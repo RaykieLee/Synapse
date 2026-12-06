@@ -30,6 +30,7 @@ from app.platform.bootstrap_rbac import (
 )
 from app.platform.core.authorization_models import Menu
 from app.platform.core.identity_models import User, UserSession
+from app.platform.core.runtime_models import TenantPlanModule
 from app.platform.core.tenancy_models import (
     Tenant,
     TenantCreate,
@@ -189,6 +190,13 @@ def build_tenant_plan_public(
         .select_from(TenantPlanMenu)
         .where(TenantPlanMenu.plan_id == plan.id)
     ).one()
+    enabled_module_codes = session.exec(
+        select(TenantPlanModule.module_code).where(
+            TenantPlanModule.plan_id == plan.id,
+            TenantPlanModule.is_enabled,
+        )
+    ).all()
+    enabled_modules = sorted({"platform", *enabled_module_codes})
     profile_data: dict[str, Any] = {}
     if profile is not None:
         profile_data = {
@@ -203,7 +211,11 @@ def build_tenant_plan_public(
         }
     return TenantPlanPublic.model_validate(
         plan,
-        update={**profile_data, "menu_count": menu_count},
+        update={
+            **profile_data,
+            "menu_count": menu_count,
+            "enabled_modules": enabled_modules,
+        },
     )
 
 
@@ -372,6 +384,7 @@ def build_tenant_public(*, session: SessionDep, tenant: Tenant) -> TenantPublic:
         tenant,
         update={
             **profile_data,
+            "is_default": tenant.id == DEFAULT_TENANT_ID,
             "is_active": tenant.is_active
             and effective_status
             in {TenantLifecycleStatus.TRIAL, TenantLifecycleStatus.FORMAL},

@@ -91,6 +91,7 @@ class TenantPlanPublic(TenantPlanBase):
     subscription_total_amount: float = 0
     remark: str | None = None
     menu_count: int = 0
+    enabled_modules: list[str] = Field(default_factory=list)
 
 
 class TenantPlansPublic(SQLModel):
@@ -202,6 +203,7 @@ class TenantPublic(TenantBase):
     id: uuid.UUID
     plan_id: uuid.UUID
     plan_name: str | None = None
+    is_default: bool = False
     initialization_template_id: uuid.UUID
     initialization_template_name: str | None = None
     created_at: datetime | None = None

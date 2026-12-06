@@ -107,6 +107,14 @@ class TenantPlanModuleUpdate(SQLModel):
     is_enabled: bool
 
 
+class TenantPlanModulePublic(SQLModel):
+    plan_id: uuid.UUID
+    module_code: str
+    is_enabled: bool
+    is_locked: bool = False
+    updated_at: datetime | None = None
+
+
 class TenantModule(SQLModel, table=True):
     tenant_id: uuid.UUID = Field(
         foreign_key="tenant.id", primary_key=True, ondelete="CASCADE"
@@ -155,6 +163,30 @@ class TenantModuleEntitlementOverrideCreate(SQLModel):
     starts_at: datetime | None = None
     ends_at: datetime | None = None
     reason: str = Field(min_length=1, max_length=500)
+
+
+class TenantModuleEntitlementOverridePublic(SQLModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    module_code: str
+    effect: ModuleEntitlementEffect
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    reason: str
+    operator_user_id: uuid.UUID | None = None
+    created_at: datetime | None = None
+
+
+class TenantModuleAccessPublic(SQLModel):
+    module_code: str
+    version: str
+    desired_state: ModuleDesiredState
+    observed_state: ModuleObservedState
+    plan_enabled: bool
+    active_override_effect: ModuleEntitlementEffect | None = None
+    preference_enabled: bool
+    effective_allowed: bool
+    error_code: str | None = None
 
 
 class ModuleStateAudit(SQLModel, table=True):

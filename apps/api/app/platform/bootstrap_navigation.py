@@ -190,6 +190,17 @@ def seed_menus(*, session: Session) -> list[Menu]:
         permission_code="platform:template:list",
         sort=30,
     )
+    system_modules = ensure_menu(
+        session=session,
+        title="menu.systemModules",
+        type="menu",
+        parent_id=tenant_center.id,
+        route_path="/tenants/modules",
+        route_name="SystemModules",
+        icon="lucide:blocks",
+        permission_code="platform:module:list",
+        sort=40,
+    )
     users = ensure_menu(
         session=session,
         title="menu.systemUsers",
@@ -601,6 +612,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
         (tenant_templates.id, "新增模板", "platform:template:create", 12),
         (tenant_templates.id, "编辑模板", "platform:template:update", 13),
         (tenant_templates.id, "删除模板", "platform:template:delete", 14),
+        (system_modules.id, "编辑模块状态", "platform:module:update", 41),
         (users.id, "新增用户", "system:user:create", 11),
         (users.id, "编辑用户", "system:user:update", 12),
         (users.id, "删除用户", "system:user:delete", 13),
@@ -707,6 +719,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
         tenants,
         tenant_plans,
         tenant_templates,
+        system_modules,
         users,
         roles,
         menus,
