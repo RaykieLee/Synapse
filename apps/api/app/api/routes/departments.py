@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -20,6 +21,7 @@ from app.platform.core.authorization_models import (
     DepartmentsPublic,
     DepartmentUpdate,
 )
+from app.platform.core.identity_models import User
 from app.platform.core.tenancy_models import TenantMembership
 
 router = APIRouter(prefix="/departments", tags=["departments"])
@@ -48,6 +50,61 @@ def is_descendant_department(
         ).first()
         current_id = current.parent_id if current else None
     return False
+
+
+def build_departments_public(
+    *, session: SessionDep, departments: Sequence[Department]
+) -> list[DepartmentPublic]:
+    leader_ids = {
+        department.leader_user_id
+        for department in departments
+        if department.leader_user_id is not None
+    }
+    leaders_by_id: dict[uuid.UUID, User] = {}
+    if leader_ids:
+        leaders = session.exec(select(User).where(col(User.id).in_(leader_ids))).all()
+        leaders_by_id = {leader.id: leader for leader in leaders}
+
+    result: list[DepartmentPublic] = []
+    for department in departments:
+        leader = (
+            leaders_by_id.get(department.leader_user_id)
+            if department.leader_user_id is not None
+            else None
+        )
+        result.append(
+            DepartmentPublic.model_validate(
+                department,
+                update={
+                    "leader_name": leader.full_name if leader else None,
+                    "leader_email": leader.email if leader else None,
+                },
+            )
+        )
+    return result
+
+
+def build_department_public(
+    *, session: SessionDep, department: Department
+) -> DepartmentPublic:
+    return build_departments_public(session=session, departments=[department])[0]
+
+
+def ensure_active_department_leader(
+    *, session: SessionDep, tenant_id: uuid.UUID, leader_user_id: uuid.UUID
+) -> None:
+    membership = session.exec(
+        select(TenantMembership)
+        .join(User, User.id == TenantMembership.user_id)
+        .where(
+            TenantMembership.user_id == leader_user_id,
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.is_active,
+            User.is_active,
+        )
+    ).first()
+    if membership is None:
+        raise HTTPException(status_code=400, detail="Leader user does not exist")
 
 
 def get_department_or_404(
@@ -107,9 +164,7 @@ def read_departments(
     )
     departments = session.exec(statement).all()
     return DepartmentsPublic(
-        items=[
-            DepartmentPublic.model_validate(department) for department in departments
-        ],
+        items=build_departments_public(session=session, departments=departments),
         total=count,
         page=page,
         page_size=page_size,
@@ -134,14 +189,11 @@ def create_department(
             department_id=department_in.parent_id,
         )
     if department_in.leader_user_id:
-        membership = session.exec(
-            select(TenantMembership).where(
-                TenantMembership.user_id == department_in.leader_user_id,
-                TenantMembership.tenant_id == tenant_context.tenant_id,
-            )
-        ).first()
-        if membership is None:
-            raise HTTPException(status_code=400, detail="Leader user does not exist")
+        ensure_active_department_leader(
+            session=session,
+            tenant_id=tenant_context.tenant_id,
+            leader_user_id=department_in.leader_user_id,
+        )
 
     existing_department = session.exec(
         select(Department).where(
@@ -159,7 +211,7 @@ def create_department(
     session.add(department)
     session.commit()
     session.refresh(department)
-    return department
+    return build_department_public(session=session, department=department)
 
 
 @router.patch(
@@ -199,14 +251,11 @@ def update_department(
             status_code=400, detail="Department parent cannot be a child"
         )
     if department_in.leader_user_id:
-        membership = session.exec(
-            select(TenantMembership).where(
-                TenantMembership.user_id == department_in.leader_user_id,
-                TenantMembership.tenant_id == tenant_context.tenant_id,
-            )
-        ).first()
-        if membership is None:
-            raise HTTPException(status_code=400, detail="Leader user does not exist")
+        ensure_active_department_leader(
+            session=session,
+            tenant_id=tenant_context.tenant_id,
+            leader_user_id=department_in.leader_user_id,
+        )
     if department_in.code and department_in.code != department.code:
         existing_department = session.exec(
             select(Department).where(
@@ -224,7 +273,7 @@ def update_department(
     session.add(department)
     session.commit()
     session.refresh(department)
-    return department
+    return build_department_public(session=session, department=department)
 
 
 @router.delete(
@@ -248,6 +297,7 @@ def delete_department(
         select(Department).where(
             Department.tenant_id == tenant_context.tenant_id,
             Department.parent_id == department_id,
+            Department.archived_at.is_(None),
         )
     ).first()
     if child_department:
@@ -257,6 +307,7 @@ def delete_department(
         select(TenantMembership).where(
             TenantMembership.tenant_id == tenant_context.tenant_id,
             TenantMembership.department_id == department_id,
+            TenantMembership.is_active,
         )
     ).first()
     if bound_user:

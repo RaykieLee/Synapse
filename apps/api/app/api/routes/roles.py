@@ -140,7 +140,7 @@ def create_role(
 
     role = Role.model_validate(
         role_in.model_dump(exclude={"custom_department_ids"}),
-        update={"tenant_id": tenant_context.tenant_id},
+        update={"tenant_id": tenant_context.tenant_id, "is_system": False},
     )
     session.add(role)
     session.flush()
@@ -184,6 +184,10 @@ def update_role(
     role = session.get(Role, role_id)
     if not role or role.tenant_id != tenant_context.tenant_id:
         raise HTTPException(status_code=404, detail="Role not found")
+    if role.is_system and role.code == "super_admin" and role_in.is_active is False:
+        raise HTTPException(
+            status_code=400, detail="Built-in super_admin role cannot be disabled"
+        )
     if role.is_system and role_in.is_system is False:
         raise HTTPException(status_code=400, detail="System role cannot be unmarked")
     if role.is_system and role_in.code and role_in.code != role.code:
@@ -280,13 +284,19 @@ def update_role_menus(
         raise HTTPException(status_code=404, detail="Role not found")
 
     if body.menu_ids:
-        menus_count = session.exec(
-            select(func.count())
-            .select_from(Menu)
-            .where(col(Menu.id).in_(body.menu_ids))
-        ).one()
-        if menus_count != len(set(body.menu_ids)):
+        unique_menu_ids = set(body.menu_ids)
+        menus = session.exec(
+            select(Menu).where(col(Menu.id).in_(unique_menu_ids))
+        ).all()
+        if len(menus) != len(unique_menu_ids):
             raise HTTPException(status_code=400, detail="Some menus do not exist")
+        if role.code != "super_admin" and any(
+            (menu.permission_code or "").startswith("platform:") for menu in menus
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Platform management menus cannot be granted to tenant roles",
+            )
 
     session.exec(delete(RoleMenu).where(RoleMenu.role_id == role_id))
     for menu_id in set(body.menu_ids):

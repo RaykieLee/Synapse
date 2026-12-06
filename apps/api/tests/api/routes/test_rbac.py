@@ -97,6 +97,7 @@ def test_basic_settings_menu_hierarchy(db: Session) -> None:
         "/tenants/list",
         "/tenants/plans",
         "/tenants/templates",
+        "/tenants/modules",
     }
     assert workspaces.permission_code == "workspace:list"
     assert items.route_path == "/w/:workspaceId/items"

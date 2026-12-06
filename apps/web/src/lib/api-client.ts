@@ -176,6 +176,8 @@ export async function apiRequest<T>(
     }
     headers.set('Content-Type', 'application/x-www-form-urlencoded')
     requestBody = form.toString()
+  } else if (body instanceof FormData) {
+    requestBody = body
   } else if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
     requestBody = JSON.stringify(body)

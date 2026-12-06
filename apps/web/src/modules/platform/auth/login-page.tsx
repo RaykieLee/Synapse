@@ -19,7 +19,7 @@ import {
 import { z } from 'zod'
 import type { LoginCaptchaChallenge, LoginConfig } from '@/api/generated'
 import { ApiError, isSafeRedirectPath } from '@/lib/api-client'
-import { useI18n } from '@/lib/i18n'
+import { getLocale, translate, useI18n } from '@/lib/i18n'
 import {
   getRememberedEmail,
   setRememberedEmail,
@@ -27,6 +27,7 @@ import {
 } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -38,6 +39,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
+  exchangeEnterpriseOidcTicket,
   getLoginConfig,
   getMathCaptcha,
   loginAccessToken,
@@ -46,19 +48,26 @@ import {
 import { AuthLayout } from './auth-layout'
 import { SliderCaptchaModal } from './slider-captcha-modal'
 
+const OIDC_REDIRECT_KEY = 'synapse:oidc-redirect'
+
 const loginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
 })
 
-type LoginConfigWithOidc = LoginConfig & { oidc_enabled?: boolean }
-
 export interface LoginPageProps {
   redirect?: string
   reason?: string
+  enterpriseTicket?: string
+  oidcError?: string
 }
 
-export function LoginPage({ redirect, reason }: LoginPageProps) {
+export function LoginPage({
+  redirect,
+  reason,
+  enterpriseTicket,
+  oidcError,
+}: LoginPageProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -71,7 +80,7 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
     staleTime: 60_000,
     retry: 1,
   })
-  const loginConfig = loginConfigQuery.data as LoginConfigWithOidc | undefined
+  const loginConfig: LoginConfig | undefined = loginConfigQuery.data
 
   const [email, setEmail] = useState(() => getRememberedEmail())
   const [rememberEmail, setRememberEmail] = useState(() =>
@@ -89,6 +98,7 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
     title: string
     description: string
   } | null>(null)
+  const exchangedTicketRef = useRef<string | null>(null)
 
   // Slider captcha state
   const [sliderOpen, setSliderOpen] = useState(false)
@@ -112,6 +122,68 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
 
   // Rate limit countdown (seconds)
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
+
+  const isExchangingOidc = Boolean(enterpriseTicket) && !formError
+
+  useEffect(() => {
+    if (!enterpriseTicket) return
+    if (exchangedTicketRef.current === enterpriseTicket) return
+    exchangedTicketRef.current = enterpriseTicket
+    let cancelled = false
+
+    const runExchange = async () => {
+      try {
+        const token = await exchangeEnterpriseOidcTicket(enterpriseTicket)
+        if (cancelled) return
+        let savedRedirect: string | null = null
+        try {
+          savedRedirect = window.sessionStorage.getItem(OIDC_REDIRECT_KEY)
+          window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
+        } catch {
+          savedRedirect = null
+        }
+        resetContext()
+        queryClient.clear()
+        setSession({
+          accessToken: token.access_token,
+          tenantId: token.tenant_id ?? null,
+        })
+        const target = isSafeRedirectPath(redirect)
+          ? redirect!
+          : isSafeRedirectPath(savedRedirect)
+            ? savedRedirect!
+            : '/dashboard'
+        await navigate({ to: target as '/dashboard', replace: true })
+      } catch (err) {
+        if (cancelled) return
+        const locale = getLocale()
+        if (err instanceof ApiError) {
+          const codeKey = `auth.oidc.error.${err.code}`
+          const translated = translate(codeKey, locale)
+          setFormError(translated !== codeKey ? translated : err.message)
+        } else {
+          setFormError(translate('common.retry', locale))
+        }
+        void navigate({
+          to: '/auth/login',
+          search: redirect ? { redirect } : {},
+          replace: true,
+        })
+      }
+    }
+
+    void runExchange()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    enterpriseTicket,
+    navigate,
+    queryClient,
+    redirect,
+    resetContext,
+    setSession,
+  ])
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -416,7 +488,29 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
             </button>
           </div>
 
-          {reason === 'session_expired' && !formError && (
+          {isExchangingOidc && (
+            <Alert role='status'>
+              <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+              <AlertDescription>{t('auth.oidc.exchanging')}</AlertDescription>
+            </Alert>
+          )}
+
+          {oidcError && !formError && !isExchangingOidc && (
+            <Alert variant='destructive' role='alert'>
+              <AlertCircle className='size-4' aria-hidden='true' />
+              <AlertDescription>
+                {(() => {
+                  const key = `auth.oidc.error.${oidcError}`
+                  const translated = t(key)
+                  return translated !== key
+                    ? translated
+                    : t('auth.oidc.error.AUTH_ENTERPRISE_OIDC_TOKEN_INVALID')
+                })()}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {reason === 'session_expired' && !formError && !oidcError && (
             <Alert role='alert'>
               <AlertCircle className='size-4' aria-hidden='true' />
               <AlertDescription>
@@ -425,7 +519,7 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
             </Alert>
           )}
 
-          {reason === 'password_changed' && !formError && (
+          {reason === 'password_changed' && !formError && !oidcError && (
             <Alert role='status'>
               <AlertCircle className='size-4' aria-hidden='true' />
               <AlertDescription>
@@ -595,6 +689,7 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
             type='button'
             variant='outline'
             className='login-secondary-button'
+            disabled={submitting || isExchangingOidc}
             onClick={() => {
               if (!loginConfig?.oidc_enabled) {
                 setInfoDialog({
@@ -603,14 +698,30 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
                 })
                 return
               }
-              setInfoDialog({
-                title: t('auth.login.ssoUnavailableTitle'),
-                description: t('auth.login.ssoUnavailableDesc'),
-              })
+              try {
+                if (isSafeRedirectPath(redirect)) {
+                  window.sessionStorage.setItem(OIDC_REDIRECT_KEY, redirect!)
+                } else {
+                  window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
+                }
+              } catch {
+                // Ignore storage errors
+              }
+              window.location.assign(
+                loginConfig.oidc_login_url || '/api/v1/login/enterprise-oidc',
+              )
             }}
           >
             <Building2 aria-hidden='true' />
-            {t('auth.login.ssoButton')}
+            <span>{t('auth.login.ssoButton')}</span>
+            {loginConfig?.oidc_enabled && (
+              <Badge
+                variant='secondary'
+                className='ms-1.5 h-5 px-1.5 text-[10px] font-normal'
+              >
+                OIDC
+              </Badge>
+            )}
           </Button>
 
           {loginConfig?.registration_enabled ? (

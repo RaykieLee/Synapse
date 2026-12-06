@@ -17,12 +17,12 @@
 | W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成（含 F1 修复） | 通过（F1 修复待复验） | 真实 PG 17 + Redis 8 + FastAPI + Vite + Chromium 8/8 E2E + 滑块弹窗渲染通过；见 [W1 前端验收报告](verification/wave1-frontend-e2e-acceptance.md)（人工滑块拖动、真实 SMTP/SMS/TOTP/OIDC/S3 及 F1 补丁待复验） |
 | W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 已完成 | 已完成（`aeca387`） | 待独立验收 | Wave 2；[W2.1 UX 契约](ux/w2-1-tenant-governance.md)；已落地 `/tenants/list`、`/tenants/plans`、`/tenants/templates`、`/tenants/modules` 与后端 G2/G3/G4/G6 及 OpenAPI，通过 `ruff` / `build` / `lint` / `vitest`（41/41）及实时 API 冒烟测试 |
 | W2.2 | Workspace 管理与空间成员/所有权转移界面 | 已完成 | 已完成（含 `F-W22-1~6` 修复） | 复验修复待终验 | Wave 2；G1–G8 落地，`test_workspaces.py` 7/7 + `vitest` 31/31；`F-W22-6` 已于 `1abf761` 修复，侧边栏入口已于 `5800325` 收口至左上角切换器；见 [首验](verification/w2-2-workspace-management-acceptance.md)、[复验](verification/w2-2-workspace-management-reacceptance.md)、[二轮复验](verification/w2-2-workspace-management-final-reacceptance.md) |
-| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 待开始 | 待开始 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（识别 G1–G8 契约与安全缺口） |
+| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 部分完成（users/roles/departments/posts 已完成，menus 待迁） | 待独立验收 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（G1–G8 契约与安全校验已补全，已落地 `/system/{users,roles,departments,posts}`，通过 `ruff` / `pytest` 86/86 / `build` / `lint` / `vitest` 46/46） |
 | W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W3.3 | `items` 空间级样板模块前端页面（`/w/$workspaceId/items` CRUD + 导入导出） | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 待开始 | 待开始 | 待开始 | Wave 4 |
-| W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 待开始 | 待开始 | 待开始 | Wave 4 |
+| W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 待开始 | 部分完成（企业 OIDC SSO 已打通） | 企业 OIDC 已完成本地 Keycloak 端到端联调 | Wave 4；已在 `/auth/login` 与后端打通 Keycloak 26 真实 OIDC PKCE 握手与 `enterprise_ticket` 兑换；OAuth2 客户端/社交登录/二维码登录待迁 |
 | W4.3 | 代码生成器前端界面打通 | 待开始 | 待开始 | 待开始 | Wave 4 |
 
 ---

@@ -26,11 +26,16 @@ import { Route as errors403RouteImport } from './routes/(errors)/403'
 import { Route as errors401RouteImport } from './routes/(errors)/401'
 import { Route as AuthenticatedWorkspacesIndexRouteImport } from './routes/_authenticated/workspaces/index'
 import { Route as AuthenticatedTenantsIndexRouteImport } from './routes/_authenticated/tenants/index'
+import { Route as AuthenticatedSystemIndexRouteImport } from './routes/_authenticated/system/index'
 import { Route as AuthenticatedTenantsTemplatesRouteImport } from './routes/_authenticated/tenants/templates'
 import { Route as AuthenticatedTenantsPlansRouteImport } from './routes/_authenticated/tenants/plans'
 import { Route as AuthenticatedTenantsModulesRouteImport } from './routes/_authenticated/tenants/modules'
 import { Route as AuthenticatedTenantsListRouteImport } from './routes/_authenticated/tenants/list'
 import { Route as AuthenticatedTenantsSplatRouteImport } from './routes/_authenticated/tenants/$'
+import { Route as AuthenticatedSystemUsersRouteImport } from './routes/_authenticated/system/users'
+import { Route as AuthenticatedSystemRolesRouteImport } from './routes/_authenticated/system/roles'
+import { Route as AuthenticatedSystemPostsRouteImport } from './routes/_authenticated/system/posts'
+import { Route as AuthenticatedSystemDepartmentsRouteImport } from './routes/_authenticated/system/departments'
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
 import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
@@ -126,6 +131,12 @@ const AuthenticatedTenantsIndexRoute =
     path: '/tenants/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSystemIndexRoute =
+  AuthenticatedSystemIndexRouteImport.update({
+    id: '/system/',
+    path: '/system/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTenantsTemplatesRoute =
   AuthenticatedTenantsTemplatesRouteImport.update({
     id: '/tenants/templates',
@@ -154,6 +165,30 @@ const AuthenticatedTenantsSplatRoute =
   AuthenticatedTenantsSplatRouteImport.update({
     id: '/tenants/$',
     path: '/tenants/$',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemUsersRoute =
+  AuthenticatedSystemUsersRouteImport.update({
+    id: '/system/users',
+    path: '/system/users',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemRolesRoute =
+  AuthenticatedSystemRolesRouteImport.update({
+    id: '/system/roles',
+    path: '/system/roles',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemPostsRoute =
+  AuthenticatedSystemPostsRouteImport.update({
+    id: '/system/posts',
+    path: '/system/posts',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemDepartmentsRoute =
+  AuthenticatedSystemDepartmentsRouteImport.update({
+    id: '/system/departments',
+    path: '/system/departments',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedSystemSplatRoute =
@@ -223,11 +258,16 @@ export interface FileRoutesByFullPath {
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
+  '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/system/posts': typeof AuthenticatedSystemPostsRoute
+  '/system/roles': typeof AuthenticatedSystemRolesRoute
+  '/system/users': typeof AuthenticatedSystemUsersRoute
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/tenants/list': typeof AuthenticatedTenantsListRoute
   '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/system/': typeof AuthenticatedSystemIndexRoute
   '/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -253,11 +293,16 @@ export interface FileRoutesByTo {
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
+  '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/system/posts': typeof AuthenticatedSystemPostsRoute
+  '/system/roles': typeof AuthenticatedSystemRolesRoute
+  '/system/users': typeof AuthenticatedSystemUsersRoute
   '/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/tenants/list': typeof AuthenticatedTenantsListRoute
   '/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/system': typeof AuthenticatedSystemIndexRoute
   '/tenants': typeof AuthenticatedTenantsIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -286,11 +331,16 @@ export interface FileRoutesById {
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
   '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
+  '/_authenticated/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/_authenticated/system/posts': typeof AuthenticatedSystemPostsRoute
+  '/_authenticated/system/roles': typeof AuthenticatedSystemRolesRoute
+  '/_authenticated/system/users': typeof AuthenticatedSystemUsersRoute
   '/_authenticated/tenants/$': typeof AuthenticatedTenantsSplatRoute
   '/_authenticated/tenants/list': typeof AuthenticatedTenantsListRoute
   '/_authenticated/tenants/modules': typeof AuthenticatedTenantsModulesRoute
   '/_authenticated/tenants/plans': typeof AuthenticatedTenantsPlansRoute
   '/_authenticated/tenants/templates': typeof AuthenticatedTenantsTemplatesRoute
+  '/_authenticated/system/': typeof AuthenticatedSystemIndexRoute
   '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -319,11 +369,16 @@ export interface FileRouteTypes {
     | '/integrations/$'
     | '/logs/$'
     | '/system/$'
+    | '/system/departments'
+    | '/system/posts'
+    | '/system/roles'
+    | '/system/users'
     | '/tenants/$'
     | '/tenants/list'
     | '/tenants/modules'
     | '/tenants/plans'
     | '/tenants/templates'
+    | '/system/'
     | '/tenants/'
     | '/workspaces/'
     | '/w/$workspaceId/items'
@@ -349,11 +404,16 @@ export interface FileRouteTypes {
     | '/integrations/$'
     | '/logs/$'
     | '/system/$'
+    | '/system/departments'
+    | '/system/posts'
+    | '/system/roles'
+    | '/system/users'
     | '/tenants/$'
     | '/tenants/list'
     | '/tenants/modules'
     | '/tenants/plans'
     | '/tenants/templates'
+    | '/system'
     | '/tenants'
     | '/workspaces'
     | '/w/$workspaceId/items'
@@ -381,11 +441,16 @@ export interface FileRouteTypes {
     | '/_authenticated/integrations/$'
     | '/_authenticated/logs/$'
     | '/_authenticated/system/$'
+    | '/_authenticated/system/departments'
+    | '/_authenticated/system/posts'
+    | '/_authenticated/system/roles'
+    | '/_authenticated/system/users'
     | '/_authenticated/tenants/$'
     | '/_authenticated/tenants/list'
     | '/_authenticated/tenants/modules'
     | '/_authenticated/tenants/plans'
     | '/_authenticated/tenants/templates'
+    | '/_authenticated/system/'
     | '/_authenticated/tenants/'
     | '/_authenticated/workspaces/'
     | '/_authenticated/w/$workspaceId/items'
@@ -528,6 +593,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTenantsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/system/': {
+      id: '/_authenticated/system/'
+      path: '/system'
+      fullPath: '/system/'
+      preLoaderRoute: typeof AuthenticatedSystemIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tenants/templates': {
       id: '/_authenticated/tenants/templates'
       path: '/tenants/templates'
@@ -561,6 +633,34 @@ declare module '@tanstack/react-router' {
       path: '/tenants/$'
       fullPath: '/tenants/$'
       preLoaderRoute: typeof AuthenticatedTenantsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/users': {
+      id: '/_authenticated/system/users'
+      path: '/system/users'
+      fullPath: '/system/users'
+      preLoaderRoute: typeof AuthenticatedSystemUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/roles': {
+      id: '/_authenticated/system/roles'
+      path: '/system/roles'
+      fullPath: '/system/roles'
+      preLoaderRoute: typeof AuthenticatedSystemRolesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/posts': {
+      id: '/_authenticated/system/posts'
+      path: '/system/posts'
+      fullPath: '/system/posts'
+      preLoaderRoute: typeof AuthenticatedSystemPostsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/departments': {
+      id: '/_authenticated/system/departments'
+      path: '/system/departments'
+      fullPath: '/system/departments'
+      preLoaderRoute: typeof AuthenticatedSystemDepartmentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/system/$': {
@@ -648,11 +748,16 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
   AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
+  AuthenticatedSystemDepartmentsRoute: typeof AuthenticatedSystemDepartmentsRoute
+  AuthenticatedSystemPostsRoute: typeof AuthenticatedSystemPostsRoute
+  AuthenticatedSystemRolesRoute: typeof AuthenticatedSystemRolesRoute
+  AuthenticatedSystemUsersRoute: typeof AuthenticatedSystemUsersRoute
   AuthenticatedTenantsSplatRoute: typeof AuthenticatedTenantsSplatRoute
   AuthenticatedTenantsListRoute: typeof AuthenticatedTenantsListRoute
   AuthenticatedTenantsModulesRoute: typeof AuthenticatedTenantsModulesRoute
   AuthenticatedTenantsPlansRoute: typeof AuthenticatedTenantsPlansRoute
   AuthenticatedTenantsTemplatesRoute: typeof AuthenticatedTenantsTemplatesRoute
+  AuthenticatedSystemIndexRoute: typeof AuthenticatedSystemIndexRoute
   AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
   AuthenticatedWorkspacesWorkspaceIdMembersRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
@@ -669,11 +774,16 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
   AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
+  AuthenticatedSystemDepartmentsRoute: AuthenticatedSystemDepartmentsRoute,
+  AuthenticatedSystemPostsRoute: AuthenticatedSystemPostsRoute,
+  AuthenticatedSystemRolesRoute: AuthenticatedSystemRolesRoute,
+  AuthenticatedSystemUsersRoute: AuthenticatedSystemUsersRoute,
   AuthenticatedTenantsSplatRoute: AuthenticatedTenantsSplatRoute,
   AuthenticatedTenantsListRoute: AuthenticatedTenantsListRoute,
   AuthenticatedTenantsModulesRoute: AuthenticatedTenantsModulesRoute,
   AuthenticatedTenantsPlansRoute: AuthenticatedTenantsPlansRoute,
   AuthenticatedTenantsTemplatesRoute: AuthenticatedTenantsTemplatesRoute,
+  AuthenticatedSystemIndexRoute: AuthenticatedSystemIndexRoute,
   AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
   AuthenticatedWorkspacesWorkspaceIdMembersRoute:

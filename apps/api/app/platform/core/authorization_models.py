@@ -86,6 +86,8 @@ class Department(DepartmentBase, table=True):
 class DepartmentPublic(DepartmentBase):
     id: uuid.UUID
     tenant_id: uuid.UUID
+    leader_name: str | None = None
+    leader_email: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

@@ -64,6 +64,8 @@ class LoginConfig(SQLModel):
     emails_enabled: bool
     mfa_enabled: bool
     default_tenant_code: str
+    oidc_enabled: bool = False
+    oidc_login_url: str | None = None
 
 
 class QrCodeLoginCreate(SQLModel):
@@ -177,6 +179,8 @@ class User(UserIdentityBase, table=True):
 # Properties to return via API, id is always required
 class UserPublic(UserBase):
     id: uuid.UUID
+    mfa_enabled: bool = False
+    is_protected: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

@@ -21,6 +21,7 @@ from app.platform.core.authorization_models import (
     PostUpdate,
     UserPost,
 )
+from app.platform.core.tenancy_models import TenantMembership
 
 router = APIRouter(prefix="/posts", tags=["posts"])
 
@@ -164,9 +165,16 @@ def delete_post(
     )
 
     bound_user = session.exec(
-        select(UserPost).where(
+        select(UserPost)
+        .join(
+            TenantMembership,
+            (TenantMembership.user_id == UserPost.user_id)
+            & (TenantMembership.tenant_id == UserPost.tenant_id),
+        )
+        .where(
             UserPost.tenant_id == tenant_context.tenant_id,
             UserPost.post_id == post_id,
+            TenantMembership.is_active,
         )
     ).first()
     if bound_user:

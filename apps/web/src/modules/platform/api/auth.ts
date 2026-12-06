@@ -144,3 +144,12 @@ export function registerTenant(body: TenantRegistrationRequest): Promise<Token> 
     skipAuthRedirect: true,
   })
 }
+
+export function exchangeEnterpriseOidcTicket(ticket: string): Promise<Token> {
+  return apiRequest<Token>('/login/enterprise-oidc/exchange', {
+    method: 'POST',
+    body: { ticket },
+    skipAuth: true,
+    skipAuthRedirect: true,
+  })
+}

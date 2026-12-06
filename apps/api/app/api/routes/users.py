@@ -224,9 +224,14 @@ def get_user_post_codes(
 
 
 def build_user_public(user: User, membership: TenantMembership) -> UserPublic:
+    is_protected = user.email.casefold() == str(settings.FIRST_SUPERUSER).casefold()
     return UserPublic.model_validate(
         user,
-        update={"department_id": membership.department_id},
+        update={
+            "department_id": membership.department_id,
+            "mfa_enabled": bool(user.mfa_enabled),
+            "is_protected": is_protected,
+        },
     )
 
 
@@ -814,9 +819,10 @@ async def import_users(
             if role_codes:
                 redis_cache.bump_namespace(CacheNamespace.RBAC)
             success_count += 1
-        except (ValidationError, ValueError) as exc:
+        except (ValidationError, ValueError, HTTPException) as exc:
             session.rollback()
-            errors.append({"row": row_number, "error": str(exc)})
+            detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+            errors.append({"row": row_number, "error": str(detail)})
 
     return {
         "errors": errors,
@@ -1099,11 +1105,18 @@ def update_user(
                 status_code=409,
                 detail="User with this mobile already exists",
             )
-    if db_user.is_superuser and user_in.is_superuser is False:
+    if user_in.is_active is False and db_user.id == current_user.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Users are not allowed to disable themselves",
+        )
+    if db_user.is_superuser and (
+        user_in.is_superuser is False or user_in.is_active is False
+    ):
         superuser_count = session.exec(
             select(func.count())
             .select_from(User)
-            .where(User.is_superuser, User.id != user_id)
+            .where(User.is_superuser, User.is_active, User.id != user_id)
         ).one()
         if superuser_count == 0:
             raise HTTPException(

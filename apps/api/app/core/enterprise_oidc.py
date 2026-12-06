@@ -137,6 +137,7 @@ def validate_identity_token(
             algorithms=[algorithm],
             audience=settings.ENTERPRISE_OIDC_CLIENT_ID,
             issuer=metadata["issuer"],
+            leeway=5,
             options={"require": ["exp", "iat", "iss", "sub"]},
         )
     except (jwt.PyJWTError, httpx.HTTPError, TypeError, ValueError) as exc:

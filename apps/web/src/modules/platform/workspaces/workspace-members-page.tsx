@@ -220,7 +220,8 @@ export function WorkspaceMembersPage({
     void navigate({
       to: '/workspaces/$workspaceId/members',
       params: { workspaceId },
-      search: (prev) => mergeWorkspaceMembersSearch(prev, next),
+      search: (prev) =>
+        mergeWorkspaceMembersSearch(prev as WorkspaceMembersSearchParams, next),
       replace: true,
     })
   }

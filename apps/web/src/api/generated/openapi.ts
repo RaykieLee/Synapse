@@ -103,6 +103,8 @@ export type DepartmentPublic = {
   remark?: string | null
   id: string
   tenant_id: string
+  leader_name?: string | null
+  leader_email?: string | null
   created_at?: string | null
   updated_at?: string | null
 }
@@ -328,6 +330,8 @@ export type LoginConfig = {
   emails_enabled: boolean
   mfa_enabled: boolean
   default_tenant_code: string
+  oidc_enabled?: boolean
+  oidc_login_url?: string | null
 }
 
 export type LoginLogPublic = {
@@ -1652,6 +1656,8 @@ export type UserPublic = {
   avatar_url?: string | null
   department_id?: string | null
   id: string
+  mfa_enabled?: boolean
+  is_protected?: boolean
   created_at?: string | null
   updated_at?: string | null
 }

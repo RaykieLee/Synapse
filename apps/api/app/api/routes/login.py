@@ -1059,8 +1059,42 @@ def login_with_sms_code(
     return token
 
 
+OIDC_ERROR_CODE_BY_DETAIL = {
+    "Enterprise OIDC is disabled": "AUTH_ENTERPRISE_OIDC_DISABLED",
+    "Enterprise OIDC is not configured": "AUTH_ENTERPRISE_OIDC_NOT_CONFIGURED",
+    "Enterprise OIDC state is invalid or expired": "AUTH_ENTERPRISE_OIDC_STATE_INVALID",
+    "Enterprise OIDC login ticket is invalid or expired": "AUTH_ENTERPRISE_OIDC_TICKET_INVALID",
+    "Enterprise OIDC identity is not linked to an active local user": "AUTH_ENTERPRISE_OIDC_USER_INVALID",
+    "Enterprise OIDC identity token is invalid": "AUTH_ENTERPRISE_OIDC_TOKEN_INVALID",
+}
+
+
+def is_enterprise_oidc_enabled() -> bool:
+    configured = all(
+        (
+            settings.ENTERPRISE_OIDC_CLIENT_ID,
+            settings.ENTERPRISE_OIDC_CLIENT_SECRET,
+            settings.ENTERPRISE_OIDC_ISSUER,
+            settings.ENTERPRISE_OIDC_REDIRECT_URI,
+        )
+    )
+    return bool(settings.ENTERPRISE_OIDC_ENABLED and configured)
+
+
+def _oidc_frontend_login_url() -> str:
+    return (
+        settings.ENTERPRISE_OIDC_FRONTEND_LOGIN_URL
+        or f"{settings.FRONTEND_HOST.rstrip('/')}/auth/login"
+    )
+
+
+def _browser_wants_html(request: Request) -> bool:
+    return "text/html" in request.headers.get("accept", "").lower()
+
+
 @router.get("/login/config", response_model=LoginConfig)
 def read_login_config(session: SessionDep) -> LoginConfig:
+    oidc_enabled = is_enterprise_oidc_enabled()
     return LoginConfig(
         slider_captcha_enabled=settings.LOGIN_SLIDER_CAPTCHA_ENABLED,
         math_captcha_enabled=settings.LOGIN_CAPTCHA_ENABLED,
@@ -1068,6 +1102,10 @@ def read_login_config(session: SessionDep) -> LoginConfig:
         emails_enabled=settings.emails_enabled,
         mfa_enabled=settings.MFA_TOTP_ENABLED,
         default_tenant_code=DEFAULT_TENANT_CODE,
+        oidc_enabled=oidc_enabled,
+        oidc_login_url=f"{settings.API_V1_STR}/login/enterprise-oidc"
+        if oidc_enabled
+        else None,
     )
 
 
@@ -1641,15 +1679,7 @@ def login_access_token(
 
 @router.get("/login/enterprise-oidc/status", response_model=EnterpriseOidcStatus)
 def read_enterprise_oidc_status() -> EnterpriseOidcStatus:
-    configured = all(
-        (
-            settings.ENTERPRISE_OIDC_CLIENT_ID,
-            settings.ENTERPRISE_OIDC_CLIENT_SECRET,
-            settings.ENTERPRISE_OIDC_ISSUER,
-            settings.ENTERPRISE_OIDC_REDIRECT_URI,
-        )
-    )
-    enabled = settings.ENTERPRISE_OIDC_ENABLED and configured
+    enabled = is_enterprise_oidc_enabled()
     return EnterpriseOidcStatus(
         enabled=enabled,
         login_url=f"{settings.API_V1_STR}/login/enterprise-oidc" if enabled else None,
@@ -1691,6 +1721,16 @@ def start_enterprise_oidc_login(
     )
 
 
+def _redirect_oidc_error_to_frontend(detail: str) -> RedirectResponse:
+    frontend_login_url = _oidc_frontend_login_url()
+    error_code = OIDC_ERROR_CODE_BY_DETAIL.get(detail, "AUTH_ENTERPRISE_OIDC_TOKEN_INVALID")
+    separator = "&" if "?" in frontend_login_url else "?"
+    return RedirectResponse(
+        url=f"{frontend_login_url}{separator}{urlencode({'oidc_error': error_code})}",
+        status_code=302,
+    )
+
+
 @router.get("/login/enterprise-oidc/callback", response_model=None)
 def complete_enterprise_oidc_login(
     request: Request,
@@ -1707,6 +1747,10 @@ def complete_enterprise_oidc_login(
             status="fail",
             failure_reason="Enterprise OIDC state is invalid or expired",
         )
+        if _browser_wants_html(request):
+            return _redirect_oidc_error_to_frontend(
+                "Enterprise OIDC state is invalid or expired"
+            )
         raise HTTPException(
             status_code=400, detail="Enterprise OIDC state is invalid or expired"
         )
@@ -1742,6 +1786,8 @@ def complete_enterprise_oidc_login(
             status="fail",
             failure_reason=str(exc.detail),
         )
+        if _browser_wants_html(request):
+            return _redirect_oidc_error_to_frontend(str(exc.detail))
         raise
     ticket_value = generate_oidc_value()
     session.add(
@@ -1753,10 +1799,7 @@ def complete_enterprise_oidc_login(
         )
     )
     session.commit()
-    frontend_login_url = (
-        settings.ENTERPRISE_OIDC_FRONTEND_LOGIN_URL
-        or f"{settings.FRONTEND_HOST.rstrip('/')}/auth/login"
-    )
+    frontend_login_url = _oidc_frontend_login_url()
     separator = "&" if "?" in frontend_login_url else "?"
     return RedirectResponse(
         url=f"{frontend_login_url}{separator}enterprise_ticket={ticket_value}",
