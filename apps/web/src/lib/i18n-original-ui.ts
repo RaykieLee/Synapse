@@ -88,6 +88,13 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
     'Are you sure you want to sign out? You will need to sign in again to access your account.',
   ],
   'shell.nav.personal': ['个人', 'Personal'],
+  'shell.tenantSection': ['组织与系统', 'Organization & System'],
+  'shell.governanceSection': ['平台治理', 'Platform Governance'],
+  'shell.switchTenantAction': ['切换组织', 'Switch organization'],
+  'shell.backToWorkspaces': ['返回空间列表', 'Back to workspaces'],
+  'shell.createWorkspace': ['新建协作空间', 'New workspace'],
+  'shell.currentWorkspaceMembers': ['当前空间成员', 'Workspace members'],
+  'shell.manageAllWorkspaces': ['管理所有空间', 'Manage all workspaces'],
   'shell.quickNav': ['快速导航', 'Quick navigation'],
   'shell.quickNavPlaceholder': [
     '搜索页面或协作空间…',

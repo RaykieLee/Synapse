@@ -66,6 +66,7 @@ import { ManifestMismatchBanner } from './manifest-mismatch-banner'
 import {
   buildDynamicMenuTree,
   findMenuBreadcrumbChain,
+  partitionSidebarMenuGroups,
   resolveMenuRoutePath,
   type MenuTreeNode,
 } from './menu-tree'
@@ -300,14 +301,25 @@ function AppShellInner() {
     return buildDynamicMenuTree(menusQuery.data ?? [])
   }, [menusQuery.data])
 
+  const isSuperuser = Boolean(user?.is_superuser)
+  const { tenantMenus, governanceMenus } = useMemo(
+    () => partitionSidebarMenuGroups(platformMenus, { isSuperuser }),
+    [platformMenus, isSuperuser],
+  )
+
   const workspaceNavItems = useMemo(
     () => menuTreeToNavItems(workspaceMenus, activeWorkspaceId, locale),
     [workspaceMenus, activeWorkspaceId, locale],
   )
 
-  const platformNavItems = useMemo(
-    () => menuTreeToNavItems(platformMenus, activeWorkspaceId, locale),
-    [platformMenus, activeWorkspaceId, locale],
+  const tenantNavItems = useMemo(
+    () => menuTreeToNavItems(tenantMenus, activeWorkspaceId, locale),
+    [tenantMenus, activeWorkspaceId, locale],
+  )
+
+  const governanceNavItems = useMemo(
+    () => menuTreeToNavItems(governanceMenus, activeWorkspaceId, locale),
+    [governanceMenus, activeWorkspaceId, locale],
   )
 
   const currentTenant =
@@ -428,7 +440,7 @@ function AppShellInner() {
         </SidebarHeader>
 
         <SidebarContent>
-          {/* Active Workspace section */}
+          {/* Group 1: Active Workspace business modules */}
           {workspaceNavItems.length > 0 && activeWorkspaceId && (
             <NavGroup
               title={currentWorkspace?.name ?? t('shell.workspaceSection')}
@@ -436,10 +448,10 @@ function AppShellInner() {
             />
           )}
 
-          {/* Platform / Tenant dynamic menus */}
+          {/* Group 2: Organization & System (tenant-scoped) */}
           {menusQuery.isLoading ? (
             <SidebarGroup>
-              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupLabel>{t('shell.tenantSection')}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <div className='space-y-2 px-2 py-1'>
                   <Skeleton className='h-8 w-full' />
@@ -450,7 +462,7 @@ function AppShellInner() {
             </SidebarGroup>
           ) : menusQuery.isError ? (
             <SidebarGroup>
-              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupLabel>{t('shell.tenantSection')}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <div className='space-y-2 px-2 py-1'>
                   <SidebarMenu>
@@ -486,9 +498,9 @@ function AppShellInner() {
                 </div>
               </SidebarGroupContent>
             </SidebarGroup>
-          ) : platformNavItems.length === 0 ? (
+          ) : tenantNavItems.length === 0 ? (
             <SidebarGroup>
-              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupLabel>{t('shell.tenantSection')}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <div className='space-y-2 px-2'>
                   <SidebarMenu>
@@ -513,10 +525,20 @@ function AppShellInner() {
             </SidebarGroup>
           ) : (
             <NavGroup
-              title={t('shell.platformSection')}
-              items={platformNavItems}
+              title={t('shell.tenantSection')}
+              items={tenantNavItems}
             />
           )}
+
+          {/* Group 3: Platform Governance (superuser only) */}
+          {!menusQuery.isLoading &&
+            !menusQuery.isError &&
+            governanceNavItems.length > 0 && (
+              <NavGroup
+                title={t('shell.governanceSection')}
+                items={governanceNavItems}
+              />
+            )}
         </SidebarContent>
 
         <SidebarFooter>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MenuPublic } from '@/api/generated'
 import {
   buildDynamicMenuTree,
+  partitionSidebarMenuGroups,
   resolveMenuRoutePath,
 } from '@/modules/platform/shell/menu-tree'
 
@@ -133,4 +134,99 @@ describe('buildDynamicMenuTree', () => {
     expect(resolveMenuRoutePath('/w/:workspaceId/items', null)).toBeNull()
     expect(resolveMenuRoutePath('/dashboard', null)).toBe('/dashboard')
   })
+
+  it('partitions tenant vs governance menus and removes /workspaces from sidebar', () => {
+    const menus: MenuPublic[] = [
+      makeMenu({
+        id: 'menu-dashboard',
+        title: 'menu.dashboard',
+        route_path: '/dashboard',
+        sort: 0,
+      }),
+      makeMenu({
+        id: 'menu-workspaces',
+        title: 'menu.workspaces',
+        route_path: '/workspaces',
+        permission_code: 'workspace:list',
+        sort: 5,
+      }),
+      makeMenu({
+        id: 'dir-system',
+        title: 'menu.system',
+        type: 'directory',
+        route_path: '/system',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'menu-users',
+        title: 'menu.systemUsers',
+        parent_id: 'dir-system',
+        route_path: '/system/users',
+        permission_code: 'system:user:list',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'menu-menus',
+        title: 'menu.systemMenus',
+        parent_id: 'dir-system',
+        route_path: '/system/menus',
+        permission_code: 'system:menu:list',
+        sort: 30,
+      }),
+      makeMenu({
+        id: 'dir-tenants',
+        title: 'menu.systemTenantCenter',
+        type: 'directory',
+        route_path: '/tenants',
+        sort: 12,
+      }),
+      makeMenu({
+        id: 'menu-tenants-list',
+        title: 'menu.systemTenants',
+        parent_id: 'dir-tenants',
+        route_path: '/tenants/list',
+        permission_code: 'platform:tenant:list',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'menu-tenants-plans',
+        title: 'menu.systemTenantPlans',
+        parent_id: 'dir-tenants',
+        route_path: '/tenants/plans',
+        permission_code: 'platform:plan:list',
+        sort: 20,
+      }),
+    ]
+
+    const { platformMenus } = buildDynamicMenuTree(menus, ['platform'])
+
+    const superuserSplit = partitionSidebarMenuGroups(platformMenus, {
+      isSuperuser: true,
+    })
+    expect(superuserSplit.tenantMenus.map((m) => m.id)).toEqual([
+      'menu-dashboard',
+      'dir-system',
+    ])
+    expect(superuserSplit.tenantMenus[1].children.map((m) => m.id)).toEqual([
+      'menu-users',
+    ])
+    expect(superuserSplit.governanceMenus.map((m) => m.id)).toEqual([
+      'menu-menus',
+      'menu-tenants-list',
+      'menu-tenants-plans',
+    ])
+
+    const tenantAdminSplit = partitionSidebarMenuGroups(platformMenus, {
+      isSuperuser: false,
+    })
+    expect(tenantAdminSplit.tenantMenus.map((m) => m.id)).toEqual([
+      'menu-dashboard',
+      'dir-system',
+    ])
+    expect(tenantAdminSplit.tenantMenus[1].children.map((m) => m.id)).toEqual([
+      'menu-users',
+    ])
+    expect(tenantAdminSplit.governanceMenus).toHaveLength(0)
+  })
 })
+

@@ -186,3 +186,77 @@ export function findMenuBreadcrumbChain(
   return []
 }
 
+function isGovernanceNode(node: MenuTreeNode): boolean {
+  if (node.routePath === '/tenants' || node.routePath === '/system/menus') {
+    return true
+  }
+  return Boolean(node.permissionCode?.startsWith('platform:'))
+}
+
+function splitGovernanceChildren(
+  nodes: readonly MenuTreeNode[],
+  isSuperuser: boolean,
+  governanceOut: MenuTreeNode[],
+): MenuTreeNode[] {
+  const remaining: MenuTreeNode[] = []
+
+  for (const node of nodes) {
+    if (node.routePath === '/workspaces') {
+      continue
+    }
+
+    if (isGovernanceNode(node)) {
+      if (isSuperuser) {
+        if (node.routePath === '/tenants' && node.children.length > 0) {
+          governanceOut.push(...node.children)
+        } else {
+          governanceOut.push(node)
+        }
+      }
+      continue
+    }
+
+    if (node.children.length > 0) {
+      const filteredChildren = splitGovernanceChildren(
+        node.children,
+        isSuperuser,
+        governanceOut,
+      )
+      if (node.type === 'directory' && filteredChildren.length === 0) {
+        continue
+      }
+      remaining.push({
+        ...node,
+        children: filteredChildren,
+      })
+      continue
+    }
+
+    remaining.push(node)
+  }
+
+  return remaining
+}
+
+/**
+ * Partition non-workspace sidebar menus into:
+ * - tenantMenus: organization & system menus (excluding /workspaces, /tenants/*, /system/menus)
+ * - governanceMenus: /tenants/* children + /system/menus (only for superusers)
+ */
+export function partitionSidebarMenuGroups(
+  platformMenus: readonly MenuTreeNode[],
+  options: { isSuperuser: boolean },
+): {
+  tenantMenus: MenuTreeNode[]
+  governanceMenus: MenuTreeNode[]
+} {
+  const governanceMenus: MenuTreeNode[] = []
+  const tenantMenus = splitGovernanceChildren(
+    platformMenus,
+    options.isSuperuser,
+    governanceMenus,
+  )
+  return { tenantMenus, governanceMenus }
+}
+
+

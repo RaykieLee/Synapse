@@ -7,8 +7,10 @@ import {
   Check,
   ChevronsUpDown,
   Loader2,
+  Plus,
   Settings2,
   Star,
+  Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TenantMembershipPublic, WorkspacePublic } from '@/api/generated'
@@ -22,12 +24,14 @@ import {
 import { useAuthStore } from '@/stores/auth-store'
 import {
   getRecentWorkspaceId,
+  hasPermission,
   resolveWorkspaceSwitchPath,
   setRecentWorkspaceId,
   useContextStore,
 } from '@/stores/context-store'
 import { switchTenant } from '@/modules/platform/api/tenants'
 import { listWorkspaces } from '@/modules/platform/api/workspaces'
+import { WorkspaceFormDialog } from '@/modules/platform/workspaces/workspace-form-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -94,16 +98,25 @@ export function DualSwitcher({
 
   const tenants = useContextStore((s) => s.tenants)
   const workspaces = useContextStore((s) => s.workspaces)
+  const permissions = useContextStore((s) => s.permissions)
   const activeWorkspaceId = useContextStore((s) => s.workspaceId)
   const setWorkspaceId = useContextStore((s) => s.setWorkspaceId)
   const setWorkspaces = useContextStore((s) => s.setWorkspaces)
   const announce = useContextStore((s) => s.announce)
 
-  const [tenantOpen, setTenantOpen] = useState(false)
-  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [tenantPickerMode, setTenantPickerMode] = useState(false)
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [switchingTenantId, setSwitchingTenantId] = useState<string | null>(
     null,
   )
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      setTenantPickerMode(false)
+    }
+  }
 
   const currentTenant =
     tenants.find((item) => item.is_current) ??
@@ -115,12 +128,17 @@ export function DualSwitcher({
 
   const activeWorkspaces = workspaces.filter((ws) => ws.status !== 'archived')
   const archivedWorkspaces = workspaces.filter((ws) => ws.status === 'archived')
+  const canCreateWorkspace = hasPermission(
+    permissions,
+    'workspace:create',
+    Boolean(user?.is_superuser),
+  )
 
   const handleSelectTenant = async (membership: TenantMembershipPublic) => {
     if (!isTenantSelectable(membership) || switchingTenantId) return
     const targetTenantId = membership.tenant.id
     if (targetTenantId === tenantId) {
-      setTenantOpen(false)
+      handleOpenChange(false)
       return
     }
 
@@ -140,7 +158,7 @@ export function DualSwitcher({
       })
       setWorkspaceId(null)
       setWorkspaces([])
-      setTenantOpen(false)
+      handleOpenChange(false)
 
       // 2. Cancel & purge old tenant caches
       if (actorId && oldTenantId) {
@@ -198,7 +216,7 @@ export function DualSwitcher({
   }
 
   const handleSelectWorkspace = async (workspace: WorkspacePublic) => {
-    setWorkspaceOpen(false)
+    handleOpenChange(false)
     if (workspace.id === activeWorkspaceId) {
       setOpenMobile(false)
       return
@@ -355,17 +373,104 @@ export function DualSwitcher({
     </ScrollArea>
   )
 
-  const workspaceSwitcherFooter = (
-    <div className='border-t p-1'>
+  const showTenantPicker = tenantPickerMode && tenants.length > 1
+
+  const switcherHeaderBar = (
+    <div
+      className={`flex items-center justify-between gap-2 border-b px-3 py-2.5 ${
+        isMobile ? 'pe-10' : ''
+      }`}
+    >
+      <div className='flex min-w-0 items-center gap-2'>
+        <Building2
+          className='size-4 shrink-0 text-muted-foreground'
+          aria-hidden='true'
+        />
+        <div className='min-w-0'>
+          <div className='flex items-center gap-1.5'>
+            <span className='truncate text-xs font-semibold'>
+              {currentTenant?.tenant.name ?? t('shell.tenant')}
+            </span>
+            {currentTenant?.is_default && (
+              <Badge variant='secondary' className='h-4 px-1 text-[10px]'>
+                {t('common.default')}
+              </Badge>
+            )}
+          </div>
+          <p className='truncate text-[11px] text-muted-foreground'>
+            {currentTenant?.tenant.code ?? '—'}
+          </p>
+        </div>
+      </div>
+      {tenants.length > 1 && (
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='h-7 shrink-0 px-2 text-xs'
+          onClick={() => setTenantPickerMode((prev) => !prev)}
+        >
+          {showTenantPicker
+            ? t('shell.backToWorkspaces')
+            : t('shell.switchTenantAction')}
+        </Button>
+      )}
+    </div>
+  )
+
+  const switcherFooter = !showTenantPicker ? (
+    <div className='space-y-0.5 border-t p-1'>
+      {canCreateWorkspace && (
+        <Button
+          type='button'
+          variant='ghost'
+          className='min-h-10 w-full justify-start gap-2 px-2.5 text-sm font-normal'
+          onClick={() => {
+            handleOpenChange(false)
+            setOpenMobile(false)
+            setCreateDialogOpen(true)
+          }}
+        >
+          <Plus
+            className='size-4 text-muted-foreground'
+            aria-hidden='true'
+          />
+          <span>{t('shell.createWorkspace')}</span>
+        </Button>
+      )}
+      {currentWorkspace && (
+        <Button
+          asChild
+          variant='ghost'
+          className='min-h-10 w-full justify-start gap-2 px-2.5 text-sm font-normal'
+        >
+          <Link
+            to='/workspaces/$workspaceId/members'
+            params={{ workspaceId: currentWorkspace.id }}
+            search={{}}
+            onClick={() => {
+              handleOpenChange(false)
+              setOpenMobile(false)
+            }}
+          >
+            <Users
+              className='size-4 text-muted-foreground'
+              aria-hidden='true'
+            />
+            <span>{t('shell.currentWorkspaceMembers')}</span>
+          </Link>
+        </Button>
+      )}
       <Button
         asChild
         variant='ghost'
-        className='min-h-11 w-full justify-start gap-2 px-2.5 text-sm font-normal'
+        className='min-h-10 w-full justify-start gap-2 px-2.5 text-sm font-normal'
       >
         <Link
           to='/workspaces'
+          search={{}}
           onClick={() => {
-            setWorkspaceOpen(false)
+            handleOpenChange(false)
             setOpenMobile(false)
           }}
         >
@@ -373,55 +478,34 @@ export function DualSwitcher({
             className='size-4 text-muted-foreground'
             aria-hidden='true'
           />
-          <span>{t('shell.manageWorkspaces')}</span>
+          <span>{t('shell.manageAllWorkspaces')}</span>
         </Link>
       </Button>
     </div>
-  )
+  ) : null
 
-  const tenantButton = (
-    <SidebarMenuButton
-      size='lg'
-      aria-label={t('shell.selectTenant')}
-      className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'
-      onClick={isMobile ? () => setTenantOpen(true) : undefined}
-    >
-      <div className='flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>
-        <Building2 className='size-4' aria-hidden='true' />
-      </div>
-      <div className='grid flex-1 text-start text-sm leading-tight'>
-        <span className='truncate font-semibold'>
-          {currentTenant?.tenant.name ?? t('shell.tenant')}
-        </span>
-        <span className='truncate text-xs text-muted-foreground'>
-          {currentTenant?.tenant.code ?? '—'}
-        </span>
-      </div>
-      <ChevronsUpDown className='ms-auto size-4' aria-hidden='true' />
-    </SidebarMenuButton>
-  )
+  const primaryTitle = currentWorkspace?.name ?? t('shell.noWorkspace')
+  const secondarySubtitle = `${currentTenant?.tenant.name ?? t('shell.tenant')}${
+    currentWorkspace?.status === 'archived' ? ` · ${t('common.archived')}` : ''
+  }`
 
-  const workspaceButton = (
+  const triggerButton = (
     <SidebarMenuButton
       size='lg'
       aria-label={t('shell.selectWorkspace')}
       className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'
-      onClick={isMobile ? () => setWorkspaceOpen(true) : undefined}
+      onClick={isMobile ? () => handleOpenChange(true) : undefined}
     >
-      <div className='flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg border border-sidebar-border bg-sidebar-accent/60 text-sidebar-foreground'>
+      <div className='flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>
         <MenuIcon
           name={currentWorkspace?.icon ?? 'layers'}
           className='size-4'
         />
       </div>
       <div className='grid flex-1 text-start text-sm leading-tight'>
-        <span className='truncate font-medium'>
-          {currentWorkspace?.name ?? t('shell.noWorkspace')}
-        </span>
+        <span className='truncate font-semibold'>{primaryTitle}</span>
         <span className='truncate text-xs text-muted-foreground'>
-          {currentWorkspace
-            ? `${t(`role.${currentWorkspace.my_role}`)}${currentWorkspace.status === 'archived' ? ` · ${t('common.archived')}` : ''}`
-            : t('shell.workspace')}
+          {secondarySubtitle}
         </span>
       </div>
       <ChevronsUpDown className='ms-auto size-4' aria-hidden='true' />
@@ -429,82 +513,61 @@ export function DualSwitcher({
   )
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        {isMobile ? (
-          <>
-            {tenantButton}
-            <Dialog open={tenantOpen} onOpenChange={setTenantOpen}>
-              <DialogContent className='max-w-[calc(100vw-1rem)]'>
-                <DialogHeader>
-                  <DialogTitle>{t('shell.selectTenant')}</DialogTitle>
-                </DialogHeader>
-                {tenantListContent}
-              </DialogContent>
-            </Dialog>
-          </>
-        ) : (
-          <Popover open={tenantOpen} onOpenChange={setTenantOpen}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>{tenantButton}</PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          {isMobile ? (
+            <>
+              {triggerButton}
+              <Dialog open={open} onOpenChange={handleOpenChange}>
+                <DialogContent className='max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0'>
+                  <DialogHeader className='sr-only'>
+                    <DialogTitle>
+                      {showTenantPicker
+                        ? t('shell.selectTenant')
+                        : t('shell.selectWorkspace')}
+                    </DialogTitle>
+                  </DialogHeader>
+                  {switcherHeaderBar}
+                  {showTenantPicker ? tenantListContent : workspaceListContent}
+                  {switcherFooter}
+                </DialogContent>
+              </Dialog>
+            </>
+          ) : (
+            <Popover open={open} onOpenChange={handleOpenChange}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent
+                  side='right'
+                  align='center'
+                  hidden={state !== 'collapsed' || isMobile}
+                >
+                  {`${primaryTitle} · ${currentTenant?.tenant.name ?? ''}`}
+                </TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                className='w-72 overflow-hidden p-0'
                 side='right'
-                align='center'
-                hidden={state !== 'collapsed' || isMobile}
+                align='start'
               >
-                {currentTenant?.tenant.name ?? t('shell.tenant')}
-              </TooltipContent>
-            </Tooltip>
-            <PopoverContent className='w-64 p-1' side='right' align='start'>
-              <p className='px-2.5 py-1.5 text-xs font-medium text-muted-foreground'>
-                {t('shell.selectTenant')}
-              </p>
-              {tenantListContent}
-            </PopoverContent>
-          </Popover>
-        )}
-      </SidebarMenuItem>
+                {switcherHeaderBar}
+                {showTenantPicker ? tenantListContent : workspaceListContent}
+                {switcherFooter}
+              </PopoverContent>
+            </Popover>
+          )}
+        </SidebarMenuItem>
+      </SidebarMenu>
 
-      <SidebarMenuItem>
-        {isMobile ? (
-          <>
-            {workspaceButton}
-            <Dialog open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
-              <DialogContent className='max-w-[calc(100vw-1rem)]'>
-                <DialogHeader>
-                  <DialogTitle>{t('shell.selectWorkspace')}</DialogTitle>
-                </DialogHeader>
-                {workspaceListContent}
-                {workspaceSwitcherFooter}
-              </DialogContent>
-            </Dialog>
-          </>
-        ) : (
-          <Popover open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>{workspaceButton}</PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent
-                side='right'
-                align='center'
-                hidden={state !== 'collapsed' || isMobile}
-              >
-                {currentWorkspace?.name ?? t('shell.noWorkspace')}
-              </TooltipContent>
-            </Tooltip>
-            <PopoverContent className='w-64 p-1' side='right' align='start'>
-              <p className='px-2.5 py-1.5 text-xs font-medium text-muted-foreground'>
-                {t('shell.selectWorkspace')}
-              </p>
-              {workspaceListContent}
-              {workspaceSwitcherFooter}
-            </PopoverContent>
-          </Popover>
-        )}
-      </SidebarMenuItem>
-    </SidebarMenu>
+      <WorkspaceFormDialog
+        open={createDialogOpen}
+        mode='create'
+        onOpenChange={setCreateDialogOpen}
+        onEnterWorkspace={(created) => void handleSelectWorkspace(created)}
+      />
+    </>
   )
 }
