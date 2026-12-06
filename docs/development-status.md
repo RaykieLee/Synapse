@@ -1,8 +1,10 @@
 # Synapse 开发与独立验收台账
 
-## `feat/fast-vben-platform` 分支迁移台账（2026-12-04 启动）
+## `feat/fast-vben-platform` / `feat/fast-vben-on-synapse-ui` 分支迁移台账（2026-12-04 启动）
 
 目标：在 `feat/fast-vben-platform` 分支整体迁入 `Fast-Vben-Admin`（MIT）后端模块化底座（`platform` + `items`，不含 `erp`），在 `platform.core` 保留并重构 `Workspace` 聚合根与双层 RLS（`Tenant + Workspace`），并将 Synapse React/TanStack Router 前端按 Fast-Vben-Admin 的 4 项模块化机制改造、全量打通后端接口并补齐界面。旧后端框架与 AgentScope 代码保留在 `main` 分支。
+
+> `feat/fast-vben-on-synapse-ui` 分支补充进展（2026-12-06）：基于 `feat/fast-vben-platform` 恢复原版 Synapse 登录壳、布局外观、命令搜索与用户导航（`a3a472a`/`a4b2673`/`a463f92`），重构单框空间/租户切换器与三组侧边栏结构并将 `/workspaces` 入口收口至切换器菜单（`5800325`），并完成 W2.1 租户中心全量实施与实时冒烟验证（`aeca387`）。
 
 状态口径：待开始 → UX 审查中 → 开发中 → 待独立验收 → 通过；验证失败转回修复；模拟外部服务/凭据不足项记为带局限通过或待实际验收。
 
@@ -13,8 +15,8 @@
 | W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 通过 | 0 ERP/AgentScope/SQLite 残留；[W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) |
 | W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 通过 | 独立冷启 PG 17 + Redis 8：`148 passed` + `10 passed`（`app_runtime` 双层 RLS）+ 5 项对抗探针；见 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md)（外部 SMTP/SMS/S3/OIDC 仍待真实凭据验收） |
 | W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成（含 F1 修复） | 通过（F1 修复待复验） | 真实 PG 17 + Redis 8 + FastAPI + Vite + Chromium 8/8 E2E + 滑块弹窗渲染通过；见 [W1 前端验收报告](verification/wave1-frontend-e2e-acceptance.md)（人工滑块拖动、真实 SMTP/SMS/TOTP/OIDC/S3 及 F1 补丁待复验） |
-| W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 已完成 | 待开始 | 待开始 | Wave 2；[W2.1 UX 契约](ux/w2-1-tenant-governance.md)（识别 G1–G10 契约缺口，待 W2.2 完成后实施） |
-| W2.2 | Workspace 管理与空间成员/所有权转移界面 | 已完成 | 已完成 | 进行中 | Wave 2；G1–G8 落地，`test_workspaces.py` 7/7 + `vitest` 31/31 + `build/lint/ruff` 0 错；独立 E2E 验收中 |
+| W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 已完成 | 已完成（`aeca387`） | 待独立验收 | Wave 2；[W2.1 UX 契约](ux/w2-1-tenant-governance.md)；已落地 `/tenants/list`、`/tenants/plans`、`/tenants/templates`、`/tenants/modules` 与后端 G2/G3/G4/G6 及 OpenAPI，通过 `ruff` / `build` / `lint` / `vitest`（41/41）及实时 API 冒烟测试 |
+| W2.2 | Workspace 管理与空间成员/所有权转移界面 | 已完成 | 已完成（含 `F-W22-1~6` 修复） | 复验修复待终验 | Wave 2；G1–G8 落地，`test_workspaces.py` 7/7 + `vitest` 31/31；`F-W22-6` 已于 `1abf761` 修复，侧边栏入口已于 `5800325` 收口至左上角切换器；见 [首验](verification/w2-2-workspace-management-acceptance.md)、[复验](verification/w2-2-workspace-management-reacceptance.md)、[二轮复验](verification/w2-2-workspace-management-final-reacceptance.md) |
 | W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 待开始 | 待开始 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（识别 G1–G8 契约与安全缺口） |
 | W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 待开始 | 待开始 | 待开始 | Wave 3 |
 | W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 待开始 | 待开始 | 待开始 | Wave 3 |
