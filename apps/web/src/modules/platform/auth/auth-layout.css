@@ -1,0 +1,81 @@
+/*
+ * Adaptation layer: the original Synapse sign-in shell is a light-only page,
+ * while secondary auth flows (register, forgot/reset password) share the same
+ * panel container. Pin shadcn tokens to light values inside the shell and align
+ * typography, inputs, and buttons with the main login aesthetic.
+ */
+.synapse-login {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.129 0.042 264.695);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.129 0.042 264.695);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.129 0.042 264.695);
+  --primary: oklch(0.208 0.042 265.755);
+  --primary-foreground: oklch(0.984 0.003 247.858);
+  --secondary: oklch(0.968 0.007 247.896);
+  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.554 0.046 257.417);
+  --accent: oklch(0.968 0.007 247.896);
+  --accent-foreground: oklch(0.208 0.042 265.755);
+  --border: oklch(0.929 0.013 255.508);
+  --input: oklch(0.929 0.013 255.508);
+  --ring: oklch(0.704 0.04 256.788);
+}
+.synapse-login .login-panel {
+  min-width: 0;
+}
+.synapse-login .login-panel [data-slot='card'] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.synapse-login .login-panel [data-slot='card-header'],
+.synapse-login .login-panel [data-slot='card-content'],
+.synapse-login .login-panel [data-slot='card-footer'] {
+  padding-inline: 0;
+}
+.synapse-login .login-panel [data-slot='card-title'] {
+  font-size: clamp(28px, 2.6vw, 40px);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+}
+.synapse-login .login-panel [data-slot='card-description'] {
+  font-size: 16px;
+}
+.synapse-login .login-panel [data-slot='input']:not(.login-field-input) {
+  height: 48px;
+  border-radius: 8px;
+  border-color: var(--login-line);
+  background: #ffffff80;
+  color: #202320;
+  font-size: 15px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.synapse-login .login-panel [data-slot='input']:not(.login-field-input):focus-visible {
+  border-color: #858e88;
+  box-shadow: 0 0 0 3px #39ce9b19;
+  outline: none;
+}
+.synapse-login .login-panel-heading + .login-form {
+  margin-top: 28px;
+}
+.synapse-login .login-legal {
+  margin-top: 28px;
+}
+.synapse-login .login-header-actions {
+  flex-wrap: nowrap;
+}
+@media (max-width: 800px) {
+  .synapse-login .login-header {
+    padding-inline: 16px;
+  }
+  .synapse-login .login-main {
+    padding-inline: 16px;
+  }
+}

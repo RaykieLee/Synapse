@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Construction, ShieldOff } from 'lucide-react'
+import { ArrowLeft, ShieldOff, Sparkles } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/auth-store'
 import { hasPermission, useContextStore } from '@/stores/context-store'
@@ -23,8 +23,7 @@ export interface PlaceholderRoutePageProps {
 export function PlaceholderRoutePage({
   titleKey,
   permissionCode,
-  scopeLabel = 'Tenant Scope',
-  waveLabel = 'Wave 2–4',
+  scopeLabel,
 }: PlaceholderRoutePageProps) {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
@@ -38,48 +37,69 @@ export function PlaceholderRoutePage({
 
   if (!allowed && permissionCode) {
     return (
-      <Card className='mx-auto max-w-xl'>
-        <CardHeader>
-          <div className='flex items-center gap-2 text-destructive'>
-            <ShieldOff className='size-5' aria-hidden='true' />
-            <CardTitle>{t('placeholder.forbiddenTitle')}</CardTitle>
-          </div>
-          <CardDescription>
-            {t('placeholder.forbiddenDesc', { permission: permissionCode })}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant='outline'>
-            <Link to='/dashboard'>{t('common.goDashboard')}</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <div className='mx-auto flex max-w-xl flex-col gap-4 py-8'>
+        <Card>
+          <CardHeader>
+            <div className='flex items-center gap-2 text-destructive'>
+              <ShieldOff className='size-5' aria-hidden='true' />
+              <CardTitle>{t('placeholder.forbiddenTitle')}</CardTitle>
+            </div>
+            <CardDescription>
+              {t('placeholder.forbiddenDesc', { permission: permissionCode })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant='outline'>
+              <Link to='/dashboard'>
+                <ArrowLeft className='me-1.5 size-4' aria-hidden='true' />
+                {t('common.goDashboard')}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
     )
   }
 
   return (
-    <Card className='mx-auto max-w-2xl'>
-      <CardHeader>
-        <div className='flex flex-wrap items-center gap-2'>
-          <Badge variant='secondary'>{scopeLabel}</Badge>
-          <Badge variant='outline'>{waveLabel}</Badge>
+    <div className='space-y-6'>
+      <div className='flex flex-wrap items-start justify-between gap-4'>
+        <div className='space-y-1'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-2xl font-bold tracking-tight'>{t(titleKey)}</h1>
+            <Badge variant='secondary' className='gap-1'>
+              <Sparkles className='size-3.5' aria-hidden='true' />
+              {t('shell.comingSoonTitle')}
+            </Badge>
+          </div>
+          <p className='text-sm text-muted-foreground'>
+            {t('placeholder.desc')}
+          </p>
         </div>
-        <CardTitle className='mt-2 flex items-center gap-2 text-xl'>
-          <Construction className='size-5 text-primary' aria-hidden='true' />
-          {t(titleKey)}
-        </CardTitle>
-        <CardDescription>{t('placeholder.desc')}</CardDescription>
-      </CardHeader>
-      <CardContent className='flex flex-wrap items-center justify-between gap-3'>
-        {permissionCode && (
-          <code className='rounded bg-muted px-2 py-1 text-xs'>
-            {permissionCode}
-          </code>
-        )}
         <Button asChild variant='outline' size='sm'>
-          <Link to='/dashboard'>{t('common.goDashboard')}</Link>
+          <Link to='/dashboard'>
+            <ArrowLeft className='me-1.5 size-4' aria-hidden='true' />
+            {t('common.goDashboard')}
+          </Link>
         </Button>
-      </CardContent>
-    </Card>
+      </div>
+
+      <Card className='border-dashed'>
+        <CardHeader>
+          <CardTitle className='text-base'>{t('shell.comingSoonTitle')}</CardTitle>
+          <CardDescription>{t('placeholder.desc')}</CardDescription>
+        </CardHeader>
+        {(scopeLabel || permissionCode) && (
+          <CardContent className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+            {scopeLabel && <Badge variant='outline'>{scopeLabel}</Badge>}
+            {permissionCode && (
+              <code className='rounded bg-muted px-2 py-0.5 text-foreground'>
+                {permissionCode}
+              </code>
+            )}
+          </CardContent>
+        )}
+      </Card>
+    </div>
   )
 }

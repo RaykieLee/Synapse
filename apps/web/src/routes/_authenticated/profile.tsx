@@ -4,7 +4,12 @@ import {
   type ProfileTabKey,
 } from '@/modules/platform/profile/profile-page'
 
-const VALID_TABS = new Set<ProfileTabKey>(['profile', 'password', 'mfa'])
+const VALID_TABS = new Set<ProfileTabKey>([
+  'profile',
+  'password',
+  'mfa',
+  'appearance',
+])
 
 export const Route = createFileRoute('/_authenticated/profile')({
   validateSearch: (

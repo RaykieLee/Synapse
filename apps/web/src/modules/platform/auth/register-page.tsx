@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { AlertCircle, ArrowLeft, Info, Loader2 } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Info,
+  Loader2,
+} from 'lucide-react'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
@@ -9,14 +15,6 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
@@ -102,12 +100,10 @@ export function RegisterPage() {
   if (configQuery.isLoading) {
     return (
       <AuthLayout>
-        <Card>
-          <CardContent className='flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground'>
-            <Loader2 className='size-4 animate-spin' aria-hidden='true' />
-            <span>{t('common.loading')}</span>
-          </CardContent>
-        </Card>
+        <div className='flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground'>
+          <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+          <span>{t('common.loading')}</span>
+        </div>
       </AuthLayout>
     )
   }
@@ -115,24 +111,19 @@ export function RegisterPage() {
   if (configQuery.data && !configQuery.data.registration_enabled) {
     return (
       <AuthLayout>
-        <Card>
-          <CardHeader>
-            <CardTitle className='text-xl'>
-              {t('auth.register.disabledTitle')}
-            </CardTitle>
-            <CardDescription>
-              {t('auth.register.disabledDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button asChild className='h-11 w-full'>
-              <Link to='/auth/login'>
-                <ArrowLeft className='me-1 size-4' aria-hidden='true' />
-                {t('auth.login.backToLogin')}
-              </Link>
-            </Button>
-          </CardFooter>
-        </Card>
+        <div className='login-panel-heading'>
+          <h2>{t('auth.register.disabledTitle')}</h2>
+          <p>{t('auth.register.disabledDesc')}</p>
+        </div>
+
+        <div className='login-form grid gap-4'>
+          <Button asChild className='login-submit'>
+            <Link to='/auth/login'>
+              <ArrowLeft aria-hidden='true' />
+              {t('auth.login.backToLogin')}
+            </Link>
+          </Button>
+        </div>
       </AuthLayout>
     )
   }
@@ -222,11 +213,17 @@ export function RegisterPage() {
       await navigate({ to: '/dashboard', replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.code === 'TENANT_CODE_CONFLICT' || err.code === 'TENANT_CODE_INVALID') {
+        if (
+          err.code === 'TENANT_CODE_CONFLICT' ||
+          err.code === 'TENANT_CODE_INVALID'
+        ) {
           setFieldErrors((prev) => ({ ...prev, tenant_code: err.message }))
         } else if (err.code === 'USER_EMAIL_CONFLICT') {
           setFieldErrors((prev) => ({ ...prev, email: err.message }))
-        } else if (err.code === 'USER_MOBILE_CONFLICT' || err.code === 'AUTH_MOBILE_INVALID') {
+        } else if (
+          err.code === 'USER_MOBILE_CONFLICT' ||
+          err.code === 'AUTH_MOBILE_INVALID'
+        ) {
           setFieldErrors((prev) => ({ ...prev, mobile: err.message }))
         } else if (err.code === 'AUTH_SMS_CODE_INVALID') {
           setFieldErrors((prev) => ({ ...prev, sms_code: err.message }))
@@ -243,226 +240,224 @@ export function RegisterPage() {
 
   return (
     <AuthLayout>
-      <Card>
-        <CardHeader>
-          <CardTitle className='text-xl'>{t('auth.register.title')}</CardTitle>
-          <CardDescription>{t('auth.register.subtitle')}</CardDescription>
-        </CardHeader>
+      <div className='login-panel-heading'>
+        <h2>{t('auth.register.title')}</h2>
+        <p>{t('auth.register.subtitle')}</p>
+      </div>
 
-        <CardContent className='space-y-4'>
-          {formError && (
-            <Alert variant='destructive' role='alert'>
-              <AlertCircle className='size-4' aria-hidden='true' />
-              <AlertDescription>{formError}</AlertDescription>
-            </Alert>
-          )}
+      <form onSubmit={handleSubmit} className='login-form grid gap-4'>
+        {formError && (
+          <p className='login-error' role='alert'>
+            <AlertCircle
+              className='me-1.5 inline size-4 align-text-bottom'
+              aria-hidden='true'
+            />
+            {formError}
+          </p>
+        )}
 
-          {debugCode && (
-            <Alert role='status'>
-              <Info className='size-4' aria-hidden='true' />
-              <AlertTitle>{t('auth.register.smsCode')}</AlertTitle>
-              <AlertDescription>
-                {t('auth.register.debugHint', { code: debugCode })}
-              </AlertDescription>
-            </Alert>
-          )}
+        {debugCode && (
+          <Alert role='status'>
+            <Info className='size-4' aria-hidden='true' />
+            <AlertTitle>{t('auth.register.smsCode')}</AlertTitle>
+            <AlertDescription>
+              {t('auth.register.debugHint', { code: debugCode })}
+            </AlertDescription>
+          </Alert>
+        )}
 
-          <form onSubmit={handleSubmit} className='space-y-3.5'>
-            <div className='grid gap-3.5 sm:grid-cols-2'>
-              <div className='space-y-1.5'>
-                <Label htmlFor='reg-tenant-name'>
-                  {t('auth.register.tenantName')}
-                </Label>
-                <Input
-                  id='reg-tenant-name'
-                  value={tenantName}
-                  onChange={(e) => setTenantName(e.target.value)}
-                  disabled={submitting}
-                  className='h-11'
-                />
-                {fieldErrors.tenant_name && (
-                  <p className='text-xs text-destructive'>
-                    {fieldErrors.tenant_name}
-                  </p>
-                )}
-              </div>
-
-              <div className='space-y-1.5'>
-                <Label htmlFor='reg-tenant-code'>
-                  {t('auth.register.tenantCode')}
-                </Label>
-                <Input
-                  id='reg-tenant-code'
-                  value={tenantCode}
-                  onChange={(e) => setTenantCode(e.target.value)}
-                  placeholder='acme-corp'
-                  disabled={submitting}
-                  className='h-11'
-                />
-                <p className='text-[11px] text-muted-foreground'>
-                  {t('auth.register.tenantCodeHint')}
-                </p>
-                {fieldErrors.tenant_code && (
-                  <p className='text-xs text-destructive'>
-                    {fieldErrors.tenant_code}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className='space-y-1.5'>
-              <Label htmlFor='reg-full-name'>
-                {t('auth.register.fullName')}
-              </Label>
-              <Input
-                id='reg-full-name'
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                disabled={submitting}
-                className='h-11'
-              />
-              {fieldErrors.full_name && (
-                <p className='text-xs text-destructive'>
-                  {fieldErrors.full_name}
-                </p>
-              )}
-            </div>
-
-            <div className='space-y-1.5'>
-              <Label htmlFor='reg-email'>{t('auth.login.email')}</Label>
-              <Input
-                id='reg-email'
-                type='email'
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete='email'
-                disabled={submitting}
-                className='h-11'
-              />
-              {fieldErrors.email && (
-                <p className='text-xs text-destructive'>{fieldErrors.email}</p>
-              )}
-            </div>
-
-            <div className='space-y-1.5'>
-              <Label htmlFor='reg-mobile'>{t('auth.register.mobile')}</Label>
-              <div className='flex gap-2'>
-                <Input
-                  id='reg-mobile'
-                  type='tel'
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder='13800138000'
-                  disabled={submitting}
-                  className='h-11 flex-1'
-                />
-                <Button
-                  type='button'
-                  variant='outline'
-                  className='h-11 shrink-0'
-                  disabled={sendingSms || smsCooldown > 0 || submitting}
-                  onClick={() => void handleSendSms()}
-                >
-                  {sendingSms && (
-                    <Loader2
-                      className='me-1.5 size-4 animate-spin'
-                      aria-hidden='true'
-                    />
-                  )}
-                  {smsCooldown > 0
-                    ? `${smsCooldown}s`
-                    : t('auth.register.sendCode')}
-                </Button>
-              </div>
-              {fieldErrors.mobile && (
-                <p className='text-xs text-destructive'>{fieldErrors.mobile}</p>
-              )}
-            </div>
-
-            <div className='space-y-1.5'>
-              <Label htmlFor='reg-sms-code'>{t('auth.register.smsCode')}</Label>
-              <Input
-                id='reg-sms-code'
-                value={smsCode}
-                onChange={(e) => setSmsCode(e.target.value)}
-                inputMode='numeric'
-                maxLength={6}
-                placeholder='000000'
-                disabled={submitting}
-                className='h-11 font-mono tracking-widest'
-              />
-              {fieldErrors.sms_code && (
-                <p className='text-xs text-destructive'>
-                  {fieldErrors.sms_code}
-                </p>
-              )}
-            </div>
-
-            <div className='grid gap-3.5 sm:grid-cols-2'>
-              <div className='space-y-1.5'>
-                <Label htmlFor='reg-password'>{t('auth.login.password')}</Label>
-                <PasswordInput
-                  id='reg-password'
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete='new-password'
-                  disabled={submitting}
-                  className='[&_input]:h-11'
-                />
-                {fieldErrors.password && (
-                  <p className='text-xs text-destructive'>
-                    {fieldErrors.password}
-                  </p>
-                )}
-              </div>
-
-              <div className='space-y-1.5'>
-                <Label htmlFor='reg-confirm-password'>
-                  {t('auth.reset.confirmPassword')}
-                </Label>
-                <PasswordInput
-                  id='reg-confirm-password'
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete='new-password'
-                  disabled={submitting}
-                  className='[&_input]:h-11'
-                />
-                {fieldErrors.confirm_password && (
-                  <p className='text-xs text-destructive'>
-                    {fieldErrors.confirm_password}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <Button
-              type='submit'
-              className='h-11 w-full'
+        <div className='grid gap-3.5 sm:grid-cols-2'>
+          <div className='login-field'>
+            <Label htmlFor='reg-tenant-name' className='login-field-label'>
+              {t('auth.register.tenantName')}
+            </Label>
+            <Input
+              id='reg-tenant-name'
+              value={tenantName}
+              onChange={(e) => setTenantName(e.target.value)}
               disabled={submitting}
-              aria-busy={submitting}
+              className=''
+            />
+            {fieldErrors.tenant_name && (
+              <p className='login-field-error'>{fieldErrors.tenant_name}</p>
+            )}
+          </div>
+
+          <div className='login-field'>
+            <Label htmlFor='reg-tenant-code' className='login-field-label'>
+              {t('auth.register.tenantCode')}
+            </Label>
+            <Input
+              id='reg-tenant-code'
+              value={tenantCode}
+              onChange={(e) => setTenantCode(e.target.value)}
+              placeholder='acme-corp'
+              disabled={submitting}
+              className=''
+            />
+            <p className='text-[11px] text-[#737986]'>
+              {t('auth.register.tenantCodeHint')}
+            </p>
+            {fieldErrors.tenant_code && (
+              <p className='login-field-error'>{fieldErrors.tenant_code}</p>
+            )}
+          </div>
+        </div>
+
+        <div className='login-field'>
+          <Label htmlFor='reg-full-name' className='login-field-label'>
+            {t('auth.register.fullName')}
+          </Label>
+          <Input
+            id='reg-full-name'
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            disabled={submitting}
+            className=''
+          />
+          {fieldErrors.full_name && (
+            <p className='login-field-error'>{fieldErrors.full_name}</p>
+          )}
+        </div>
+
+        <div className='login-field'>
+          <Label htmlFor='reg-email' className='login-field-label'>
+            {t('auth.login.email')}
+          </Label>
+          <Input
+            id='reg-email'
+            type='email'
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete='email'
+            disabled={submitting}
+            className=''
+          />
+          {fieldErrors.email && (
+            <p className='login-field-error'>{fieldErrors.email}</p>
+          )}
+        </div>
+
+        <div className='login-field'>
+          <Label htmlFor='reg-mobile' className='login-field-label'>
+            {t('auth.register.mobile')}
+          </Label>
+          <div className='flex gap-2'>
+            <Input
+              id='reg-mobile'
+              type='tel'
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder='13800138000'
+              disabled={submitting}
+              className='flex-1'
+            />
+            <Button
+              type='button'
+              variant='outline'
+              className='h-12 shrink-0 rounded-lg border-[#989fa8] bg-transparent text-[#222] hover:bg-[#f1f3ef]'
+              disabled={sendingSms || smsCooldown > 0 || submitting}
+              onClick={() => void handleSendSms()}
             >
-              {submitting && (
+              {sendingSms && (
                 <Loader2
-                  className='me-2 size-4 animate-spin'
+                  className='me-1.5 size-4 animate-spin'
                   aria-hidden='true'
                 />
               )}
-              {t('auth.register.submit')}
+              {smsCooldown > 0
+                ? `${smsCooldown}s`
+                : t('auth.register.sendCode')}
             </Button>
-          </form>
-        </CardContent>
+          </div>
+          {fieldErrors.mobile && (
+            <p className='login-field-error'>{fieldErrors.mobile}</p>
+          )}
+        </div>
 
-        <CardFooter className='justify-center text-sm text-muted-foreground'>
-          <span>{t('auth.register.hasAccount')}</span>
-          <Link
-            to='/auth/login'
-            className='ms-1 font-medium text-primary underline-offset-4 hover:underline'
-          >
+        <div className='login-field'>
+          <Label htmlFor='reg-sms-code' className='login-field-label'>
+            {t('auth.register.smsCode')}
+          </Label>
+          <Input
+            id='reg-sms-code'
+            value={smsCode}
+            onChange={(e) => setSmsCode(e.target.value)}
+            inputMode='numeric'
+            maxLength={6}
+            placeholder='000000'
+            disabled={submitting}
+            className='font-mono tracking-widest'
+          />
+          {fieldErrors.sms_code && (
+            <p className='login-field-error'>{fieldErrors.sms_code}</p>
+          )}
+        </div>
+
+        <div className='grid gap-3.5 sm:grid-cols-2'>
+          <div className='login-field'>
+            <Label htmlFor='reg-password' className='login-field-label'>
+              {t('auth.login.password')}
+            </Label>
+            <PasswordInput
+              id='reg-password'
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete='new-password'
+              disabled={submitting}
+              className='[&_input]:h-12'
+            />
+            {fieldErrors.password && (
+              <p className='login-field-error'>{fieldErrors.password}</p>
+            )}
+          </div>
+
+          <div className='login-field'>
+            <Label htmlFor='reg-confirm-password' className='login-field-label'>
+              {t('auth.reset.confirmPassword')}
+            </Label>
+            <PasswordInput
+              id='reg-confirm-password'
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete='new-password'
+              disabled={submitting}
+              className='[&_input]:h-12'
+            />
+            {fieldErrors.confirm_password && (
+              <p className='login-field-error'>
+                {fieldErrors.confirm_password}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <Button
+          type='submit'
+          className='login-submit mt-1'
+          disabled={submitting}
+          aria-busy={submitting}
+        >
+          {submitting ? (
+            <>
+              <Loader2 className='animate-spin' aria-hidden='true' />
+              {t('common.loading')}
+            </>
+          ) : (
+            <>
+              {t('auth.register.submit')}
+              <ArrowRight aria-hidden='true' />
+            </>
+          )}
+        </Button>
+
+        <p className='login-admin-help'>
+          {t('auth.register.hasAccount')}{' '}
+          <Link to='/auth/login' className='login-text-button font-medium'>
             {t('auth.login.submit')}
           </Link>
-        </CardFooter>
-      </Card>
+        </p>
+      </form>
     </AuthLayout>
   )
 }

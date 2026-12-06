@@ -1,27 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useLocation } from '@tanstack/react-router'
 import {
   AlertCircle,
+  ArrowLeft,
   ChevronRight,
   LayoutDashboard,
-  LogOut,
   RefreshCw,
-  ShieldCheck,
-  UserCircle,
 } from 'lucide-react'
 import type { WorkspacePublic } from '@/api/generated'
-import { useI18n } from '@/lib/i18n'
+import { getCookie } from '@/lib/cookies'
+import { translate, useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
-import { workspaceDetailKey } from '@/modules/platform/workspaces/workspace-helpers'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 import {
   getRecentWorkspaceId,
   useContextStore,
 } from '@/stores/context-store'
-import { buildManifest } from '@/modules/build-manifest'
-import { compareBuildManifests } from '@/modules/manifest-compatibility'
-import { logoutSession } from '@/modules/platform/api/auth'
+import { LayoutProvider, useLayout } from '@/context/layout-provider'
+import { SearchProvider } from '@/context/search-provider'
 import {
   getMyMenus,
   getMyPermissions,
@@ -30,32 +28,11 @@ import {
 import { getMyTenants } from '@/modules/platform/api/tenants'
 import { getMe } from '@/modules/platform/api/users'
 import { listWorkspaces } from '@/modules/platform/api/workspaces'
+import { buildManifest } from '@/modules/build-manifest'
+import { compareBuildManifests } from '@/modules/manifest-compatibility'
+import { workspaceDetailKey } from '@/modules/platform/workspaces/workspace-helpers'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
 import {
   Sidebar,
   SidebarContent,
@@ -68,157 +45,132 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarProvider,
-  SidebarTrigger,
-  useSidebar,
+  SidebarRail,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ConfigDrawer } from '@/components/config-drawer'
 import { LanguageSwitch } from '@/components/language-switch'
+import { Header } from '@/components/layout/header'
+import { Main } from '@/components/layout/main'
+import { NavGroup } from '@/components/layout/nav-group'
+import { NavUser } from '@/components/layout/nav-user'
+import { type NavItem } from '@/components/layout/types'
+import { Search } from '@/components/search'
 import { SkipToMain } from '@/components/skip-to-main'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { DualSwitcher } from './dual-switcher'
-import { MenuIcon } from './icon-map'
+import { resolveMenuIcon } from './icon-map'
 import { ManifestMismatchBanner } from './manifest-mismatch-banner'
 import {
   buildDynamicMenuTree,
+  findMenuBreadcrumbChain,
   resolveMenuRoutePath,
   type MenuTreeNode,
 } from './menu-tree'
 
-function SidebarNavItem({
-  node,
-  activeWorkspaceId,
-  pathname,
-}: {
-  node: MenuTreeNode
-  activeWorkspaceId: string | null
-  pathname: string
-}) {
-  const { t } = useI18n()
-  const { setOpenMobile } = useSidebar()
-
-  if (node.children.length > 0) {
-    const isBranchActive = node.children.some((child) => {
-      const target = resolveMenuRoutePath(child.routePath, activeWorkspaceId)
-      return target ? pathname.startsWith(target) : false
-    })
-    return (
-      <Collapsible defaultOpen={isBranchActive} className='group/collapsible'>
-        <SidebarMenuItem>
-          <CollapsibleTrigger asChild>
-            <SidebarMenuButton tooltip={t(node.title)}>
-              <MenuIcon name={node.icon} className='size-4' />
-              <span className='truncate'>{t(node.title)}</span>
-              <ChevronRight
-                className='ms-auto size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90'
-                aria-hidden='true'
-              />
-            </SidebarMenuButton>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <SidebarMenuSub>
-              {node.children.map((child) => (
-                <SidebarSubNode
-                  key={child.id}
-                  node={child}
-                  activeWorkspaceId={activeWorkspaceId}
-                  pathname={pathname}
-                />
-              ))}
-            </SidebarMenuSub>
-          </CollapsibleContent>
-        </SidebarMenuItem>
-      </Collapsible>
-    )
-  }
-
-  const targetPath = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
-  if (!targetPath) return null
-  const isActive =
-    pathname === targetPath ||
-    (targetPath !== '/dashboard' && pathname.startsWith(`${targetPath}/`))
-
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={isActive} tooltip={t(node.title)}>
-        <Link
-          to={targetPath as '/dashboard'}
-          onClick={() => setOpenMobile(false)}
-        >
-          <MenuIcon name={node.icon} className='size-4' />
-          <span className='truncate'>{t(node.title)}</span>
-        </Link>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  )
+type BreadcrumbSegment = {
+  title: string
+  url?: string
 }
 
-function SidebarSubNode({
-  node,
-  activeWorkspaceId,
-  pathname,
-}: {
-  node: MenuTreeNode
-  activeWorkspaceId: string | null
-  pathname: string
-}) {
-  const { t } = useI18n()
-  const { setOpenMobile } = useSidebar()
+function menuTreeToNavItems(
+  nodes: readonly MenuTreeNode[],
+  activeWorkspaceId: string | null,
+  locale: ReturnType<typeof useI18n>['locale'],
+): NavItem[] {
+  const result: NavItem[] = []
+  for (const node of nodes) {
+    const icon = resolveMenuIcon(node.icon)
+    const title = translate(node.title, locale)
 
-  if (node.children.length > 0) {
-    return (
-      <SidebarMenuSubItem>
-        <div className='px-2 py-1 text-xs font-medium text-muted-foreground'>
-          {t(node.title)}
-        </div>
-        <div className='space-y-0.5 ps-2'>
-          {node.children.map((grandchild) => (
-            <SidebarSubNode
-              key={grandchild.id}
-              node={grandchild}
-              activeWorkspaceId={activeWorkspaceId}
-              pathname={pathname}
-            />
-          ))}
-        </div>
-      </SidebarMenuSubItem>
-    )
+    if (node.children.length > 0) {
+      const children = menuTreeToNavItems(
+        node.children,
+        activeWorkspaceId,
+        locale,
+      )
+      if (children.length > 0) {
+        result.push({
+          id: node.id,
+          title,
+          icon,
+          items: children,
+        })
+      }
+      continue
+    }
+
+    const url = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
+    if (!url) continue
+    result.push({
+      id: node.id,
+      title,
+      icon,
+      url,
+    })
   }
+  return result
+}
 
-  const targetPath = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
-  if (!targetPath) return null
-  const isActive =
-    pathname === targetPath || pathname.startsWith(`${targetPath}/`)
+function routeBackTarget(pathname: string): string | null {
+  if (/^\/workspaces\/[^/]+\/members\/?$/.test(pathname)) {
+    return '/workspaces'
+  }
+  const workspaceNestedMatch = /^(\/w\/[^/]+\/[^/]+)\/.+$/.exec(pathname)
+  if (workspaceNestedMatch) {
+    return workspaceNestedMatch[1]
+  }
+  return null
+}
+
+function RouteBackButton({ pathname }: { pathname: string }) {
+  const { t } = useI18n()
+  const target = routeBackTarget(pathname)
 
   return (
-    <SidebarMenuSubItem>
-      <SidebarMenuSubButton asChild isActive={isActive}>
-        <Link
-          to={targetPath as '/dashboard'}
-          onClick={() => setOpenMobile(false)}
-        >
-          <MenuIcon name={node.icon} className='size-3.5' />
-          <span className='truncate'>{t(node.title)}</span>
-        </Link>
-      </SidebarMenuSubButton>
-    </SidebarMenuSubItem>
+    <div className='flex w-7 shrink-0 justify-center'>
+      {target ? (
+        <Button asChild variant='ghost' size='icon' className='size-7'>
+          <Link
+            to={target as never}
+            aria-label={t('shell.back')}
+            title={t('shell.back')}
+          >
+            <ArrowLeft className='size-4' aria-hidden='true' />
+          </Link>
+        </Button>
+      ) : (
+        <span aria-hidden='true' className='w-7' />
+      )}
+    </div>
   )
 }
 
 export function AppShell() {
-  const { t } = useI18n()
+  const defaultOpen = getCookie('sidebar_state') !== 'false'
+  return (
+    <LayoutProvider>
+      <SidebarProvider defaultOpen={defaultOpen}>
+        <SearchProvider>
+          <SkipToMain />
+          <AppShellInner />
+        </SearchProvider>
+      </SidebarProvider>
+    </LayoutProvider>
+  )
+}
+
+function AppShellInner() {
+  const { t, locale } = useI18n()
   const location = useLocation()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { collapsible, variant } = useLayout()
 
   const accessToken = useAuthStore((s) => s.accessToken)
   const tenantId = useAuthStore((s) => s.tenantId)
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
-  const clearSession = useAuthStore((s) => s.clearSession)
 
   const activeWorkspaceId = useContextStore((s) => s.workspaceId)
   const workspaces = useContextStore((s) => s.workspaces)
@@ -230,10 +182,7 @@ export function AppShell() {
   const setWorkspaces = useContextStore((s) => s.setWorkspaces)
   const setMenus = useContextStore((s) => s.setMenus)
   const setPermissions = useContextStore((s) => s.setPermissions)
-  const resetContext = useContextStore((s) => s.resetContext)
 
-  const [signOutOpen, setSignOutOpen] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
   const [partialSwitchError, setPartialSwitchError] = useState<string | null>(
     null,
   )
@@ -349,6 +298,16 @@ export function AppShell() {
     return buildDynamicMenuTree(menusQuery.data ?? [])
   }, [menusQuery.data])
 
+  const workspaceNavItems = useMemo(
+    () => menuTreeToNavItems(workspaceMenus, activeWorkspaceId, locale),
+    [workspaceMenus, activeWorkspaceId, locale],
+  )
+
+  const platformNavItems = useMemo(
+    () => menuTreeToNavItems(platformMenus, activeWorkspaceId, locale),
+    [platformMenus, activeWorkspaceId, locale],
+  )
+
   const currentTenant =
     tenants.find((item) => item.is_current) ??
     tenants.find((item) => item.tenant.id === tenantId)
@@ -368,98 +327,139 @@ export function AppShell() {
     return cached?.name ?? t('shell.workspace')
   }, [membersRouteWorkspaceId, workspaces, queryClient, actorId, tenantId, t])
 
-  const breadcrumbLabel = useMemo(() => {
-    if (location.pathname === '/dashboard') return t('menu.dashboard')
-    if (location.pathname.startsWith('/profile')) return t('profile.title')
-    if (
-      location.pathname === '/workspaces' ||
-      location.pathname === '/workspaces/'
-    ) {
-      return t('menu.workspaces')
+  const breadcrumbs = useMemo<BreadcrumbSegment[]>(() => {
+    const segments: BreadcrumbSegment[] = []
+    if (currentTenant) {
+      segments.push({ title: currentTenant.tenant.name })
     }
-    if (location.pathname.startsWith('/w/')) {
-      return currentWorkspace?.name ?? t('shell.workspace')
-    }
-    const matchingMenu = (menusQuery.data ?? []).find(
-      (menu) => menu.route_path === location.pathname,
-    )
-    return matchingMenu ? t(matchingMenu.title) : location.pathname
-  }, [location.pathname, currentWorkspace, menusQuery.data, t])
 
-  const handleConfirmSignOut = async () => {
-    if (signingOut) return
-    setSigningOut(true)
-    try {
-      await logoutSession()
-    } catch {
-      // Logout is idempotent; proceed with local cleanup even if network fails
-    } finally {
-      clearSession()
-      resetContext()
-      queryClient.clear()
-      setSigningOut(false)
-      setSignOutOpen(false)
-      await navigate({ to: '/auth/login', replace: true })
+    const pathname = location.pathname
+    if (pathname === '/dashboard') {
+      segments.push({ title: t('menu.dashboard') })
+      return segments
     }
-  }
+    if (pathname.startsWith('/profile')) {
+      segments.push({ title: t('profile.title') })
+      return segments
+    }
+    if (pathname === '/workspaces' || pathname === '/workspaces/') {
+      segments.push({ title: t('menu.workspaces') })
+      return segments
+    }
+    if (membersRouteWorkspaceId) {
+      segments.push(
+        { title: t('menu.workspaces'), url: '/workspaces' },
+        { title: membersRouteWorkspaceName ?? t('shell.workspace') },
+        { title: t('workspaces.members.breadcrumb') },
+      )
+      return segments
+    }
+    if (pathname.startsWith('/w/')) {
+      const wsMatch = /^\/w\/([^/]+)/.exec(pathname)
+      const routeWsId = wsMatch?.[1] ?? activeWorkspaceId
+      const routeWs = workspaces.find((ws) => ws.id === routeWsId)
+      segments.push(
+        { title: t('menu.workspaces'), url: '/workspaces' },
+        { title: routeWs?.name ?? currentWorkspace?.name ?? t('shell.workspace') },
+      )
+      const wsChain = findMenuBreadcrumbChain(
+        workspaceMenus,
+        pathname,
+        routeWsId,
+      )
+      if (wsChain.length > 0) {
+        for (const node of wsChain) {
+          segments.push({ title: t(node.title) })
+        }
+      } else if (pathname.includes('/items')) {
+        segments.push({ title: t('menu.items') })
+      }
+      return segments
+    }
+
+    const menuChain = findMenuBreadcrumbChain(
+      platformMenus,
+      pathname,
+      activeWorkspaceId,
+    )
+    if (menuChain.length > 0) {
+      menuChain.forEach((node, idx) => {
+        const isLast = idx === menuChain.length - 1
+        const resolved = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
+        segments.push({
+          title: t(node.title),
+          url: !isLast && resolved ? resolved : undefined,
+        })
+      })
+      return segments
+    }
+
+    const matchingMenu = (menusQuery.data ?? []).find(
+      (menu) => menu.route_path === pathname,
+    )
+    segments.push({
+      title: matchingMenu ? t(matchingMenu.title) : pathname,
+    })
+    return segments
+  }, [
+    currentTenant,
+    location.pathname,
+    membersRouteWorkspaceId,
+    membersRouteWorkspaceName,
+    activeWorkspaceId,
+    workspaces,
+    currentWorkspace?.name,
+    workspaceMenus,
+    platformMenus,
+    menusQuery.data,
+    t,
+  ])
 
   const displayName =
     user?.full_name?.trim() || user?.email || t('shell.account')
-  const initials = displayName.slice(0, 2).toUpperCase()
 
   return (
-    <SidebarProvider>
-      <SkipToMain />
-      <Sidebar collapsible='icon'>
-        <SidebarHeader className='border-b'>
+    <>
+      <Sidebar collapsible={collapsible} variant={variant}>
+        <SidebarHeader>
           <DualSwitcher onPartialSwitchError={setPartialSwitchError} />
         </SidebarHeader>
 
         <SidebarContent>
           {/* Active Workspace section */}
-          {workspaceMenus.length > 0 && activeWorkspaceId && (
-            <SidebarGroup>
-              <SidebarGroupLabel>
-                {currentWorkspace?.name ?? t('shell.workspaceSection')}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {workspaceMenus.map((node) => (
-                    <SidebarNavItem
-                      key={node.id}
-                      node={node}
-                      activeWorkspaceId={activeWorkspaceId}
-                      pathname={location.pathname}
-                    />
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+          {workspaceNavItems.length > 0 && activeWorkspaceId && (
+            <NavGroup
+              title={currentWorkspace?.name ?? t('shell.workspaceSection')}
+              items={workspaceNavItems}
+            />
           )}
 
           {/* Platform / Tenant dynamic menus */}
-          <SidebarGroup>
-            <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              {menusQuery.isLoading ? (
+          {menusQuery.isLoading ? (
+            <SidebarGroup>
+              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupContent>
                 <div className='space-y-2 px-2 py-1'>
                   <Skeleton className='h-8 w-full' />
                   <Skeleton className='h-8 w-4/5' />
                   <Skeleton className='h-8 w-3/4' />
                 </div>
-              ) : menusQuery.isError ? (
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ) : menusQuery.isError ? (
+            <SidebarGroup>
+              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupContent>
                 <div className='space-y-2 px-2 py-1'>
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         asChild
                         isActive={location.pathname === '/dashboard'}
+                        tooltip={t('menu.dashboard')}
                       >
                         <Link to='/dashboard'>
-                          <LayoutDashboard
-                            className='size-4'
-                            aria-hidden='true'
-                          />
+                          <LayoutDashboard aria-hidden='true' />
                           <span>{t('menu.dashboard')}</span>
                         </Link>
                       </SidebarMenuButton>
@@ -482,154 +482,114 @@ export function AppShell() {
                     </Button>
                   </div>
                 </div>
-              ) : platformMenus.length === 0 ? (
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ) : platformNavItems.length === 0 ? (
+            <SidebarGroup>
+              <SidebarGroupLabel>{t('shell.platformSection')}</SidebarGroupLabel>
+              <SidebarGroupContent>
                 <div className='space-y-2 px-2'>
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         asChild
                         isActive={location.pathname === '/dashboard'}
+                        tooltip={t('menu.dashboard')}
                       >
                         <Link to='/dashboard'>
-                          <LayoutDashboard
-                            className='size-4'
-                            aria-hidden='true'
-                          />
+                          <LayoutDashboard aria-hidden='true' />
                           <span>{t('menu.dashboard')}</span>
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   </SidebarMenu>
-                  <p className='px-2 text-xs text-muted-foreground'>
+                  <p className='px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden'>
                     {t('shell.menuEmpty')}
                   </p>
                 </div>
-              ) : (
-                <SidebarMenu>
-                  {platformMenus.map((node) => (
-                    <SidebarNavItem
-                      key={node.id}
-                      node={node}
-                      activeWorkspaceId={activeWorkspaceId}
-                      pathname={location.pathname}
-                    />
-                  ))}
-                </SidebarMenu>
-              )}
-            </SidebarGroupContent>
-          </SidebarGroup>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ) : (
+            <NavGroup
+              title={t('shell.platformSection')}
+              items={platformNavItems}
+            />
+          )}
         </SidebarContent>
 
-        <SidebarFooter className='border-t'>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton size='lg' className='h-12'>
-                    <Avatar className='size-8 rounded-lg'>
-                      <AvatarFallback className='rounded-lg text-xs'>
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className='grid flex-1 text-start text-xs leading-tight'>
-                      <span className='truncate font-semibold'>
-                        {displayName}
-                      </span>
-                      <span className='truncate text-muted-foreground'>
-                        {user?.email ?? ''}
-                      </span>
-                    </div>
-                  </SidebarMenuButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  side='top'
-                  align='start'
-                  className='w-56'
-                >
-                  <DropdownMenuItem asChild>
-                    <Link to='/profile' search={{ tab: 'profile' }}>
-                      <UserCircle className='me-2 size-4' aria-hidden='true' />
-                      {t('menu.profile')}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to='/profile' search={{ tab: 'mfa' }}>
-                      <ShieldCheck className='me-2 size-4' aria-hidden='true' />
-                      {t('shell.securityMfa')}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant='destructive'
-                    onSelect={() => setSignOutOpen(true)}
-                  >
-                    <LogOut className='me-2 size-4' aria-hidden='true' />
-                    {t('shell.signOut')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SidebarMenuItem>
-          </SidebarMenu>
+        <SidebarFooter>
+          <NavUser
+            user={{
+              name: displayName,
+              email: user?.email ?? '',
+              avatar: '',
+            }}
+          />
         </SidebarFooter>
+        <SidebarRail />
       </Sidebar>
 
-      <SidebarInset className='min-w-0'>
-        <header className='sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:px-4'>
-          <div className='flex min-w-0 items-center gap-2'>
-            <SidebarTrigger className='h-11 w-11 shrink-0' />
-            <Separator orientation='vertical' className='h-5' />
-            <nav
-              aria-label='Breadcrumb'
-              className='flex min-w-0 items-center gap-1.5 text-sm'
-            >
-              {currentTenant && (
-                <>
-                  <span className='hidden max-w-40 truncate text-muted-foreground sm:inline'>
-                    {currentTenant.tenant.name}
-                  </span>
-                  <span
-                    className='hidden text-muted-foreground sm:inline'
-                    aria-hidden='true'
+      <SidebarInset
+        className={cn(
+          'min-w-0',
+          '@container/content',
+          'has-data-[layout=fixed]:h-svh',
+          'peer-data-[variant=inset]:has-data-[layout=fixed]:h-[calc(100svh-(var(--spacing)*4))]',
+        )}
+      >
+        <Header fixed className='border-b bg-background/95 backdrop-blur'>
+          <RouteBackButton pathname={location.pathname} />
+          <nav
+            aria-label={t('shell.breadcrumb')}
+            className='min-w-0 flex-1 overflow-x-auto'
+          >
+            <ol className='flex min-w-max items-center gap-1 whitespace-nowrap text-sm'>
+              {breadcrumbs.map((segment, index) => {
+                const isLast = index === breadcrumbs.length - 1
+                return (
+                  <li
+                    key={`${segment.title}-${segment.url ?? index}`}
+                    className='flex min-w-0 shrink-0 items-center gap-1'
                   >
-                    /
-                  </span>
-                </>
-              )}
-              {membersRouteWorkspaceId ? (
-                <>
-                  <Link
-                    to='/workspaces'
-                    className='hidden max-w-32 truncate text-muted-foreground hover:text-foreground sm:inline'
-                  >
-                    {t('menu.workspaces')}
-                  </Link>
-                  <span
-                    className='hidden text-muted-foreground sm:inline'
-                    aria-hidden='true'
-                  >
-                    /
-                  </span>
-                  <span className='max-w-36 truncate text-muted-foreground'>
-                    {membersRouteWorkspaceName}
-                  </span>
-                  <span className='text-muted-foreground' aria-hidden='true'>
-                    /
-                  </span>
-                  <span className='truncate font-medium'>
-                    {t('workspaces.members.breadcrumb')}
-                  </span>
-                </>
-              ) : (
-                <span className='truncate font-medium'>{breadcrumbLabel}</span>
-              )}
-            </nav>
-          </div>
+                    {index > 0 ? (
+                      <ChevronRight
+                        aria-hidden='true'
+                        className='size-3 shrink-0 text-muted-foreground'
+                      />
+                    ) : null}
+                    {isLast || !segment.url ? (
+                      <span
+                        aria-current={isLast ? 'page' : undefined}
+                        className={cn(
+                          'max-w-44 truncate',
+                          isLast
+                            ? 'font-medium text-foreground'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {segment.title}
+                      </span>
+                    ) : (
+                      <Link
+                        to={segment.url as never}
+                        className='max-w-40 truncate text-muted-foreground transition-colors hover:text-foreground'
+                      >
+                        {segment.title}
+                      </Link>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
 
-          <div className='flex shrink-0 items-center gap-1'>
-            <LanguageSwitch className='h-11 w-11' />
+          <div className='ms-auto flex shrink-0 items-center space-x-2 sm:space-x-4'>
+            <Search />
+            <LanguageSwitch />
             <ThemeSwitch />
+            <ConfigDrawer />
           </div>
-        </header>
+        </Header>
 
         <ManifestMismatchBanner report={manifestReport} />
 
@@ -657,12 +617,9 @@ export function AppShell() {
           </div>
         )}
 
-        <main
-          id='content'
-          className='min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6'
-        >
+        <Main id='content' className='min-w-0 flex-1 overflow-x-hidden'>
           <Outlet />
-        </main>
+        </Main>
 
         {/* Polite screen-reader announcement region for switches & copy actions */}
         <div
@@ -675,31 +632,6 @@ export function AppShell() {
           {announcement}
         </div>
       </SidebarInset>
-
-      <AlertDialog open={signOutOpen} onOpenChange={setSignOutOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('shell.signOutTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('shell.signOutDesc')}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={signingOut}>
-              {t('common.cancel')}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={signingOut}
-              onClick={(e) => {
-                e.preventDefault()
-                void handleConfirmSignOut()
-              }}
-            >
-              {t('shell.signOut')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </SidebarProvider>
+    </>
   )
 }

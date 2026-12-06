@@ -143,3 +143,46 @@ export function buildDynamicMenuTree(
 
   return { platformMenus, workspaceMenus }
 }
+
+/**
+ * Find ancestor-to-leaf menu nodes matching the given pathname for multi-segment breadcrumbs.
+ */
+export function findMenuBreadcrumbChain(
+  nodes: readonly MenuTreeNode[],
+  pathname: string,
+  activeWorkspaceId: string | null | undefined,
+): MenuTreeNode[] {
+  const normalizedPath =
+    pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+
+  for (const node of nodes) {
+    const resolved = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
+    const normalizedRoute =
+      resolved && resolved.length > 1 ? resolved.replace(/\/+$/, '') : resolved
+
+    if (node.children.length > 0) {
+      const childChain = findMenuBreadcrumbChain(
+        node.children,
+        normalizedPath,
+        activeWorkspaceId,
+      )
+      if (childChain.length > 0) {
+        return [node, ...childChain]
+      }
+    }
+
+    if (normalizedRoute) {
+      const exactMatch = normalizedPath === normalizedRoute
+      const prefixMatch =
+        normalizedRoute !== '/dashboard' &&
+        normalizedRoute !== '/' &&
+        normalizedPath.startsWith(`${normalizedRoute}/`)
+      if (exactMatch || prefixMatch) {
+        return [node]
+      }
+    }
+  }
+
+  return []
+}
+

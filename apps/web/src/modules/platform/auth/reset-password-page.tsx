@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
@@ -9,14 +15,6 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
 import { resetPassword } from '@/modules/platform/api/auth'
@@ -50,24 +48,25 @@ export function ResetPasswordPage({ token }: { token?: string }) {
   if (!trimmedToken) {
     return (
       <AuthLayout>
-        <Card>
-          <CardHeader>
-            <CardTitle className='text-xl'>
-              {t('auth.reset.invalidLinkTitle')}
-            </CardTitle>
-            <CardDescription>
-              {t('auth.reset.invalidLinkDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardFooter className='flex flex-wrap gap-2'>
-            <Button asChild className='h-11 flex-1'>
-              <Link to='/auth/forgot-password'>{t('auth.forgot.title')}</Link>
-            </Button>
-            <Button variant='outline' asChild className='h-11 flex-1'>
-              <Link to='/auth/login'>{t('auth.login.backToLogin')}</Link>
-            </Button>
-          </CardFooter>
-        </Card>
+        <div className='login-panel-heading'>
+          <h2>{t('auth.reset.invalidLinkTitle')}</h2>
+          <p>{t('auth.reset.invalidLinkDesc')}</p>
+        </div>
+
+        <div className='login-form grid gap-4'>
+          <Button asChild className='login-submit'>
+            <Link to='/auth/forgot-password'>
+              {t('auth.forgot.title')}
+              <ArrowRight aria-hidden='true' />
+            </Link>
+          </Button>
+          <Button variant='outline' asChild className='login-secondary-button'>
+            <Link to='/auth/login'>
+              <ArrowLeft aria-hidden='true' />
+              {t('auth.login.backToLogin')}
+            </Link>
+          </Button>
+        </div>
       </AuthLayout>
     )
   }
@@ -105,86 +104,98 @@ export function ResetPasswordPage({ token }: { token?: string }) {
 
   return (
     <AuthLayout>
-      <Card>
-        <CardHeader>
-          <CardTitle className='text-xl'>{t('auth.reset.title')}</CardTitle>
-          <CardDescription>{t('auth.reset.subtitle')}</CardDescription>
-        </CardHeader>
+      <div className='login-panel-heading'>
+        <h2>{t('auth.reset.title')}</h2>
+        <p>{t('auth.reset.subtitle')}</p>
+      </div>
 
-        <CardContent className='space-y-4'>
-          {error && (
-            <Alert variant='destructive' role='alert'>
-              <AlertCircle className='size-4' aria-hidden='true' />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+      <div className='login-form grid gap-5'>
+        {error && (
+          <p className='login-error' role='alert'>
+            <AlertCircle
+              className='me-1.5 inline size-4 align-text-bottom'
+              aria-hidden='true'
+            />
+            {error}
+          </p>
+        )}
 
-          {completed ? (
+        {completed ? (
+          <>
             <Alert role='status'>
               <CheckCircle2 className='size-4' aria-hidden='true' />
               <AlertTitle>{t('auth.reset.title')}</AlertTitle>
               <AlertDescription>{t('auth.reset.success')}</AlertDescription>
             </Alert>
-          ) : (
-            <form onSubmit={handleSubmit} className='space-y-4'>
-              <div className='space-y-2'>
-                <Label htmlFor='new-password'>
-                  {t('auth.reset.newPassword')}
-                </Label>
-                <PasswordInput
-                  id='new-password'
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  autoComplete='new-password'
-                  disabled={submitting}
-                  className='[&_input]:h-11'
-                />
-              </div>
-
-              <div className='space-y-2'>
-                <Label htmlFor='confirm-password'>
-                  {t('auth.reset.confirmPassword')}
-                </Label>
-                <PasswordInput
-                  id='confirm-password'
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete='new-password'
-                  disabled={submitting}
-                  className='[&_input]:h-11'
-                />
-                {fieldError && (
-                  <p className='text-xs text-destructive'>{fieldError}</p>
-                )}
-              </div>
-
-              <Button
-                type='submit'
-                className='h-11 w-full'
+            <Button asChild className='login-submit'>
+              <Link to='/auth/login'>
+                <ArrowLeft aria-hidden='true' />
+                {t('auth.login.backToLogin')}
+              </Link>
+            </Button>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit} className='grid gap-5'>
+            <div className='login-field'>
+              <Label htmlFor='new-password' className='login-field-label'>
+                {t('auth.reset.newPassword')}
+              </Label>
+              <PasswordInput
+                id='new-password'
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete='new-password'
                 disabled={submitting}
-                aria-busy={submitting}
-              >
-                {submitting && (
-                  <Loader2
-                    className='me-2 size-4 animate-spin'
-                    aria-hidden='true'
-                  />
-                )}
-                {t('auth.reset.submit')}
-              </Button>
-            </form>
-          )}
-        </CardContent>
+                className='[&_input]:h-12'
+              />
+            </div>
 
-        <CardFooter className='justify-center'>
-          <Button variant={completed ? 'default' : 'ghost'} size='sm' asChild>
-            <Link to='/auth/login'>
-              <ArrowLeft className='me-1 size-4' aria-hidden='true' />
-              {t('auth.login.backToLogin')}
-            </Link>
-          </Button>
-        </CardFooter>
-      </Card>
+            <div className='login-field'>
+              <Label htmlFor='confirm-password' className='login-field-label'>
+                {t('auth.reset.confirmPassword')}
+              </Label>
+              <PasswordInput
+                id='confirm-password'
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete='new-password'
+                disabled={submitting}
+                className='[&_input]:h-12'
+              />
+              {fieldError && <p className='login-field-error'>{fieldError}</p>}
+            </div>
+
+            <Button
+              type='submit'
+              className='login-submit'
+              disabled={submitting}
+              aria-busy={submitting}
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className='animate-spin' aria-hidden='true' />
+                  {t('common.saving')}
+                </>
+              ) : (
+                <>
+                  {t('auth.reset.submit')}
+                  <ArrowRight aria-hidden='true' />
+                </>
+              )}
+            </Button>
+
+            <p className='login-admin-help'>
+              <Link
+                to='/auth/login'
+                className='login-text-button inline-flex items-center gap-1.5'
+              >
+                <ArrowLeft className='size-4' aria-hidden='true' />
+                {t('auth.login.backToLogin')}
+              </Link>
+            </p>
+          </form>
+        )}
+      </div>
     </AuthLayout>
   )
 }

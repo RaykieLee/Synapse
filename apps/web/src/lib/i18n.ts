@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { ORIGINAL_UI_MESSAGES } from './i18n-original-ui'
 
 export type Locale = 'zh-CN' | 'en-US'
 
@@ -851,12 +852,15 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '网络请求失败，请检查网络连接后重试。',
     'Network request failed. Check your connection and retry.',
   ],
+  ...ORIGINAL_UI_MESSAGES,
 }
 
 const LEGACY_TEXT_MAP: Record<string, string> = {
   Light: 'common.light',
   Dark: 'common.dark',
   System: 'common.system',
+  Cancel: 'common.cancel',
+  Continue: 'common.confirm',
   'Toggle theme': 'common.toggleTheme',
   'Show password': 'common.showPassword',
   'Hide password': 'common.hidePassword',
