@@ -47,7 +47,6 @@ import { AuthLayout } from './auth-layout'
 import { SliderCaptchaModal } from './slider-captcha-modal'
 
 const loginSchema = z.object({
-  tenantCode: z.string().trim().max(100),
   email: z.string().trim().email(),
   password: z.string().min(1),
 })
@@ -74,7 +73,6 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
   })
   const loginConfig = loginConfigQuery.data as LoginConfigWithOidc | undefined
 
-  const [tenantCode, setTenantCode] = useState('')
   const [email, setEmail] = useState(() => getRememberedEmail())
   const [rememberEmail, setRememberEmail] = useState(() =>
     Boolean(getRememberedEmail()),
@@ -154,11 +152,9 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
     mfaTokenOverride?: string
   }) => {
     const normalizedEmail = email.trim().toLowerCase()
-    const normalizedTenant = tenantCode.trim().toLowerCase()
     const payload: LoginPayload = {
       username: normalizedEmail,
       password,
-      tenant_code: normalizedTenant || undefined,
       captcha_verification: options?.captchaVerification,
       captcha_id: mathCaptcha?.captcha_id,
       captcha_code: mathCaptcha ? mathCaptchaCode.trim() : undefined,
@@ -248,7 +244,7 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
     event.preventDefault()
     if (submitting || cooldownSeconds > 0) return
 
-    const parsed = loginSchema.safeParse({ tenantCode, email, password })
+    const parsed = loginSchema.safeParse({ email, password })
     if (!parsed.success) {
       const nextErrors: { email?: string; password?: string } = {}
       for (const issue of parsed.error.issues) {
@@ -437,28 +433,6 @@ export function LoginPage({ redirect, reason }: LoginPageProps) {
               </AlertDescription>
             </Alert>
           )}
-
-          <div className='login-field'>
-            <label htmlFor='tenant-code' className='login-field-label'>
-              {t('auth.login.tenantCode')}
-            </label>
-            <span className='login-input-wrap'>
-              <Building2 aria-hidden='true' className='login-input-icon' />
-              <Input
-                id='tenant-code'
-                name='tenant_code'
-                value={tenantCode}
-                onChange={(e) => setTenantCode(e.target.value)}
-                placeholder={
-                  loginConfig?.default_tenant_code ||
-                  t('auth.login.tenantCodePlaceholder')
-                }
-                autoComplete='organization'
-                disabled={submitting}
-                className='login-field-input'
-              />
-            </span>
-          </div>
 
           <div className='login-field'>
             <label htmlFor='login-email' className='login-field-label'>
