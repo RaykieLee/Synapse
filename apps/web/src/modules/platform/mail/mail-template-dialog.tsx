@@ -22,6 +22,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -185,19 +192,26 @@ function MailTemplateFormBody({
           <Label htmlFor='mail-template-account'>
             {t('mail.templates.form.account')}
           </Label>
-          <select
-            id='mail-template-account'
-            className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs'
-            value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
+          <Select
+            value={accountId || '__default__'}
+            onValueChange={(value) =>
+              setAccountId(value === '__default__' ? '' : value)
+            }
           >
-            <option value=''>{t('mail.templates.form.accountDefault')}</option>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name} ({account.email})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id='mail-template-account'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className='max-h-64'>
+              <SelectItem value='__default__'>
+                {t('mail.templates.form.accountDefault')}
+              </SelectItem>
+              {accounts.map((account) => (
+                <SelectItem key={account.id} value={account.id}>
+                  {account.name} ({account.email})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className='space-y-1.5'>
           <Label htmlFor='mail-template-nickname'>
@@ -292,31 +306,6 @@ export function SendTestMailDialog({
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const queryClient = useQueryClient()
-  const actorId = useAuthStore((s) => s.user?.id)
-  const tenantId = useAuthStore((s) => s.tenantId)
-  const variables = extractMailTemplateVariables(template?.content ?? '')
-  const [toEmail, setToEmail] = useState('')
-  const [params, setParams] = useState<Record<string, string>>({})
-  const [formError, setFormError] = useState<string | null>(null)
-
-  const sendMutation = useMutation({
-    mutationFn: () => {
-      if (!template) throw new Error('NO_TEMPLATE')
-      return sendTestMail(template.id, {
-        to_email: toEmail.trim(),
-        template_params: params,
-      })
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mailTemplatesQueryKey(actorId, tenantId),
-      })
-      toast.success(t('mail.templates.sent'))
-      onClose()
-    },
-    onError: (error) => setFormError(getMailErrorMessage(error, t)),
-  })
 
   return (
     <Dialog
@@ -332,65 +321,105 @@ export function SendTestMailDialog({
             {t('mail.templates.sendTestDesc')}
           </DialogDescription>
         </DialogHeader>
-        <form
-          className='min-w-0 space-y-4'
-          onSubmit={(event) => {
-            event.preventDefault()
-            setFormError(null)
-            sendMutation.mutate()
-          }}
-        >
-          {formError && <ErrorBox message={formError} />}
-          <div className='space-y-1.5'>
-            <Label htmlFor='mail-test-to'>{t('mail.logs.colTo')} *</Label>
-            <Input
-              id='mail-test-to'
-              type='email'
-              required
-              value={toEmail}
-              onChange={(event) => setToEmail(event.target.value)}
-            />
-          </div>
-          {variables.length > 0 && (
-            <div className='grid gap-4 sm:grid-cols-2'>
-              {variables.map((name) => (
-                <div key={name} className='space-y-1.5'>
-                  <Label
-                    htmlFor={`mail-test-param-${name}`}
-                    className='font-mono'
-                  >
-                    {`{{${name}}}`}
-                  </Label>
-                  <Input
-                    id={`mail-test-param-${name}`}
-                    value={params[name] ?? ''}
-                    onChange={(event) =>
-                      setParams((prev) => ({
-                        ...prev,
-                        [name]: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-          <DialogFooter>
-            <Button type='button' variant='outline' onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type='submit' disabled={sendMutation.isPending}>
-              {sendMutation.isPending && (
-                <Loader2
-                  className='me-1.5 size-4 animate-spin'
-                  aria-hidden='true'
-                />
-              )}
-              {t('mail.templates.sendTest')}
-            </Button>
-          </DialogFooter>
-        </form>
+        {template && (
+          <SendTestMailBody
+            key={template.id}
+            template={template}
+            onClose={onClose}
+          />
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SendTestMailBody({
+  template,
+  onClose,
+}: {
+  template: MailTemplatePublic
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const queryClient = useQueryClient()
+  const actorId = useAuthStore((s) => s.user?.id)
+  const tenantId = useAuthStore((s) => s.tenantId)
+  const variables = extractMailTemplateVariables(template.content)
+  const [toEmail, setToEmail] = useState('')
+  const [params, setParams] = useState<Record<string, string>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const sendMutation = useMutation({
+    mutationFn: () =>
+      sendTestMail(template.id, {
+        to_email: toEmail.trim(),
+        template_params: params,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: mailTemplatesQueryKey(actorId, tenantId),
+      })
+      toast.success(t('mail.templates.sent'))
+      onClose()
+    },
+    onError: (error) => setFormError(getMailErrorMessage(error, t)),
+  })
+
+  return (
+    <form
+      className='min-w-0 space-y-4'
+      onSubmit={(event) => {
+        event.preventDefault()
+        setFormError(null)
+        sendMutation.mutate()
+      }}
+    >
+      {formError && <ErrorBox message={formError} />}
+      <div className='space-y-1.5'>
+        <Label htmlFor='mail-test-to'>{t('mail.logs.colTo')} *</Label>
+        <Input
+          id='mail-test-to'
+          type='email'
+          required
+          value={toEmail}
+          onChange={(event) => setToEmail(event.target.value)}
+        />
+      </div>
+      {variables.length > 0 && (
+        <div className='grid gap-4 sm:grid-cols-2'>
+          {variables.map((name) => (
+            <div key={name} className='space-y-1.5'>
+              <Label htmlFor={`mail-test-param-${name}`} className='font-mono'>
+                {`{{${name}}}`}
+              </Label>
+              <Input
+                id={`mail-test-param-${name}`}
+                value={params[name] ?? ''}
+                onChange={(event) =>
+                  setParams((prev) => ({
+                    ...prev,
+                    [name]: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <DialogFooter>
+        <Button type='button' variant='outline' onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type='submit' disabled={sendMutation.isPending}>
+          {sendMutation.isPending && (
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
+          )}
+          {t('mail.templates.sendTest')}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }

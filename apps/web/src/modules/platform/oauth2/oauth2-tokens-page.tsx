@@ -53,8 +53,8 @@ export function OAuth2TokensPage() {
   const actorId = useAuthStore((s) => s.user?.id)
   const tenantId = useAuthStore((s) => s.tenantId)
 
-  const canList = useHasPermission('system:oauth2-client:list')
-  const canRevoke = useHasPermission('system:oauth2-client:update')
+  const canList = useHasPermission('system:oauth2-token:list')
+  const canRevoke = useHasPermission('system:oauth2-token:delete')
 
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
@@ -97,7 +97,7 @@ export function OAuth2TokensPage() {
   const now = useState(() => Date.now())[0]
 
   return (
-    <PermissionGuard permission='system:oauth2-client:list'>
+    <PermissionGuard permission='system:oauth2-token:list'>
       <div className='space-y-6'>
         <PageHeader
           title={t('oauth2.tokens.title')}

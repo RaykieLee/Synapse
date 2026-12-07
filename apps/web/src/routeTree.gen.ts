@@ -42,6 +42,7 @@ import { Route as AuthenticatedSystemDepartmentsRouteImport } from './routes/_au
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
 import { Route as AuthenticatedLogsOperationRouteImport } from './routes/_authenticated/logs/operation'
 import { Route as AuthenticatedLogsLoginRouteImport } from './routes/_authenticated/logs/login'
+import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
 import { Route as AuthenticatedInfraSettingsRouteImport } from './routes/_authenticated/infra/settings'
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
@@ -255,6 +256,11 @@ const AuthenticatedLogsLoginRoute = AuthenticatedLogsLoginRouteImport.update({
   path: '/logs/login',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLogsSplatRoute = AuthenticatedLogsSplatRouteImport.update({
+  id: '/logs/$',
+  path: '/logs/$',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedIntegrationsSplatRoute =
   AuthenticatedIntegrationsSplatRouteImport.update({
     id: '/integrations/$',
@@ -466,6 +472,7 @@ export interface FileRoutesByFullPath {
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/logs/login': typeof AuthenticatedLogsLoginRoute
   '/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByTo {
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/logs/login': typeof AuthenticatedLogsLoginRoute
   '/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
@@ -597,6 +605,7 @@ export interface FileRoutesById {
   '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
   '/_authenticated/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
   '/_authenticated/logs/login': typeof AuthenticatedLogsLoginRoute
   '/_authenticated/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
@@ -664,6 +673,7 @@ export interface FileRouteTypes {
     | '/infra/$'
     | '/infra/settings'
     | '/integrations/$'
+    | '/logs/$'
     | '/logs/login'
     | '/logs/operation'
     | '/system/$'
@@ -728,6 +738,7 @@ export interface FileRouteTypes {
     | '/infra/$'
     | '/infra/settings'
     | '/integrations/$'
+    | '/logs/$'
     | '/logs/login'
     | '/logs/operation'
     | '/system/$'
@@ -794,6 +805,7 @@ export interface FileRouteTypes {
     | '/_authenticated/infra/$'
     | '/_authenticated/infra/settings'
     | '/_authenticated/integrations/$'
+    | '/_authenticated/logs/$'
     | '/_authenticated/logs/login'
     | '/_authenticated/logs/operation'
     | '/_authenticated/system/$'
@@ -1082,6 +1094,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLogsLoginRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/logs/$': {
+      id: '/_authenticated/logs/$'
+      path: '/logs/$'
+      fullPath: '/logs/$'
+      preLoaderRoute: typeof AuthenticatedLogsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/integrations/$': {
       id: '/_authenticated/integrations/$'
       path: '/integrations/$'
@@ -1333,6 +1352,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
   AuthenticatedInfraSettingsRoute: typeof AuthenticatedInfraSettingsRoute
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
+  AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
   AuthenticatedLogsLoginRoute: typeof AuthenticatedLogsLoginRoute
   AuthenticatedLogsOperationRoute: typeof AuthenticatedLogsOperationRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
@@ -1388,6 +1408,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
   AuthenticatedInfraSettingsRoute: AuthenticatedInfraSettingsRoute,
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
+  AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
   AuthenticatedLogsLoginRoute: AuthenticatedLogsLoginRoute,
   AuthenticatedLogsOperationRoute: AuthenticatedLogsOperationRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,

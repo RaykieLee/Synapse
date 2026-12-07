@@ -5,7 +5,7 @@ import {
   updateOAuth2Client,
 } from '@/modules/platform/api/oauth2'
 import { ErrorBox } from '@/modules/platform/tenants/tenant-shared'
-import { Loader2 } from 'lucide-react'
+import { Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import type { OAuth2ClientPublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -92,7 +92,9 @@ function OAuth2ClientFormBody({
         name: '',
       })
   const [draft, setDraft] = useState(initial)
+  const [currentPassword, setCurrentPassword] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const isRotatingSecret = Boolean(existing && draft.client_secret.trim())
 
   function update<K extends keyof typeof initial>(
     key: K,
@@ -105,6 +107,9 @@ function OAuth2ClientFormBody({
     mutationFn: () => {
       const validationError = validateOAuth2ClientDraft(draft)
       if (validationError) throw new Error(validationError)
+      if (isRotatingSecret && !currentPassword.trim()) {
+        throw new Error('PASSWORD_INVALID')
+      }
       const payload = buildOAuth2ClientPayload(draft) as {
         client_id: string
         name: string
@@ -120,9 +125,13 @@ function OAuth2ClientFormBody({
         resource_ids: string | null
         additional_information: string | null
         is_active: boolean
+        current_password?: string
+      }
+      if (isRotatingSecret) {
+        payload.current_password = currentPassword.trim()
       }
       return existing
-        ? updateOAuth2Client(existing.client_id, payload)
+        ? updateOAuth2Client(existing.id, payload)
         : createOAuth2Client(payload)
     },
     onSuccess: async (saved) => {
@@ -187,6 +196,27 @@ function OAuth2ClientFormBody({
           />
         </div>
       </div>
+      {isRotatingSecret && (
+        <div className='space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/40'>
+          <div className='flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200'>
+            <ShieldAlert className='mt-0.5 size-4 shrink-0' />
+            <span>{t('identity.form.secretRotationHint')}</span>
+          </div>
+          <div className='space-y-1'>
+            <Label htmlFor='oauth2-current-password'>
+              {t('identity.form.currentPassword')} *
+            </Label>
+            <Input
+              id='oauth2-current-password'
+              type='password'
+              autoComplete='current-password'
+              required
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+            />
+          </div>
+        </div>
+      )}
       <div className='grid gap-4 sm:grid-cols-2'>
         <div className='space-y-1.5'>
           <Label htmlFor='oauth2-client-name'>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { deleteMenu, listAllMenus } from '@/modules/platform/api/menus'
@@ -57,31 +57,14 @@ export function MenusPage({ search }: { search: MenusSearchParams }) {
   const keyword = search.keyword ?? ''
   const typeFilter = search.type
   const [searchInput, setSearchInput] = useState(keyword)
-  const [lastSyncedKeyword, setLastSyncedKeyword] = useState(keyword)
-  if (keyword !== lastSyncedKeyword) {
-    setLastSyncedKeyword(keyword)
-    setSearchInput(keyword)
+
+  const updateSearch = (next: Partial<MenusSearchParams>) => {
+    void navigate({
+      to: '/system/menus',
+      search: (prev) => mergeMenusSearch(prev as MenusSearchParams, next),
+      replace: true,
+    })
   }
-
-  const updateSearch = useCallback(
-    (next: Partial<MenusSearchParams>) => {
-      void navigate({
-        to: '/system/menus',
-        search: (prev) => mergeMenusSearch(prev as MenusSearchParams, next),
-        replace: true,
-      })
-    },
-    [navigate]
-  )
-
-  useEffect(() => {
-    const trimmed = searchInput.trim()
-    if (trimmed === keyword) return
-    const timer = window.setTimeout(() => {
-      updateSearch({ keyword: trimmed || undefined })
-    }, 250)
-    return () => window.clearTimeout(timer)
-  }, [searchInput, keyword, updateSearch])
 
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const [formState, setFormState] = useState<MenuFormState>({
@@ -111,7 +94,11 @@ export function MenusPage({ search }: { search: MenusSearchParams }) {
       await queryClient.invalidateQueries({
         queryKey: ['synapse', actorId ?? 'anonymous'],
       })
-      toast.success(t('menus.deletedToast', { name: removedTitle }))
+      toast.success(
+        t('menus.deletedToast', {
+          name: removedTitle ? t(removedTitle) : '',
+        })
+      )
     },
     onError: (error) => setDeleteError(getMenusErrorMessage(error, t)),
   })
@@ -121,8 +108,8 @@ export function MenusPage({ search }: { search: MenusSearchParams }) {
     [menusQuery.data]
   )
   const visibleTree = useMemo(
-    () => filterMenuTree(fullTree, keyword, typeFilter),
-    [fullTree, keyword, typeFilter]
+    () => filterMenuTree(fullTree, keyword, typeFilter, t),
+    [fullTree, keyword, typeFilter, t]
   )
   const expandableIds = useMemo(
     () => collectExpandableIds(visibleTree),
@@ -209,7 +196,11 @@ export function MenusPage({ search }: { search: MenusSearchParams }) {
                   />
                   <Input
                     value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
+                    onChange={(event) => {
+                      const next = event.target.value
+                      setSearchInput(next)
+                      updateSearch({ keyword: next.trim() || undefined })
+                    }}
                     placeholder={t('menus.searchPlaceholder')}
                     aria-label={t('menus.searchPlaceholder')}
                     className='h-8 pl-8'
@@ -298,7 +289,9 @@ export function MenusPage({ search }: { search: MenusSearchParams }) {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {t('menus.deleteTitle', { name: deleteTarget?.title ?? '' })}
+                {t('menus.deleteTitle', {
+                  name: deleteTarget?.title ? t(deleteTarget.title) : '',
+                })}
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {t('menus.deleteDesc')}

@@ -135,4 +135,8 @@ export const OAUTH2_MESSAGES: Record<
     '请至少填写一个回调地址。',
     'Provide at least one redirect URI.',
   ],
+  'oauth2.error.passwordInvalid': [
+    '当前管理员密码错误或未填写。',
+    'Current password is required or incorrect.',
+  ],
 }

@@ -19,6 +19,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -170,13 +171,13 @@ function UploadConfigForm({
       <div className='grid gap-5 sm:grid-cols-2'>
         <div className='space-y-1.5'>
           <Label htmlFor='upload-max-size'>{t('files.config.maxSize')}</Label>
-          <input
+          <Input
             id='upload-max-size'
             type='number'
             min={1}
             max={1024}
             readOnly={readOnly}
-            className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs read-only:opacity-60'
+            className='read-only:opacity-60'
             value={maxSizeMb}
             onChange={(event) => setMaxSizeMb(event.target.value)}
           />
@@ -185,13 +186,13 @@ function UploadConfigForm({
           <Label htmlFor='upload-presign-expire'>
             {t('files.config.presignExpire')}
           </Label>
-          <input
+          <Input
             id='upload-presign-expire'
             type='number'
             min={60}
             max={86400}
             readOnly={readOnly}
-            className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs read-only:opacity-60'
+            className='read-only:opacity-60'
             value={expireSeconds}
             onChange={(event) => setExpireSeconds(event.target.value)}
           />
@@ -204,9 +205,9 @@ function UploadConfigForm({
         <Label htmlFor='upload-allowed-extensions'>
           {t('files.config.allowedExtensions')}
         </Label>
-        <input
+        <Input
           id='upload-allowed-extensions'
-          className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 font-mono text-sm shadow-xs read-only:opacity-60'
+          className='font-mono read-only:opacity-60'
           readOnly={readOnly}
           value={allowedExtensions}
           onChange={(event) => setAllowedExtensions(event.target.value)}

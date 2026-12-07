@@ -173,6 +173,9 @@ export function getOAuth2ErrorMessage(
 ): string {
   if (error instanceof ApiError) {
     if (error.status === 409) return translate('oauth2.error.conflict')
+    if (error.status === 400 && /password/i.test(error.message)) {
+      return translate('oauth2.error.passwordInvalid')
+    }
     if (error.status === 400 && /redirect|uri/i.test(error.message)) {
       return translate('oauth2.error.redirectUriInvalid')
     }

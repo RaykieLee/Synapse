@@ -20,7 +20,7 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Copy, Link2, Trash2, Upload } from 'lucide-react'
+import { Copy, Link2, Search, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { FileAssetPublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -163,22 +164,24 @@ export function FileListPage({
 
         <section className={cn(panelClass, 'min-w-0 p-4 sm:p-5')}>
           <div className='flex flex-col gap-3 sm:flex-row sm:items-center'>
-            <input
-              className='h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs'
-              placeholder={t('files.list.searchPlaceholder')}
-              aria-label={t('files.list.searchPlaceholder')}
-              value={keywordInput}
-              onChange={(event) => setKeywordInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
+            <div className='relative w-full sm:max-w-xs'>
+              <Search className='pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+              <Input
+                className='h-9 ps-9'
+                placeholder={t('files.list.searchPlaceholder')}
+                aria-label={t('files.list.searchPlaceholder')}
+                value={keywordInput}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setKeywordInput(next)
                   onSearchChange({
                     ...search,
-                    keyword: keywordInput.trim() || undefined,
+                    keyword: next.trim() || undefined,
                   })
                   setPage(1)
-                }
-              }}
-            />
+                }}
+              />
+            </div>
             <FacetFilter
               title={t('files.list.filterProvider')}
               value={search.storage_provider ?? ''}
@@ -214,6 +217,27 @@ export function FileListPage({
                 setPage(1)
               }}
             />
+            {Boolean(
+              keywordInput ||
+              search.keyword ||
+              search.storage_provider ||
+              search.is_public !== undefined
+            ) && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 px-2 text-xs'
+                onClick={() => {
+                  setKeywordInput('')
+                  onSearchChange({})
+                  setPage(1)
+                }}
+              >
+                <X className='me-1 size-3.5' aria-hidden='true' />
+                {t('common.reset')}
+              </Button>
+            )}
           </div>
 
           <div className='mt-4 overflow-x-auto rounded-lg border'>

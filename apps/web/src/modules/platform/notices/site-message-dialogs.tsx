@@ -23,6 +23,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -271,10 +278,47 @@ export function SendTestMessageDialog({
   onClose: () => void
 }) {
   const { t } = useI18n()
+
+  return (
+    <Dialog
+      open={Boolean(template)}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <DialogContent className='max-h-[90vh] min-w-0 overflow-y-auto sm:max-w-2xl'>
+        <DialogHeader className='min-w-0'>
+          <DialogTitle>
+            {t('notices.templates.sendTestTitle', {
+              name: template?.name ?? '',
+            })}
+          </DialogTitle>
+          <DialogDescription>
+            {t('notices.templates.sendTestDesc')}
+          </DialogDescription>
+        </DialogHeader>
+        {template && (
+          <SendTestMessageBody
+            key={template.id}
+            template={template}
+            onClose={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SendTestMessageBody({
+  template,
+  onClose,
+}: {
+  template: SiteMessageTemplatePublic
+  onClose: () => void
+}) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const actorId = useAuthStore((s) => s.user?.id)
   const tenantId = useAuthStore((s) => s.tenantId)
-  const variables = extractTemplateVariables(template?.content ?? '')
+  const variables = extractTemplateVariables(template.content)
   const [userId, setUserId] = useState('')
   const [params, setParams] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -287,12 +331,10 @@ export function SendTestMessageDialog({
       'recipient-users',
     ],
     queryFn: () => listUsers({ page: 1, page_size: 100, is_active: true }),
-    enabled: Boolean(template),
   })
 
   const sendMutation = useMutation({
     mutationFn: () => {
-      if (!template) throw new Error('NO_TEMPLATE')
       if (!userId) throw new Error('NO_USER')
       const missing = variables.filter((name) => !(name in params))
       if (missing.length > 0) throw new Error('MISSING_PARAMS')
@@ -322,86 +364,67 @@ export function SendTestMessageDialog({
   })
 
   return (
-    <Dialog
-      open={Boolean(template)}
-      onOpenChange={(open) => !open && onClose()}
+    <form
+      className='min-w-0 space-y-4'
+      onSubmit={(event) => {
+        event.preventDefault()
+        setFormError(null)
+        sendMutation.mutate()
+      }}
     >
-      <DialogContent className='max-h-[90vh] min-w-0 overflow-y-auto sm:max-w-2xl'>
-        <DialogHeader className='min-w-0'>
-          <DialogTitle>
-            {t('notices.templates.sendTestTitle', {
-              name: template?.name ?? '',
-            })}
-          </DialogTitle>
-          <DialogDescription>
-            {t('notices.templates.sendTestDesc')}
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className='min-w-0 space-y-4'
-          onSubmit={(event) => {
-            event.preventDefault()
-            setFormError(null)
-            sendMutation.mutate()
-          }}
-        >
-          {formError && <ErrorBox message={formError} />}
-          <div className='space-y-1.5'>
-            <Label htmlFor='test-recipient'>
-              {t('notices.siteMessages.colRecipient')}
-            </Label>
-            <select
-              id='test-recipient'
-              required
-              className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs'
-              value={userId}
-              onChange={(event) => setUserId(event.target.value)}
-            >
-              <option value=''>—</option>
-              {(usersQuery.data?.items ?? []).map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.full_name || user.email}
-                </option>
-              ))}
-            </select>
-          </div>
-          {variables.length > 0 && (
-            <div className='grid gap-4 sm:grid-cols-2'>
-              {variables.map((name) => (
-                <div key={name} className='space-y-1.5'>
-                  <Label htmlFor={`test-param-${name}`} className='font-mono'>
-                    {`{{${name}}}`}
-                  </Label>
-                  <Input
-                    id={`test-param-${name}`}
-                    value={params[name] ?? ''}
-                    onChange={(event) =>
-                      setParams((prev) => ({
-                        ...prev,
-                        [name]: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              ))}
+      {formError && <ErrorBox message={formError} />}
+      <div className='space-y-1.5'>
+        <Label htmlFor='test-recipient'>
+          {t('notices.siteMessages.colRecipient')} *
+        </Label>
+        <Select value={userId} onValueChange={setUserId}>
+          <SelectTrigger id='test-recipient'>
+            <SelectValue placeholder='—' />
+          </SelectTrigger>
+          <SelectContent className='max-h-64'>
+            {(usersQuery.data?.items ?? []).map((user) => (
+              <SelectItem key={user.id} value={user.id}>
+                {user.full_name || user.email}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {variables.length > 0 && (
+        <div className='grid gap-4 sm:grid-cols-2'>
+          {variables.map((name) => (
+            <div key={name} className='space-y-1.5'>
+              <Label htmlFor={`test-param-${name}`} className='font-mono'>
+                {`{{${name}}}`}
+              </Label>
+              <Input
+                id={`test-param-${name}`}
+                value={params[name] ?? ''}
+                onChange={(event) =>
+                  setParams((prev) => ({
+                    ...prev,
+                    [name]: event.target.value,
+                  }))
+                }
+              />
             </div>
+          ))}
+        </div>
+      )}
+      <DialogFooter>
+        <Button type='button' variant='outline' onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type='submit' disabled={sendMutation.isPending}>
+          {sendMutation.isPending && (
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
           )}
-          <DialogFooter>
-            <Button type='button' variant='outline' onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type='submit' disabled={sendMutation.isPending}>
-              {sendMutation.isPending && (
-                <Loader2
-                  className='me-1.5 size-4 animate-spin'
-                  aria-hidden='true'
-                />
-              )}
-              {t('notices.templates.sendTest')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          {t('notices.templates.sendTest')}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }

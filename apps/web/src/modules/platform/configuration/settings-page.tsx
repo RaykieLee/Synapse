@@ -15,12 +15,13 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Pencil, Search } from 'lucide-react'
+import { Pencil, Search, X } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -149,19 +150,18 @@ export function SettingsPage({
           <div className='flex flex-col gap-3 sm:flex-row sm:items-center'>
             <div className='relative min-w-0 flex-1'>
               <Search className='pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
-              <input
-                className='h-9 w-full rounded-md border border-input bg-transparent ps-9 pe-3 text-sm'
+              <Input
+                className='h-9 ps-9'
                 placeholder={t('configuration.settings.searchPlaceholder')}
                 aria-label={t('configuration.settings.searchPlaceholder')}
                 value={keywordInput}
-                onChange={(event) => setKeywordInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    onSearchChange(
-                      mergeSettingsSearch(search, { keyword: keywordInput })
-                    )
-                    setPage(1)
-                  }
+                onChange={(event) => {
+                  const next = event.target.value
+                  setKeywordInput(next)
+                  onSearchChange(
+                    mergeSettingsSearch(search, { keyword: next.trim() })
+                  )
+                  setPage(1)
                 }}
               />
             </div>
@@ -174,6 +174,22 @@ export function SettingsPage({
                 setPage(1)
               }}
             />
+            {Boolean(keywordInput || search.keyword || search.group) && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 px-2 text-xs'
+                onClick={() => {
+                  setKeywordInput('')
+                  onSearchChange({})
+                  setPage(1)
+                }}
+              >
+                <X className='me-1 size-3.5' aria-hidden='true' />
+                {t('common.reset')}
+              </Button>
+            )}
           </div>
 
           <div className='mt-4 overflow-x-auto rounded-lg border'>

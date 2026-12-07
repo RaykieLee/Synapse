@@ -22,6 +22,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -209,19 +216,26 @@ function SmsTemplateFormBody({
         <Label htmlFor='sms-template-channel'>
           {t('sms.templates.form.channel')}
         </Label>
-        <select
-          id='sms-template-channel'
-          className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs'
-          value={channelId}
-          onChange={(event) => setChannelId(event.target.value)}
+        <Select
+          value={channelId || '__default__'}
+          onValueChange={(value) =>
+            setChannelId(value === '__default__' ? '' : value)
+          }
         >
-          <option value=''>{t('sms.templates.form.channelDefault')}</option>
-          {channels.map((channel) => (
-            <option key={channel.id} value={channel.id}>
-              {channel.name} ({channel.code})
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id='sms-template-channel'>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className='max-h-64'>
+            <SelectItem value='__default__'>
+              {t('sms.templates.form.channelDefault')}
+            </SelectItem>
+            {channels.map((channel) => (
+              <SelectItem key={channel.id} value={channel.id}>
+                {channel.name} ({channel.code})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className='space-y-1.5'>
         <Label htmlFor='sms-template-content'>
@@ -292,31 +306,6 @@ export function SendTestSmsDialog({
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const queryClient = useQueryClient()
-  const actorId = useAuthStore((s) => s.user?.id)
-  const tenantId = useAuthStore((s) => s.tenantId)
-  const variables = extractSmsTemplateVariables(template?.content ?? '')
-  const [mobile, setMobile] = useState('')
-  const [params, setParams] = useState<Record<string, string>>({})
-  const [formError, setFormError] = useState<string | null>(null)
-
-  const sendMutation = useMutation({
-    mutationFn: () => {
-      if (!template) throw new Error('NO_TEMPLATE')
-      return sendTestSms(template.id, {
-        mobile: mobile.trim(),
-        template_params: params,
-      })
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: smsTemplatesQueryKey(actorId, tenantId),
-      })
-      toast.success(t('sms.templates.sent'))
-      onClose()
-    },
-    onError: (error) => setFormError(getSmsErrorMessage(error, t)),
-  })
 
   return (
     <Dialog
@@ -332,67 +321,107 @@ export function SendTestSmsDialog({
             {t('sms.templates.sendTestDesc')}
           </DialogDescription>
         </DialogHeader>
-        <form
-          className='min-w-0 space-y-4'
-          onSubmit={(event) => {
-            event.preventDefault()
-            setFormError(null)
-            sendMutation.mutate()
-          }}
-        >
-          {formError && <ErrorBox message={formError} />}
-          <div className='space-y-1.5'>
-            <Label htmlFor='sms-test-mobile'>{t('sms.logs.colMobile')} *</Label>
-            <Input
-              id='sms-test-mobile'
-              required
-              minLength={6}
-              maxLength={32}
-              inputMode='tel'
-              value={mobile}
-              onChange={(event) => setMobile(event.target.value)}
-            />
-          </div>
-          {variables.length > 0 && (
-            <div className='grid gap-4 sm:grid-cols-2'>
-              {variables.map((name) => (
-                <div key={name} className='space-y-1.5'>
-                  <Label
-                    htmlFor={`sms-test-param-${name}`}
-                    className='font-mono'
-                  >
-                    {`{{${name}}}`}
-                  </Label>
-                  <Input
-                    id={`sms-test-param-${name}`}
-                    value={params[name] ?? ''}
-                    onChange={(event) =>
-                      setParams((prev) => ({
-                        ...prev,
-                        [name]: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-          <DialogFooter>
-            <Button type='button' variant='outline' onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type='submit' disabled={sendMutation.isPending}>
-              {sendMutation.isPending && (
-                <Loader2
-                  className='me-1.5 size-4 animate-spin'
-                  aria-hidden='true'
-                />
-              )}
-              {t('sms.templates.sendTest')}
-            </Button>
-          </DialogFooter>
-        </form>
+        {template && (
+          <SendTestSmsBody
+            key={template.id}
+            template={template}
+            onClose={onClose}
+          />
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SendTestSmsBody({
+  template,
+  onClose,
+}: {
+  template: SmsTemplatePublic
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const queryClient = useQueryClient()
+  const actorId = useAuthStore((s) => s.user?.id)
+  const tenantId = useAuthStore((s) => s.tenantId)
+  const variables = extractSmsTemplateVariables(template.content)
+  const [mobile, setMobile] = useState('')
+  const [params, setParams] = useState<Record<string, string>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const sendMutation = useMutation({
+    mutationFn: () =>
+      sendTestSms(template.id, {
+        mobile: mobile.trim(),
+        template_params: params,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: smsTemplatesQueryKey(actorId, tenantId),
+      })
+      toast.success(t('sms.templates.sent'))
+      onClose()
+    },
+    onError: (error) => setFormError(getSmsErrorMessage(error, t)),
+  })
+
+  return (
+    <form
+      className='min-w-0 space-y-4'
+      onSubmit={(event) => {
+        event.preventDefault()
+        setFormError(null)
+        sendMutation.mutate()
+      }}
+    >
+      {formError && <ErrorBox message={formError} />}
+      <div className='space-y-1.5'>
+        <Label htmlFor='sms-test-mobile'>{t('sms.logs.colMobile')} *</Label>
+        <Input
+          id='sms-test-mobile'
+          required
+          minLength={6}
+          maxLength={32}
+          inputMode='tel'
+          value={mobile}
+          onChange={(event) => setMobile(event.target.value)}
+        />
+      </div>
+      {variables.length > 0 && (
+        <div className='grid gap-4 sm:grid-cols-2'>
+          {variables.map((name) => (
+            <div key={name} className='space-y-1.5'>
+              <Label htmlFor={`sms-test-param-${name}`} className='font-mono'>
+                {`{{${name}}}`}
+              </Label>
+              <Input
+                id={`sms-test-param-${name}`}
+                value={params[name] ?? ''}
+                onChange={(event) =>
+                  setParams((prev) => ({
+                    ...prev,
+                    [name]: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <DialogFooter>
+        <Button type='button' variant='outline' onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type='submit' disabled={sendMutation.isPending}>
+          {sendMutation.isPending && (
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
+          )}
+          {t('sms.templates.sendTest')}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }

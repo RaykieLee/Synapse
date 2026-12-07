@@ -25,6 +25,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -352,19 +359,18 @@ function DictionaryItemFormBody({
           <Label htmlFor='dict-item-type'>
             {t('configuration.dictionaries.form.parentType')} *
           </Label>
-          <select
-            id='dict-item-type'
-            required
-            className='flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs'
-            value={typeId}
-            onChange={(event) => setTypeId(event.target.value)}
-          >
-            {types.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.name} ({type.code})
-              </option>
-            ))}
-          </select>
+          <Select value={typeId} onValueChange={setTypeId}>
+            <SelectTrigger id='dict-item-type'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className='max-h-64'>
+              {types.map((type) => (
+                <SelectItem key={type.id} value={type.id}>
+                  {type.name} ({type.code})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className='space-y-1.5'>
           <Label htmlFor='dict-item-color'>

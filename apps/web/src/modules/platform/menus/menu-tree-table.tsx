@@ -56,6 +56,7 @@ function MenuRow({
 }) {
   const { t } = useI18n()
   const menu = node.menu
+  const displayTitle = t(menu.title)
   const hasChildren = node.children.length > 0
   const isExpanded = actions.forceExpanded || !actions.collapsedIds.has(menu.id)
   return (
@@ -88,7 +89,12 @@ function MenuRow({
               name={menu.icon}
               className='size-4 shrink-0 text-muted-foreground'
             />
-            <span className='min-w-0 truncate font-medium'>{menu.title}</span>
+            <span className='min-w-0 truncate font-medium'>{displayTitle}</span>
+            {displayTitle !== menu.title && (
+              <span className='hidden truncate font-mono text-[11px] text-muted-foreground sm:inline'>
+                ({menu.title})
+              </span>
+            )}
             {hasChildren && !isExpanded && (
               <Badge variant='secondary' className='shrink-0 font-normal'>
                 {t('menus.childCount', { count: node.children.length })}

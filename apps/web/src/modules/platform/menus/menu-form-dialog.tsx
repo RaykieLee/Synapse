@@ -273,7 +273,7 @@ function MenuFormBody({
                       paddingInlineStart: `${Math.min(option.depth, 6) * 12}px`,
                     }}
                   >
-                    {option.label}
+                    {t(option.label)}
                   </span>
                 </SelectItem>
               ))}

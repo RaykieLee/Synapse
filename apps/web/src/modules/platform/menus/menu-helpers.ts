@@ -70,14 +70,17 @@ export function buildMenuTree(
 export function filterMenuTree(
   nodes: readonly MenuTreeNode[],
   keyword: string,
-  type?: MenuType
+  type?: MenuType,
+  translate?: (key: string) => string
 ): MenuTreeNode[] {
   const needle = keyword.trim().toLowerCase()
   const matches = (menu: import('@/api/generated').MenuPublic) => {
     if (type && menu.type !== type) return false
     if (!needle) return true
+    const translated = translate ? translate(menu.title) : null
     return [
       menu.title,
+      translated,
       menu.permission_code,
       menu.route_path,
       menu.route_name,

@@ -87,7 +87,7 @@ export function OAuth2ClientsPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: () => deleteOAuth2Client(deleteTarget!.client_id),
+    mutationFn: () => deleteOAuth2Client(deleteTarget!.id),
     onSuccess: async () => {
       const removed = deleteTarget
       setDeleteTarget(null)

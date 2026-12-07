@@ -57,18 +57,20 @@ export function deleteWorkspaceItem(params: {
 
 export async function exportWorkspaceItems(params: {
   workspaceId: string
-}): Promise<void> {
-  await apiRequest<Blob>('/items/export', {
+}): Promise<Blob> {
+  const csv = await apiRequest<string>('/items/export', {
     workspaceId: params.workspaceId,
   })
+  return new Blob([csv ?? ''], { type: 'text/csv;charset=utf-8;' })
 }
 
 export async function downloadWorkspaceImportTemplate(params: {
   workspaceId: string
 }): Promise<Blob> {
-  return apiRequest<Blob>('/items/import-template', {
+  const csv = await apiRequest<string>('/items/import-template', {
     workspaceId: params.workspaceId,
   })
+  return new Blob([csv ?? ''], { type: 'text/csv;charset=utf-8;' })
 }
 
 export function importWorkspaceItems(params: {

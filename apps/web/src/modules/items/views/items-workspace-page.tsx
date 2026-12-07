@@ -11,7 +11,15 @@ import {
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
 import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
-import { Layers, ListTodo, Plus, RefreshCw, Upload } from 'lucide-react'
+import {
+  Layers,
+  ListTodo,
+  Plus,
+  RefreshCw,
+  Search,
+  Upload,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { hasPermission, useContextStore } from '@/stores/context-store'
@@ -30,6 +38,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -126,7 +135,7 @@ export function ItemsWorkspacePage({ workspaceId }: { workspaceId: string }) {
   async function handleExport() {
     try {
       const blob = await exportWorkspaceItems({ workspaceId })
-      const url = URL.createObjectURL(blob as unknown as Blob)
+      const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = 'items.csv'
@@ -231,19 +240,37 @@ export function ItemsWorkspacePage({ workspaceId }: { workspaceId: string }) {
       ) : (
         <section className={cn(panelClass, 'min-w-0 p-4 sm:p-5')}>
           <div className='mb-4 flex flex-col gap-3 sm:flex-row sm:items-center'>
-            <input
-              className='h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs'
-              placeholder={t('items.searchPlaceholder')}
-              aria-label={t('items.searchPlaceholder')}
-              value={keywordInput}
-              onChange={(event) => setKeywordInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  setKeyword(keywordInput.trim())
+            <div className='relative w-full sm:max-w-xs'>
+              <Search className='pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+              <Input
+                className='h-9 ps-9'
+                placeholder={t('items.searchPlaceholder')}
+                aria-label={t('items.searchPlaceholder')}
+                value={keywordInput}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setKeywordInput(next)
+                  setKeyword(next.trim())
                   setPage(1)
-                }
-              }}
-            />
+                }}
+              />
+            </div>
+            {Boolean(keywordInput || keyword) && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 px-2 text-xs'
+                onClick={() => {
+                  setKeywordInput('')
+                  setKeyword('')
+                  setPage(1)
+                }}
+              >
+                <X className='me-1 size-3.5' aria-hidden='true' />
+                {t('common.reset')}
+              </Button>
+            )}
             {canList && (
               <Button
                 type='button'

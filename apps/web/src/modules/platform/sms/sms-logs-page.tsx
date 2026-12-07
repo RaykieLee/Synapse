@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listSmsLogs } from '@/modules/platform/api/sms'
 import { PermissionGuard } from '@/modules/platform/rbac/rbac-shared'
+import { useHasPermission } from '@/modules/platform/rbac/use-has-permission'
 import type { GovernancePageSize } from '@/modules/platform/tenants/tenant-helpers'
 import {
   EmptyState,
@@ -17,6 +18,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -39,6 +41,7 @@ export function SmsLogsPage() {
   const { t } = useI18n()
   const actorId = useAuthStore((s) => s.user?.id)
   const tenantId = useAuthStore((s) => s.tenantId)
+  const canList = useHasPermission('system:sms-log:list')
 
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -60,6 +63,7 @@ export function SmsLogsPage() {
         page,
         page_size: pageSize,
       }),
+    enabled: canList,
   })
 
   const items = logsQuery.data?.items ?? []
@@ -82,8 +86,8 @@ export function SmsLogsPage() {
 
         <section className={cn(panelClass, 'min-w-0 p-4 sm:p-5')}>
           <div className='mb-4 flex flex-col gap-3 sm:flex-row sm:items-center'>
-            <input
-              className='h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs'
+            <Input
+              className='h-9 sm:max-w-xs'
               placeholder={t('sms.logs.searchPlaceholder')}
               aria-label={t('sms.logs.searchPlaceholder')}
               value={keyword}
@@ -97,7 +101,7 @@ export function SmsLogsPage() {
               value={statusFilter}
               options={SMS_SEND_STATUSES.map((status) => ({
                 value: status,
-                label: status,
+                label: t(`sms.logs.status.${status}`),
               }))}
               onChange={(value) => {
                 setStatusFilter(value)
@@ -163,7 +167,12 @@ export function SmsLogsPage() {
                             smsStatusTone(log.send_status)
                           )}
                         >
-                          {log.send_status}
+                          {log.send_status &&
+                          (SMS_SEND_STATUSES as readonly string[]).includes(
+                            log.send_status
+                          )
+                            ? t(`sms.logs.status.${log.send_status}`)
+                            : log.send_status}
                         </Badge>
                       </TableCell>
                       <TableCell>

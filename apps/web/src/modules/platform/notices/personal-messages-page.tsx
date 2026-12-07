@@ -12,12 +12,22 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
+import { Eye } from 'lucide-react'
 import { toast } from 'sonner'
+import type { UserMessagePublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Table,
   TableBody,
@@ -38,6 +48,9 @@ export function PersonalMessagesPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<GovernancePageSize>(20)
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [detailMessage, setDetailMessage] = useState<UserMessagePublic | null>(
+    null
+  )
 
   const messagesQuery = useQuery({
     queryKey: myMessagesQueryKey(actorId, tenantId, {
@@ -177,12 +190,14 @@ export function PersonalMessagesPage() {
                     <TableCell className='max-w-96'>
                       <p
                         className={cn(
-                          'line-clamp-2 text-sm',
+                          'line-clamp-1 text-sm',
                           !message.is_read && 'font-medium'
                         )}
-                        title={message.content}
                       >
                         {message.title}
+                      </p>
+                      <p className='truncate text-xs text-muted-foreground'>
+                        {message.content}
                       </p>
                     </TableCell>
                     <TableCell className='text-xs text-muted-foreground'>
@@ -198,18 +213,30 @@ export function PersonalMessagesPage() {
                       )}
                     </TableCell>
                     <TableCell className='text-end'>
-                      {!message.is_read && (
+                      <div className='inline-flex items-center justify-end gap-1'>
                         <Button
                           type='button'
                           variant='ghost'
                           size='sm'
                           className='h-8 px-2 text-xs'
-                          disabled={markReadMutation.isPending}
-                          onClick={() => markReadMutation.mutate(message.id)}
+                          onClick={() => setDetailMessage(message)}
                         >
-                          {t('notices.messages.markRead')}
+                          <Eye className='me-1 size-3.5' aria-hidden='true' />
+                          {t('logs.detail.view')}
                         </Button>
-                      )}
+                        {!message.is_read && (
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='sm'
+                            className='h-8 px-2 text-xs'
+                            disabled={markReadMutation.isPending}
+                            onClick={() => markReadMutation.mutate(message.id)}
+                          >
+                            {t('notices.messages.markRead')}
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -226,6 +253,60 @@ export function PersonalMessagesPage() {
           disabled={messagesQuery.isFetching}
         />
       </section>
+
+      <Dialog
+        open={Boolean(detailMessage)}
+        onOpenChange={(open) => !open && setDetailMessage(null)}
+      >
+        <DialogContent className='max-h-[90vh] min-w-0 overflow-y-auto sm:max-w-xl'>
+          {(() => {
+            const liveDetail = detailMessage
+              ? (items.find((item) => item.id === detailMessage.id) ??
+                detailMessage)
+              : null
+            if (!liveDetail) return null
+            return (
+              <>
+                <DialogHeader className='min-w-0'>
+                  <DialogTitle className='break-words'>
+                    {liveDetail.title}
+                  </DialogTitle>
+                  <DialogDescription className='flex flex-wrap items-center gap-2 pt-1 text-xs'>
+                    <span>{liveDetail.sender_name || '—'}</span>
+                    <span>·</span>
+                    <span>{liveDetail.type}</span>
+                    <span>·</span>
+                    <span>
+                      {new Date(liveDetail.created_at ?? '').toLocaleString(
+                        'zh-CN',
+                        { hour12: false }
+                      )}
+                    </span>
+                  </DialogDescription>
+                </DialogHeader>
+                <div className='min-w-0 rounded-lg border bg-muted/20 p-4 text-sm leading-relaxed break-words whitespace-pre-wrap'>
+                  {liveDetail.content}
+                </div>
+                <DialogFooter>
+                  {!liveDetail.is_read && (
+                    <Button
+                      type='button'
+                      variant='outline'
+                      disabled={markReadMutation.isPending}
+                      onClick={() => markReadMutation.mutate(liveDetail.id)}
+                    >
+                      {t('notices.messages.markRead')}
+                    </Button>
+                  )}
+                  <Button type='button' onClick={() => setDetailMessage(null)}>
+                    {t('common.close')}
+                  </Button>
+                </DialogFooter>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
