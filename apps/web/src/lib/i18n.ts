@@ -1,9 +1,18 @@
 import { useSyncExternalStore } from 'react'
+import { CONFIGURATION_MESSAGES } from './i18n-configuration'
 import { DIRECTORY_MESSAGES } from './i18n-directory'
+import { FILES_MESSAGES } from './i18n-files'
 import { GATEWAY_MESSAGES } from './i18n-gateway'
 import { IDENTITY_MESSAGES } from './i18n-identity'
+import { ITEMS_MESSAGES } from './i18n-items'
+import { LOGS_MESSAGES } from './i18n-logs'
+import { MAIL_MESSAGES } from './i18n-mail'
+import { MENUS_MESSAGES } from './i18n-menus'
+import { NOTICES_MESSAGES } from './i18n-notices'
+import { OAUTH2_MESSAGES } from './i18n-oauth2'
 import { ORIGINAL_UI_MESSAGES } from './i18n-original-ui'
 import { RBAC_MESSAGES } from './i18n-rbac'
+import { SMS_MESSAGES } from './i18n-sms'
 import { TENANT_CENTER_MESSAGES } from './i18n-tenants'
 
 export type Locale = 'zh-CN' | 'en-US'
@@ -990,8 +999,17 @@ export const MESSAGES: Record<string, TranslationPair> = {
   ...ORIGINAL_UI_MESSAGES,
   ...TENANT_CENTER_MESSAGES,
   ...RBAC_MESSAGES,
+  ...MENUS_MESSAGES,
+  ...CONFIGURATION_MESSAGES,
+  ...FILES_MESSAGES,
   ...GATEWAY_MESSAGES,
   ...IDENTITY_MESSAGES,
+  ...ITEMS_MESSAGES,
+  ...LOGS_MESSAGES,
+  ...MAIL_MESSAGES,
+  ...NOTICES_MESSAGES,
+  ...OAUTH2_MESSAGES,
+  ...SMS_MESSAGES,
 }
 
 const LEGACY_TEXT_MAP: Record<string, string> = {

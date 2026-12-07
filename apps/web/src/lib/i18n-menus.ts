@@ -1,0 +1,122 @@
+export const MENUS_MESSAGES: Record<string, readonly [zh: string, en: string]> =
+  {
+    'menus.title': ['菜单与按钮权限', 'Menus & Button Permissions'],
+    'menus.desc': [
+      '维护租户内的目录、页面菜单与按钮权限码，角色授权时按此树勾选。',
+      'Manage directories, page menus and button permission codes that roles can be granted.',
+    ],
+    'menus.createButton': ['新增顶级菜单', 'New top-level menu'],
+    'menus.addChild': ['新增子菜单/按钮', 'Add child / button'],
+    'menus.searchPlaceholder': [
+      '搜索标题、权限码或路由…',
+      'Search title, permission or route…',
+    ],
+    'menus.filterType': ['类型', 'Type'],
+    'menus.expandAll': ['展开全部', 'Expand all'],
+    'menus.collapseAll': ['折叠全部', 'Collapse all'],
+    'menus.colTitle': ['菜单标题', 'Title'],
+    'menus.colType': ['类型', 'Type'],
+    'menus.colIcon': ['图标', 'Icon'],
+    'menus.colPermission': ['权限码', 'Permission'],
+    'menus.colRoute': ['路由路径 / 名称', 'Route path / name'],
+    'menus.colSort': ['排序', 'Sort'],
+    'menus.colVisible': ['可见', 'Visible'],
+    'menus.colStatus': ['状态', 'Status'],
+    'menus.type.directory': ['目录', 'Directory'],
+    'menus.type.menu': ['菜单', 'Menu'],
+    'menus.type.button': ['按钮', 'Button'],
+    'menus.childCount': ['{count} 个子节点', '{count} children'],
+    'menus.createTitle': ['新增菜单 / 按钮权限', 'Create Menu / Button'],
+    'menus.editTitle': ['编辑菜单 / 按钮权限', 'Edit Menu / Button'],
+    'menus.form.title': ['菜单标题', 'Title'],
+    'menus.form.type': ['节点类型', 'Node type'],
+    'menus.form.typeDesc.directory': [
+      '目录：仅承载路由前缀与层级，不渲染页面。',
+      'Directory: holds a route prefix and children; renders no page.',
+    ],
+    'menus.form.typeDesc.menu': [
+      '菜单：对应一个可访问的页面路由。',
+      'Menu: maps to a routable page.',
+    ],
+    'menus.form.typeDesc.button': [
+      '按钮：仅代表页面内的操作权限码，无需路由。',
+      'Button: represents an in-page action permission; no route required.',
+    ],
+    'menus.form.parent': ['父级节点', 'Parent node'],
+    'menus.form.parentRoot': ['顶级节点', 'Top level'],
+    'menus.form.permissionCode': ['权限码', 'Permission code'],
+    'menus.form.permissionPlaceholder': [
+      '如 system:user:list，租户内唯一',
+      'e.g. system:user:list, unique per tenant',
+    ],
+    'menus.form.routePath': ['路由路径', 'Route path'],
+    'menus.form.routePathPlaceholder': [
+      '如 /system/users',
+      'e.g. /system/users',
+    ],
+    'menus.form.routeName': ['路由名称', 'Route name'],
+    'menus.form.component': ['前端组件', 'Component'],
+    'menus.form.icon': ['图标', 'Icon'],
+    'menus.form.iconPlaceholder': [
+      'lucide 图标名，如 users',
+      'Lucide icon name, e.g. users',
+    ],
+    'menus.form.sort': ['排序', 'Sort'],
+    'menus.form.sortHint': ['数值越小越靠前', 'Lower values sort first'],
+    'menus.form.isVisible': ['在侧边栏可见', 'Visible in sidebar'],
+    'menus.form.isKeepAlive': ['缓存页面状态', 'Keep page alive'],
+    'menus.form.isActive': ['启用', 'Active'],
+    'menus.form.isActiveHint': [
+      '停用后该节点及其权限码对成员不再生效。',
+      'When inactive, this node and its permission code no longer apply to members.',
+    ],
+    'menus.form.buttonOnlyHint': [
+      '按钮权限仅需标题、父级、权限码与排序。',
+      'A button only needs title, parent, permission code and sort.',
+    ],
+    'menus.createdToast': ['菜单“{name}”已创建', 'Menu "{name}" created'],
+    'menus.updatedToast': ['菜单“{name}”已更新', 'Menu "{name}" updated'],
+    'menus.deletedToast': ['菜单“{name}”已删除', 'Menu "{name}" deleted'],
+    'menus.deleteTitle': ['删除菜单 · {name}', 'Delete menu · {name}'],
+    'menus.deleteDesc': [
+      '将同时移除角色与该菜单的关联。此操作不可撤销。',
+      'Role assignments to this menu will also be removed. This cannot be undone.',
+    ],
+    'menus.hasChildrenHint': [
+      '该节点仍有子节点，请先删除或移走全部子节点。',
+      'This node still has children. Delete or move them first.',
+    ],
+    'menus.permissionHint': [
+      '你缺少管理菜单所需的权限，当前为只读视图。',
+      'You lack permission to manage menus; this view is read-only.',
+    ],
+    'menus.unsavedRoot': ['顶级节点', 'Top level'],
+    'menus.error.generic': [
+      '菜单操作失败，请稍后重试。',
+      'Menu operation failed. Please try again.',
+    ],
+    'menus.error.forbidden': [
+      '你没有执行此操作的权限。',
+      'You do not have permission to do this.',
+    ],
+    'menus.error.notFound': [
+      '菜单不存在或已被删除。',
+      'Menu not found or already deleted.',
+    ],
+    'menus.error.hasChildren': [
+      '该菜单仍有子节点，无法删除。请先处理其子节点。',
+      'This menu still has child nodes and cannot be deleted.',
+    ],
+    'menus.error.parentCycle': [
+      '父级不能选择自身或其子孙节点。',
+      'Parent cannot be itself or one of its descendants.',
+    ],
+    'menus.error.parentMissing': [
+      '所选父级节点不存在。',
+      'The selected parent does not exist.',
+    ],
+    'menus.error.permissionConflict': [
+      '该权限码已被其他菜单占用。',
+      'This permission code is already used by another menu.',
+    ],
+  }

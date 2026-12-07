@@ -36,10 +36,14 @@ import { Route as AuthenticatedTenantsSplatRouteImport } from './routes/_authent
 import { Route as AuthenticatedSystemUsersRouteImport } from './routes/_authenticated/system/users'
 import { Route as AuthenticatedSystemRolesRouteImport } from './routes/_authenticated/system/roles'
 import { Route as AuthenticatedSystemPostsRouteImport } from './routes/_authenticated/system/posts'
+import { Route as AuthenticatedSystemMenusRouteImport } from './routes/_authenticated/system/menus'
+import { Route as AuthenticatedSystemDictionariesRouteImport } from './routes/_authenticated/system/dictionaries'
 import { Route as AuthenticatedSystemDepartmentsRouteImport } from './routes/_authenticated/system/departments'
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
-import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
+import { Route as AuthenticatedLogsOperationRouteImport } from './routes/_authenticated/logs/operation'
+import { Route as AuthenticatedLogsLoginRouteImport } from './routes/_authenticated/logs/login'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
+import { Route as AuthenticatedInfraSettingsRouteImport } from './routes/_authenticated/infra/settings'
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
 import { Route as AuthenticatedGatewayUsageRouteImport } from './routes/_authenticated/gateway/usage'
 import { Route as AuthenticatedGatewayProvidersRouteImport } from './routes/_authenticated/gateway/providers'
@@ -52,8 +56,23 @@ import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_au
 import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
 import { Route as AuthenticatedSystemSocialUsersRouteImport } from './routes/_authenticated/system/social/users'
+import { Route as AuthenticatedSystemOauth2TokensRouteImport } from './routes/_authenticated/system/oauth2/tokens'
+import { Route as AuthenticatedSystemOauth2ClientsRouteImport } from './routes/_authenticated/system/oauth2/clients'
+import { Route as AuthenticatedSystemMessageCenterNoticesRouteImport } from './routes/_authenticated/system/message-center/notices'
+import { Route as AuthenticatedSystemMessageCenterMessagesRouteImport } from './routes/_authenticated/system/message-center/messages'
+import { Route as AuthenticatedInfraFilesListRouteImport } from './routes/_authenticated/infra/files/list'
+import { Route as AuthenticatedInfraFilesConfigRouteImport } from './routes/_authenticated/infra/files/config'
+import { Route as AuthenticatedInfraFilesChannelsRouteImport } from './routes/_authenticated/infra/files/channels'
 import { Route as AuthenticatedSystemSocialClientsIndexRouteImport } from './routes/_authenticated/system/social/clients.index'
 import { Route as AuthenticatedSystemSocialClientsConnectionIdRouteImport } from './routes/_authenticated/system/social/clients.$connectionId'
+import { Route as AuthenticatedSystemMessageCenterSmsTemplatesRouteImport } from './routes/_authenticated/system/message-center/sms/templates'
+import { Route as AuthenticatedSystemMessageCenterSmsLogsRouteImport } from './routes/_authenticated/system/message-center/sms/logs'
+import { Route as AuthenticatedSystemMessageCenterSmsChannelsRouteImport } from './routes/_authenticated/system/message-center/sms/channels'
+import { Route as AuthenticatedSystemMessageCenterSiteMessagesTemplatesRouteImport } from './routes/_authenticated/system/message-center/site-messages/templates'
+import { Route as AuthenticatedSystemMessageCenterSiteMessagesListRouteImport } from './routes/_authenticated/system/message-center/site-messages/list'
+import { Route as AuthenticatedSystemMessageCenterMailTemplatesRouteImport } from './routes/_authenticated/system/message-center/mail/templates'
+import { Route as AuthenticatedSystemMessageCenterMailLogsRouteImport } from './routes/_authenticated/system/message-center/mail/logs'
+import { Route as AuthenticatedSystemMessageCenterMailAccountsRouteImport } from './routes/_authenticated/system/message-center/mail/accounts'
 
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
@@ -201,6 +220,18 @@ const AuthenticatedSystemPostsRoute =
     path: '/system/posts',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSystemMenusRoute =
+  AuthenticatedSystemMenusRouteImport.update({
+    id: '/system/menus',
+    path: '/system/menus',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemDictionariesRoute =
+  AuthenticatedSystemDictionariesRouteImport.update({
+    id: '/system/dictionaries',
+    path: '/system/dictionaries',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSystemDepartmentsRoute =
   AuthenticatedSystemDepartmentsRouteImport.update({
     id: '/system/departments',
@@ -213,15 +244,27 @@ const AuthenticatedSystemSplatRoute =
     path: '/system/$',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedLogsSplatRoute = AuthenticatedLogsSplatRouteImport.update({
-  id: '/logs/$',
-  path: '/logs/$',
+const AuthenticatedLogsOperationRoute =
+  AuthenticatedLogsOperationRouteImport.update({
+    id: '/logs/operation',
+    path: '/logs/operation',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedLogsLoginRoute = AuthenticatedLogsLoginRouteImport.update({
+  id: '/logs/login',
+  path: '/logs/login',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedIntegrationsSplatRoute =
   AuthenticatedIntegrationsSplatRouteImport.update({
     id: '/integrations/$',
     path: '/integrations/$',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInfraSettingsRoute =
+  AuthenticatedInfraSettingsRouteImport.update({
+    id: '/infra/settings',
+    path: '/infra/settings',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedInfraSplatRoute = AuthenticatedInfraSplatRouteImport.update({
@@ -295,6 +338,48 @@ const AuthenticatedSystemSocialUsersRoute =
     path: '/system/social/users',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSystemOauth2TokensRoute =
+  AuthenticatedSystemOauth2TokensRouteImport.update({
+    id: '/system/oauth2/tokens',
+    path: '/system/oauth2/tokens',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemOauth2ClientsRoute =
+  AuthenticatedSystemOauth2ClientsRouteImport.update({
+    id: '/system/oauth2/clients',
+    path: '/system/oauth2/clients',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterNoticesRoute =
+  AuthenticatedSystemMessageCenterNoticesRouteImport.update({
+    id: '/system/message-center/notices',
+    path: '/system/message-center/notices',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterMessagesRoute =
+  AuthenticatedSystemMessageCenterMessagesRouteImport.update({
+    id: '/system/message-center/messages',
+    path: '/system/message-center/messages',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInfraFilesListRoute =
+  AuthenticatedInfraFilesListRouteImport.update({
+    id: '/infra/files/list',
+    path: '/infra/files/list',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInfraFilesConfigRoute =
+  AuthenticatedInfraFilesConfigRouteImport.update({
+    id: '/infra/files/config',
+    path: '/infra/files/config',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInfraFilesChannelsRoute =
+  AuthenticatedInfraFilesChannelsRouteImport.update({
+    id: '/infra/files/channels',
+    path: '/infra/files/channels',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSystemSocialClientsIndexRoute =
   AuthenticatedSystemSocialClientsIndexRouteImport.update({
     id: '/system/social/clients/',
@@ -305,6 +390,54 @@ const AuthenticatedSystemSocialClientsConnectionIdRoute =
   AuthenticatedSystemSocialClientsConnectionIdRouteImport.update({
     id: '/system/social/clients/$connectionId',
     path: '/system/social/clients/$connectionId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterSmsTemplatesRoute =
+  AuthenticatedSystemMessageCenterSmsTemplatesRouteImport.update({
+    id: '/system/message-center/sms/templates',
+    path: '/system/message-center/sms/templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterSmsLogsRoute =
+  AuthenticatedSystemMessageCenterSmsLogsRouteImport.update({
+    id: '/system/message-center/sms/logs',
+    path: '/system/message-center/sms/logs',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterSmsChannelsRoute =
+  AuthenticatedSystemMessageCenterSmsChannelsRouteImport.update({
+    id: '/system/message-center/sms/channels',
+    path: '/system/message-center/sms/channels',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute =
+  AuthenticatedSystemMessageCenterSiteMessagesTemplatesRouteImport.update({
+    id: '/system/message-center/site-messages/templates',
+    path: '/system/message-center/site-messages/templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterSiteMessagesListRoute =
+  AuthenticatedSystemMessageCenterSiteMessagesListRouteImport.update({
+    id: '/system/message-center/site-messages/list',
+    path: '/system/message-center/site-messages/list',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterMailTemplatesRoute =
+  AuthenticatedSystemMessageCenterMailTemplatesRouteImport.update({
+    id: '/system/message-center/mail/templates',
+    path: '/system/message-center/mail/templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterMailLogsRoute =
+  AuthenticatedSystemMessageCenterMailLogsRouteImport.update({
+    id: '/system/message-center/mail/logs',
+    path: '/system/message-center/mail/logs',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemMessageCenterMailAccountsRoute =
+  AuthenticatedSystemMessageCenterMailAccountsRouteImport.update({
+    id: '/system/message-center/mail/accounts',
+    path: '/system/message-center/mail/accounts',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
@@ -331,10 +464,14 @@ export interface FileRoutesByFullPath {
   '/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/logs/login': typeof AuthenticatedLogsLoginRoute
+  '/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/system/dictionaries': typeof AuthenticatedSystemDictionariesRoute
+  '/system/menus': typeof AuthenticatedSystemMenusRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
   '/system/roles': typeof AuthenticatedSystemRolesRoute
   '/system/users': typeof AuthenticatedSystemUsersRoute
@@ -347,10 +484,25 @@ export interface FileRoutesByFullPath {
   '/system/': typeof AuthenticatedSystemIndexRoute
   '/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/infra/files/channels': typeof AuthenticatedInfraFilesChannelsRoute
+  '/infra/files/config': typeof AuthenticatedInfraFilesConfigRoute
+  '/infra/files/list': typeof AuthenticatedInfraFilesListRoute
+  '/system/message-center/messages': typeof AuthenticatedSystemMessageCenterMessagesRoute
+  '/system/message-center/notices': typeof AuthenticatedSystemMessageCenterNoticesRoute
+  '/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
+  '/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/system/message-center/mail/accounts': typeof AuthenticatedSystemMessageCenterMailAccountsRoute
+  '/system/message-center/mail/logs': typeof AuthenticatedSystemMessageCenterMailLogsRoute
+  '/system/message-center/mail/templates': typeof AuthenticatedSystemMessageCenterMailTemplatesRoute
+  '/system/message-center/site-messages/list': typeof AuthenticatedSystemMessageCenterSiteMessagesListRoute
+  '/system/message-center/site-messages/templates': typeof AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute
+  '/system/message-center/sms/channels': typeof AuthenticatedSystemMessageCenterSmsChannelsRoute
+  '/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
+  '/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
   '/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
@@ -376,10 +528,14 @@ export interface FileRoutesByTo {
   '/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/logs/login': typeof AuthenticatedLogsLoginRoute
+  '/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/system/dictionaries': typeof AuthenticatedSystemDictionariesRoute
+  '/system/menus': typeof AuthenticatedSystemMenusRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
   '/system/roles': typeof AuthenticatedSystemRolesRoute
   '/system/users': typeof AuthenticatedSystemUsersRoute
@@ -392,10 +548,25 @@ export interface FileRoutesByTo {
   '/system': typeof AuthenticatedSystemIndexRoute
   '/tenants': typeof AuthenticatedTenantsIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
+  '/infra/files/channels': typeof AuthenticatedInfraFilesChannelsRoute
+  '/infra/files/config': typeof AuthenticatedInfraFilesConfigRoute
+  '/infra/files/list': typeof AuthenticatedInfraFilesListRoute
+  '/system/message-center/messages': typeof AuthenticatedSystemMessageCenterMessagesRoute
+  '/system/message-center/notices': typeof AuthenticatedSystemMessageCenterNoticesRoute
+  '/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
+  '/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/system/message-center/mail/accounts': typeof AuthenticatedSystemMessageCenterMailAccountsRoute
+  '/system/message-center/mail/logs': typeof AuthenticatedSystemMessageCenterMailLogsRoute
+  '/system/message-center/mail/templates': typeof AuthenticatedSystemMessageCenterMailTemplatesRoute
+  '/system/message-center/site-messages/list': typeof AuthenticatedSystemMessageCenterSiteMessagesListRoute
+  '/system/message-center/site-messages/templates': typeof AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute
+  '/system/message-center/sms/channels': typeof AuthenticatedSystemMessageCenterSmsChannelsRoute
+  '/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
+  '/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
   '/system/social/clients': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
@@ -424,10 +595,14 @@ export interface FileRoutesById {
   '/_authenticated/gateway/providers': typeof AuthenticatedGatewayProvidersRoute
   '/_authenticated/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
+  '/_authenticated/infra/settings': typeof AuthenticatedInfraSettingsRoute
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
+  '/_authenticated/logs/login': typeof AuthenticatedLogsLoginRoute
+  '/_authenticated/logs/operation': typeof AuthenticatedLogsOperationRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
   '/_authenticated/system/departments': typeof AuthenticatedSystemDepartmentsRoute
+  '/_authenticated/system/dictionaries': typeof AuthenticatedSystemDictionariesRoute
+  '/_authenticated/system/menus': typeof AuthenticatedSystemMenusRoute
   '/_authenticated/system/posts': typeof AuthenticatedSystemPostsRoute
   '/_authenticated/system/roles': typeof AuthenticatedSystemRolesRoute
   '/_authenticated/system/users': typeof AuthenticatedSystemUsersRoute
@@ -440,10 +615,25 @@ export interface FileRoutesById {
   '/_authenticated/system/': typeof AuthenticatedSystemIndexRoute
   '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/_authenticated/infra/files/channels': typeof AuthenticatedInfraFilesChannelsRoute
+  '/_authenticated/infra/files/config': typeof AuthenticatedInfraFilesConfigRoute
+  '/_authenticated/infra/files/list': typeof AuthenticatedInfraFilesListRoute
+  '/_authenticated/system/message-center/messages': typeof AuthenticatedSystemMessageCenterMessagesRoute
+  '/_authenticated/system/message-center/notices': typeof AuthenticatedSystemMessageCenterNoticesRoute
+  '/_authenticated/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
+  '/_authenticated/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/_authenticated/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/_authenticated/system/message-center/mail/accounts': typeof AuthenticatedSystemMessageCenterMailAccountsRoute
+  '/_authenticated/system/message-center/mail/logs': typeof AuthenticatedSystemMessageCenterMailLogsRoute
+  '/_authenticated/system/message-center/mail/templates': typeof AuthenticatedSystemMessageCenterMailTemplatesRoute
+  '/_authenticated/system/message-center/site-messages/list': typeof AuthenticatedSystemMessageCenterSiteMessagesListRoute
+  '/_authenticated/system/message-center/site-messages/templates': typeof AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute
+  '/_authenticated/system/message-center/sms/channels': typeof AuthenticatedSystemMessageCenterSmsChannelsRoute
+  '/_authenticated/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
+  '/_authenticated/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/_authenticated/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
   '/_authenticated/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
@@ -472,10 +662,14 @@ export interface FileRouteTypes {
     | '/gateway/providers'
     | '/gateway/usage'
     | '/infra/$'
+    | '/infra/settings'
     | '/integrations/$'
-    | '/logs/$'
+    | '/logs/login'
+    | '/logs/operation'
     | '/system/$'
     | '/system/departments'
+    | '/system/dictionaries'
+    | '/system/menus'
     | '/system/posts'
     | '/system/roles'
     | '/system/users'
@@ -488,10 +682,25 @@ export interface FileRouteTypes {
     | '/system/'
     | '/tenants/'
     | '/workspaces/'
+    | '/infra/files/channels'
+    | '/infra/files/config'
+    | '/infra/files/list'
+    | '/system/message-center/messages'
+    | '/system/message-center/notices'
+    | '/system/oauth2/clients'
+    | '/system/oauth2/tokens'
     | '/system/social/users'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId/'
+    | '/system/message-center/mail/accounts'
+    | '/system/message-center/mail/logs'
+    | '/system/message-center/mail/templates'
+    | '/system/message-center/site-messages/list'
+    | '/system/message-center/site-messages/templates'
+    | '/system/message-center/sms/channels'
+    | '/system/message-center/sms/logs'
+    | '/system/message-center/sms/templates'
     | '/system/social/clients/$connectionId'
     | '/system/social/clients/'
   fileRoutesByTo: FileRoutesByTo
@@ -517,10 +726,14 @@ export interface FileRouteTypes {
     | '/gateway/providers'
     | '/gateway/usage'
     | '/infra/$'
+    | '/infra/settings'
     | '/integrations/$'
-    | '/logs/$'
+    | '/logs/login'
+    | '/logs/operation'
     | '/system/$'
     | '/system/departments'
+    | '/system/dictionaries'
+    | '/system/menus'
     | '/system/posts'
     | '/system/roles'
     | '/system/users'
@@ -533,10 +746,25 @@ export interface FileRouteTypes {
     | '/system'
     | '/tenants'
     | '/workspaces'
+    | '/infra/files/channels'
+    | '/infra/files/config'
+    | '/infra/files/list'
+    | '/system/message-center/messages'
+    | '/system/message-center/notices'
+    | '/system/oauth2/clients'
+    | '/system/oauth2/tokens'
     | '/system/social/users'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId'
+    | '/system/message-center/mail/accounts'
+    | '/system/message-center/mail/logs'
+    | '/system/message-center/mail/templates'
+    | '/system/message-center/site-messages/list'
+    | '/system/message-center/site-messages/templates'
+    | '/system/message-center/sms/channels'
+    | '/system/message-center/sms/logs'
+    | '/system/message-center/sms/templates'
     | '/system/social/clients/$connectionId'
     | '/system/social/clients'
   id:
@@ -564,10 +792,14 @@ export interface FileRouteTypes {
     | '/_authenticated/gateway/providers'
     | '/_authenticated/gateway/usage'
     | '/_authenticated/infra/$'
+    | '/_authenticated/infra/settings'
     | '/_authenticated/integrations/$'
-    | '/_authenticated/logs/$'
+    | '/_authenticated/logs/login'
+    | '/_authenticated/logs/operation'
     | '/_authenticated/system/$'
     | '/_authenticated/system/departments'
+    | '/_authenticated/system/dictionaries'
+    | '/_authenticated/system/menus'
     | '/_authenticated/system/posts'
     | '/_authenticated/system/roles'
     | '/_authenticated/system/users'
@@ -580,10 +812,25 @@ export interface FileRouteTypes {
     | '/_authenticated/system/'
     | '/_authenticated/tenants/'
     | '/_authenticated/workspaces/'
+    | '/_authenticated/infra/files/channels'
+    | '/_authenticated/infra/files/config'
+    | '/_authenticated/infra/files/list'
+    | '/_authenticated/system/message-center/messages'
+    | '/_authenticated/system/message-center/notices'
+    | '/_authenticated/system/oauth2/clients'
+    | '/_authenticated/system/oauth2/tokens'
     | '/_authenticated/system/social/users'
     | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/workspaces/$workspaceId/members'
     | '/_authenticated/w/$workspaceId/'
+    | '/_authenticated/system/message-center/mail/accounts'
+    | '/_authenticated/system/message-center/mail/logs'
+    | '/_authenticated/system/message-center/mail/templates'
+    | '/_authenticated/system/message-center/site-messages/list'
+    | '/_authenticated/system/message-center/site-messages/templates'
+    | '/_authenticated/system/message-center/sms/channels'
+    | '/_authenticated/system/message-center/sms/logs'
+    | '/_authenticated/system/message-center/sms/templates'
     | '/_authenticated/system/social/clients/$connectionId'
     | '/_authenticated/system/social/clients/'
   fileRoutesById: FileRoutesById
@@ -793,6 +1040,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemPostsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/system/menus': {
+      id: '/_authenticated/system/menus'
+      path: '/system/menus'
+      fullPath: '/system/menus'
+      preLoaderRoute: typeof AuthenticatedSystemMenusRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/dictionaries': {
+      id: '/_authenticated/system/dictionaries'
+      path: '/system/dictionaries'
+      fullPath: '/system/dictionaries'
+      preLoaderRoute: typeof AuthenticatedSystemDictionariesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/system/departments': {
       id: '/_authenticated/system/departments'
       path: '/system/departments'
@@ -807,11 +1068,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSplatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/logs/$': {
-      id: '/_authenticated/logs/$'
-      path: '/logs/$'
-      fullPath: '/logs/$'
-      preLoaderRoute: typeof AuthenticatedLogsSplatRouteImport
+    '/_authenticated/logs/operation': {
+      id: '/_authenticated/logs/operation'
+      path: '/logs/operation'
+      fullPath: '/logs/operation'
+      preLoaderRoute: typeof AuthenticatedLogsOperationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/logs/login': {
+      id: '/_authenticated/logs/login'
+      path: '/logs/login'
+      fullPath: '/logs/login'
+      preLoaderRoute: typeof AuthenticatedLogsLoginRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/integrations/$': {
@@ -819,6 +1087,13 @@ declare module '@tanstack/react-router' {
       path: '/integrations/$'
       fullPath: '/integrations/$'
       preLoaderRoute: typeof AuthenticatedIntegrationsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/infra/settings': {
+      id: '/_authenticated/infra/settings'
+      path: '/infra/settings'
+      fullPath: '/infra/settings'
+      preLoaderRoute: typeof AuthenticatedInfraSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/infra/$': {
@@ -905,6 +1180,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSocialUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/system/oauth2/tokens': {
+      id: '/_authenticated/system/oauth2/tokens'
+      path: '/system/oauth2/tokens'
+      fullPath: '/system/oauth2/tokens'
+      preLoaderRoute: typeof AuthenticatedSystemOauth2TokensRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/oauth2/clients': {
+      id: '/_authenticated/system/oauth2/clients'
+      path: '/system/oauth2/clients'
+      fullPath: '/system/oauth2/clients'
+      preLoaderRoute: typeof AuthenticatedSystemOauth2ClientsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/notices': {
+      id: '/_authenticated/system/message-center/notices'
+      path: '/system/message-center/notices'
+      fullPath: '/system/message-center/notices'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterNoticesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/messages': {
+      id: '/_authenticated/system/message-center/messages'
+      path: '/system/message-center/messages'
+      fullPath: '/system/message-center/messages'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterMessagesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/infra/files/list': {
+      id: '/_authenticated/infra/files/list'
+      path: '/infra/files/list'
+      fullPath: '/infra/files/list'
+      preLoaderRoute: typeof AuthenticatedInfraFilesListRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/infra/files/config': {
+      id: '/_authenticated/infra/files/config'
+      path: '/infra/files/config'
+      fullPath: '/infra/files/config'
+      preLoaderRoute: typeof AuthenticatedInfraFilesConfigRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/infra/files/channels': {
+      id: '/_authenticated/infra/files/channels'
+      path: '/infra/files/channels'
+      fullPath: '/infra/files/channels'
+      preLoaderRoute: typeof AuthenticatedInfraFilesChannelsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/system/social/clients/': {
       id: '/_authenticated/system/social/clients/'
       path: '/system/social/clients'
@@ -917,6 +1241,62 @@ declare module '@tanstack/react-router' {
       path: '/system/social/clients/$connectionId'
       fullPath: '/system/social/clients/$connectionId'
       preLoaderRoute: typeof AuthenticatedSystemSocialClientsConnectionIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/sms/templates': {
+      id: '/_authenticated/system/message-center/sms/templates'
+      path: '/system/message-center/sms/templates'
+      fullPath: '/system/message-center/sms/templates'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterSmsTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/sms/logs': {
+      id: '/_authenticated/system/message-center/sms/logs'
+      path: '/system/message-center/sms/logs'
+      fullPath: '/system/message-center/sms/logs'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterSmsLogsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/sms/channels': {
+      id: '/_authenticated/system/message-center/sms/channels'
+      path: '/system/message-center/sms/channels'
+      fullPath: '/system/message-center/sms/channels'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterSmsChannelsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/site-messages/templates': {
+      id: '/_authenticated/system/message-center/site-messages/templates'
+      path: '/system/message-center/site-messages/templates'
+      fullPath: '/system/message-center/site-messages/templates'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterSiteMessagesTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/site-messages/list': {
+      id: '/_authenticated/system/message-center/site-messages/list'
+      path: '/system/message-center/site-messages/list'
+      fullPath: '/system/message-center/site-messages/list'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterSiteMessagesListRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/mail/templates': {
+      id: '/_authenticated/system/message-center/mail/templates'
+      path: '/system/message-center/mail/templates'
+      fullPath: '/system/message-center/mail/templates'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterMailTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/mail/logs': {
+      id: '/_authenticated/system/message-center/mail/logs'
+      path: '/system/message-center/mail/logs'
+      fullPath: '/system/message-center/mail/logs'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterMailLogsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/message-center/mail/accounts': {
+      id: '/_authenticated/system/message-center/mail/accounts'
+      path: '/system/message-center/mail/accounts'
+      fullPath: '/system/message-center/mail/accounts'
+      preLoaderRoute: typeof AuthenticatedSystemMessageCenterMailAccountsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
   }
@@ -951,10 +1331,14 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedGatewayProvidersRoute: typeof AuthenticatedGatewayProvidersRoute
   AuthenticatedGatewayUsageRoute: typeof AuthenticatedGatewayUsageRoute
   AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
+  AuthenticatedInfraSettingsRoute: typeof AuthenticatedInfraSettingsRoute
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
-  AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
+  AuthenticatedLogsLoginRoute: typeof AuthenticatedLogsLoginRoute
+  AuthenticatedLogsOperationRoute: typeof AuthenticatedLogsOperationRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
   AuthenticatedSystemDepartmentsRoute: typeof AuthenticatedSystemDepartmentsRoute
+  AuthenticatedSystemDictionariesRoute: typeof AuthenticatedSystemDictionariesRoute
+  AuthenticatedSystemMenusRoute: typeof AuthenticatedSystemMenusRoute
   AuthenticatedSystemPostsRoute: typeof AuthenticatedSystemPostsRoute
   AuthenticatedSystemRolesRoute: typeof AuthenticatedSystemRolesRoute
   AuthenticatedSystemUsersRoute: typeof AuthenticatedSystemUsersRoute
@@ -967,8 +1351,23 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemIndexRoute: typeof AuthenticatedSystemIndexRoute
   AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
+  AuthenticatedInfraFilesChannelsRoute: typeof AuthenticatedInfraFilesChannelsRoute
+  AuthenticatedInfraFilesConfigRoute: typeof AuthenticatedInfraFilesConfigRoute
+  AuthenticatedInfraFilesListRoute: typeof AuthenticatedInfraFilesListRoute
+  AuthenticatedSystemMessageCenterMessagesRoute: typeof AuthenticatedSystemMessageCenterMessagesRoute
+  AuthenticatedSystemMessageCenterNoticesRoute: typeof AuthenticatedSystemMessageCenterNoticesRoute
+  AuthenticatedSystemOauth2ClientsRoute: typeof AuthenticatedSystemOauth2ClientsRoute
+  AuthenticatedSystemOauth2TokensRoute: typeof AuthenticatedSystemOauth2TokensRoute
   AuthenticatedSystemSocialUsersRoute: typeof AuthenticatedSystemSocialUsersRoute
   AuthenticatedWorkspacesWorkspaceIdMembersRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
+  AuthenticatedSystemMessageCenterMailAccountsRoute: typeof AuthenticatedSystemMessageCenterMailAccountsRoute
+  AuthenticatedSystemMessageCenterMailLogsRoute: typeof AuthenticatedSystemMessageCenterMailLogsRoute
+  AuthenticatedSystemMessageCenterMailTemplatesRoute: typeof AuthenticatedSystemMessageCenterMailTemplatesRoute
+  AuthenticatedSystemMessageCenterSiteMessagesListRoute: typeof AuthenticatedSystemMessageCenterSiteMessagesListRoute
+  AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute: typeof AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute
+  AuthenticatedSystemMessageCenterSmsChannelsRoute: typeof AuthenticatedSystemMessageCenterSmsChannelsRoute
+  AuthenticatedSystemMessageCenterSmsLogsRoute: typeof AuthenticatedSystemMessageCenterSmsLogsRoute
+  AuthenticatedSystemMessageCenterSmsTemplatesRoute: typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   AuthenticatedSystemSocialClientsConnectionIdRoute: typeof AuthenticatedSystemSocialClientsConnectionIdRoute
   AuthenticatedSystemSocialClientsIndexRoute: typeof AuthenticatedSystemSocialClientsIndexRoute
 }
@@ -987,10 +1386,14 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGatewayProvidersRoute: AuthenticatedGatewayProvidersRoute,
   AuthenticatedGatewayUsageRoute: AuthenticatedGatewayUsageRoute,
   AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
+  AuthenticatedInfraSettingsRoute: AuthenticatedInfraSettingsRoute,
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
-  AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
+  AuthenticatedLogsLoginRoute: AuthenticatedLogsLoginRoute,
+  AuthenticatedLogsOperationRoute: AuthenticatedLogsOperationRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
   AuthenticatedSystemDepartmentsRoute: AuthenticatedSystemDepartmentsRoute,
+  AuthenticatedSystemDictionariesRoute: AuthenticatedSystemDictionariesRoute,
+  AuthenticatedSystemMenusRoute: AuthenticatedSystemMenusRoute,
   AuthenticatedSystemPostsRoute: AuthenticatedSystemPostsRoute,
   AuthenticatedSystemRolesRoute: AuthenticatedSystemRolesRoute,
   AuthenticatedSystemUsersRoute: AuthenticatedSystemUsersRoute,
@@ -1003,9 +1406,34 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemIndexRoute: AuthenticatedSystemIndexRoute,
   AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
+  AuthenticatedInfraFilesChannelsRoute: AuthenticatedInfraFilesChannelsRoute,
+  AuthenticatedInfraFilesConfigRoute: AuthenticatedInfraFilesConfigRoute,
+  AuthenticatedInfraFilesListRoute: AuthenticatedInfraFilesListRoute,
+  AuthenticatedSystemMessageCenterMessagesRoute:
+    AuthenticatedSystemMessageCenterMessagesRoute,
+  AuthenticatedSystemMessageCenterNoticesRoute:
+    AuthenticatedSystemMessageCenterNoticesRoute,
+  AuthenticatedSystemOauth2ClientsRoute: AuthenticatedSystemOauth2ClientsRoute,
+  AuthenticatedSystemOauth2TokensRoute: AuthenticatedSystemOauth2TokensRoute,
   AuthenticatedSystemSocialUsersRoute: AuthenticatedSystemSocialUsersRoute,
   AuthenticatedWorkspacesWorkspaceIdMembersRoute:
     AuthenticatedWorkspacesWorkspaceIdMembersRoute,
+  AuthenticatedSystemMessageCenterMailAccountsRoute:
+    AuthenticatedSystemMessageCenterMailAccountsRoute,
+  AuthenticatedSystemMessageCenterMailLogsRoute:
+    AuthenticatedSystemMessageCenterMailLogsRoute,
+  AuthenticatedSystemMessageCenterMailTemplatesRoute:
+    AuthenticatedSystemMessageCenterMailTemplatesRoute,
+  AuthenticatedSystemMessageCenterSiteMessagesListRoute:
+    AuthenticatedSystemMessageCenterSiteMessagesListRoute,
+  AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute:
+    AuthenticatedSystemMessageCenterSiteMessagesTemplatesRoute,
+  AuthenticatedSystemMessageCenterSmsChannelsRoute:
+    AuthenticatedSystemMessageCenterSmsChannelsRoute,
+  AuthenticatedSystemMessageCenterSmsLogsRoute:
+    AuthenticatedSystemMessageCenterSmsLogsRoute,
+  AuthenticatedSystemMessageCenterSmsTemplatesRoute:
+    AuthenticatedSystemMessageCenterSmsTemplatesRoute,
   AuthenticatedSystemSocialClientsConnectionIdRoute:
     AuthenticatedSystemSocialClientsConnectionIdRoute,
   AuthenticatedSystemSocialClientsIndexRoute:

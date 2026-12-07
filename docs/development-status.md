@@ -1,5 +1,24 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-07 前端 8 组功能实现（主线程自行完成）
+
+用户要求不再委托子智能体，本批 8 组前端模块由主线程自行实现与回归。
+
+| 组 | 功能点 | 开发实现 | 验证证据 |
+| --- | --- | --- | --- |
+| G1 | 菜单与按钮权限 `/system/menus` | 已完成 | 树表、类型驱动表单、环检测；`menus.test.ts` 6/6 |
+| G2 | 数据字典 `/system/dictionaries` + 系统参数 `/infra/settings` | 已完成 | 左类型右字典项；系统参数仅编辑 + 系统锁 + 敏感值脱敏；`configuration.test.ts` 5/5 |
+| G3 | 文件管理 `/infra/files/{channels,config,list}` | 已完成 | 存储渠道（密钥掩码 + 连通性测试）、上传配置、上传/下载/删除；`files.test.ts` 5/5 |
+| G4 | 登录日志 `/logs/login` + 操作日志 `/logs/operation` | 已完成 | 关键字/状态/方法/日期过滤、详情弹窗、方法/状态码着色；`logs.test.ts` 4/4 |
+| G5 | 通知公告/我的消息/站内信模板与记录 | 已完成 | 公告草稿/发布/撤回、站内信 `{{var}}` 变量提取与测试发送；`notices.test.ts` 4/4 |
+| G6 | 邮件账户/模板/发送记录 | 已完成 | SMTP 密码掩码、模板变量、测试发送、失败重发、日志详情；`mail.test.ts` 4/4 |
+| G7 | 短信渠道/模板/发送记录 | 已完成 | API Secret 掩码、模板变量、测试发送、发送/回执双状态；`sms.test.ts` 4/4 |
+| G8 | OAuth2 客户端/令牌 + `items` 样板模块 CRUD | 已完成 | OAuth2 Secret 掩码、回调 URI 校验、令牌状态与吊销；`items` 新增新建/编辑/删除/CSV 导入导出/模板下载与归档空间只读；`oauth2.test.ts` 5/5、`items.test.ts` 2/2 |
+
+全量验证（`apps/web`）：`prettier` 已格式化、`tsc -b --noEmit` 通过、`eslint` 92 个变更文件 **0 errors**（30 条 `react-refresh` 警告与仓库基线一致）、`vitest` **91/91**、`vite build` 通过并重新生成 `routeTree.gen.ts`。新增领域文件均 ≤ 450 行（`i18n.ts` 为既有合并入口文件）。
+
+未覆盖项：外部 SMTP/SMS/S3/OIDC 仍依赖真实凭据做端到端联调；浏览器 UI 冒烟未在本轮执行。
+
 ## 2026-12-07 身份目录与部署增量
 
 用户最新指令要求不再委托子智能体，本批实现、回归及部署由主线程自行完成，不标记为独立智能体验收。
@@ -32,12 +51,12 @@
 | W1.4 | React 前端模块化底座（manifest/OpenAPI 分模块生成/去 AgentScope/动态菜单/双切换器）+ 登录/个人中心/仪表盘 | 已审（W1.UX） | 已完成（含 F1 修复） | 通过（F1 修复待复验） | 真实 PG 17 + Redis 8 + FastAPI + Vite + Chromium 8/8 E2E + 滑块弹窗渲染通过；见 [W1 前端验收报告](verification/wave1-frontend-e2e-acceptance.md)（人工滑块拖动、真实 SMTP/SMS/TOTP/OIDC/S3 及 F1 补丁待复验） |
 | W2.1 | 租户管理全家桶（租户/生命周期/套餐/初始化模板/模块治理/用量） | 已完成 | 已完成（`aeca387`） | 待独立验收 | Wave 2；[W2.1 UX 契约](ux/w2-1-tenant-governance.md)；已落地 `/tenants/list`、`/tenants/plans`、`/tenants/templates`、`/tenants/modules` 与后端 G2/G3/G4/G6 及 OpenAPI，通过 `ruff` / `build` / `lint` / `vitest`（41/41）及实时 API 冒烟测试 |
 | W2.2 | Workspace 管理与空间成员/所有权转移界面 | 已完成 | 已完成（含 `F-W22-1~6` 修复） | 复验修复待终验 | Wave 2；G1–G8 落地，`test_workspaces.py` 7/7 + `vitest` 31/31；`F-W22-6` 已于 `1abf761` 修复，侧边栏入口已于 `5800325` 收口至左上角切换器；见 [首验](verification/w2-2-workspace-management-acceptance.md)、[复验](verification/w2-2-workspace-management-reacceptance.md)、[二轮复验](verification/w2-2-workspace-management-final-reacceptance.md) |
-| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 部分完成（users/roles/departments/posts 已完成，menus 待迁） | 待独立验收 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（G1–G8 契约与安全校验已补全，已落地 `/system/{users,roles,departments,posts}`，通过 `ruff` / `pytest` 86/86 / `build` / `lint` / `vitest` 46/46） |
-| W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 待开始 | 待开始 | 待开始 | Wave 3 |
-| W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 待开始 | 待开始 | 待开始 | Wave 3 |
-| W3.3 | `items` 空间级样板模块前端页面（`/w/$workspaceId/items` CRUD + 导入导出） | 待开始 | 待开始 | 待开始 | Wave 3 |
-| W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 待开始 | 待开始 | 待开始 | Wave 4 |
-| W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 待开始 | 部分完成（企业 OIDC SSO 已打通） | 企业 OIDC 已完成本地 Keycloak 端到端联调 | Wave 4；已在 `/auth/login` 与后端打通 Keycloak 26 真实 OIDC PKCE 握手与 `enterprise_ticket` 兑换；OAuth2 客户端/社交登录/二维码登录待迁 |
+| W2.3 | RBAC 与组织架构（用户/角色含菜单与数据权限/菜单/部门/岗位） | 已完成 | 已完成 | 待独立验收 | Wave 2；[W2.3 UX 契约](ux/w2-3-rbac-org.md)（G1–G8 契约与安全校验已补全，已落地 `/system/{users,roles,departments,posts,menus}`；`menus` 于 2026-12-07 由主线程补齐，`menus.test.ts` 6/6） |
+| W3.1 | 系统基础配置（字典类型与字典项/系统参数/文件管理与存储渠道） | 已完成 | 已完成 | 待独立验收 | Wave 3；2026-12-07 落地 `/system/dictionaries`、`/infra/settings`、`/infra/files/{channels,config,list}`；系统参数按后端实际仅提供编辑（无创建/删除），系统内置项锁定类型/分组，敏感值脱敏 |
+| W3.2 | 公告管理、站内信模板与个人消息中心、登录/操作审计日志 | 已完成 | 已完成 | 待独立验收 | Wave 3；2026-12-07 落地 `/system/message-center/{notices,messages,site-messages/*}` 与 `/logs/{login,operation}` |
+| W3.3 | `items` 空间级样板模块前端页面（`/w/$workspaceId/items` CRUD + 导入导出） | 已完成 | 已完成 | 待独立验收 | Wave 3；2026-12-07 补齐新建/编辑/删除/CSV 导入/导出/模板下载；归档空间或缺少 `business:item:{create,update,delete}` 时禁用写操作 |
+| W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 已完成 | 已完成 | 待独立验收 | Wave 4；2026-12-07 落地 `/system/message-center/{mail,sms}/{accounts|channels,templates,logs}`；SMTP 密码与 SMS API Secret 均掩码回显，支持测试发送与失败重发 |
+| W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 已完成 | 部分完成（企业 OIDC + OAuth2 客户端/令牌已打通；社交登录/二维码登录待迁） | 企业 OIDC 已完成本地 Keycloak 端到端联调 | Wave 4；已在 `/auth/login` 与后端打通 Keycloak 26 真实 OIDC PKCE 握手与 `enterprise_ticket` 兑换；2026-12-07 落地 `/system/oauth2/{clients,tokens}` |
 | W4.3 | 代码生成器前端界面打通 | 待开始 | 待开始 | 待开始 | Wave 4 |
 | MG-1 | 模型网关 DDD 模块迁入（`RaykieLee/magpie-python-gateway`：独立部署 + 双模式代理 + PG 17 RLS + Redis 8 + 6 前端页） | 已达成一致（`/grill-me`） | 已完成 | 待独立验收 | 架构方案见 [gateway-migration-design.md](architecture/gateway-migration-design.md)；后端 `apps/api/app/modules/gateway/` 支持 `GATEWAY_MODE=proxy\|embedded` 与独立 `:8010` 启动，前端落地 `/gateway/{providers,groups,keys,usage,masking,alerts}` 并复用平台 `MailAccount` 告警，通过 `ruff` / `pytest` / `build` / `lint`（0 errors） / `vitest`（46/46）及 10 步实机联调 |
 
