@@ -67,6 +67,8 @@ export type ListUsersQuery = {
   page_size?: number
   keyword?: string
   department_id?: string
+  connection_id?: string
+  include_inactive_memberships?: boolean
   is_active?: boolean
 }
 

@@ -1,6 +1,6 @@
 import uuid
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import jwt
 import pyotp
@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session, delete, select
 
-from app.api.routes import login as login_route
 from app.api.routes.login import get_login_captcha_key
 from app.core import security
 from app.core.cache import redis_cache
@@ -32,6 +31,7 @@ from app.models import (
     UserRole,
     UserSession,
 )
+from app.platform.infra import identity_router
 from app.platform.tenant_uow import PlatformTenantUnitOfWork
 from app.utils import generate_password_reset_token
 from tests.utils.user import user_authentication_headers
@@ -471,7 +471,7 @@ def test_login_token_and_session_share_tenant(
     db.commit()
 
 
-def test_enterprise_oidc_maps_local_user_role_and_active_status(
+def test_legacy_oidc_requires_binding_and_does_not_import_privileged_roles(
     client: TestClient,
     db: Session,
     monkeypatch,
@@ -518,17 +518,25 @@ def test_enterprise_oidc_maps_local_user_role_and_active_status(
     )
     monkeypatch.setattr(settings, "ENTERPRISE_OIDC_ROLE_SYNC_MODE", "replace")
     monkeypatch.setattr(settings, "ENTERPRISE_OIDC_SYNC_ACTIVE_STATUS", True)
-    monkeypatch.setattr(login_route, "get_oidc_provider_metadata", lambda: metadata)
-    monkeypatch.setattr(
-        login_route,
-        "exchange_authorization_code",
-        lambda *, metadata, code, code_verifier: "test-id-token",
-    )
-    monkeypatch.setattr(
-        login_route,
-        "validate_identity_token",
-        lambda *, id_token, metadata, expected_nonce: claims,
-    )
+    class MockOIDCClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def authorization_url(self, **kwargs):
+            return metadata["authorization_endpoint"] + "?" + urlencode({
+                "state": kwargs["state"], "nonce": kwargs["nonce"],
+                "code_challenge_method": "S256",
+            })
+
+        async def exchange_code(self, **kwargs):
+            return {}, dict(claims)
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(identity_router, "OIDCClient", MockOIDCClient)
+    db.add(EnterpriseOidcIdentity(issuer=metadata["issuer"], subject="enterprise-user-1", user_id=first_user.id))
+    db.commit()
 
     try:
         status = client.get(f"{settings.API_V1_STR}/login/enterprise-oidc/status")
@@ -584,7 +592,7 @@ def test_enterprise_oidc_maps_local_user_role_and_active_status(
                 .join(UserRole, UserRole.role_id == Role.id)
                 .where(UserRole.user_id == first_user.id)
             ).all()
-        assert assigned_roles == ["admin"]
+        assert "admin" not in assigned_roles
         assert db.exec(
             select(EnterpriseOidcIdentity).where(
                 EnterpriseOidcIdentity.user_id == first_user.id
@@ -606,10 +614,12 @@ def test_enterprise_oidc_maps_local_user_role_and_active_status(
         disabled_callback = client.get(
             f"{settings.API_V1_STR}/login/enterprise-oidc/callback",
             params={"code": "provider-code", "state": disabled_query["state"][0]},
+            follow_redirects=False,
         )
-        assert disabled_callback.status_code == 403
+        assert disabled_callback.status_code == 302
+        assert "oidc_error=AUTH_ENTERPRISE_OIDC_USER_INVALID" in disabled_callback.headers["location"]
         db.refresh(disabled_user)
-        assert disabled_user.is_active is False
+        assert disabled_user.is_active is True
         failure_logs = client.get(
             f"{settings.API_V1_STR}/logs/login",
             headers=superuser_token_headers,

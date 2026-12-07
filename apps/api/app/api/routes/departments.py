@@ -231,6 +231,19 @@ def update_department(
         tenant_id=tenant_context.tenant_id,
         department_id=department_id,
     )
+    from app.platform.application.directory_ownership import (
+        ensure_directory_fields_writable,
+        record_directory_local_state,
+    )
+
+    ensure_directory_fields_writable(
+        session, tenant_context.tenant_id, "department", department_id,
+        department_in.model_dump(exclude_unset=True), department.model_dump(),
+    )
+    record_directory_local_state(
+        session, tenant_context.tenant_id, "department", department_id,
+        department_in.model_dump(exclude_unset=True),
+    )
     if department_in.parent_id == department_id:
         raise HTTPException(
             status_code=400, detail="Department cannot be its own parent"
@@ -291,6 +304,13 @@ def delete_department(
         session=session,
         tenant_id=tenant_context.tenant_id,
         department_id=department_id,
+    )
+    from app.platform.application.directory_ownership import (
+        ensure_directory_object_not_managed,
+    )
+
+    ensure_directory_object_not_managed(
+        session, tenant_context.tenant_id, "department", department_id,
     )
 
     child_department = session.exec(

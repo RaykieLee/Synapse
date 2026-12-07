@@ -17,6 +17,7 @@ export type UsersSearchParams = {
   keyword?: string
   status?: StatusFilter
   department_id?: string
+  connection_id?: string
   page?: number
   page_size?: RbacPageSize
 }
@@ -25,6 +26,9 @@ export function parseUsersSearch(
   search: Record<string, unknown>,
 ): UsersSearchParams {
   const result: UsersSearchParams = {}
+  if (typeof search.connection_id === 'string' && search.connection_id.trim()) {
+    result.connection_id = search.connection_id.trim()
+  }
   if (typeof search.keyword === 'string' && search.keyword.trim()) {
     result.keyword = search.keyword.trim()
   }
@@ -71,6 +75,7 @@ export function mergeUsersSearch(
     sizeVal && (sizeVal === 10 || sizeVal === 50) ? sizeVal : undefined
 
   return {
+    ...(('connection_id' in next ? next.connection_id : prev.connection_id) ? { connection_id: 'connection_id' in next ? next.connection_id : prev.connection_id } : {}),
     ...(keyword ? { keyword } : {}),
     ...(status ? { status } : {}),
     ...(department_id ? { department_id } : {}),

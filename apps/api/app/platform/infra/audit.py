@@ -20,6 +20,7 @@ from app.platform.tenant_uow import activate_platform_tenant_scope
 SENSITIVE_PATH_PARTS = (
     "/login/access-token",
     "/login/enterprise-oidc/exchange",
+    "/login/oidc/exchange",
     "/password-recovery",
     "/reset-password",
     "/system/captcha/",

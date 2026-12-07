@@ -10,7 +10,6 @@ import uuid
 from datetime import timedelta
 from io import BytesIO
 from typing import Annotated, Any
-from urllib.parse import urlencode
 
 import jwt
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -20,7 +19,7 @@ from jwt.exceptions import InvalidTokenError
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import delete, select
+from sqlmodel import select
 
 from app import crud
 from app.api.deps import (
@@ -34,17 +33,6 @@ from app.core import security
 from app.core.cache import CacheNamespace, redis_cache
 from app.core.clock import get_datetime_utc
 from app.core.config import settings
-from app.core.enterprise_oidc import (
-    OIDC_PROVIDER,
-    build_pkce_challenge,
-    exchange_authorization_code,
-    external_identity_is_active,
-    generate_oidc_value,
-    get_oidc_provider_metadata,
-    hash_oidc_value,
-    role_codes_from_claims,
-    validate_identity_token,
-)
 from app.core.mfa import consume_recovery_code, decrypt_totp_secret, verify_totp_code
 from app.core.tenancy import DEFAULT_TENANT_CODE, get_active_tenant_membership
 from app.models import (
@@ -56,12 +44,8 @@ from app.models import (
     TokenPayload,
 )
 from app.platform.bootstrap_rbac import provision_tenant_roles
-from app.platform.core.authorization_models import Role, UserRole
 from app.platform.core.configuration_models import SystemSetting
 from app.platform.core.identity_models import (
-    EnterpriseOidcAuthorizationState,
-    EnterpriseOidcIdentity,
-    EnterpriseOidcLoginTicket,
     EnterpriseOidcStatus,
     EnterpriseOidcTicketExchange,
     LoginConfig,
@@ -1059,16 +1043,6 @@ def login_with_sms_code(
     return token
 
 
-OIDC_ERROR_CODE_BY_DETAIL = {
-    "Enterprise OIDC is disabled": "AUTH_ENTERPRISE_OIDC_DISABLED",
-    "Enterprise OIDC is not configured": "AUTH_ENTERPRISE_OIDC_NOT_CONFIGURED",
-    "Enterprise OIDC state is invalid or expired": "AUTH_ENTERPRISE_OIDC_STATE_INVALID",
-    "Enterprise OIDC login ticket is invalid or expired": "AUTH_ENTERPRISE_OIDC_TICKET_INVALID",
-    "Enterprise OIDC identity is not linked to an active local user": "AUTH_ENTERPRISE_OIDC_USER_INVALID",
-    "Enterprise OIDC identity token is invalid": "AUTH_ENTERPRISE_OIDC_TOKEN_INVALID",
-}
-
-
 def is_enterprise_oidc_enabled() -> bool:
     configured = all(
         (
@@ -1079,17 +1053,6 @@ def is_enterprise_oidc_enabled() -> bool:
         )
     )
     return bool(settings.ENTERPRISE_OIDC_ENABLED and configured)
-
-
-def _oidc_frontend_login_url() -> str:
-    return (
-        settings.ENTERPRISE_OIDC_FRONTEND_LOGIN_URL
-        or f"{settings.FRONTEND_HOST.rstrip('/')}/auth/login"
-    )
-
-
-def _browser_wants_html(request: Request) -> bool:
-    return "text/html" in request.headers.get("accept", "").lower()
 
 
 @router.get("/login/config", response_model=LoginConfig)
@@ -1260,134 +1223,6 @@ def register_tenant(
         tenant_id=tenant.id,
     )
     return token
-
-
-def consume_enterprise_oidc_state(
-    *, session: SessionDep, state_value: str
-) -> EnterpriseOidcAuthorizationState:
-    state = session.exec(
-        select(EnterpriseOidcAuthorizationState).where(
-            EnterpriseOidcAuthorizationState.state_hash == hash_oidc_value(state_value)
-        )
-    ).first()
-    now = get_datetime_utc()
-    if not state or state.consumed_at or state.expires_at <= now:
-        raise HTTPException(
-            status_code=400, detail="Enterprise OIDC state is invalid or expired"
-        )
-    state.consumed_at = now
-    session.add(state)
-    session.commit()
-    return state
-
-
-def resolve_enterprise_oidc_user(
-    *, session: SessionDep, claims: dict[str, Any]
-) -> User:
-    subject = claims.get("sub")
-    email = claims.get("email")
-    if (
-        not isinstance(subject, str)
-        or not subject
-        or not isinstance(email, str)
-        or not email
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-    if (
-        settings.ENTERPRISE_OIDC_REQUIRE_VERIFIED_EMAIL
-        and claims.get("email_verified") is not True
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-
-    identity = session.exec(
-        select(EnterpriseOidcIdentity).where(
-            EnterpriseOidcIdentity.provider == OIDC_PROVIDER,
-            EnterpriseOidcIdentity.subject == subject,
-        )
-    ).first()
-    user = (
-        session.get(User, identity.user_id)
-        if identity
-        else crud.get_user_by_email(session=session, email=email.strip().lower())
-    )
-    if not user:
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-
-    tenant_membership = get_active_tenant_membership(
-        session=session,
-        user_id=user.id,
-    )
-    if tenant_membership is None:
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-    _, tenant = tenant_membership
-    activate_platform_tenant_scope(session, tenant.id)
-
-    role_codes = role_codes_from_claims(claims)
-    roles: list[Role] = []
-    if settings.ENTERPRISE_OIDC_ROLE_SYNC_MODE == "replace" and not user.is_superuser:
-        if role_codes:
-            roles = session.exec(
-                select(Role).where(
-                    Role.tenant_id == tenant.id,
-                    Role.code.in_(role_codes),
-                )
-            ).all()
-            if len(roles) != len(role_codes):
-                raise HTTPException(
-                    status_code=503, detail="Enterprise OIDC is not configured"
-                )
-        session.exec(
-            delete(UserRole).where(
-                UserRole.user_id == user.id,
-                UserRole.tenant_id == tenant.id,
-            )
-        )
-        for role in roles:
-            session.add(
-                UserRole(
-                    user_id=user.id,
-                    role_id=role.id,
-                    tenant_id=tenant.id,
-                )
-            )
-        redis_cache.bump_namespace(CacheNamespace.RBAC)
-
-    if settings.ENTERPRISE_OIDC_SYNC_ACTIVE_STATUS:
-        external_active = external_identity_is_active(claims)
-        if user.is_active != external_active:
-            user.is_active = external_active
-            user.updated_at = get_datetime_utc()
-            if not external_active:
-                crud.revoke_user_sessions(session=session, user_id=user.id)
-            session.add(user)
-
-    if not identity:
-        session.add(
-            EnterpriseOidcIdentity(
-                provider=OIDC_PROVIDER,
-                subject=subject,
-                user_id=user.id,
-            )
-        )
-    session.commit()
-    if not user.is_active:
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-    return user
 
 
 @router.get("/login/captcha", response_model=LoginCaptchaChallenge)
@@ -1679,132 +1514,25 @@ def login_access_token(
 
 @router.get("/login/enterprise-oidc/status", response_model=EnterpriseOidcStatus)
 def read_enterprise_oidc_status() -> EnterpriseOidcStatus:
-    enabled = is_enterprise_oidc_enabled()
-    return EnterpriseOidcStatus(
-        enabled=enabled,
-        login_url=f"{settings.API_V1_STR}/login/enterprise-oidc" if enabled else None,
-    )
+    from app.platform.infra.identity_router import legacy_enterprise_oidc_status
+
+    return legacy_enterprise_oidc_status()
 
 
 @router.get("/login/enterprise-oidc", response_model=None)
-def start_enterprise_oidc_login(
-    session: SessionDep,
-) -> RedirectResponse:
-    metadata = get_oidc_provider_metadata()
-    state_value = generate_oidc_value()
-    code_verifier = generate_oidc_value()
-    nonce = generate_oidc_value()
-    session.add(
-        EnterpriseOidcAuthorizationState(
-            state_hash=hash_oidc_value(state_value),
-            code_verifier=code_verifier,
-            nonce=nonce,
-            expires_at=get_datetime_utc()
-            + timedelta(seconds=settings.ENTERPRISE_OIDC_STATE_TTL_SECONDS),
-        )
-    )
-    session.commit()
-    query = urlencode(
-        {
-            "client_id": settings.ENTERPRISE_OIDC_CLIENT_ID,
-            "code_challenge": build_pkce_challenge(code_verifier),
-            "code_challenge_method": "S256",
-            "nonce": nonce,
-            "redirect_uri": settings.ENTERPRISE_OIDC_REDIRECT_URI,
-            "response_type": "code",
-            "scope": settings.ENTERPRISE_OIDC_SCOPES,
-            "state": state_value,
-        }
-    )
-    return RedirectResponse(
-        url=f"{metadata['authorization_endpoint']}?{query}", status_code=302
-    )
+async def start_enterprise_oidc_login(request: Request, session: SessionDep) -> RedirectResponse:
+    from app.platform.infra.identity_router import legacy_start_enterprise_oidc_login
 
-
-def _redirect_oidc_error_to_frontend(detail: str) -> RedirectResponse:
-    frontend_login_url = _oidc_frontend_login_url()
-    error_code = OIDC_ERROR_CODE_BY_DETAIL.get(detail, "AUTH_ENTERPRISE_OIDC_TOKEN_INVALID")
-    separator = "&" if "?" in frontend_login_url else "?"
-    return RedirectResponse(
-        url=f"{frontend_login_url}{separator}{urlencode({'oidc_error': error_code})}",
-        status_code=302,
-    )
+    return await legacy_start_enterprise_oidc_login(request, session)
 
 
 @router.get("/login/enterprise-oidc/callback", response_model=None)
-def complete_enterprise_oidc_login(
-    request: Request,
-    session: SessionDep,
-    code: str | None = None,
-    error: str | None = None,
-    state: str | None = None,
+async def complete_enterprise_oidc_login(
+    request: Request, session: SessionDep
 ) -> RedirectResponse:
-    if not state:
-        create_login_log(
-            session=session,
-            request=request,
-            email="enterprise-oidc",
-            status="fail",
-            failure_reason="Enterprise OIDC state is invalid or expired",
-        )
-        if _browser_wants_html(request):
-            return _redirect_oidc_error_to_frontend(
-                "Enterprise OIDC state is invalid or expired"
-            )
-        raise HTTPException(
-            status_code=400, detail="Enterprise OIDC state is invalid or expired"
-        )
-    claims: dict[str, Any] | None = None
-    try:
-        authorization_state = consume_enterprise_oidc_state(
-            session=session, state_value=state
-        )
-        if error or not code:
-            raise HTTPException(
-                status_code=400, detail="Enterprise OIDC identity token is invalid"
-            )
-        metadata = get_oidc_provider_metadata()
-        id_token = exchange_authorization_code(
-            metadata=metadata,
-            code=code,
-            code_verifier=authorization_state.code_verifier,
-        )
-        claims = validate_identity_token(
-            id_token=id_token,
-            metadata=metadata,
-            expected_nonce=authorization_state.nonce,
-        )
-        user = resolve_enterprise_oidc_user(session=session, claims=claims)
-    except HTTPException as exc:
-        claimed_email = claims.get("email") if claims else None
-        create_login_log(
-            session=session,
-            request=request,
-            email=claimed_email
-            if isinstance(claimed_email, str)
-            else "enterprise-oidc",
-            status="fail",
-            failure_reason=str(exc.detail),
-        )
-        if _browser_wants_html(request):
-            return _redirect_oidc_error_to_frontend(str(exc.detail))
-        raise
-    ticket_value = generate_oidc_value()
-    session.add(
-        EnterpriseOidcLoginTicket(
-            ticket_hash=hash_oidc_value(ticket_value),
-            user_id=user.id,
-            expires_at=get_datetime_utc()
-            + timedelta(seconds=settings.ENTERPRISE_OIDC_TICKET_TTL_SECONDS),
-        )
-    )
-    session.commit()
-    frontend_login_url = _oidc_frontend_login_url()
-    separator = "&" if "?" in frontend_login_url else "?"
-    return RedirectResponse(
-        url=f"{frontend_login_url}{separator}enterprise_ticket={ticket_value}",
-        status_code=302,
-    )
+    from app.platform.infra.identity_router import legacy_complete_enterprise_oidc_login
+
+    return await legacy_complete_enterprise_oidc_login(request=request, session=session)
 
 
 @router.post("/login/enterprise-oidc/exchange", response_model=Token)
@@ -1814,44 +1542,15 @@ def exchange_enterprise_oidc_ticket(
     session: SessionDep,
     body: EnterpriseOidcTicketExchange,
 ) -> Token:
-    ticket = session.exec(
-        select(EnterpriseOidcLoginTicket).where(
-            EnterpriseOidcLoginTicket.ticket_hash == hash_oidc_value(body.ticket)
-        )
-    ).first()
-    now = get_datetime_utc()
-    if not ticket or ticket.consumed_at or ticket.expires_at <= now:
-        raise HTTPException(
-            status_code=400,
-            detail="Enterprise OIDC login ticket is invalid or expired",
-        )
-    ticket.consumed_at = now
-    session.add(ticket)
-    session.commit()
-    user = session.get(User, ticket.user_id)
-    if not user or not user.is_active:
-        create_login_log(
-            session=session,
-            request=request,
-            email=user.email if user else "enterprise-oidc",
-            status="fail",
-            user=user,
-            failure_reason="Enterprise OIDC identity is not linked to an active local user",
-        )
-        raise HTTPException(
-            status_code=403,
-            detail="Enterprise OIDC identity is not linked to an active local user",
-        )
-    token = create_login_token(session=session, request=request, user=user)
-    create_login_log(
-        session=session,
-        request=request,
-        email=user.email,
-        status="success",
-        user=user,
-        tenant_id=token.tenant_id,
+    from app.platform.infra.identity_router import (
+        legacy_exchange_enterprise_oidc_ticket,
     )
-    return token
+
+    return legacy_exchange_enterprise_oidc_ticket(
+        request=request,
+        session=session,
+        body=body,
+    )
 
 
 @router.post("/login/test-token", response_model=UserPublic)
@@ -1876,7 +1575,7 @@ def recover_password(email: str, session: SessionDep) -> Message:
 
     # Always return the same response to prevent email enumeration attacks
     # Only send email if user actually exists
-    if user:
+    if user and user.password_login_enabled:
         password_reset_token = generate_password_reset_token(email=email)
         email_data = generate_reset_password_email(
             email_to=user.email, email=email, token=password_reset_token
@@ -1905,6 +1604,8 @@ def reset_password(session: SessionDep, body: NewPassword) -> Message:
         raise HTTPException(status_code=400, detail="Invalid token")
     elif not user.is_active:
         raise HTTPException(status_code=403, detail="Inactive user")
+    elif not user.password_login_enabled:
+        raise HTTPException(status_code=403, detail="Use the enterprise identity provider to manage credentials")
     user_in_update = UserUpdate(password=body.new_password)
     crud.update_user(
         session=session,

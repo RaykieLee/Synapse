@@ -1,7 +1,6 @@
 #! /usr/bin/env bash
 
-set -e
-set -x
+set -euo pipefail
 
 # Let the DB start
 python -m app.backend_pre_start

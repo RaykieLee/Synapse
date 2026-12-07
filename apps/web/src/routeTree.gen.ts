@@ -38,7 +38,6 @@ import { Route as AuthenticatedSystemRolesRouteImport } from './routes/_authenti
 import { Route as AuthenticatedSystemPostsRouteImport } from './routes/_authenticated/system/posts'
 import { Route as AuthenticatedSystemDepartmentsRouteImport } from './routes/_authenticated/system/departments'
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
-import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
 import { Route as AuthenticatedGatewayUsageRouteImport } from './routes/_authenticated/gateway/usage'
@@ -51,6 +50,9 @@ import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_au
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
 import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
+import { Route as AuthenticatedSystemSocialUsersRouteImport } from './routes/_authenticated/system/social/users'
+import { Route as AuthenticatedSystemSocialClientsIndexRouteImport } from './routes/_authenticated/system/social/clients.index'
+import { Route as AuthenticatedSystemSocialClientsConnectionIdRouteImport } from './routes/_authenticated/system/social/clients.$connectionId'
 
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
@@ -210,11 +212,6 @@ const AuthenticatedSystemSplatRoute =
     path: '/system/$',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedLogsSplatRoute = AuthenticatedLogsSplatRouteImport.update({
-  id: '/logs/$',
-  path: '/logs/$',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedIntegrationsSplatRoute =
   AuthenticatedIntegrationsSplatRouteImport.update({
     id: '/integrations/$',
@@ -286,6 +283,24 @@ const AuthenticatedWWorkspaceIdItemsRoute =
     path: '/items',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedSystemSocialUsersRoute =
+  AuthenticatedSystemSocialUsersRouteImport.update({
+    id: '/system/social/users',
+    path: '/system/social/users',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemSocialClientsIndexRoute =
+  AuthenticatedSystemSocialClientsIndexRouteImport.update({
+    id: '/system/social/clients/',
+    path: '/system/social/clients/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemSocialClientsConnectionIdRoute =
+  AuthenticatedSystemSocialClientsConnectionIdRouteImport.update({
+    id: '/system/social/clients/$connectionId',
+    path: '/system/social/clients/$connectionId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -311,7 +326,6 @@ export interface FileRoutesByFullPath {
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -326,9 +340,12 @@ export interface FileRoutesByFullPath {
   '/system/': typeof AuthenticatedSystemIndexRoute
   '/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
@@ -353,7 +370,6 @@ export interface FileRoutesByTo {
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -368,9 +384,12 @@ export interface FileRoutesByTo {
   '/system': typeof AuthenticatedSystemIndexRoute
   '/tenants': typeof AuthenticatedTenantsIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
+  '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/system/social/clients': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -398,7 +417,6 @@ export interface FileRoutesById {
   '/_authenticated/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
-  '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
   '/_authenticated/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/_authenticated/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -413,9 +431,12 @@ export interface FileRoutesById {
   '/_authenticated/system/': typeof AuthenticatedSystemIndexRoute
   '/_authenticated/tenants/': typeof AuthenticatedTenantsIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
+  '/_authenticated/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
+  '/_authenticated/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/_authenticated/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -443,7 +464,6 @@ export interface FileRouteTypes {
     | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
-    | '/logs/$'
     | '/system/$'
     | '/system/departments'
     | '/system/posts'
@@ -458,9 +478,12 @@ export interface FileRouteTypes {
     | '/system/'
     | '/tenants/'
     | '/workspaces/'
+    | '/system/social/users'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId/'
+    | '/system/social/clients/$connectionId'
+    | '/system/social/clients/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
@@ -485,7 +508,6 @@ export interface FileRouteTypes {
     | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
-    | '/logs/$'
     | '/system/$'
     | '/system/departments'
     | '/system/posts'
@@ -500,9 +522,12 @@ export interface FileRouteTypes {
     | '/system'
     | '/tenants'
     | '/workspaces'
+    | '/system/social/users'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId'
+    | '/system/social/clients/$connectionId'
+    | '/system/social/clients'
   id:
     | '__root__'
     | '/_authenticated'
@@ -529,7 +554,6 @@ export interface FileRouteTypes {
     | '/_authenticated/gateway/usage'
     | '/_authenticated/infra/$'
     | '/_authenticated/integrations/$'
-    | '/_authenticated/logs/$'
     | '/_authenticated/system/$'
     | '/_authenticated/system/departments'
     | '/_authenticated/system/posts'
@@ -544,9 +568,12 @@ export interface FileRouteTypes {
     | '/_authenticated/system/'
     | '/_authenticated/tenants/'
     | '/_authenticated/workspaces/'
+    | '/_authenticated/system/social/users'
     | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/workspaces/$workspaceId/members'
     | '/_authenticated/w/$workspaceId/'
+    | '/_authenticated/system/social/clients/$connectionId'
+    | '/_authenticated/system/social/clients/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -768,13 +795,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSplatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/logs/$': {
-      id: '/_authenticated/logs/$'
-      path: '/logs/$'
-      fullPath: '/logs/$'
-      preLoaderRoute: typeof AuthenticatedLogsSplatRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/integrations/$': {
       id: '/_authenticated/integrations/$'
       path: '/integrations/$'
@@ -859,6 +879,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdItemsRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/system/social/users': {
+      id: '/_authenticated/system/social/users'
+      path: '/system/social/users'
+      fullPath: '/system/social/users'
+      preLoaderRoute: typeof AuthenticatedSystemSocialUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/social/clients/': {
+      id: '/_authenticated/system/social/clients/'
+      path: '/system/social/clients'
+      fullPath: '/system/social/clients/'
+      preLoaderRoute: typeof AuthenticatedSystemSocialClientsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system/social/clients/$connectionId': {
+      id: '/_authenticated/system/social/clients/$connectionId'
+      path: '/system/social/clients/$connectionId'
+      fullPath: '/system/social/clients/$connectionId'
+      preLoaderRoute: typeof AuthenticatedSystemSocialClientsConnectionIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -892,7 +933,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedGatewayUsageRoute: typeof AuthenticatedGatewayUsageRoute
   AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
-  AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
   AuthenticatedSystemDepartmentsRoute: typeof AuthenticatedSystemDepartmentsRoute
   AuthenticatedSystemPostsRoute: typeof AuthenticatedSystemPostsRoute
@@ -907,7 +947,10 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemIndexRoute: typeof AuthenticatedSystemIndexRoute
   AuthenticatedTenantsIndexRoute: typeof AuthenticatedTenantsIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
+  AuthenticatedSystemSocialUsersRoute: typeof AuthenticatedSystemSocialUsersRoute
   AuthenticatedWorkspacesWorkspaceIdMembersRoute: typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
+  AuthenticatedSystemSocialClientsConnectionIdRoute: typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  AuthenticatedSystemSocialClientsIndexRoute: typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -925,7 +968,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGatewayUsageRoute: AuthenticatedGatewayUsageRoute,
   AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
-  AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
   AuthenticatedSystemDepartmentsRoute: AuthenticatedSystemDepartmentsRoute,
   AuthenticatedSystemPostsRoute: AuthenticatedSystemPostsRoute,
@@ -940,8 +982,13 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemIndexRoute: AuthenticatedSystemIndexRoute,
   AuthenticatedTenantsIndexRoute: AuthenticatedTenantsIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
+  AuthenticatedSystemSocialUsersRoute: AuthenticatedSystemSocialUsersRoute,
   AuthenticatedWorkspacesWorkspaceIdMembersRoute:
     AuthenticatedWorkspacesWorkspaceIdMembersRoute,
+  AuthenticatedSystemSocialClientsConnectionIdRoute:
+    AuthenticatedSystemSocialClientsConnectionIdRoute,
+  AuthenticatedSystemSocialClientsIndexRoute:
+    AuthenticatedSystemSocialClientsIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

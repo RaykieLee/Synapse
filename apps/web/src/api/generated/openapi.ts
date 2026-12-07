@@ -40,6 +40,10 @@ export type Body_users_import_users = {
   file: string
 }
 
+export type ConnectionTestRequest = {
+  capability?: "login" | "sync" | "all"
+}
+
 export type DashboardAnalytics = {
   overview: DashboardOverview
   hourly_trends: DashboardHourlyTrend[]
@@ -199,6 +203,94 @@ export type DictionaryTypesPublic = {
   page_size: number
 }
 
+export type DirectoryMetadataPublic = {
+  items: DirectorySourcePublic[]
+}
+
+export type DirectorySourcePublic = {
+  id: string
+  connection_id: string
+  connection_name: string
+  object_type: string
+  external_id: string
+  internal_id?: string | null
+  identity_id?: string | null
+  user_no?: string | null
+  external_username?: string | null
+  email?: string | null
+  display_name?: string | null
+  external_enabled: boolean
+  source_managed?: boolean
+  status: string
+  reason_code?: string | null
+  last_seen_at?: string | null
+}
+
+export type DirectorySyncAccepted = {
+  id: string
+  connection_id: string
+  mode: string
+  status: string
+  stage: string
+  preview_id?: string | null
+  created_at: string
+}
+
+export type DirectorySyncItemPublic = {
+  object_type: string
+  external_id: string
+  display_name?: string | null
+  internal_id?: string | null
+  action: string
+  status: string
+  reason_code?: string | null
+  message?: string | null
+  before_json: Record<string, unknown>
+  after_json: Record<string, unknown>
+}
+
+export type DirectorySyncItemsPublic = {
+  items: DirectorySyncItemPublic[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export type DirectorySyncRequest = {
+  mode?: "preview" | "apply"
+  preview_id?: string | null
+  idempotency_key?: string | null
+}
+
+export type DirectorySyncRunPublic = {
+  id: string
+  connection_id: string
+  mode: string
+  status: string
+  stage: string
+  preview_id?: string | null
+  created_at: string
+  stats_json: Record<string, unknown>
+  error_code?: string | null
+  error_message?: string | null
+  attempts: number
+  started_at?: string | null
+  completed_at?: string | null
+}
+
+export type DirectorySyncRunsPublic = {
+  items: DirectorySyncRunPublic[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export type DirectoryUserDetailPublic = {
+  user_id: string
+  departments: DirectorySourcePublic[]
+  posts: DirectorySourcePublic[]
+}
+
 export type EnterpriseOidcStatus = {
   enabled: boolean
   login_url?: string | null
@@ -206,6 +298,39 @@ export type EnterpriseOidcStatus = {
 
 export type EnterpriseOidcTicketExchange = {
   ticket: string
+}
+
+export type ExternalAccountBindRequest = {
+  user_id: string
+  current_password?: string | null
+}
+
+export type ExternalAccountProjection = {
+  id: string
+  connection_id: string
+  connection_name: string
+  object_type: string
+  external_id: string
+  internal_id?: string | null
+  identity_id?: string | null
+  user_no?: string | null
+  external_username?: string | null
+  email?: string | null
+  display_name?: string | null
+  external_enabled: boolean
+  status: string
+  reason_code?: string | null
+  last_seen_at?: string | null
+  last_login_at?: string | null
+  local_user_name?: string | null
+  local_user_email?: string | null
+}
+
+export type ExternalAccountsPage = {
+  items: ExternalAccountProjection[]
+  total: number
+  page: number
+  page_size: number
 }
 
 export type FileAssetPublic = {
@@ -705,6 +830,18 @@ export type OAuth2ClientsPublic = {
   page_size: number
 }
 
+export type OIDCConnectionDiscovery = {
+  id: string
+  code: string
+  name: string
+  tenant_name: string
+  login_url: string
+}
+
+export type OIDCExchangeRequest = {
+  ticket: string
+}
+
 export type OperationLogPublic = {
   user_id?: string | null
   email?: string | null
@@ -1118,6 +1255,25 @@ export type SocialClientCreate = {
   agent_id?: string | null
   is_active?: boolean
   remark?: string | null
+  code?: string | null
+  protocol?: string
+  issuer?: string | null
+  discovery_url?: string | null
+  redirect_uri?: string | null
+  frontend_login_url?: string | null
+  scopes?: string
+  login_enabled?: boolean
+  auto_provision?: boolean
+  required_source?: string | null
+  claim_mapping?: Record<string, unknown>
+  sync_client_id?: string | null
+  sync_client_secret?: string | null
+  sync_use_login_credentials?: boolean
+  sync_enabled?: boolean
+  sync_schedule_enabled?: boolean
+  sync_interval_seconds?: number
+  last_sync_at?: string | null
+  last_sync_status?: string | null
 }
 
 export type SocialClientPublic = {
@@ -1129,6 +1285,25 @@ export type SocialClientPublic = {
   agent_id?: string | null
   is_active?: boolean
   remark?: string | null
+  code?: string | null
+  protocol?: string
+  issuer?: string | null
+  discovery_url?: string | null
+  redirect_uri?: string | null
+  frontend_login_url?: string | null
+  scopes?: string
+  login_enabled?: boolean
+  auto_provision?: boolean
+  required_source?: string | null
+  claim_mapping?: Record<string, unknown>
+  sync_client_id?: string | null
+  sync_client_secret?: string | null
+  sync_use_login_credentials?: boolean
+  sync_enabled?: boolean
+  sync_schedule_enabled?: boolean
+  sync_interval_seconds?: number
+  last_sync_at?: string | null
+  last_sync_status?: string | null
   id: string
   tenant_id: string
   created_at?: string | null
@@ -1145,6 +1320,23 @@ export type SocialClientUpdate = {
   agent_id?: string | null
   is_active?: boolean | null
   remark?: string | null
+  code?: string | null
+  protocol?: string | null
+  issuer?: string | null
+  discovery_url?: string | null
+  redirect_uri?: string | null
+  frontend_login_url?: string | null
+  scopes?: string | null
+  login_enabled?: boolean | null
+  auto_provision?: boolean | null
+  required_source?: string | null
+  claim_mapping?: Record<string, unknown> | null
+  sync_client_id?: string | null
+  sync_client_secret?: string | null
+  sync_use_login_credentials?: boolean | null
+  sync_enabled?: boolean | null
+  sync_schedule_enabled?: boolean | null
+  sync_interval_seconds?: number | null
 }
 
 export type SocialClientsPublic = {
@@ -1655,6 +1847,7 @@ export type UserPublic = {
   full_name?: string | null
   avatar_url?: string | null
   department_id?: string | null
+  tenant_membership_active?: boolean
   id: string
   mfa_enabled?: boolean
   is_protected?: boolean
@@ -1992,6 +2185,30 @@ export interface ApiPaths {
     post: {
       request: never
       response: void
+    }
+  }
+  "/api/v1/login/oidc/{code}": {
+    get: {
+      request: never
+      response: unknown
+    }
+  }
+  "/api/v1/login/oidc/{code}/callback": {
+    get: {
+      request: never
+      response: unknown
+    }
+  }
+  "/api/v1/login/oidc/connections": {
+    get: {
+      request: never
+      response: OIDCConnectionDiscovery[]
+    }
+  }
+  "/api/v1/login/oidc/exchange": {
+    post: {
+      request: OIDCExchangeRequest
+      response: Token
     }
   }
   "/api/v1/login/qr-code": {
@@ -2576,6 +2793,76 @@ export interface ApiPaths {
     delete: {
       request: never
       response: void
+    }
+  }
+  "/api/v1/social/clients/{client_id}/test": {
+    post: {
+      request: ConnectionTestRequest
+      response: Record<string, unknown>
+    }
+  }
+  "/api/v1/social/clients/{connection_id}/sync-runs": {
+    post: {
+      request: DirectorySyncRequest
+      response: void
+    }
+    get: {
+      request: never
+      response: DirectorySyncRunsPublic
+    }
+  }
+  "/api/v1/social/clients/{connection_id}/sync-runs/{run_id}": {
+    get: {
+      request: never
+      response: DirectorySyncRunPublic
+    }
+  }
+  "/api/v1/social/clients/{connection_id}/sync-runs/{run_id}/items": {
+    get: {
+      request: never
+      response: DirectorySyncItemsPublic
+    }
+  }
+  "/api/v1/social/clients/{connection_id}/sync-runs/{run_id}/retry": {
+    post: {
+      request: never
+      response: void
+    }
+  }
+  "/api/v1/social/directory/connections": {
+    get: {
+      request: never
+      response: Record<string, string>[]
+    }
+  }
+  "/api/v1/social/directory/metadata": {
+    get: {
+      request: never
+      response: DirectoryMetadataPublic
+    }
+  }
+  "/api/v1/social/directory/users/{user_id}": {
+    get: {
+      request: never
+      response: DirectoryUserDetailPublic
+    }
+  }
+  "/api/v1/social/external-accounts": {
+    get: {
+      request: never
+      response: ExternalAccountsPage
+    }
+  }
+  "/api/v1/social/external-accounts/{binding_id}/bind": {
+    post: {
+      request: ExternalAccountBindRequest
+      response: ExternalAccountProjection
+    }
+  }
+  "/api/v1/social/external-accounts/{binding_id}/unbind": {
+    post: {
+      request: never
+      response: ExternalAccountProjection
     }
   }
   "/api/v1/social/users": {

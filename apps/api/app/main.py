@@ -16,6 +16,7 @@ from app.core.metrics import build_metrics_response, metrics_middleware
 from app.modules.access import get_runtime_manifest, validate_module_runtime
 from app.modules.events import configure_event_deliveries
 from app.modules.registry import get_module_definitions
+from app.platform.core.external_identity_contracts import ExternalIdentityError
 from app.platform.infra.audit import audit_operation_middleware
 
 
@@ -216,6 +217,17 @@ app = FastAPI(
 
 app.middleware("http")(audit_operation_middleware)
 app.middleware("http")(metrics_middleware)
+
+
+@app.exception_handler(ExternalIdentityError)
+async def external_identity_error_handler(
+    _request: Request, exc: ExternalIdentityError,
+) -> JSONResponse:
+    return error_response(
+        status_code=exc.status_code,
+        code=exc.code,
+        message=exc.message,
+    )
 
 
 @app.exception_handler(HTTPException)

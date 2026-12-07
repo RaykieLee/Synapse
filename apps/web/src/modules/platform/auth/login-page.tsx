@@ -39,7 +39,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
-  exchangeEnterpriseOidcTicket,
+  exchangeOidcTicket,
+  getOidcLoginConnections,
   getLoginConfig,
   getMathCaptcha,
   loginAccessToken,
@@ -81,6 +82,12 @@ export function LoginPage({
     retry: 1,
   })
   const loginConfig: LoginConfig | undefined = loginConfigQuery.data
+  const oidcConnectionsQuery = useQuery({
+    queryKey: ['synapse', 'public', 'oidc-login-connections'],
+    queryFn: getOidcLoginConnections,
+    staleTime: 60_000,
+    retry: false,
+  })
 
   const [email, setEmail] = useState(() => getRememberedEmail())
   const [rememberEmail, setRememberEmail] = useState(() =>
@@ -133,7 +140,7 @@ export function LoginPage({
 
     const runExchange = async () => {
       try {
-        const token = await exchangeEnterpriseOidcTicket(enterpriseTicket)
+        const token = await exchangeOidcTicket(enterpriseTicket)
         if (cancelled) return
         let savedRedirect: string | null = null
         try {
@@ -160,7 +167,11 @@ export function LoginPage({
         if (err instanceof ApiError) {
           const codeKey = `auth.oidc.error.${err.code}`
           const translated = translate(codeKey, locale)
-          setFormError(translated !== codeKey ? translated : err.message)
+          setFormError(
+            translated !== codeKey
+              ? translated
+              : translate('identity.login.errorFallback', locale),
+          )
         } else {
           setFormError(translate('common.retry', locale))
         }
@@ -504,7 +515,7 @@ export function LoginPage({
                   const translated = t(key)
                   return translated !== key
                     ? translated
-                    : t('auth.oidc.error.AUTH_ENTERPRISE_OIDC_TOKEN_INVALID')
+                    : t('identity.login.errorFallback')
                 })()}
               </AlertDescription>
             </Alert>
@@ -685,44 +696,73 @@ export function LoginPage({
             <span>{t('auth.login.or')}</span>
           </div>
 
-          <Button
-            type='button'
-            variant='outline'
-            className='login-secondary-button'
-            disabled={submitting || isExchangingOidc}
-            onClick={() => {
-              if (!loginConfig?.oidc_enabled) {
-                setInfoDialog({
-                  title: t('auth.login.ssoUnavailableTitle'),
-                  description: t('auth.login.ssoUnavailableDesc'),
-                })
-                return
-              }
-              try {
-                if (isSafeRedirectPath(redirect)) {
-                  window.sessionStorage.setItem(OIDC_REDIRECT_KEY, redirect!)
-                } else {
-                  window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
-                }
-              } catch {
-                // Ignore storage errors
-              }
-              window.location.assign(
-                loginConfig.oidc_login_url || '/api/v1/login/enterprise-oidc',
-              )
-            }}
-          >
-            <Building2 aria-hidden='true' />
-            <span>{t('auth.login.ssoButton')}</span>
-            {loginConfig?.oidc_enabled && (
-              <Badge
-                variant='secondary'
-                className='ms-1.5 h-5 px-1.5 text-[10px] font-normal'
-              >
-                OIDC
-              </Badge>
-            )}
-          </Button>
+          {(loginConfig?.oidc_enabled ||
+            (oidcConnectionsQuery.data?.length ?? 0) > 0) && (
+            <div className='grid gap-2' aria-label={t('identity.login.chooseConnection')}>
+              {oidcConnectionsQuery.isLoading && (
+                <p className='text-center text-xs text-muted-foreground' role='status'>
+                  {t('identity.login.loadingConnections')}
+                </p>
+              )}
+              {oidcConnectionsQuery.isError && loginConfig?.oidc_enabled && (
+                <p className='text-center text-xs text-muted-foreground' role='status'>
+                  {t('identity.login.connectionsFailed')}
+                </p>
+              )}
+              {(oidcConnectionsQuery.data?.length ?? 0) > 0
+                ? oidcConnectionsQuery.data?.map((connection) => (
+                    <Button
+                      key={connection.id}
+                      type='button'
+                      variant='outline'
+                      className='login-secondary-button'
+                      disabled={submitting || isExchangingOidc}
+                      onClick={() => {
+                        try {
+                          if (isSafeRedirectPath(redirect)) {
+                            window.sessionStorage.setItem(OIDC_REDIRECT_KEY, redirect!)
+                          } else {
+                            window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
+                          }
+                        } catch {
+                          setFormError(t('identity.login.errorFallback'))
+                        }
+                        window.location.assign(connection.login_url)
+                      }}
+                    >
+                      <Building2 aria-hidden='true' />
+                      <span>{t('identity.login.continueWith', { name: connection.name })}</span>
+                      <Badge variant='secondary' className='ms-1.5 h-5 px-1.5 text-[10px] font-normal'>OIDC</Badge>
+                    </Button>
+                  ))
+                : loginConfig?.oidc_enabled && (
+                    <Button
+                      type='button'
+                      variant='outline'
+                      className='login-secondary-button'
+                      disabled={submitting || isExchangingOidc}
+                      onClick={() => {
+                        try {
+                          if (isSafeRedirectPath(redirect)) {
+                            window.sessionStorage.setItem(OIDC_REDIRECT_KEY, redirect!)
+                          } else {
+                            window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
+                          }
+                        } catch {
+                          setFormError(t('identity.login.errorFallback'))
+                        }
+                        window.location.assign(
+                          loginConfig.oidc_login_url || '/api/v1/login/enterprise-oidc',
+                        )
+                      }}
+                    >
+                      <Building2 aria-hidden='true' />
+                      <span>{t('auth.login.ssoButton')}</span>
+                      <Badge variant='secondary' className='ms-1.5 h-5 px-1.5 text-[10px] font-normal'>OIDC</Badge>
+                    </Button>
+                  )}
+            </div>
+          )}
 
           {loginConfig?.registration_enabled ? (
             <p className='login-admin-help'>

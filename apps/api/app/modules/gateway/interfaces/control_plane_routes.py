@@ -119,7 +119,7 @@ async def get_gateway_overview(
             actor_user_id=current_principal.id,
         )
         data["gateway_mode"] = settings.GATEWAY_MODE
-        data["gateway_data_plane_url"] = settings.GATEWAY_BASE_URL.rstrip("/") + "/v1"
+        data["gateway_data_plane_url"] = (settings.GATEWAY_PUBLIC_URL or settings.GATEWAY_BASE_URL).rstrip("/") + "/v1"
         return data
     with gateway_tenant_session(current_tenant.tenant_id) as db:
         return admin_service.get_overview(db, current_tenant.tenant_id)

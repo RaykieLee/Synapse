@@ -1,5 +1,23 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { DirectorySource } from '@/modules/platform/api/directory'
+import { getDirectoryUserDetail } from '@/modules/platform/api/directory'
+import { listAllPosts, listAllRoles } from '@/modules/platform/api/rbac'
+import {
+  createUser,
+  type CsvImportResult,
+  getUserPosts,
+  getUserRoles,
+  importUsersCsv,
+  updateUser,
+  updateUserPosts,
+  updateUserRoles,
+} from '@/modules/platform/api/users'
+import {
+  DirectoryManagedNotice,
+  DirectorySourceCard,
+} from '@/modules/platform/identity-provenance/directory-source-info'
+import { ErrorBox } from '@/modules/platform/tenants/tenant-shared'
 import { Loader2, Lock, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
@@ -8,9 +26,9 @@ import type {
   UserPublic,
   UserUpdate,
 } from '@/api/generated'
+import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
-import { useAuthStore } from '@/stores/auth-store'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,18 +60,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { listAllPosts, listAllRoles } from '@/modules/platform/api/rbac'
-import {
-  createUser,
-  type CsvImportResult,
-  getUserPosts,
-  getUserRoles,
-  importUsersCsv,
-  updateUser,
-  updateUserPosts,
-  updateUserRoles,
-} from '@/modules/platform/api/users'
-import { ErrorBox } from '@/modules/platform/tenants/tenant-shared'
 import {
   buildDepartmentTree,
   flattenDepartmentOptions,
@@ -69,6 +75,8 @@ export function UserFormDialog({
   mode,
   user,
   departments,
+  directorySource,
+  canManageConnections,
   onOpenChange,
   onCreated,
 }: {
@@ -76,6 +84,8 @@ export function UserFormDialog({
   mode: 'create' | 'edit'
   user?: UserPublic | null
   departments: DepartmentPublic[]
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onOpenChange: (open: boolean) => void
   onCreated?: (created: UserPublic) => void
 }) {
@@ -97,6 +107,8 @@ export function UserFormDialog({
             mode={mode}
             user={user}
             departments={departments}
+            directorySource={directorySource}
+            canManageConnections={canManageConnections}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
           />
@@ -110,12 +122,16 @@ function UserFormBody({
   mode,
   user,
   departments,
+  directorySource,
+  canManageConnections,
   onClose,
   onCreated,
 }: {
   mode: 'create' | 'edit'
   user?: UserPublic | null
   departments: DepartmentPublic[]
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onClose: () => void
   onCreated?: (created: UserPublic) => void
 }) {
@@ -130,31 +146,30 @@ function UserFormBody({
   const [email, setEmail] = useState(mode === 'edit' ? (user?.email ?? '') : '')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState(
-    mode === 'edit' ? (user?.full_name ?? '') : '',
+    mode === 'edit' ? (user?.full_name ?? '') : ''
   )
   const [mobile, setMobile] = useState(
-    mode === 'edit' ? (user?.mobile ?? '') : '',
+    mode === 'edit' ? (user?.mobile ?? '') : ''
   )
   const [departmentId, setDepartmentId] = useState<string>(
-    mode === 'edit' ? (user?.department_id ?? NO_DEPT) : NO_DEPT,
+    mode === 'edit' ? (user?.department_id ?? NO_DEPT) : NO_DEPT
   )
   const [isActive, setIsActive] = useState(
-    mode === 'edit' ? user?.is_active !== false : true,
+    mode === 'edit' ? user?.is_active !== false : true
   )
   const [isSuperuser, setIsSuperuser] = useState(
-    mode === 'edit' ? Boolean(user?.is_superuser) : false,
+    mode === 'edit' ? Boolean(user?.is_superuser) : false
   )
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const deptOptions = useMemo(
     () => flattenDepartmentOptions(buildDepartmentTree(departments)),
-    [departments],
+    [departments]
   )
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const normalizedDeptId =
-        departmentId === NO_DEPT ? null : departmentId
+      const normalizedDeptId = departmentId === NO_DEPT ? null : departmentId
       if (mode === 'create') {
         const payload: UserCreate = {
           email: email.trim().toLowerCase(),
@@ -201,7 +216,7 @@ function UserFormBody({
             actorId,
             currentTenantId,
             null,
-            'platform-users',
+            'platform-users'
           ),
         }),
         queryClient.invalidateQueries({
@@ -209,7 +224,7 @@ function UserFormBody({
             actorId,
             currentTenantId,
             null,
-            'platform-departments',
+            'platform-departments'
           ),
         }),
         saved.id === actorId
@@ -228,11 +243,11 @@ function UserFormBody({
                   onClick: () => onCreated(saved),
                 }
               : undefined,
-          },
+          }
         )
       } else {
         toast.success(
-          t('rbac.users.updatedToast', { name: getUserDisplayName(saved) }),
+          t('rbac.users.updatedToast', { name: getUserDisplayName(saved) })
         )
       }
       onClose()
@@ -258,13 +273,20 @@ function UserFormBody({
         </Alert>
       )}
 
+      {directorySource && (
+        <DirectoryManagedNotice
+          source={directorySource}
+          canManageConnections={canManageConnections}
+        />
+      )}
+
       <div className='space-y-1.5'>
         <Label htmlFor='rbac-user-email'>{t('rbac.users.email')} *</Label>
         <Input
           id='rbac-user-email'
           type='email'
           required
-          disabled={isProtectedEdit}
+          disabled={isProtectedEdit || Boolean(directorySource)}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder='member@example.com'
@@ -292,7 +314,7 @@ function UserFormBody({
           <Label htmlFor='rbac-user-name'>{t('rbac.users.fullName')}</Label>
           <Input
             id='rbac-user-name'
-            disabled={isProtectedEdit}
+            disabled={isProtectedEdit || Boolean(directorySource)}
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
           />
@@ -310,8 +332,12 @@ function UserFormBody({
 
       <div className='space-y-1.5'>
         <Label>{t('rbac.users.colDepartment')}</Label>
-        <Select value={departmentId} onValueChange={setDepartmentId}>
-          <SelectTrigger>
+        <Select
+          value={departmentId}
+          onValueChange={setDepartmentId}
+          disabled={Boolean(directorySource)}
+        >
+          <SelectTrigger disabled={Boolean(directorySource)}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -364,7 +390,10 @@ function UserFormBody({
           aria-busy={saveMutation.isPending}
         >
           {saveMutation.isPending && (
-            <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
           )}
           {t('common.save')}
         </Button>
@@ -400,6 +429,150 @@ export function UserRolesPostsDialog({
         {user && (
           <UserRolesPostsBody key={user.id} user={user} onClose={onClose} />
         )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function UserDirectoryDetailDialog({
+  user,
+  primaryDepartment,
+  departmentNames,
+  canManageConnections,
+  onClose,
+}: {
+  user: UserPublic | null
+  primaryDepartment: string | null
+  departmentNames: Map<string, string>
+  canManageConnections: boolean
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const actorId = useAuthStore((state) => state.user?.id)
+  const tenantId = useAuthStore((state) => state.tenantId)
+  const detailQuery = useQuery({
+    queryKey: synapseQueryKey(
+      actorId,
+      tenantId,
+      null,
+      'directory-user-detail',
+      user?.id ?? null
+    ),
+    queryFn: () => getDirectoryUserDetail(user!.id),
+    enabled: Boolean(user),
+    retry: false,
+    staleTime: 60_000,
+  })
+  const secondaryDepartments = (detailQuery.data?.departments ?? []).filter(
+    (source) => source.internal_id !== user?.department_id
+  )
+  const primaryDepartmentSources = (detailQuery.data?.departments ?? []).filter(
+    (source) => source.internal_id === user?.department_id
+  )
+
+  return (
+    <Dialog
+      open={Boolean(user)}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent className='max-h-[90vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-lg'>
+        <DialogHeader>
+          <DialogTitle>{t('directory.userDetail')}</DialogTitle>
+          <DialogDescription>
+            {user ? getUserDisplayName(user) : ''} · {t('directory.readOnly')}
+          </DialogDescription>
+        </DialogHeader>
+        {detailQuery.isLoading ? (
+          <div
+            role='status'
+            className='py-8 text-center text-sm text-muted-foreground'
+          >
+            {t('directory.loading')}
+          </div>
+        ) : detailQuery.isError ? (
+          <div className='space-y-3'>
+            <ErrorBox message={t('directory.detailLoadFailed')} />
+            <Button
+              type='button'
+              variant='outline'
+              onClick={() => void detailQuery.refetch()}
+              disabled={detailQuery.isFetching}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : (
+          <div className='space-y-4'>
+            <section className='space-y-2'>
+              <h3 className='text-sm font-semibold'>
+                {t('directory.primaryDepartment')}
+              </h3>
+              <p className='rounded-md border p-3 text-sm break-words'>
+                {primaryDepartment ?? t('rbac.users.unassignedDept')}
+              </p>
+              {primaryDepartmentSources.map((source) => (
+                <DirectorySourceCard
+                  key={source.id}
+                  source={source}
+                  canManageConnections={canManageConnections}
+                />
+              ))}
+            </section>
+            <section className='space-y-2'>
+              <h3 className='text-sm font-semibold'>
+                {t('directory.secondaryDepartments')}
+              </h3>
+              {secondaryDepartments.length ? (
+                secondaryDepartments.map((source) => (
+                  <div key={source.id} className='space-y-2'>
+                    <p className='text-sm break-words'>
+                      {source.internal_id
+                        ? (departmentNames.get(source.internal_id) ??
+                          source.display_name ??
+                          '—')
+                        : (source.display_name ?? '—')}
+                    </p>
+                    <DirectorySourceCard
+                      source={source}
+                      canManageConnections={canManageConnections}
+                    />
+                  </div>
+                ))
+              ) : (
+                <p className='text-sm text-muted-foreground'>
+                  {t('directory.noMemberships')}
+                </p>
+              )}
+            </section>
+            <section className='space-y-2'>
+              <h3 className='text-sm font-semibold'>
+                {t('directory.sourcePosts')}
+              </h3>
+              {(detailQuery.data?.posts ?? []).length ? (
+                detailQuery.data?.posts.map((source) => (
+                  <div key={source.id} className='space-y-2'>
+                    <p className='text-sm break-words'>
+                      {source.display_name ?? '—'}
+                    </p>
+                    <DirectorySourceCard
+                      source={source}
+                      canManageConnections={canManageConnections}
+                    />
+                  </div>
+                ))
+              ) : (
+                <p className='text-sm text-muted-foreground'>—</p>
+              )}
+            </section>
+          </div>
+        )}
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose}>
+            {t('common.close')}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -446,7 +619,7 @@ function UserRolesPostsBody({
       currentTenantId,
       null,
       'rbac-user-roles',
-      user.id,
+      user.id
     ),
     queryFn: () => getUserRoles(user.id),
   })
@@ -456,18 +629,18 @@ function UserRolesPostsBody({
       currentTenantId,
       null,
       'rbac-user-posts',
-      user.id,
+      user.id
     ),
     queryFn: () => getUserPosts(user.id),
   })
 
   const initialRoleIds = useMemo(
     () => (userRolesQuery.data ?? []).map((r) => r.id),
-    [userRolesQuery.data],
+    [userRolesQuery.data]
   )
   const initialPostIds = useMemo(
     () => (userPostsQuery.data ?? []).map((p) => p.id),
-    [userPostsQuery.data],
+    [userPostsQuery.data]
   )
 
   const currentRoleIds = draftRoleIds ?? initialRoleIds
@@ -525,7 +698,7 @@ function UserRolesPostsBody({
             currentTenantId,
             null,
             'rbac-user-roles',
-            user.id,
+            user.id
           ),
         }),
         user.id === actorId
@@ -543,7 +716,7 @@ function UserRolesPostsBody({
           currentTenantId,
           null,
           'rbac-user-posts',
-          user.id,
+          user.id
         ),
       })
     }
@@ -553,7 +726,7 @@ function UserRolesPostsBody({
       setErrorMsg(
         t('rbac.users.assignPartialError', {
           detail: failedDetails.join(' · '),
-        }),
+        })
       )
       return
     }
@@ -618,7 +791,10 @@ function UserRolesPostsBody({
                         />
                         <span className='truncate text-sm'>{role.name}</span>
                       </div>
-                      <Badge variant='outline' className='font-mono text-[10px]'>
+                      <Badge
+                        variant='outline'
+                        className='font-mono text-[10px]'
+                      >
                         {role.code}
                       </Badge>
                     </label>
@@ -652,7 +828,10 @@ function UserRolesPostsBody({
                         />
                         <span className='truncate text-sm'>{post.name}</span>
                       </div>
-                      <Badge variant='outline' className='font-mono text-[10px]'>
+                      <Badge
+                        variant='outline'
+                        className='font-mono text-[10px]'
+                      >
                         {post.code}
                       </Badge>
                     </label>
@@ -676,7 +855,10 @@ function UserRolesPostsBody({
             onClick={() => void handleSave()}
           >
             {submitting && (
-              <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+              <Loader2
+                className='me-1.5 size-4 animate-spin'
+                aria-hidden='true'
+              />
             )}
             {t('common.save')}
           </Button>
@@ -768,7 +950,10 @@ function ResetPasswordBody({
         </Button>
         <Button type='submit' disabled={mutation.isPending}>
           {mutation.isPending && (
-            <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
           )}
           {t('common.confirm')}
         </Button>
@@ -801,7 +986,7 @@ export function CsvImportDialog({
           actorId,
           currentTenantId,
           null,
-          'platform-users',
+          'platform-users'
         ),
       })
     },
@@ -823,9 +1008,7 @@ export function CsvImportDialog({
       <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>{t('rbac.users.csvImportTitle')}</DialogTitle>
-          <DialogDescription>
-            {t('rbac.users.csvImportDesc')}
-          </DialogDescription>
+          <DialogDescription>{t('rbac.users.csvImportDesc')}</DialogDescription>
         </DialogHeader>
 
         <div className='space-y-4'>
@@ -901,7 +1084,10 @@ export function CsvImportDialog({
             }}
           >
             {importMutation.isPending ? (
-              <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+              <Loader2
+                className='me-1.5 size-4 animate-spin'
+                aria-hidden='true'
+              />
             ) : (
               <Upload className='me-1.5 size-4' aria-hidden='true' />
             )}

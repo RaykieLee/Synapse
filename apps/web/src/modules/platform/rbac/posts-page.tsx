@@ -1,19 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import type { DirectorySource } from '@/modules/platform/api/directory'
+import {
+  createPost,
+  deletePost,
+  listPosts,
+  updatePost,
+} from '@/modules/platform/api/rbac'
+import { useDirectoryMetadata } from '@/modules/platform/identity-provenance/directory-query'
+import {
+  DirectoryManagedNotice,
+  DirectorySourceInfo,
+} from '@/modules/platform/identity-provenance/directory-source-info'
+import { formatShortDate } from '@/modules/platform/tenants/tenant-helpers'
+import {
+  EmptyState,
+  ErrorBox,
+  FacetFilter,
+  PageHeader,
+  panelClass,
+  TablePager,
+} from '@/modules/platform/tenants/tenant-shared'
 import { Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PostCreate, PostPublic, PostUpdate } from '@/api/generated'
+import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
-import {
-  DataTableSkeletonRows,
-  SortableTableHead,
-  sortRows,
-  type TableSortState,
-} from '@/components/data-table'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,20 +61,11 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  createPost,
-  deletePost,
-  listPosts,
-  updatePost,
-} from '@/modules/platform/api/rbac'
-import { formatShortDate } from '@/modules/platform/tenants/tenant-helpers'
-import {
-  EmptyState,
-  ErrorBox,
-  FacetFilter,
-  PageHeader,
-  panelClass,
-  TablePager,
-} from '@/modules/platform/tenants/tenant-shared'
+  DataTableSkeletonRows,
+  SortableTableHead,
+  sortRows,
+  type TableSortState,
+} from '@/components/data-table'
 import {
   getRbacErrorMessage,
   mergePostsSearch,
@@ -80,6 +86,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
   const canCreate = useHasPermission('system:post:create')
   const canUpdate = useHasPermission('system:post:update')
   const canDelete = useHasPermission('system:post:delete')
+  const canManageConnections = useHasPermission('system:social-client:list')
 
   const page = search.page ?? 1
   const pageSize = search.page_size ?? 20
@@ -100,7 +107,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
         replace: true,
       })
     },
-    [navigate],
+    [navigate]
   )
 
   useEffect(() => {
@@ -127,7 +134,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
       currentTenantId,
       null,
       'platform-posts',
-      search,
+      search
     ),
     queryFn: () =>
       listPosts({
@@ -145,6 +152,28 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
     placeholderData: (prev) => prev,
   })
 
+  const directoryIds = useMemo(
+    () => (postsQuery.data?.items ?? []).map((post) => post.id),
+    [postsQuery.data?.items]
+  )
+  const directoryQuery = useDirectoryMetadata(
+    actorId,
+    currentTenantId,
+    'post',
+    directoryIds,
+    canList
+  )
+  const sourcesByPost = useMemo(() => {
+    const result = new Map<string, DirectorySource[]>()
+    for (const source of directoryQuery.data ?? []) {
+      if (!source.internal_id) continue
+      const sources = result.get(source.internal_id) ?? []
+      sources.push(source)
+      result.set(source.internal_id, sources)
+    }
+    return result
+  }, [directoryQuery.data])
+
   const deleteMutation = useMutation({
     mutationFn: (postId: string) => deletePost(postId),
     onSuccess: async () => {
@@ -157,7 +186,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
             actorId,
             currentTenantId,
             null,
-            'platform-posts',
+            'platform-posts'
           ),
         }),
         queryClient.invalidateQueries({
@@ -165,7 +194,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
             actorId,
             currentTenantId,
             null,
-            'rbac-all-posts',
+            'rbac-all-posts'
           ),
         }),
       ])
@@ -183,7 +212,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
         if (key === 'created_at') return row.created_at ?? ''
         return ''
       }),
-    [postsQuery.data?.items, sorting],
+    [postsQuery.data?.items, sorting]
   )
 
   const hasFilters = Boolean(search.keyword || search.status)
@@ -334,7 +363,16 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                     rows.map((post) => (
                       <TableRow key={post.id}>
                         <TableCell className='font-medium'>
-                          {post.name}
+                          <div className='space-y-1'>
+                            <div>{post.name}</div>
+                            <DirectorySourceInfo
+                              sources={sourcesByPost.get(post.id) ?? []}
+                              isLoading={directoryQuery.isLoading}
+                              isError={directoryQuery.isError}
+                              onRetry={() => void directoryQuery.refetch()}
+                              canManageConnections={canManageConnections}
+                            />
+                          </div>
                         </TableCell>
                         <TableCell className='font-mono text-xs text-muted-foreground'>
                           {post.code}
@@ -350,7 +388,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                             className={cn(
                               post.is_active !== false
                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
-                                : '',
+                                : ''
                             )}
                           >
                             {post.is_active !== false
@@ -398,10 +436,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                                   setDeleteTarget(post)
                                 }}
                               >
-                                <Trash2
-                                  className='size-4'
-                                  aria-hidden='true'
-                                />
+                                <Trash2 className='size-4' aria-hidden='true' />
                               </Button>
                             )}
                           </div>
@@ -430,6 +465,12 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
           open={formState.open}
           mode={formState.mode}
           post={formState.post}
+          directorySource={
+            formState.post
+              ? (sourcesByPost.get(formState.post.id)?.[0] ?? null)
+              : null
+          }
+          canManageConnections={canManageConnections}
           onOpenChange={(open) => setFormState((prev) => ({ ...prev, open }))}
         />
 
@@ -457,7 +498,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction
-                className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                className='text-destructive-foreground bg-destructive hover:bg-destructive/90'
                 disabled={deleteMutation.isPending}
                 onClick={(e) => {
                   e.preventDefault()
@@ -482,11 +523,15 @@ function PostFormDialog({
   open,
   mode,
   post,
+  directorySource,
+  canManageConnections,
   onOpenChange,
 }: {
   open: boolean
   mode: 'create' | 'edit'
   post?: PostPublic | null
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useI18n()
@@ -505,6 +550,8 @@ function PostFormDialog({
             key={`${mode}-${post?.id ?? 'new'}`}
             mode={mode}
             post={post}
+            directorySource={directorySource}
+            canManageConnections={canManageConnections}
             onClose={() => onOpenChange(false)}
           />
         )}
@@ -516,10 +563,14 @@ function PostFormDialog({
 function PostFormBody({
   mode,
   post,
+  directorySource,
+  canManageConnections,
   onClose,
 }: {
   mode: 'create' | 'edit'
   post?: PostPublic | null
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -530,13 +581,13 @@ function PostFormBody({
   const [name, setName] = useState(mode === 'edit' ? (post?.name ?? '') : '')
   const [code, setCode] = useState(mode === 'edit' ? (post?.code ?? '') : '')
   const [sort, setSort] = useState(
-    mode === 'edit' ? String(post?.sort ?? 0) : '0',
+    mode === 'edit' ? String(post?.sort ?? 0) : '0'
   )
   const [isActive, setIsActive] = useState(
-    mode === 'edit' ? post?.is_active !== false : true,
+    mode === 'edit' ? post?.is_active !== false : true
   )
   const [remark, setRemark] = useState(
-    mode === 'edit' ? (post?.remark ?? '') : '',
+    mode === 'edit' ? (post?.remark ?? '') : ''
   )
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -569,7 +620,7 @@ function PostFormBody({
             actorId,
             currentTenantId,
             null,
-            'platform-posts',
+            'platform-posts'
           ),
         }),
         queryClient.invalidateQueries({
@@ -577,14 +628,14 @@ function PostFormBody({
             actorId,
             currentTenantId,
             null,
-            'rbac-all-posts',
+            'rbac-all-posts'
           ),
         }),
       ])
       toast.success(
         mode === 'create'
           ? t('rbac.posts.createdToast', { name: saved.name })
-          : t('rbac.posts.updatedToast', { name: saved.name }),
+          : t('rbac.posts.updatedToast', { name: saved.name })
       )
       onClose()
     },
@@ -602,11 +653,19 @@ function PostFormBody({
     >
       {errorMsg && <ErrorBox message={errorMsg} />}
 
+      {directorySource && (
+        <DirectoryManagedNotice
+          source={directorySource}
+          canManageConnections={canManageConnections}
+        />
+      )}
+
       <div className='space-y-1.5'>
         <Label htmlFor='post-name'>{t('rbac.posts.colName')} *</Label>
         <Input
           id='post-name'
           required
+          disabled={Boolean(directorySource)}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -618,6 +677,7 @@ function PostFormBody({
           <Input
             id='post-code'
             required
+            disabled={Boolean(directorySource)}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             className='font-mono'
@@ -640,6 +700,7 @@ function PostFormBody({
         </Label>
         <Switch
           id='post-active'
+          disabled={Boolean(directorySource)}
           checked={isActive}
           onCheckedChange={setIsActive}
         />
@@ -662,7 +723,10 @@ function PostFormBody({
         </Button>
         <Button type='submit' disabled={saveMutation.isPending}>
           {saveMutation.isPending && (
-            <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
           )}
           {t('common.save')}
         </Button>

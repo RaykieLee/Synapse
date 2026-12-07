@@ -2,6 +2,31 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  listDirectoryConnections,
+  type DirectorySource,
+} from '@/modules/platform/api/directory'
+import { listAllDepartments } from '@/modules/platform/api/rbac'
+import {
+  deleteUser,
+  downloadUserImportTemplateCsv,
+  exportUsersCsv,
+  listUsers,
+  resetUserMfa,
+  updateUser,
+} from '@/modules/platform/api/users'
+import { useDirectoryMetadata } from '@/modules/platform/identity-provenance/directory-query'
+import { DirectorySourceInfo } from '@/modules/platform/identity-provenance/directory-source-info'
+import { formatShortDate } from '@/modules/platform/tenants/tenant-helpers'
+import {
+  EmptyState,
+  ErrorBox,
+  FacetFilter,
+  PageHeader,
+  panelClass,
+  TablePager,
+} from '@/modules/platform/tenants/tenant-shared'
+import {
+  Building2,
   Download,
   FileSpreadsheet,
   KeyRound,
@@ -22,16 +47,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UserPublic } from '@/api/generated'
+import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
-import {
-  DataTableSkeletonRows,
-  SortableTableHead,
-  sortRows,
-  type TableSortState,
-} from '@/components/data-table'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,24 +92,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { listAllDepartments } from '@/modules/platform/api/rbac'
 import {
-  deleteUser,
-  downloadUserImportTemplateCsv,
-  exportUsersCsv,
-  listUsers,
-  resetUserMfa,
-  updateUser,
-} from '@/modules/platform/api/users'
-import { formatShortDate } from '@/modules/platform/tenants/tenant-helpers'
-import {
-  EmptyState,
-  ErrorBox,
-  FacetFilter,
-  PageHeader,
-  panelClass,
-  TablePager,
-} from '@/modules/platform/tenants/tenant-shared'
+  DataTableSkeletonRows,
+  SortableTableHead,
+  sortRows,
+  type TableSortState,
+} from '@/components/data-table'
 import {
   buildDepartmentTree,
   flattenDepartmentOptions,
@@ -106,6 +113,7 @@ import { useHasPermission } from './use-has-permission'
 import {
   CsvImportDialog,
   ResetPasswordDialog,
+  UserDirectoryDetailDialog,
   UserFormDialog,
   UserRolesPostsDialog,
 } from './user-dialogs'
@@ -123,6 +131,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
   const canCreate = useHasPermission('system:user:create')
   const canUpdate = useHasPermission('system:user:update')
   const canDelete = useHasPermission('system:user:delete')
+  const canManageConnections = useHasPermission('system:social-client:list')
 
   const page = search.page ?? 1
   const pageSize = search.page_size ?? 20
@@ -143,7 +152,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
         replace: true,
       })
     },
-    [navigate],
+    [navigate]
   )
 
   useEffect(() => {
@@ -162,6 +171,8 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
     user?: UserPublic | null
   }>({ open: false, mode: 'create', user: null })
   const [assignTarget, setAssignTarget] = useState<UserPublic | null>(null)
+  const [directoryDetailTarget, setDirectoryDetailTarget] =
+    useState<UserPublic | null>(null)
   const [resetPwdTarget, setResetPwdTarget] = useState<UserPublic | null>(null)
   const [resetMfaTarget, setResetMfaTarget] = useState<UserPublic | null>(null)
   const [statusTarget, setStatusTarget] = useState<UserPublic | null>(null)
@@ -173,7 +184,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
       actorId,
       currentTenantId,
       null,
-      'platform-departments',
+      'platform-departments'
     ),
     queryFn: listAllDepartments,
     enabled: canList,
@@ -186,7 +197,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
       currentTenantId,
       null,
       'platform-users',
-      search,
+      search
     ),
     queryFn: () =>
       listUsers({
@@ -194,6 +205,8 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
         page_size: search.page_size ?? 20,
         keyword: search.keyword,
         department_id: search.department_id,
+        connection_id: search.connection_id,
+        include_inactive_memberships: true,
         is_active:
           search.status === 'active'
             ? true
@@ -204,6 +217,38 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
     enabled: canList,
     placeholderData: (prev) => prev,
   })
+  const directoryConnectionsQuery = useQuery({
+    queryKey: synapseQueryKey(
+      actorId,
+      currentTenantId,
+      null,
+      'directory-connections'
+    ),
+    queryFn: listDirectoryConnections,
+    enabled: canList,
+  })
+
+  const directoryIds = useMemo(
+    () => (usersQuery.data?.items ?? []).map((user) => user.id),
+    [usersQuery.data?.items]
+  )
+  const directoryQuery = useDirectoryMetadata(
+    actorId,
+    currentTenantId,
+    'user',
+    directoryIds,
+    canList
+  )
+  const sourcesByUser = useMemo(() => {
+    const result = new Map<string, DirectorySource[]>()
+    for (const source of directoryQuery.data ?? []) {
+      if (!source.internal_id) continue
+      const sources = result.get(source.internal_id) ?? []
+      sources.push(source)
+      result.set(source.internal_id, sources)
+    }
+    return result
+  }, [directoryQuery.data])
 
   const toggleStatusMutation = useMutation({
     mutationFn: (target: UserPublic) =>
@@ -216,7 +261,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
             actorId,
             currentTenantId,
             null,
-            'platform-users',
+            'platform-users'
           ),
         }),
         invalidateRbacCaches(queryClient, actorId, currentTenantId, {
@@ -224,7 +269,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
         }),
       ])
       toast.success(
-        t('rbac.users.updatedToast', { name: getUserDisplayName(updated) }),
+        t('rbac.users.updatedToast', { name: getUserDisplayName(updated) })
       )
     },
     onError: (err) => toast.error(getRbacErrorMessage(err, t)),
@@ -239,7 +284,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
           actorId,
           currentTenantId,
           null,
-          'platform-users',
+          'platform-users'
         ),
       })
       toast.success(t('rbac.users.resetMfaSuccess'))
@@ -258,7 +303,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
             actorId,
             currentTenantId,
             null,
-            'platform-users',
+            'platform-users'
           ),
         }),
         invalidateRbacCaches(queryClient, actorId, currentTenantId, {
@@ -281,9 +326,9 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
   const deptFilterOptions = useMemo(
     () =>
       flattenDepartmentOptions(
-        buildDepartmentTree(departmentsQuery.data ?? []),
+        buildDepartmentTree(departmentsQuery.data ?? [])
       ),
-    [departmentsQuery.data],
+    [departmentsQuery.data]
   )
 
   const total = usersQuery.data?.total ?? 0
@@ -294,11 +339,14 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
         if (key === 'created_at') return row.created_at ?? ''
         return ''
       }),
-    [usersQuery.data?.items, sorting],
+    [usersQuery.data?.items, sorting]
   )
 
   const hasFilters = Boolean(
-    search.keyword || search.status || search.department_id,
+    search.keyword ||
+    search.status ||
+    search.department_id ||
+    search.connection_id
   )
 
   return (
@@ -313,7 +361,10 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button type='button' variant='outline' size='sm'>
-                    <FileSpreadsheet className='me-1.5 size-4' aria-hidden='true' />
+                    <FileSpreadsheet
+                      className='me-1.5 size-4'
+                      aria-hidden='true'
+                    />
                     {t('rbac.users.csvMenu')}
                   </Button>
                 </DropdownMenuTrigger>
@@ -321,7 +372,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                   <DropdownMenuItem
                     onClick={() => {
                       void exportUsersCsv().catch((err) =>
-                        toast.error(getRbacErrorMessage(err, t)),
+                        toast.error(getRbacErrorMessage(err, t))
                       )
                     }}
                   >
@@ -333,11 +384,14 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                       <DropdownMenuItem
                         onClick={() => {
                           void downloadUserImportTemplateCsv().catch((err) =>
-                            toast.error(getRbacErrorMessage(err, t)),
+                            toast.error(getRbacErrorMessage(err, t))
                           )
                         }}
                       >
-                        <FileSpreadsheet className='size-4' aria-hidden='true' />
+                        <FileSpreadsheet
+                          className='size-4'
+                          aria-hidden='true'
+                        />
                         {t('rbac.users.csvTemplate')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setCsvImportOpen(true)}>
@@ -427,6 +481,32 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                 </SelectContent>
               </Select>
 
+              <Select
+                value={search.connection_id ?? '__all__'}
+                onValueChange={(value) =>
+                  updateSearch({
+                    connection_id: value === '__all__' ? undefined : value,
+                    page: 1,
+                  })
+                }
+              >
+                <SelectTrigger
+                  className='h-8 w-full sm:w-44'
+                  aria-label={t('directory.source')}
+                >
+                  <SelectValue placeholder={t('directory.source')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='__all__'>
+                    {t('directory.allSources')}
+                  </SelectItem>
+                  {(directoryConnectionsQuery.data ?? []).map((connection) => (
+                    <SelectItem key={connection.id} value={connection.id}>
+                      {connection.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {hasFilters && (
                 <Button
                   type='button'
@@ -439,6 +519,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                       keyword: undefined,
                       status: undefined,
                       department_id: undefined,
+                      connection_id: undefined,
                       page: 1,
                     })
                   }}
@@ -519,6 +600,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                                     keyword: undefined,
                                     status: undefined,
                                     department_id: undefined,
+                                    connection_id: undefined,
                                     page: 1,
                                   })
                                 }}
@@ -535,8 +617,10 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                       const displayName = getUserDisplayName(u)
                       const isSelf = u.id === actorId
                       const isProtected = Boolean(u.is_protected)
+                      const membershipInactive = u.tenant_membership_active === false
+                      const accountActive = u.is_active !== false && !membershipInactive
                       const targetBlockedByPrivilege =
-                        Boolean(u.is_superuser) && !actorIsSuperuser
+                        (Boolean(u.is_superuser) && !actorIsSuperuser) || membershipInactive
                       const canEditTarget =
                         canUpdate && !targetBlockedByPrivilege
                       const canMutateTarget =
@@ -590,28 +674,53 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                                   {u.email}
                                   {u.mobile ? ` · ${u.mobile}` : ''}
                                 </p>
+                                <DirectorySourceInfo
+                                  sources={sourcesByUser.get(u.id) ?? []}
+                                  isLoading={directoryQuery.isLoading}
+                                  isError={directoryQuery.isError}
+                                  onRetry={() => void directoryQuery.refetch()}
+                                  canManageConnections={canManageConnections}
+                                />
                               </div>
                             </div>
                           </TableCell>
 
                           <TableCell className='text-xs'>
-                            {u.department_id
-                              ? (departmentMap.get(u.department_id) ?? '—')
-                              : t('rbac.users.unassignedDept')}
+                            <div className='flex flex-wrap items-center gap-1.5'>
+                              <span>
+                                {u.department_id
+                                  ? (departmentMap.get(u.department_id) ?? '—')
+                                  : t('rbac.users.unassignedDept')}
+                              </span>
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                className='size-7 shrink-0'
+                                onClick={() => setDirectoryDetailTarget(u)}
+                                aria-label={t('directory.userDetail')}
+                                title={t('directory.userDetail')}
+                              >
+                                <Building2
+                                  className='size-3.5'
+                                  aria-hidden='true'
+                                />
+                              </Button>
+                            </div>
                           </TableCell>
 
                           <TableCell>
                             <Badge
                               variant={
-                                u.is_active !== false ? 'outline' : 'secondary'
+                                accountActive ? 'outline' : 'secondary'
                               }
                               className={cn(
-                                u.is_active !== false
+                                accountActive
                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
-                                  : '',
+                                  : ''
                               )}
                             >
-                              {u.is_active !== false
+                              {accountActive
                                 ? t('tenants.common.enabled')
                                 : t('tenants.common.disabled')}
                             </Badge>
@@ -813,6 +922,14 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
           mode={formState.mode}
           user={formState.user}
           departments={departmentsQuery.data ?? []}
+          directorySource={
+            formState.user
+              ? (sourcesByUser
+                  .get(formState.user.id)
+                  ?.find((source) => source.source_managed) ?? null)
+              : null
+          }
+          canManageConnections={canManageConnections}
           onOpenChange={(open) => setFormState((prev) => ({ ...prev, open }))}
           onCreated={(created) => setAssignTarget(created)}
         />
@@ -822,15 +939,24 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
           onClose={() => setAssignTarget(null)}
         />
 
+        <UserDirectoryDetailDialog
+          user={directoryDetailTarget}
+          primaryDepartment={
+            directoryDetailTarget?.department_id
+              ? (departmentMap.get(directoryDetailTarget.department_id) ?? null)
+              : null
+          }
+          departmentNames={departmentMap}
+          canManageConnections={canManageConnections}
+          onClose={() => setDirectoryDetailTarget(null)}
+        />
+
         <ResetPasswordDialog
           user={resetPwdTarget}
           onClose={() => setResetPwdTarget(null)}
         />
 
-        <CsvImportDialog
-          open={csvImportOpen}
-          onOpenChange={setCsvImportOpen}
-        />
+        <CsvImportDialog open={csvImportOpen} onOpenChange={setCsvImportOpen} />
 
         <AlertDialog
           open={Boolean(resetMfaTarget)}
@@ -842,7 +968,9 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
             <AlertDialogHeader>
               <AlertDialogTitle>
                 {t('rbac.users.resetMfaTitle', {
-                  name: resetMfaTarget ? getUserDisplayName(resetMfaTarget) : '',
+                  name: resetMfaTarget
+                    ? getUserDisplayName(resetMfaTarget)
+                    : '',
                 })}
               </AlertDialogTitle>
               <AlertDialogDescription>
@@ -897,8 +1025,8 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
               <AlertDialogAction
                 className={cn(
                   statusTarget?.is_active !== false
-                    ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                    : '',
+                    ? 'text-destructive-foreground bg-destructive hover:bg-destructive/90'
+                    : ''
                 )}
                 disabled={toggleStatusMutation.isPending}
                 onClick={() => {
@@ -933,7 +1061,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction
-                className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                className='text-destructive-foreground bg-destructive hover:bg-destructive/90'
                 disabled={deleteUserMutation.isPending}
                 onClick={() => {
                   if (deleteTarget) {

@@ -1,6 +1,31 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
+import type { DirectorySource } from '@/modules/platform/api/directory'
+import {
+  createDepartment,
+  deleteDepartment,
+  listAllDepartments,
+  updateDepartment,
+} from '@/modules/platform/api/rbac'
+import { listUsers } from '@/modules/platform/api/users'
+import { useDirectoryMetadata } from '@/modules/platform/identity-provenance/directory-query'
+import {
+  DirectoryManagedNotice,
+  DirectorySourceInfo,
+} from '@/modules/platform/identity-provenance/directory-source-info'
+import {
+  EmptyState,
+  ErrorBox,
+  PageHeader,
+  panelClass,
+} from '@/modules/platform/tenants/tenant-shared'
 import {
   ChevronDown,
   ChevronRight,
@@ -20,12 +45,11 @@ import type {
   DepartmentUpdate,
   UserPublic,
 } from '@/api/generated'
+import { useAuthStore } from '@/stores/auth-store'
 import { ApiError } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
-import { DataTableSkeletonRows } from '@/components/data-table'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -69,19 +93,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import {
-  createDepartment,
-  deleteDepartment,
-  listAllDepartments,
-  updateDepartment,
-} from '@/modules/platform/api/rbac'
-import { listUsers } from '@/modules/platform/api/users'
-import {
-  EmptyState,
-  ErrorBox,
-  PageHeader,
-  panelClass,
-} from '@/modules/platform/tenants/tenant-shared'
+import { DataTableSkeletonRows } from '@/components/data-table'
 import {
   buildDepartmentTree,
   collectDepartmentDescendantIds,
@@ -114,6 +126,7 @@ export function DepartmentsPage({
   const canCreate = useHasPermission('system:department:create')
   const canUpdate = useHasPermission('system:department:update')
   const canDelete = useHasPermission('system:department:delete')
+  const canManageConnections = useHasPermission('system:social-client:list')
 
   const keyword = search.keyword ?? ''
   const [searchInput, setSearchInput] = useState(keyword)
@@ -132,7 +145,7 @@ export function DepartmentsPage({
         replace: true,
       })
     },
-    [navigate],
+    [navigate]
   )
 
   useEffect(() => {
@@ -144,9 +157,7 @@ export function DepartmentsPage({
     return () => window.clearTimeout(timer)
   }, [searchInput, keyword, updateSearch])
 
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
-    () => new Set(),
-  )
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const [formState, setFormState] = useState<{
     open: boolean
     mode: 'create' | 'edit'
@@ -154,7 +165,7 @@ export function DepartmentsPage({
     defaultParentId?: string | null
   }>({ open: false, mode: 'create', department: null, defaultParentId: null })
   const [deleteTarget, setDeleteTarget] = useState<DepartmentPublic | null>(
-    null,
+    null
   )
   const [deleteError, setDeleteError] = useState<{
     message: string
@@ -166,7 +177,7 @@ export function DepartmentsPage({
       actorId,
       currentTenantId,
       null,
-      'platform-departments',
+      'platform-departments'
     ),
     queryFn: listAllDepartments,
     enabled: canList,
@@ -177,13 +188,35 @@ export function DepartmentsPage({
       actorId,
       currentTenantId,
       null,
-      'rbac-leader-candidates',
+      'rbac-leader-candidates'
     ),
     queryFn: () => listUsers({ page: 1, page_size: 100, is_active: true }),
     enabled: canList && (canCreate || canUpdate),
     staleTime: 60_000,
     retry: false,
   })
+
+  const directoryIds = useMemo(
+    () => (departmentsQuery.data ?? []).map((department) => department.id),
+    [departmentsQuery.data]
+  )
+  const directoryQuery = useDirectoryMetadata(
+    actorId,
+    currentTenantId,
+    'department',
+    directoryIds,
+    canList
+  )
+  const sourcesByDepartment = useMemo(() => {
+    const result = new Map<string, DirectorySource[]>()
+    for (const source of directoryQuery.data ?? []) {
+      if (!source.internal_id) continue
+      const sources = result.get(source.internal_id) ?? []
+      sources.push(source)
+      result.set(source.internal_id, sources)
+    }
+    return result
+  }, [directoryQuery.data])
 
   const deleteMutation = useMutation({
     mutationFn: (deptId: string) => deleteDepartment(deptId),
@@ -196,7 +229,7 @@ export function DepartmentsPage({
           actorId,
           currentTenantId,
           null,
-          'platform-departments',
+          'platform-departments'
         ),
       })
       toast.success(t('rbac.depts.deletedToast', { name: removedName }))
@@ -212,11 +245,11 @@ export function DepartmentsPage({
 
   const fullTree = useMemo(
     () => buildDepartmentTree(departmentsQuery.data ?? []),
-    [departmentsQuery.data],
+    [departmentsQuery.data]
   )
   const visibleTree = useMemo(
     () => filterDepartmentTree(fullTree, keyword),
-    [fullTree, keyword],
+    [fullTree, keyword]
   )
 
   const expandableIds = useMemo(() => {
@@ -235,7 +268,7 @@ export function DepartmentsPage({
 
   const renderTreeRows = (
     nodes: DepartmentTreeNode[],
-    depth: number,
+    depth: number
   ): ReactNode[] => {
     const out: ReactNode[] = []
     for (const node of nodes) {
@@ -275,7 +308,18 @@ export function DepartmentsPage({
               ) : (
                 <span className='inline-block w-6 shrink-0' />
               )}
-              <span className='font-medium'>{dept.name}</span>
+              <div className='min-w-0'>
+                <span className='font-medium'>{dept.name}</span>
+                <div className='mt-1'>
+                  <DirectorySourceInfo
+                    sources={sourcesByDepartment.get(dept.id) ?? []}
+                    isLoading={directoryQuery.isLoading}
+                    isError={directoryQuery.isError}
+                    onRetry={() => void directoryQuery.refetch()}
+                    canManageConnections={canManageConnections}
+                  />
+                </div>
+              </div>
             </div>
           </TableCell>
 
@@ -308,7 +352,7 @@ export function DepartmentsPage({
               className={cn(
                 dept.is_active !== false
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
-                  : '',
+                  : ''
               )}
             >
               {dept.is_active !== false
@@ -391,7 +435,7 @@ export function DepartmentsPage({
                 ))}
             </div>
           </TableCell>
-        </TableRow>,
+        </TableRow>
       )
 
       if (hasChildren && isExpanded) {
@@ -540,6 +584,12 @@ export function DepartmentsPage({
           defaultParentId={formState.defaultParentId}
           tree={fullTree}
           candidateUsers={usersQuery.data?.items ?? []}
+          directorySource={
+            formState.department
+              ? (sourcesByDepartment.get(formState.department.id)?.[0] ?? null)
+              : null
+          }
+          canManageConnections={canManageConnections}
           onOpenChange={(open) => setFormState((prev) => ({ ...prev, open }))}
         />
 
@@ -586,7 +636,7 @@ export function DepartmentsPage({
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction
-                className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                className='text-destructive-foreground bg-destructive hover:bg-destructive/90'
                 disabled={deleteMutation.isPending}
                 onClick={(e) => {
                   e.preventDefault()
@@ -614,6 +664,8 @@ function DepartmentFormDialog({
   defaultParentId,
   tree,
   candidateUsers,
+  directorySource,
+  canManageConnections,
   onOpenChange,
 }: {
   open: boolean
@@ -622,6 +674,8 @@ function DepartmentFormDialog({
   defaultParentId?: string | null
   tree: DepartmentTreeNode[]
   candidateUsers: UserPublic[]
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useI18n()
@@ -643,6 +697,8 @@ function DepartmentFormDialog({
             defaultParentId={defaultParentId}
             tree={tree}
             candidateUsers={candidateUsers}
+            directorySource={directorySource}
+            canManageConnections={canManageConnections}
             onClose={() => onOpenChange(false)}
           />
         )}
@@ -657,6 +713,8 @@ function DepartmentFormBody({
   defaultParentId,
   tree,
   candidateUsers,
+  directorySource,
+  canManageConnections,
   onClose,
 }: {
   mode: 'create' | 'edit'
@@ -664,6 +722,8 @@ function DepartmentFormBody({
   defaultParentId?: string | null
   tree: DepartmentTreeNode[]
   candidateUsers: UserPublic[]
+  directorySource: DirectorySource | null
+  canManageConnections: boolean
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -672,27 +732,27 @@ function DepartmentFormBody({
   const currentTenantId = useAuthStore((s) => s.tenantId)
 
   const [name, setName] = useState(
-    mode === 'edit' ? (department?.name ?? '') : '',
+    mode === 'edit' ? (department?.name ?? '') : ''
   )
   const [code, setCode] = useState(
-    mode === 'edit' ? (department?.code ?? '') : '',
+    mode === 'edit' ? (department?.code ?? '') : ''
   )
   const [parentId, setParentId] = useState<string>(
     mode === 'edit'
       ? (department?.parent_id ?? TOP_LEVEL)
-      : (defaultParentId ?? TOP_LEVEL),
+      : (defaultParentId ?? TOP_LEVEL)
   )
   const [leaderUserId, setLeaderUserId] = useState<string>(
-    mode === 'edit' ? (department?.leader_user_id ?? NO_LEADER) : NO_LEADER,
+    mode === 'edit' ? (department?.leader_user_id ?? NO_LEADER) : NO_LEADER
   )
   const [sort, setSort] = useState(
-    mode === 'edit' ? String(department?.sort ?? 0) : '0',
+    mode === 'edit' ? String(department?.sort ?? 0) : '0'
   )
   const [isActive, setIsActive] = useState(
-    mode === 'edit' ? department?.is_active !== false : true,
+    mode === 'edit' ? department?.is_active !== false : true
   )
   const [remark, setRemark] = useState(
-    mode === 'edit' ? (department?.remark ?? '') : '',
+    mode === 'edit' ? (department?.remark ?? '') : ''
   )
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -738,13 +798,13 @@ function DepartmentFormBody({
           actorId,
           currentTenantId,
           null,
-          'platform-departments',
+          'platform-departments'
         ),
       })
       toast.success(
         mode === 'create'
           ? t('rbac.depts.createdToast', { name: saved.name })
-          : t('rbac.depts.updatedToast', { name: saved.name }),
+          : t('rbac.depts.updatedToast', { name: saved.name })
       )
       onClose()
     },
@@ -771,12 +831,20 @@ function DepartmentFormBody({
     >
       {errorMsg && <ErrorBox message={errorMsg} />}
 
+      {directorySource && (
+        <DirectoryManagedNotice
+          source={directorySource}
+          canManageConnections={canManageConnections}
+        />
+      )}
+
       <div className='grid gap-4 sm:grid-cols-2'>
         <div className='space-y-1.5'>
           <Label htmlFor='dept-name'>{t('rbac.depts.colName')} *</Label>
           <Input
             id='dept-name'
             required
+            disabled={Boolean(directorySource)}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -786,6 +854,7 @@ function DepartmentFormBody({
           <Input
             id='dept-code'
             required
+            disabled={Boolean(directorySource)}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             className='font-mono'
@@ -795,8 +864,12 @@ function DepartmentFormBody({
 
       <div className='space-y-1.5'>
         <Label>{t('rbac.depts.parentLabel')}</Label>
-        <Select value={parentId} onValueChange={setParentId}>
-          <SelectTrigger>
+        <Select
+          value={parentId}
+          onValueChange={setParentId}
+          disabled={Boolean(directorySource)}
+        >
+          <SelectTrigger disabled={Boolean(directorySource)}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -804,11 +877,7 @@ function DepartmentFormBody({
               {t('rbac.depts.topLevel')}
             </SelectItem>
             {parentOptions.map((opt) => (
-              <SelectItem
-                key={opt.id}
-                value={opt.id}
-                disabled={opt.disabled}
-              >
+              <SelectItem key={opt.id} value={opt.id} disabled={opt.disabled}>
                 {opt.label}
               </SelectItem>
             ))}
@@ -858,6 +927,7 @@ function DepartmentFormBody({
         </Label>
         <Switch
           id='dept-active'
+          disabled={Boolean(directorySource)}
           checked={isActive}
           onCheckedChange={setIsActive}
         />
@@ -880,7 +950,10 @@ function DepartmentFormBody({
         </Button>
         <Button type='submit' disabled={saveMutation.isPending}>
           {saveMutation.isPending && (
-            <Loader2 className='me-1.5 size-4 animate-spin' aria-hidden='true' />
+            <Loader2
+              className='me-1.5 size-4 animate-spin'
+              aria-hidden='true'
+            />
           )}
           {t('common.save')}
         </Button>

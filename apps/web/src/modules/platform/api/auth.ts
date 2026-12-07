@@ -38,6 +38,14 @@ export interface LoginPayload {
   mfa_challenge_token?: string
 }
 
+export interface OidcLoginConnection {
+  id: string
+  code: string
+  name: string
+  tenant_name: string
+  login_url: string
+}
+
 export function getLoginConfig(): Promise<LoginConfig> {
   return apiRequest<LoginConfig>('/login/config', {
     skipAuth: true,
@@ -71,7 +79,7 @@ export function logoutSession(): Promise<void> {
 }
 
 export function getMathCaptcha(
-  username: string,
+  username: string
 ): Promise<LoginCaptchaChallenge> {
   return apiRequest<LoginCaptchaChallenge>('/login/captcha', {
     query: { username },
@@ -112,7 +120,7 @@ export function recoverPassword(email: string): Promise<Message> {
       method: 'POST',
       skipAuth: true,
       skipAuthRedirect: true,
-    },
+    }
   )
 }
 
@@ -126,7 +134,7 @@ export function resetPassword(body: NewPassword): Promise<Message> {
 }
 
 export function sendRegisterSmsCode(
-  body: SmsCodeRequest,
+  body: SmsCodeRequest
 ): Promise<SmsCodeSent> {
   return apiRequest<SmsCodeSent>('/login/sms-code', {
     method: 'POST',
@@ -136,7 +144,9 @@ export function sendRegisterSmsCode(
   })
 }
 
-export function registerTenant(body: TenantRegistrationRequest): Promise<Token> {
+export function registerTenant(
+  body: TenantRegistrationRequest
+): Promise<Token> {
   return apiRequest<Token>('/login/register-tenant', {
     method: 'POST',
     body,
@@ -151,5 +161,23 @@ export function exchangeEnterpriseOidcTicket(ticket: string): Promise<Token> {
     body: { ticket },
     skipAuth: true,
     skipAuthRedirect: true,
+    credentials: 'include',
+  })
+}
+
+export function getOidcLoginConnections(): Promise<OidcLoginConnection[]> {
+  return apiRequest<OidcLoginConnection[]>('/login/oidc/connections', {
+    skipAuth: true,
+    skipAuthRedirect: true,
+  })
+}
+
+export function exchangeOidcTicket(ticket: string): Promise<Token> {
+  return apiRequest<Token>('/login/oidc/exchange', {
+    method: 'POST',
+    body: { ticket },
+    skipAuth: true,
+    skipAuthRedirect: true,
+    credentials: 'include',
   })
 }

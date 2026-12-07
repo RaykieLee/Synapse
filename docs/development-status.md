@@ -1,5 +1,20 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-07 身份目录与部署增量
+
+用户最新指令要求不再委托子智能体，本批实现、回归及部署由主线程自行完成，不标记为独立智能体验收。
+
+| 阶段 | 当前状态 | 证据与剩余门槛 |
+| --- | --- | --- |
+| P1 模型契约 | 已实现、迁移验证通过 | 外部连接/身份/映射/多部门/任务/RLS；upgrade→downgrade→upgrade；alembic check 无漂移 |
+| P2 OIDC/JIT | 已实现、受限角色模拟协议全链路通过 | Authlib、Cookie/state/ticket、共享建号、密码禁用、冲突绑定；真实 OA 人工登录待配合 |
+| P3 全量同步 | 原环境两轮通过 | 565 名人员、242 部门、170 岗位、410 人岗、631 部门关系；0 重复、0 失败，88 无邮箱及 5 非 OA 跳过 |
+| P4 页面 | 已实现并浏览器验证主要流程 | 三方客户端四标签、三方账号、目录来源和人员主/兼职/岗位；详情路由已修复 |
+| P5 调度可靠性 | 已实现并开启 900 秒周期 | 双 Worker、租约恢复、幂等、部分成功、无误删、人工停用/解绑保护，runtime RLS 回归 |
+| P6 部署 | 原环境最终补丁已部署与复核 | 复用 PG/Redis；独立 directory-worker、独立 model-gateway:8011；132 项回归通过、定时任务成功；真实 OA 人工登录待配合 |
+
+详细证据见 `verification/oidc-directory-sync-2026-12-07.md`，操作见 `implementation/identity-deployment-runbook.md`。网关健康、管理代理和 Mock 数据面调用通过，不代表真实模型推理验收。
+
 ## `feat/fast-vben-platform` / `feat/fast-vben-on-synapse-ui` 分支迁移台账（2026-12-04 启动）
 
 目标：在 `feat/fast-vben-platform` 分支整体迁入 `Fast-Vben-Admin`（MIT）后端模块化底座（`platform` + `items`，不含 `erp`），在 `platform.core` 保留并重构 `Workspace` 聚合根与双层 RLS（`Tenant + Workspace`），并将 Synapse React/TanStack Router 前端按 Fast-Vben-Admin 的 4 项模块化机制改造、全量打通后端接口并补齐界面。旧后端框架与 AgentScope 代码保留在 `main` 分支。

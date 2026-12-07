@@ -118,6 +118,7 @@ export interface ApiRequestOptions {
   skipAuth?: boolean
   skipAuthRedirect?: boolean
   signal?: AbortSignal
+  credentials?: RequestCredentials
 }
 
 function buildUrl(
@@ -153,6 +154,7 @@ export async function apiRequest<T>(
     skipAuth = false,
     skipAuthRedirect = false,
     signal,
+    credentials,
   } = options
 
   const headers = new Headers(customHeaders)
@@ -190,6 +192,7 @@ export async function apiRequest<T>(
       headers,
       body: requestBody,
       signal,
+      credentials,
     })
   } catch (err) {
     throw new ApiError({

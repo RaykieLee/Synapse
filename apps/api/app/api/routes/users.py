@@ -48,6 +48,7 @@ from app.platform.core.authorization_models import (
     UserRole,
     UserRoleUpdate,
 )
+from app.platform.core.external_identity_models import ExternalObjectBinding
 from app.platform.core.identity_models import (
     MasterDataAnonymizeRequest,
     UpdatePassword,
@@ -229,6 +230,7 @@ def build_user_public(user: User, membership: TenantMembership) -> UserPublic:
         user,
         update={
             "department_id": membership.department_id,
+            "tenant_membership_active": membership.is_active,
             "mfa_enabled": bool(user.mfa_enabled),
             "is_protected": is_protected,
         },
@@ -259,6 +261,8 @@ def read_users(
     page_size: int = 20,
     keyword: str | None = None,
     department_id: uuid.UUID | None = None,
+    connection_id: uuid.UUID | None = None,
+    include_inactive_memberships: bool = False,
     is_active: bool | None = None,
 ) -> Any:
     """
@@ -268,7 +272,6 @@ def read_users(
 
     filters = [
         TenantMembership.tenant_id == tenant_context.tenant_id,
-        TenantMembership.is_active,
         build_owner_data_scope_filter(
             session=session,
             current_user=current_user,
@@ -276,6 +279,8 @@ def read_users(
             owner_id_column=User.id,
         ),
     ]
+    if not include_inactive_memberships:
+        filters.append(TenantMembership.is_active)
     if keyword:
         pattern = f"%{keyword}%"
         filters.append(
@@ -283,8 +288,18 @@ def read_users(
         )
     if department_id:
         filters.append(TenantMembership.department_id == department_id)
+    if connection_id:
+        filters.append(User.id.in_(select(ExternalObjectBinding.internal_id).where(
+            ExternalObjectBinding.tenant_id == tenant_context.tenant_id,
+            ExternalObjectBinding.connection_id == connection_id,
+            ExternalObjectBinding.object_type == "user",
+            ExternalObjectBinding.internal_id.is_not(None),
+        )))
     if is_active is not None:
-        filters.append(User.is_active == is_active)
+        filters.append(
+            (User.is_active.is_(True) & TenantMembership.is_active.is_(True))
+            if is_active else (User.is_active.is_(False) | TenantMembership.is_active.is_(False))
+        )
 
     count_statement = (
         select(func.count())
@@ -393,6 +408,14 @@ def update_user_me(
     Update own user.
     """
 
+    from app.platform.application.directory_ownership import (
+        ensure_directory_fields_writable,
+    )
+
+    ensure_directory_fields_writable(
+        session, tenant_context.tenant_id, "user", current_user.id,
+        user_in.model_dump(exclude_unset=True), current_user.model_dump(),
+    )
     if user_in.email:
         existing_user = crud.get_user_by_email(session=session, email=user_in.email)
         if existing_user and existing_user.id != current_user.id:
@@ -1027,13 +1050,32 @@ def update_user_posts(
             raise HTTPException(status_code=400, detail="Some posts do not exist")
     ensure_user_is_mutable(user)
 
-    session.exec(
-        delete(UserPost).where(
-            UserPost.user_id == user_id,
-            UserPost.tenant_id == tenant_context.tenant_id,
-        )
+    from app.platform.application.directory_ownership import (
+        ensure_external_posts_retained,
     )
-    for post_id in set(body.post_ids):
+
+    requested_post_ids = set(body.post_ids)
+    ensure_external_posts_retained(
+        session, tenant_context.tenant_id, user_id, requested_post_ids,
+    )
+    existing_post_ids = set(
+        session.exec(
+            select(UserPost.post_id).where(
+                UserPost.user_id == user_id,
+                UserPost.tenant_id == tenant_context.tenant_id,
+            ),
+        ).all(),
+    )
+    removed_post_ids = existing_post_ids - requested_post_ids
+    if removed_post_ids:
+        session.exec(
+            delete(UserPost).where(
+                UserPost.user_id == user_id,
+                UserPost.tenant_id == tenant_context.tenant_id,
+                col(UserPost.post_id).in_(removed_post_ids),
+            ),
+        )
+    for post_id in requested_post_ids - existing_post_ids:
         session.add(
             UserPost(
                 user_id=user_id,
@@ -1075,6 +1117,20 @@ def update_user(
         current_user=current_user,
         tenant_id=tenant_context.tenant_id,
         user_id=user_id,
+    )
+    from app.platform.application.directory_ownership import (
+        ensure_directory_fields_writable,
+        record_directory_local_state,
+    )
+
+    ensure_directory_fields_writable(
+        session, tenant_context.tenant_id, "user", user_id,
+        user_in.model_dump(exclude_unset=True),
+        {**db_user.model_dump(), "department_id": membership.department_id},
+    )
+    record_directory_local_state(
+        session, tenant_context.tenant_id, "user", user_id,
+        user_in.model_dump(exclude_unset=True),
     )
     # The built-in administrator's identity is protected, while its
     # tenant-specific department assignment remains administrable per tenant.

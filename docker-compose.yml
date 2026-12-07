@@ -59,6 +59,7 @@ services:
       APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
 
   api:
     build:
@@ -82,6 +83,10 @@ services:
       POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
+      GATEWAY_MODE: proxy
+      GATEWAY_BASE_URL: http://model-gateway:8000
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-http://localhost:8011}
     volumes:
       - synapse-uploads:/app/apps/api/uploads
     healthcheck:
@@ -119,6 +124,7 @@ services:
       POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
 
   schedule-worker:
     build:
@@ -143,6 +149,61 @@ services:
       POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
+
+  directory-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    command: python -m app.platform.directory_cli worker
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
+
+  model-gateway:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
+    depends_on:
+      prestart:
+        condition: service_completed_successfully
+    command: uvicorn app.modules.gateway.standalone_app:app --host 0.0.0.0 --port 8000 --workers 1
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
+      GATEWAY_SYNAPSE_INTERNAL_URL: http://api:8000
+    ports:
+      - "${SYNAPSE_GATEWAY_PORT:-8011}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   web:
     build:

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { GATEWAY_MESSAGES } from './i18n-gateway'
+import { DIRECTORY_MESSAGES } from './i18n-directory'
+import { IDENTITY_MESSAGES } from './i18n-identity'
 import { ORIGINAL_UI_MESSAGES } from './i18n-original-ui'
 import { RBAC_MESSAGES } from './i18n-rbac'
 import { TENANT_CENTER_MESSAGES } from './i18n-tenants'
@@ -64,6 +66,7 @@ export function useLocale(): Locale {
 type TranslationPair = readonly [zh: string, en: string]
 
 export const MESSAGES: Record<string, TranslationPair> = {
+  ...DIRECTORY_MESSAGES,
   // Common
   'app.name': ['Synapse', 'Synapse'],
   'common.loading': ['加载中...', 'Loading...'],
@@ -859,6 +862,7 @@ export const MESSAGES: Record<string, TranslationPair> = {
   ...TENANT_CENTER_MESSAGES,
   ...RBAC_MESSAGES,
   ...GATEWAY_MESSAGES,
+  ...IDENTITY_MESSAGES,
 }
 
 const LEGACY_TEXT_MAP: Record<string, string> = {

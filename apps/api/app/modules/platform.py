@@ -11,15 +11,28 @@ from app.api.routes import (
     posts,
     roles,
     site_messages,
-    social,
     tenants,
     users,
     utils,
     workspaces,
 )
 from app.api.routes import settings as system_settings
-from app.modules.contracts import EventContract, MigrationSpec, ModuleDefinition
-from app.platform.infra import files_router, logs_router, mail_router, sms_router
+from app.modules.contracts import (
+    EventContract,
+    MigrationSpec,
+    ModuleDefinition,
+    ScheduleHandler,
+)
+from app.platform.application.directory_sync import schedule_directory_sync
+from app.platform.infra import (
+    directory_router,
+    files_router,
+    identity_router,
+    logs_router,
+    mail_router,
+    sms_router,
+    social_router,
+)
 
 definition = ModuleDefinition(
     code="platform",
@@ -44,7 +57,9 @@ definition = ModuleDefinition(
         mail_router.router,
         site_messages.router,
         oauth2.router,
-        social.router,
+        social_router.router,
+        identity_router.router,
+        directory_router.router,
         tenants.router,
         workspaces.router,
         modules.router,
@@ -60,5 +75,12 @@ definition = ModuleDefinition(
         EventContract("platform.user.archived", 1, True),
         EventContract("platform.user.anonymized", 1, True),
     ),
-    workers=("outbox-dispatch",),
+    workers=("outbox-dispatch", "directory-sync"),
+    schedule_handlers=(
+        ScheduleHandler(
+            code="platform.directory-sync",
+            interval_seconds=30,
+            handler=schedule_directory_sync,
+        ),
+    ),
 )

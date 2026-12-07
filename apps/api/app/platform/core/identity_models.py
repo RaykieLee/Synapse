@@ -1,9 +1,16 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import EmailStr
-from sqlalchemy import DateTime, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    UniqueConstraint,
+    text,
+)
 from sqlmodel import Field, SQLModel
 
 from app.core.clock import get_datetime_utc
@@ -149,6 +156,7 @@ class UserMfaDisable(SQLModel):
 class User(UserIdentityBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
+    password_login_enabled: bool = True
     mfa_enabled: bool = Field(default=False, nullable=False)
     mfa_secret_encrypted: str | None = Field(default=None, max_length=500)
     mfa_recovery_code_hashes: str | None = Field(default=None, max_length=2000)
@@ -178,6 +186,7 @@ class User(UserIdentityBase, table=True):
 
 # Properties to return via API, id is always required
 class UserPublic(UserBase):
+    tenant_membership_active: bool = True
     id: uuid.UUID
     mfa_enabled: bool = False
     is_protected: bool = False
@@ -216,6 +225,12 @@ class UserSession(SQLModel, table=True):
         foreign_key="tenant.id", index=True, nullable=False, ondelete="RESTRICT"
     )
     token_jti: str = Field(max_length=64, unique=True, index=True)
+    identity_connection_id: uuid.UUID | None = Field(
+        default=None, foreign_key="socialclient.id", ondelete="SET NULL",
+    )
+    external_identity_id: uuid.UUID | None = Field(
+        default=None, foreign_key="enterpriseoidcidentity.id", ondelete="SET NULL",
+    )
     ip: str | None = Field(default=None, max_length=100)
     user_agent: str | None = Field(default=None, max_length=500)
     created_at: datetime | None = Field(
@@ -415,6 +430,12 @@ class EnterpriseOidcAuthorizationState(SQLModel, table=True):
     state_hash: str = Field(max_length=128, unique=True, index=True)
     code_verifier: str = Field(max_length=128)
     nonce: str = Field(max_length=128)
+    connection_id: uuid.UUID | None = Field(
+        default=None, foreign_key="socialclient.id", ondelete="CASCADE",
+    )
+    tenant_id: uuid.UUID | None = Field(default=None, foreign_key="tenant.id")
+    browser_binding_hash: str | None = Field(default=None, max_length=128)
+    return_path: str | None = Field(default=None, max_length=1000)
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))  # type: ignore
     created_at: datetime | None = Field(
         default_factory=get_datetime_utc,
@@ -428,10 +449,14 @@ class EnterpriseOidcIdentity(SQLModel, table=True):
         UniqueConstraint(
             "provider", "subject", name="uq_enterpriseoidcidentity_provider_subject"
         ),
+        UniqueConstraint(
+            "issuer", "subject", name="uq_enterpriseoidcidentity_issuer_subject",
+        ),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     provider: str = Field(default="enterprise_oidc", max_length=100)
+    issuer: str | None = Field(default=None, max_length=1000)
     subject: str = Field(max_length=500)
     user_id: uuid.UUID = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
     created_at: datetime | None = Field(
@@ -442,12 +467,21 @@ class EnterpriseOidcIdentity(SQLModel, table=True):
         default_factory=get_datetime_utc,
         sa_type=DateTime(timezone=True),  # type: ignore
     )
+    last_login_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 class EnterpriseOidcLoginTicket(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     ticket_hash: str = Field(max_length=128, unique=True, index=True)
     user_id: uuid.UUID = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
+    connection_id: uuid.UUID | None = Field(
+        default=None, foreign_key="socialclient.id", ondelete="CASCADE",
+    )
+    tenant_id: uuid.UUID | None = Field(default=None, foreign_key="tenant.id")
+    external_identity_id: uuid.UUID | None = Field(
+        default=None, foreign_key="enterpriseoidcidentity.id", ondelete="SET NULL",
+    )
+    browser_binding_hash: str | None = Field(default=None, max_length=128)
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))  # type: ignore
     created_at: datetime | None = Field(
         default_factory=get_datetime_utc,
@@ -474,17 +508,37 @@ class SocialClientBase(SQLModel):
     agent_id: str | None = Field(default=None, max_length=100)
     is_active: bool = True
     remark: str | None = Field(default=None, max_length=255)
+    code: str | None = Field(default=None, max_length=64)
+    protocol: str = Field(default="social", max_length=32)
+    issuer: str | None = Field(default=None, max_length=1000)
+    discovery_url: str | None = Field(default=None, max_length=1000)
+    redirect_uri: str | None = Field(default=None, max_length=1000)
+    frontend_login_url: str | None = Field(default=None, max_length=1000)
+    scopes: str = Field(default="openid profile email", max_length=500)
+    login_enabled: bool = False
+    auto_provision: bool = False
+    required_source: str | None = Field(default=None, max_length=64)
+    claim_mapping: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    sync_client_id: str | None = Field(default=None, max_length=255)
+    sync_client_secret: str | None = Field(default=None, max_length=500)
+    sync_use_login_credentials: bool = True
+    sync_enabled: bool = False
+    sync_schedule_enabled: bool = False
+    sync_interval_seconds: int = Field(default=900, ge=60, le=86400)
+    last_sync_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    last_sync_status: str | None = Field(default=None, max_length=32)
 
 
 class SocialClient(SocialClientBase, table=True):
     __table_args__ = (
-        UniqueConstraint(
-            "tenant_id",
-            "social_type",
-            "user_type",
-            name="uq_socialclient_tenant_social_type_user_type",
+        Index(
+            "uq_socialclient_legacy_type",
+            "tenant_id", "social_type", "user_type",
+            unique=True,
+            postgresql_where=text("protocol <> 'oidc'"),
         ),
         UniqueConstraint("id", "tenant_id", name="uq_socialclient_id_tenant_id"),
+        UniqueConstraint("code", name="uq_socialclient_connection_code"),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -518,6 +572,23 @@ class SocialClientUpdate(SQLModel):
     agent_id: str | None = Field(default=None, max_length=100)
     is_active: bool | None = None
     remark: str | None = Field(default=None, max_length=255)
+    code: str | None = Field(default=None, max_length=64)
+    protocol: str | None = Field(default=None, max_length=32)
+    issuer: str | None = Field(default=None, max_length=1000)
+    discovery_url: str | None = Field(default=None, max_length=1000)
+    redirect_uri: str | None = Field(default=None, max_length=1000)
+    frontend_login_url: str | None = Field(default=None, max_length=1000)
+    scopes: str | None = Field(default=None, max_length=500)
+    login_enabled: bool | None = None
+    auto_provision: bool | None = None
+    required_source: str | None = Field(default=None, max_length=64)
+    claim_mapping: dict[str, Any] | None = None
+    sync_client_id: str | None = Field(default=None, max_length=255)
+    sync_client_secret: str | None = Field(default=None, max_length=500)
+    sync_use_login_credentials: bool | None = None
+    sync_enabled: bool | None = None
+    sync_schedule_enabled: bool | None = None
+    sync_interval_seconds: int | None = Field(default=None, ge=60, le=86400)
 
 
 class SocialClientPublic(SocialClientBase):

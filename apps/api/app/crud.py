@@ -1,6 +1,7 @@
 import uuid
 from typing import Any
 
+from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.core.clock import get_datetime_utc
@@ -60,6 +61,11 @@ def update_user(*, session: Session, db_user: User, user_in: UserUpdate) -> Any:
     user_data = user_in.model_dump(exclude_unset=True, exclude={"department_id"})
     extra_data = {}
     if "password" in user_data:
+        if not db_user.password_login_enabled:
+            raise HTTPException(
+                status_code=403,
+                detail="Password login is disabled for this account",
+            )
         password = user_data["password"]
         hashed_password = get_password_hash(password)
         extra_data["hashed_password"] = hashed_password
@@ -116,6 +122,9 @@ def authenticate(*, session: Session, email: str, password: str) -> User | None:
     if not db_user:
         # Prevent timing attacks by running password verification even when user doesn't exist
         # This ensures the response time is similar whether or not the email exists
+        verify_password(password, DUMMY_HASH)
+        return None
+    if not db_user.password_login_enabled:
         verify_password(password, DUMMY_HASH)
         return None
     verified, updated_password_hash = verify_password(password, db_user.hashed_password)

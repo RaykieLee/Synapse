@@ -13,6 +13,19 @@ class PlatformModelGroup:
 
 PLATFORM_MODEL_GROUPS = (
     PlatformModelGroup(
+        owner="core.external-identity",
+        module="app.platform.core.external_identity_models",
+        tables=frozenset(
+            {
+                "externalobjectbinding",
+                "externaldepartmentmembership",
+                "externalpostmembership",
+                "directorysyncrun",
+                "directorysyncitem",
+            }
+        ),
+    ),
+    PlatformModelGroup(
         owner="core.identity",
         module="app.platform.core.identity_models",
         tables=frozenset(

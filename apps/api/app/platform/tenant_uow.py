@@ -25,6 +25,13 @@ from app.platform.core.configuration_models import (
     SystemSetting,
     UserMessage,
 )
+from app.platform.core.external_identity_models import (
+    DirectorySyncItem,
+    DirectorySyncRun,
+    ExternalDepartmentMembership,
+    ExternalObjectBinding,
+    ExternalPostMembership,
+)
 from app.platform.core.identity_models import SocialClient, SocialUser, UserSession
 from app.platform.core.runtime_models import (
     TenantModule,
@@ -42,6 +49,11 @@ class PlatformTenantScopeError(RuntimeError):
 
 
 TENANT_SCOPED_MODELS = (
+    DirectorySyncItem,
+    DirectorySyncRun,
+    ExternalDepartmentMembership,
+    ExternalObjectBinding,
+    ExternalPostMembership,
     Department,
     Post,
     Role,

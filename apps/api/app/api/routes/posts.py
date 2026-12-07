@@ -132,6 +132,19 @@ def update_post(
         tenant_id=tenant_context.tenant_id,
         post_id=post_id,
     )
+    from app.platform.application.directory_ownership import (
+        ensure_directory_fields_writable,
+        record_directory_local_state,
+    )
+
+    ensure_directory_fields_writable(
+        session, tenant_context.tenant_id, "post", post_id,
+        post_in.model_dump(exclude_unset=True), post.model_dump(),
+    )
+    record_directory_local_state(
+        session, tenant_context.tenant_id, "post", post_id,
+        post_in.model_dump(exclude_unset=True),
+    )
     if post_in.code and post_in.code != post.code:
         existing_post = session.exec(
             select(Post).where(
@@ -162,6 +175,13 @@ def delete_post(
         session=session,
         tenant_id=tenant_context.tenant_id,
         post_id=post_id,
+    )
+    from app.platform.application.directory_ownership import (
+        ensure_directory_object_not_managed,
+    )
+
+    ensure_directory_object_not_managed(
+        session, tenant_context.tenant_id, "post", post_id,
     )
 
     bound_user = session.exec(

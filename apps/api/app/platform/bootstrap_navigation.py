@@ -714,6 +714,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         (social_clients.id, "新增三方客户端", "system:social-client:create", 86),
         (social_clients.id, "编辑三方客户端", "system:social-client:update", 87),
         (social_clients.id, "删除三方客户端", "system:social-client:delete", 88),
+        (social_clients.id, "执行目录同步", "system:social-client:sync", 89),
+        (social_users.id, "管理外部身份绑定", "system:social-user:bind", 90),
         (file_list.id, "上传文件", "system:file:upload", 71),
         (file_list.id, "删除文件", "system:file:delete", 72),
         (file_channels.id, "新增存储渠道", "system:file:channel:create", 73),
