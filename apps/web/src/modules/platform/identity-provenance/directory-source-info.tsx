@@ -31,7 +31,11 @@ export function DirectorySourceInfo({
 
   if (isLoading) {
     return (
-      <Badge variant='outline' role='status' className='max-w-full truncate'>
+      <Badge
+        variant='outline'
+        role='status'
+        className='h-5 max-w-full truncate px-1.5 text-[11px] font-normal'
+      >
         {t('directory.loading')}
       </Badge>
     )
@@ -43,11 +47,11 @@ export function DirectorySourceInfo({
         type='button'
         variant='link'
         size='sm'
-        className='h-auto min-h-8 p-0 text-start text-xs whitespace-normal text-destructive'
+        className='h-auto min-h-6 p-0 text-start text-[11px] whitespace-normal text-destructive'
         onClick={onRetry}
         aria-label={t('directory.retry')}
       >
-        <RefreshCw className='me-1 size-3.5 shrink-0' aria-hidden='true' />
+        <RefreshCw className='me-1 size-3 shrink-0' aria-hidden='true' />
         {t('directory.loadFailed')} · {t('common.retry')}
       </Button>
     )
@@ -55,7 +59,10 @@ export function DirectorySourceInfo({
 
   if (sources.length === 0) {
     return (
-      <Badge variant='outline' className='text-muted-foreground'>
+      <Badge
+        variant='outline'
+        className='h-5 px-1.5 text-[11px] font-normal text-muted-foreground'
+      >
         {t('directory.noSource')}
       </Badge>
     )
@@ -67,7 +74,7 @@ export function DirectorySourceInfo({
         type='button'
         variant='outline'
         size='sm'
-        className='h-7 max-w-full gap-1 px-2 text-xs'
+        className='h-6 max-w-full gap-1 px-2 text-[11px] font-normal'
         onClick={() => setOpen(true)}
         aria-haspopup='dialog'
       >
@@ -121,8 +128,8 @@ export function DirectoryManagedNotice({
           className='h-auto p-0'
         >
           <Link
-            to={'/system/social/clients/$connectionId' as never}
-            params={{ connectionId: source.connection_id } as never}
+            to='/system/social/clients/$connectionId'
+            params={{ connectionId: source.connection_id }}
           >
             {t('directory.openConnection')}
             <ArrowUpRight className='ms-1 size-3.5' aria-hidden='true' />
@@ -181,8 +188,8 @@ export function DirectorySourceCard({
           className='h-auto p-0'
         >
           <Link
-            to={'/system/social/clients/$connectionId' as never}
-            params={{ connectionId: source.connection_id } as never}
+            to='/system/social/clients/$connectionId'
+            params={{ connectionId: source.connection_id }}
           >
             {t('directory.openConnection')}
             <ArrowUpRight className='ms-1 size-3.5' aria-hidden='true' />

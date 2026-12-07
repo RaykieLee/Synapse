@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { DirectorySource } from '@/modules/platform/api/directory'
-import { getDirectoryUserDetail } from '@/modules/platform/api/directory'
+import {
+  getDirectoryUserDetail,
+  type DirectorySource,
+} from '@/modules/platform/api/directory'
 import { listAllPosts, listAllRoles } from '@/modules/platform/api/rbac'
 import {
   createUser,

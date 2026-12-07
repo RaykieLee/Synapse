@@ -232,7 +232,7 @@ class KeycloakAdminClient:
                     payload = response.json()
                     token = payload["access_token"]
                     lifetime = float(payload.get("expires_in", 60))
-                except ValueError, TypeError, KeyError:
+                except (ValueError, TypeError, KeyError):
                     raise ExternalIdentityError(
                         "KEYCLOAK_AUTH_FAILED",
                         "Keycloak directory authentication failed",

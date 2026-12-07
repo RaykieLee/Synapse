@@ -75,14 +75,9 @@ def record_person_conflict(
     session.flush()
 
 
-def provision_person(
-    session: Session,
-    connection: SocialClient,
-    person: ExternalPerson,
-    *,
-    allow_create: bool,
-    login: bool = False,
-) -> ProvisionResult:
+def _validate_person_input(
+    connection: SocialClient, person: ExternalPerson, *, login: bool
+) -> str:
     if connection.protocol != "oidc" or not connection.issuer:
         raise ExternalIdentityError(
             "CONNECTION_INVALID", "OIDC connection is unavailable"
@@ -120,18 +115,26 @@ def provision_person(
         raise ExternalIdentityError(
             "IDENTITY_DISABLED", "External identity is disabled", status_code=403
         )
+    return email
 
-    tenant = session.get(Tenant, connection.tenant_id)
-    if tenant is None or not tenant.is_active:
-        raise ExternalIdentityError(
-            "TENANT_DISABLED", "Tenant is unavailable", status_code=403
-        )
 
-    lock_external_identity(session, connection.issuer, person.subject)
-
+def _resolve_or_create_identity(
+    session: Session,
+    connection: SocialClient,
+    person: ExternalPerson,
+    email: str,
+    *,
+    allow_create: bool,
+) -> tuple[
+    User | None,
+    EnterpriseOidcIdentity | None,
+    ExternalObjectBinding | None,
+    bool,
+]:
+    issuer = connection.issuer or ""
     identity = session.exec(
         select(EnterpriseOidcIdentity).where(
-            EnterpriseOidcIdentity.issuer == connection.issuer,
+            EnterpriseOidcIdentity.issuer == issuer,
             EnterpriseOidcIdentity.subject == person.subject,
         )
     ).first()
@@ -162,15 +165,12 @@ def provision_person(
         raise ExternalIdentityError(
             "IDENTITY_CONFLICT", "External identity is already bound", status_code=409
         )
-
-    created = False
     if user is None and binding and binding.internal_id:
         raise ExternalIdentityError(
             "IDENTITY_CONFLICT",
             "External account binding requires administrator review",
             status_code=409,
         )
-
     if user is None and not allow_create:
         result_binding = _update_binding(
             session,
@@ -183,8 +183,9 @@ def provision_person(
             reason_code="USER_NOT_PROVISIONED",
         )
         session.flush()
-        return ProvisionResult(None, None, result_binding, False)
+        return None, None, result_binding, False
 
+    created = False
     if user is None:
         existing_email = session.exec(select(User).where(User.email == email)).first()
         if existing_email:
@@ -204,8 +205,8 @@ def provision_person(
         session.add(user)
         session.flush()
         identity = EnterpriseOidcIdentity(
-            provider=identity_provider_key(connection.issuer),
-            issuer=connection.issuer,
+            provider=identity_provider_key(issuer),
+            issuer=issuer,
             subject=person.subject,
             user_id=user.id,
         )
@@ -217,6 +218,18 @@ def provision_person(
         raise ExternalIdentityError(
             "IDENTITY_CONFLICT", "External identity cannot be resolved", status_code=409
         )
+    return user, identity, binding, created
+
+
+def _ensure_tenant_membership(
+    session: Session,
+    connection: SocialClient,
+    user: User,
+    person: ExternalPerson,
+    *,
+    allow_create: bool,
+    login: bool,
+) -> tuple[TenantMembership, bool]:
     membership = session.exec(
         select(TenantMembership).where(
             TenantMembership.user_id == user.id,
@@ -270,23 +283,75 @@ def provision_person(
             raise ExternalIdentityError(
                 "TENANT_DISABLED", "Tenant is unavailable", status_code=403
             )
+    return membership, membership_created
+
+
+def _sync_managed_profile(
+    session: Session, user: User, person: ExternalPerson, email: str
+) -> None:
+    if user.email != email:
+        conflict = session.exec(
+            select(User.id).where(User.email == email, User.id != user.id)
+        ).first()
+        if conflict:
+            raise ExternalIdentityError(
+                "EMAIL_CONFLICT",
+                "Email belongs to a different account",
+                status_code=409,
+            )
+    user.email = email
+    user.full_name = (person.display_name or person.username or email).strip()[:255]
+    session.add(user)
+
+
+def _revoke_source_sessions(
+    session: Session, connection: SocialClient, identity: EnterpriseOidcIdentity
+) -> None:
+    source_sessions = session.exec(
+        select(UserSession).where(
+            UserSession.tenant_id == connection.tenant_id,
+            UserSession.identity_connection_id == connection.id,
+            UserSession.external_identity_id == identity.id,
+            UserSession.revoked_at.is_(None),
+        )
+    ).all()
+    for user_session in source_sessions:
+        user_session.revoked_at = get_datetime_utc()
+        session.add(user_session)
+
+
+def provision_person(
+    session: Session,
+    connection: SocialClient,
+    person: ExternalPerson,
+    *,
+    allow_create: bool,
+    login: bool = False,
+) -> ProvisionResult:
+    email = _validate_person_input(connection, person, login=login)
+    tenant = session.get(Tenant, connection.tenant_id)
+    if tenant is None or not tenant.is_active:
+        raise ExternalIdentityError(
+            "TENANT_DISABLED", "Tenant is unavailable", status_code=403
+        )
+
+    lock_external_identity(session, connection.issuer or "", person.subject)
+
+    user, identity, binding, created = _resolve_or_create_identity(
+        session, connection, person, email, allow_create=allow_create
+    )
+    if user is None or identity is None:
+        return ProvisionResult(None, None, binding, False)
+
+    _membership, membership_created = _ensure_tenant_membership(
+        session, connection, user, person, allow_create=allow_create, login=login
+    )
     profile_managed = created or bool(
         binding and binding.metadata_json.get("profile_managed")
     )
     if profile_managed:
-        if user.email != email:
-            conflict = session.exec(
-                select(User.id).where(User.email == email, User.id != user.id)
-            ).first()
-            if conflict:
-                raise ExternalIdentityError(
-                    "EMAIL_CONFLICT",
-                    "Email belongs to a different account",
-                    status_code=409,
-                )
-        user.email = email
-        user.full_name = (person.display_name or person.username or email).strip()[:255]
-        session.add(user)
+        _sync_managed_profile(session, user, person, email)
+
     updated_binding = _update_binding(
         session,
         connection,
@@ -306,18 +371,8 @@ def provision_person(
     identity.last_login_at = get_datetime_utc() if login else identity.last_login_at
     identity.updated_at = get_datetime_utc()
     session.add(identity)
-    if not person.enabled and identity:
-        source_sessions = session.exec(
-            select(UserSession).where(
-                UserSession.tenant_id == connection.tenant_id,
-                UserSession.identity_connection_id == connection.id,
-                UserSession.external_identity_id == identity.id,
-                UserSession.revoked_at.is_(None),
-            )
-        ).all()
-        for user_session in source_sessions:
-            user_session.revoked_at = get_datetime_utc()
-            session.add(user_session)
+    if not person.enabled:
+        _revoke_source_sessions(session, connection, identity)
     session.flush()
     return ProvisionResult(user, identity, updated_binding, created)
 

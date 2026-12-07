@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -15,8 +9,8 @@ import {
   listSyncRuns,
   retrySyncRun,
   testSocialClient,
+  updateSocialClient,
   type IdentityTestResult,
-  type SyncRun,
   type SyncRunItem,
 } from '@/modules/platform/api/identity'
 import { useHasPermission } from '@/modules/platform/rbac/use-has-permission'
@@ -27,12 +21,11 @@ import {
 } from '@/modules/platform/tenants/tenant-shared'
 import {
   ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  CircleAlert,
+  Check,
   Clock3,
-  ExternalLink,
+  Copy,
   Loader2,
+  Pencil,
   RefreshCw,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -52,20 +45,37 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ConnectionFormDialog } from './connection-form-dialog'
+import {
+  buildConnectionPayload,
+  CapabilityBadge,
+  type ConnectionDraft,
+  getTestCheckResult,
+  resolveConnectionFormError,
+  SyncStatusBadge,
+} from './connection-shared'
+import {
+  CapabilitySummary,
+  ClaimMappingCard,
+  DefinitionGrid,
+  getDisplayStatus,
+  InfoCard,
+  isPreviewReady,
+  PageControls,
+  runSummary,
+  SectionHeading,
+  StatsSummary,
+  SyncItemsTable,
+} from './connection-sync-components'
 import {
   formatIdentityTimestamp,
   getIdentityErrorMessage,
   identityDetailKey,
+  identityListPrefixKey,
   identityRunKey,
   identityRunsKey,
+  identityRunsPrefixKey,
   isActiveSyncStatus,
   newIdempotencyKey,
 } from './identity-helpers'
@@ -74,52 +84,6 @@ type DetailTab = 'overview' | 'login' | 'sync' | 'runs'
 const RUN_PAGE_SIZE = 10
 const ITEM_PAGE_SIZE = 20
 
-function getDisplayStatus(status: string, t: (key: string) => string) {
-  const key = `identity.sync.status.${status}`
-  const translated = t(key)
-  return translated === key ? status : translated
-}
-
-function statusVariant(
-  status: string
-): 'outline' | 'secondary' | 'destructive' {
-  if (status === 'failed' || status === 'conflict') return 'destructive'
-  if (status === 'running' || status === 'queued' || status === 'pending')
-    return 'secondary'
-  return 'outline'
-}
-
-function parseStats(
-  stats: Record<string, unknown> | null | undefined,
-  key: string
-): number {
-  if (!stats) return 0
-  const plural = `${key}s`
-  const value = stats[key] ?? stats[plural]
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
-
-function runSummary(run: SyncRun) {
-  const stats = run.stats_json ?? {}
-  return {
-    objects: parseStats(stats, 'objects'),
-    applied: parseStats(stats, 'applied'),
-    pending: parseStats(stats, 'pending'),
-    skipped: parseStats(stats, 'skipped'),
-    failed: parseStats(stats, 'failed'),
-    created: parseStats(stats, 'created'),
-    updated: parseStats(stats, 'updated'),
-    disabled: parseStats(stats, 'disabled'),
-    conflicts: parseStats(stats, 'conflicts'),
-  }
-}
-
-function isPreviewReady(run: SyncRun | undefined): boolean {
-  return Boolean(
-    run && run.mode === 'preview' && run.status === 'preview_ready'
-  )
-}
-
 export function ExternalConnectionDetailPage({
   connectionId,
 }: {
@@ -127,36 +91,38 @@ export function ExternalConnectionDetailPage({
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as Record<string, unknown>
   const queryClient = useQueryClient()
+  const search = useSearch({ strict: false }) as { tab?: string }
+  const selectedTab: DetailTab =
+    search.tab === 'login' || search.tab === 'sync' || search.tab === 'runs'
+      ? search.tab
+      : 'overview'
+
   const actorId = useAuthStore((state) => state.user?.id)
   const tenantId = useAuthStore((state) => state.tenantId)
   const tenants = useContextStore((state) => state.tenants)
-  const canList = useHasPermission('system:social-client:list')
   const canUpdate = useHasPermission('system:social-client:update')
   const canSync = useHasPermission('system:social-client:sync')
-  const selectedTab = (
-    ['overview', 'login', 'sync', 'runs'].includes(String(search.tab))
-      ? search.tab
-      : 'overview'
-  ) as DetailTab
+
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [runPage, setRunPage] = useState(1)
   const [itemsPage, setItemsPage] = useState(1)
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [confirmApply, setConfirmApply] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [copiedCallback, setCopiedCallback] = useState(false)
+  const [unknownSubmission, setUnknownSubmission] = useState<
+    'preview' | 'apply' | null
+  >(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
   const [testResults, setTestResults] = useState<IdentityTestResult | null>(
     null
   )
   const [error, setError] = useState<string | null>(null)
-  const [unknownSubmission, setUnknownSubmission] = useState<
-    SyncRun['mode'] | null
-  >(null)
-  const [startedAt, setStartedAt] = useState<number | null>(null)
-  const [confirmApply, setConfirmApply] = useState(false)
 
   const connectionQuery = useQuery({
     queryKey: identityDetailKey(actorId, tenantId, connectionId),
     queryFn: () => getSocialClient(connectionId),
-    enabled: canList && Boolean(connectionId),
     retry: false,
   })
   const client = connectionQuery.data
@@ -165,18 +131,13 @@ export function ExternalConnectionDetailPage({
     queryKey: identityRunsKey(actorId, tenantId, connectionId, runPage),
     queryFn: () =>
       listSyncRuns(connectionId, { page: runPage, page_size: RUN_PAGE_SIZE }),
-    enabled: canList && Boolean(client),
+    enabled: Boolean(client),
     retry: false,
   })
 
-  const activeRunFromList = runsQuery.data?.items.find((run) =>
-    isActiveSyncStatus(run.status)
-  )
   const selectedRunIdEffective =
-    selectedRunId ??
-    activeRunFromList?.id ??
-    runsQuery.data?.items[0]?.id ??
-    null
+    selectedRunId ?? runsQuery.data?.items[0]?.id ?? null
+
   const runQuery = useQuery({
     queryKey: identityRunKey(
       actorId,
@@ -187,16 +148,16 @@ export function ExternalConnectionDetailPage({
     queryFn: () => getSyncRun(connectionId, selectedRunIdEffective!),
     enabled: Boolean(selectedRunIdEffective),
     retry: false,
-    refetchInterval: (query) =>
-      query.state.data && isActiveSyncStatus(query.state.data.status)
-        ? 2500
-        : false,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      if (typeof document !== 'undefined' && document.hidden) return false
+      return isActiveSyncStatus(status) ? 2000 : false
+    },
   })
-  const selectedRun = runQuery.data
+  const selectedRun = runQuery.data ?? runsQuery.data?.items[0]
+  const isActiveRun = isActiveSyncStatus(selectedRun?.status)
   const previewReady = isPreviewReady(selectedRun)
-  const isActiveRun = Boolean(
-    activeRunFromList || (selectedRun && isActiveSyncStatus(selectedRun.status))
-  )
+
   const runItemsQuery = useQuery({
     queryKey: synapseQueryKey(
       actorId,
@@ -204,53 +165,83 @@ export function ExternalConnectionDetailPage({
       null,
       'external-identity-run-items',
       connectionId,
-      selectedRunIdEffective,
+      selectedRun?.id ?? '',
       itemsPage
     ),
     queryFn: () =>
-      listSyncRunItems(connectionId, selectedRunIdEffective!, {
+      listSyncRunItems(connectionId, selectedRun!.id, {
         page: itemsPage,
         page_size: ITEM_PAGE_SIZE,
       }),
     enabled:
-      Boolean(selectedRunIdEffective) &&
-      ((selectedRun?.mode === 'preview' && isPreviewReady(selectedRun)) ||
-        selectedTab === 'runs'),
+      Boolean(selectedRun?.id) &&
+      !isActiveSyncStatus(selectedRun?.status) &&
+      (selectedTab === 'runs' || (selectedTab === 'sync' && previewReady)),
     retry: false,
   })
 
-  const listKey = identityRunsKey(actorId, tenantId, connectionId, runPage)
+  const runsPrefixKey = identityRunsPrefixKey(actorId, tenantId, connectionId)
+
+  const editMutation = useMutation({
+    mutationFn: (draft: ConnectionDraft) => {
+      if (!client) throw new Error('NOT_FOUND')
+      const body = buildConnectionPayload(draft, client)
+      return updateSocialClient(client.id, body)
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: identityDetailKey(actorId, tenantId, connectionId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: identityListPrefixKey(actorId, tenantId),
+        }),
+      ])
+      toast.success(t('identity.connections.saved'))
+      setEditOpen(false)
+      setEditError(null)
+    },
+    onError: (reason) => {
+      setEditError(resolveConnectionFormError(reason, t))
+    },
+  })
+
   const testMutation = useMutation({
     mutationFn: (capability: 'login' | 'sync') =>
       testSocialClient(connectionId, capability),
-    onSuccess: setTestResults,
+    onSuccess: (result, capability) => {
+      setTestResults((previous) => ({ ...previous, ...result }))
+      const check = getTestCheckResult(result, capability)
+      if (check?.ok) toast.success(t('identity.connections.testPassed'))
+      else if (check) toast.error(t('identity.connections.testFailed'))
+    },
     onError: (reason) => setError(getIdentityErrorMessage(reason, t)),
   })
 
   const createRunMutation = useMutation({
-    mutationFn: (variables: {
+    mutationFn: ({
+      connectionId: id,
+      body,
+    }: {
       connectionId: string
       body: {
         mode: 'preview' | 'apply'
         idempotency_key: string
         preview_id?: string
       }
-    }) => createSyncRun(variables.connectionId, variables.body),
+    }) => createSyncRun(id, body),
     onSuccess: async (run) => {
       setSelectedRunId(run.id)
+      setItemsPage(1)
       setUnknownSubmission(null)
       setError(null)
-      setItemsPage(1)
-      setRunPage(1)
-      await queryClient.invalidateQueries({ queryKey: listKey })
-      if (run.mode === 'apply') {
-        toast.message(t('identity.sync.accepted'))
-      }
+      toast.success(t('identity.sync.accepted'))
+      await queryClient.invalidateQueries({ queryKey: runsPrefixKey })
     },
     onError: async (_reason, variables) => {
       setUnknownSubmission(variables.body.mode)
       setError(t('identity.sync.unknown'))
-      await queryClient.invalidateQueries({ queryKey: listKey })
+      await queryClient.invalidateQueries({ queryKey: runsPrefixKey })
       const refreshed = await runsQuery.refetch()
       const newer =
         refreshed.data?.items.filter(
@@ -279,7 +270,7 @@ export function ExternalConnectionDetailPage({
       setSelectedRunId(run.id)
       setError(null)
       setRunPage(1)
-      await queryClient.invalidateQueries({ queryKey: listKey })
+      await queryClient.invalidateQueries({ queryKey: runsPrefixKey })
     },
     onError: (reason) => setError(getIdentityErrorMessage(reason, t)),
   })
@@ -300,21 +291,20 @@ export function ExternalConnectionDetailPage({
   useEffect(() => {
     if (selectedRunStatus && !isActiveSyncStatus(selectedRunStatus)) {
       void queryClient.invalidateQueries({
-        queryKey: identityRunsKey(actorId, tenantId, connectionId, runPage),
+        queryKey: identityRunsPrefixKey(actorId, tenantId, connectionId),
       })
     }
-  }, [actorId, tenantId, connectionId, runPage, queryClient, selectedRunStatus])
+  }, [actorId, tenantId, connectionId, queryClient, selectedRunStatus])
 
-  if (
+  const recoveredUnknownRun = Boolean(
     selectedRun &&
     unknownSubmission &&
     selectedRun.mode === unknownSubmission &&
     startedAt !== null &&
     Date.parse(selectedRun.created_at) >= startedAt - 5000
-  ) {
-    setUnknownSubmission(null)
-    setError(null)
-  }
+  )
+  const activeUnknownSubmission = recoveredUnknownRun ? null : unknownSubmission
+  const displayedError = recoveredUnknownRun ? null : error
 
   const tenantName = tenants.find(
     (membership) => membership.tenant.id === tenantId
@@ -334,7 +324,7 @@ export function ExternalConnectionDetailPage({
     if (
       !client ||
       createRunMutation.isPending ||
-      unknownSubmission ||
+      activeUnknownSubmission ||
       isActiveRun
     )
       return
@@ -356,22 +346,21 @@ export function ExternalConnectionDetailPage({
     if (selectedRunIdEffective) await runQuery.refetch()
   }
 
-  const testResult = (capability: 'login' | 'sync') => {
-    const result = testResults?.[capability]
-    if (result && typeof result === 'object' && 'ok' in result)
-      return result as { ok: boolean; code: string; message: string }
-    if (
-      testResults &&
-      'ok' in testResults &&
-      typeof testResults.ok === 'boolean'
-    )
-      return testResults as { ok: boolean; code: string; message: string }
-    return undefined
+  const copyCallbackUrl = async () => {
+    if (!client?.redirect_uri) return
+    try {
+      await navigator.clipboard.writeText(client.redirect_uri)
+      setCopiedCallback(true)
+      toast.success(t('identity.connections.copied'))
+      window.setTimeout(() => setCopiedCallback(false), 2000)
+    } catch {
+      toast.error(t('identity.errors.generic'))
+    }
   }
 
   const backLink = (
     <Button asChild variant='ghost' className='-ms-3 w-fit'>
-      <Link to={'/system/social/clients' as never}>
+      <Link to='/system/social/clients'>
         <ArrowLeft className='me-1 size-4' aria-hidden='true' />
         {t('identity.detail.back')}
       </Link>
@@ -387,6 +376,7 @@ export function ExternalConnectionDetailPage({
       </div>
     )
   }
+
   if (connectionQuery.isError || !client) {
     return (
       <div className='space-y-4'>
@@ -420,14 +410,30 @@ export function ExternalConnectionDetailPage({
         title={client.name}
         description={`${t('identity.connections.code')}: ${client.code || '—'} · ${tenantName || tenantId || '—'}`}
         actions={
-          <Badge variant={client.is_active ? 'outline' : 'secondary'}>
-            {client.is_active
-              ? t('identity.connections.enabled')
-              : t('identity.connections.disabled')}
-          </Badge>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Badge variant={client.is_active ? 'outline' : 'secondary'}>
+              {client.is_active
+                ? t('identity.connections.enabled')
+                : t('identity.connections.disabled')}
+            </Badge>
+            {canUpdate && (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={() => {
+                  setEditError(null)
+                  setEditOpen(true)
+                }}
+              >
+                <Pencil className='me-1.5 size-3.5' aria-hidden='true' />
+                {t('identity.detail.editConnection')}
+              </Button>
+            )}
+          </div>
         }
       />
-      {error && <ErrorBox message={error} />}
+      {displayedError && <ErrorBox message={displayedError} />}
 
       <Tabs value={selectedTab} onValueChange={updateTab} className='space-y-4'>
         <TabsList className='grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4'>
@@ -462,12 +468,12 @@ export function ExternalConnectionDetailPage({
               <CapabilitySummary
                 enabled={client.is_active && client.login_enabled}
                 label={t('identity.overview.login')}
-                result={testResult('login')}
+                result={getTestCheckResult(testResults ?? undefined, 'login')}
               />
               <CapabilitySummary
                 enabled={client.is_active && client.sync_enabled}
                 label={t('identity.overview.sync')}
-                result={testResult('sync')}
+                result={getTestCheckResult(testResults ?? undefined, 'sync')}
               />
               <div className='flex flex-wrap gap-2 pt-2'>
                 {canUpdate && (
@@ -522,15 +528,13 @@ export function ExternalConnectionDetailPage({
               }
             >
               <div className='flex flex-wrap gap-2'>
-                <EnabledLabel
+                <CapabilityBadge
+                  enabled={client.is_active && client.login_enabled}
                   label={t('identity.overview.login')}
-                  value={client.login_enabled}
-                  t={t}
                 />
-                <EnabledLabel
+                <CapabilityBadge
+                  enabled={client.is_active && client.sync_enabled}
                   label={t('identity.overview.sync')}
-                  value={client.sync_enabled}
-                  t={t}
                 />
               </div>
             </InfoCard>
@@ -542,16 +546,12 @@ export function ExternalConnectionDetailPage({
 
         <TabsContent value='login'>
           <section className={`${panelClass} space-y-4 p-4 sm:p-5`}>
-            <SectionHeading
-              title={t('identity.detail.tabs.login')}
-              note={t('identity.detail.sourceNote')}
-            />
+            <SectionHeading title={t('identity.detail.tabs.login')} />
             <DefinitionGrid
               values={[
                 [t('identity.form.issuer'), client.issuer],
                 [t('identity.form.discovery'), client.discovery_url],
                 [t('identity.form.clientId'), client.client_id],
-                [t('identity.form.redirect'), client.redirect_uri],
                 [t('identity.form.frontendUrl'), client.frontend_login_url],
                 [t('identity.form.scopes'), client.scopes],
                 [t('identity.form.requiredSource'), client.required_source],
@@ -575,27 +575,41 @@ export function ExternalConnectionDetailPage({
                 ],
               ]}
             />
-            {client.redirect_uri && (
-              <a
-                href={client.redirect_uri}
-                target='_blank'
-                rel='noreferrer'
-                className='inline-flex items-center gap-1 text-sm break-all text-primary underline underline-offset-4'
-              >
-                <ExternalLink className='size-3.5' aria-hidden='true' />
-                {client.redirect_uri}
-              </a>
-            )}
-            <ClaimMapping mapping={client.claim_mapping} />
+            <div className='rounded-md border bg-muted/20 p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-xs text-muted-foreground'>
+                  {t('identity.form.redirect')}
+                </span>
+                {client.redirect_uri && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='outline'
+                    className='h-7 gap-1.5 text-xs'
+                    onClick={() => void copyCallbackUrl()}
+                  >
+                    {copiedCallback ? (
+                      <Check className='size-3.5 text-emerald-600' />
+                    ) : (
+                      <Copy className='size-3.5' />
+                    )}
+                    {copiedCallback
+                      ? t('identity.connections.copied')
+                      : t('identity.connections.copyCallback')}
+                  </Button>
+                )}
+              </div>
+              <p className='mt-1 font-mono text-xs break-all'>
+                {client.redirect_uri || '—'}
+              </p>
+            </div>
+            <ClaimMappingCard mapping={client.claim_mapping} />
           </section>
         </TabsContent>
 
         <TabsContent value='sync' className='space-y-4'>
           <section className={`${panelClass} space-y-4 p-4 sm:p-5`}>
-            <SectionHeading
-              title={t('identity.detail.tabs.sync')}
-              note={t('identity.detail.sourceNote')}
-            />
+            <SectionHeading title={t('identity.detail.tabs.sync')} />
             <DefinitionGrid
               values={[
                 [
@@ -636,10 +650,12 @@ export function ExternalConnectionDetailPage({
                 ],
               ]}
             />
-            <p className='rounded-md bg-muted/40 p-3 text-sm text-muted-foreground'>
-              {t('identity.sync.previewNotReady')}
-            </p>
-            <p className='text-sm text-muted-foreground'>
+            {!previewReady && (
+              <p className='rounded-md bg-muted/40 p-3 text-sm text-muted-foreground'>
+                {t('identity.sync.previewNotReady')}
+              </p>
+            )}
+            <p className='text-xs text-muted-foreground'>
               {t('identity.sync.upstreamNote')}
             </p>
             {!canSync && (
@@ -658,18 +674,18 @@ export function ExternalConnectionDetailPage({
                   disabled={
                     !client.sync_enabled ||
                     createRunMutation.isPending ||
-                    unknownSubmission !== null ||
+                    activeUnknownSubmission !== null ||
                     isActiveRun
                   }
                   onClick={() => beginSync('preview')}
                 >
                   {createRunMutation.isPending &&
-                  createRunMutation.variables?.body.mode === 'preview' ? (
-                    <Loader2
-                      className='me-2 size-4 animate-spin'
-                      aria-hidden='true'
-                    />
-                  ) : null}
+                    createRunMutation.variables?.body.mode === 'preview' && (
+                      <Loader2
+                        className='me-2 size-4 animate-spin'
+                        aria-hidden='true'
+                      />
+                    )}
                   {createRunMutation.isPending &&
                   createRunMutation.variables?.body.mode === 'preview'
                     ? t('identity.sync.previewing')
@@ -681,7 +697,7 @@ export function ExternalConnectionDetailPage({
                     disabled={
                       !client.sync_enabled ||
                       createRunMutation.isPending ||
-                      unknownSubmission !== null ||
+                      activeUnknownSubmission !== null ||
                       isActiveRun
                     }
                     onClick={() => setConfirmApply(true)}
@@ -696,7 +712,7 @@ export function ExternalConnectionDetailPage({
                     {selectedRun?.id.slice(0, 8)}
                   </Button>
                 )}
-                {unknownSubmission && (
+                {activeUnknownSubmission && (
                   <Button variant='outline' onClick={() => void refreshRuns()}>
                     <RefreshCw className='me-1 size-4' aria-hidden='true' />
                     {t('common.refresh')}
@@ -719,9 +735,7 @@ export function ExternalConnectionDetailPage({
                       {getDisplayStatus(selectedRun.status, t)}
                     </p>
                   </div>
-                  <Badge variant={statusVariant(selectedRun.status)}>
-                    {getDisplayStatus(selectedRun.status, t)}
-                  </Badge>
+                  <SyncStatusBadge status={selectedRun.status} />
                 </div>
                 <StatsSummary summary={summary} t={t} />
                 {selectedRun.status !== 'preview_ready' && (
@@ -803,7 +817,7 @@ export function ExternalConnectionDetailPage({
                 <button
                   key={run.id}
                   type='button'
-                  className={`grid w-full gap-2 rounded-lg border p-3 text-start hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[1fr_auto_auto] sm:items-center ${selectedRunIdEffective === run.id ? 'border-primary' : ''}`}
+                  className={`grid w-full gap-2 rounded-lg border p-3 text-start hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[1fr_auto_auto] sm:items-center ${selectedRunIdEffective === run.id ? 'border-primary bg-muted/20' : ''}`}
                   aria-pressed={selectedRunIdEffective === run.id}
                   onClick={() => {
                     setSelectedRunId(run.id)
@@ -823,16 +837,14 @@ export function ExternalConnectionDetailPage({
                         : t('identity.sync.stage.completed')}
                     </span>
                   </span>
-                  <span className='flex flex-wrap gap-1'>
+                  <span className='flex flex-wrap gap-1.5'>
                     <Badge variant='secondary'>
                       {t(`identity.sync.mode.${run.mode}`) ===
                       `identity.sync.mode.${run.mode}`
                         ? run.mode
                         : t(`identity.sync.mode.${run.mode}`)}
                     </Badge>
-                    <Badge variant={statusVariant(run.status)}>
-                      {getDisplayStatus(run.status, t)}
-                    </Badge>
+                    <SyncStatusBadge status={run.status} />
                   </span>
                   <span className='text-xs text-muted-foreground'>
                     {run.attempts ?? 0} {t('identity.sync.attempts')}
@@ -849,6 +861,7 @@ export function ExternalConnectionDetailPage({
               />
             )}
           </section>
+
           {selectedRun && (
             <section
               className={`${panelClass} space-y-4 p-4 sm:p-5`}
@@ -869,9 +882,7 @@ export function ExternalConnectionDetailPage({
                       : getDisplayStatus(selectedRun.status, t)}
                   </p>
                 </div>
-                <Badge variant={statusVariant(selectedRun.status)}>
-                  {getDisplayStatus(selectedRun.status, t)}
-                </Badge>
+                <SyncStatusBadge status={selectedRun.status} />
               </div>
               {summary && <StatsSummary summary={summary} t={t} />}
               {selectedRun.error_code && (
@@ -928,6 +939,17 @@ export function ExternalConnectionDetailPage({
         </TabsContent>
       </Tabs>
 
+      {editOpen && (
+        <ConnectionFormDialog
+          open={editOpen}
+          client={client}
+          error={editError}
+          saving={editMutation.isPending}
+          onOpenChange={setEditOpen}
+          onSave={(draft) => editMutation.mutate(draft)}
+        />
+      )}
+
       <AlertDialog open={confirmApply} onOpenChange={setConfirmApply}>
         <AlertDialogContent className='max-h-[90vh] overflow-y-auto'>
           <AlertDialogHeader>
@@ -955,7 +977,7 @@ export function ExternalConnectionDetailPage({
                 !previewReady ||
                 !canSync ||
                 createRunMutation.isPending ||
-                unknownSubmission !== null
+                activeUnknownSubmission !== null
               }
               onClick={(event) => {
                 event.preventDefault()
@@ -975,290 +997,5 @@ export function ExternalConnectionDetailPage({
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  )
-}
-
-function InfoCard({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: string
-  children?: ReactNode
-}) {
-  return (
-    <Card>
-      <CardHeader className='pb-3'>
-        <CardTitle className='text-base'>{title}</CardTitle>
-        {description && (
-          <CardDescription className='break-all'>{description}</CardDescription>
-        )}
-      </CardHeader>
-      {children && <CardContent className='space-y-3'>{children}</CardContent>}
-    </Card>
-  )
-}
-
-function SectionHeading({ title, note }: { title: string; note?: string }) {
-  return (
-    <div>
-      <h2 className='font-semibold'>{title}</h2>
-      {note && <p className='mt-1 text-sm text-muted-foreground'>{note}</p>}
-    </div>
-  )
-}
-
-function DefinitionGrid({
-  values,
-}: {
-  values: Array<[string, string | null | undefined]>
-}) {
-  return (
-    <dl className='grid gap-x-6 gap-y-4 sm:grid-cols-2'>
-      {values.map(([label, value]) => (
-        <div key={label} className='min-w-0'>
-          <dt className='text-xs text-muted-foreground'>{label}</dt>
-          <dd className='mt-1 text-sm break-all'>{value || '—'}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function ClaimMapping({ mapping }: { mapping: Record<string, unknown> }) {
-  const { t } = useI18n()
-  const entries = useMemo(() => Object.entries(mapping ?? {}), [mapping])
-  return (
-    <section className='space-y-2'>
-      <h3 className='text-sm font-medium'>{t('identity.form.claimMapping')}</h3>
-      {entries.length ? (
-        <dl className='grid gap-2 sm:grid-cols-2'>
-          {entries.map(([key, value]) => (
-            <div key={key} className='rounded-md border p-2'>
-              <dt className='font-mono text-xs text-muted-foreground'>{key}</dt>
-              <dd className='text-sm break-all'>
-                {typeof value === 'string' ? value : JSON.stringify(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className='text-sm text-muted-foreground'>—</p>
-      )}
-    </section>
-  )
-}
-
-function CapabilitySummary({
-  enabled,
-  label,
-  result,
-}: {
-  enabled: boolean
-  label: string
-  result?: { ok: boolean; code: string; message: string }
-}) {
-  const { t } = useI18n()
-  return (
-    <div className='flex flex-wrap items-start justify-between gap-2 border-b pb-2 last:border-0'>
-      <span className='text-sm'>
-        {label}:{' '}
-        {enabled
-          ? t('identity.connections.enabled')
-          : t('identity.connections.disabled')}
-      </span>
-      {result && (
-        <span
-          className={`inline-flex items-center gap-1 text-xs ${result.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive'}`}
-          role='status'
-        >
-          {result.ok ? (
-            <CheckCircle2 className='size-4' aria-hidden='true' />
-          ) : (
-            <CircleAlert className='size-4' aria-hidden='true' />
-          )}
-          {result.message || result.code}
-        </span>
-      )}
-    </div>
-  )
-}
-
-function EnabledLabel({
-  label,
-  value,
-  t,
-}: {
-  label: string
-  value: boolean
-  t: (key: string) => string
-}) {
-  return (
-    <Badge variant={value ? 'outline' : 'secondary'}>
-      {label}:{' '}
-      {value
-        ? t('identity.connections.enabled')
-        : t('identity.connections.disabled')}
-    </Badge>
-  )
-}
-
-function StatsSummary({
-  summary,
-  t,
-}: {
-  summary: ReturnType<typeof runSummary>
-  t: (key: string) => string
-}) {
-  const labels: Array<[keyof typeof summary, string]> = [
-    ['objects', 'objects'],
-    ['created', 'created'],
-    ['updated', 'updated'],
-    ['disabled', 'disabled'],
-    ['conflicts', 'conflicts'],
-    ['applied', 'applied'],
-    ['pending', 'pending'],
-    ['skipped', 'skipped'],
-    ['failed', 'failed'],
-  ]
-  return (
-    <dl className='grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6'>
-      {labels.map(([key, label]) => (
-        <div key={key} className='rounded-md bg-muted/40 p-2'>
-          <dt className='text-xs text-muted-foreground'>
-            {t(`identity.sync.stats.${label}`)}
-          </dt>
-          <dd className='mt-1 text-lg font-semibold tabular-nums'>
-            {summary[key]}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function SyncItemsTable({
-  items,
-  loading,
-  error,
-  t,
-}: {
-  items: SyncRunItem[]
-  loading: boolean
-  error: boolean
-  t: (key: string) => string
-}) {
-  if (error) return <ErrorBox message={t('identity.sync.loadFailed')} />
-  if (loading)
-    return (
-      <div className='space-y-2' role='status'>
-        {[0, 1, 2].map((index) => (
-          <div key={index} className='h-10 animate-pulse rounded bg-muted' />
-        ))}
-      </div>
-    )
-  if (items.length === 0)
-    return (
-      <p className='rounded-md bg-muted/30 p-3 text-sm text-muted-foreground'>
-        {t('identity.sync.previewNotReady')}
-      </p>
-    )
-  return (
-    <div className='overflow-x-auto rounded-lg border'>
-      <table className='w-full min-w-[680px] text-sm'>
-        <thead className='bg-muted/40'>
-          <tr>
-            <th className='p-2 text-start font-medium'>
-              {t('identity.sync.item.type')}
-            </th>
-            <th className='p-2 text-start font-medium'>
-              {t('identity.sync.item.external')}
-            </th>
-            <th className='p-2 text-start font-medium'>
-              {t('identity.sync.item.action')}
-            </th>
-            <th className='p-2 text-start font-medium'>
-              {t('identity.sync.item.status')}
-            </th>
-            <th className='p-2 text-start font-medium'>
-              {t('identity.sync.item.reason')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, index) => (
-            <tr
-              key={`${item.object_type}:${item.external_id}:${index}`}
-              className='border-t'
-            >
-              <td className='p-2'>{item.object_type}</td>
-              <td className='max-w-64 p-2'>
-                <div className='truncate font-medium'>
-                  {item.display_name || item.external_id}
-                </div>
-                <div className='truncate font-mono text-xs text-muted-foreground'>
-                  {item.external_id}
-                </div>
-              </td>
-              <td className='p-2'>{item.action}</td>
-              <td className='p-2'>
-                <Badge variant={statusVariant(item.status)}>
-                  {item.status}
-                </Badge>
-              </td>
-              <td className='max-w-64 p-2 text-muted-foreground'>
-                {item.reason_code === 'EMAIL_MISSING'
-                  ? t('identity.sync.item.emailMissing')
-                  : item.reason_code || item.message || '—'}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function PageControls({
-  page,
-  pages,
-  onPage,
-  t,
-}: {
-  page: number
-  pages: number
-  onPage: (page: number) => void
-  t: (key: string, params?: Record<string, string | number>) => string
-}) {
-  return (
-    <nav
-      className='flex flex-wrap items-center justify-between gap-2'
-      aria-label={t('identity.sync.items')}
-    >
-      <p className='text-sm text-muted-foreground'>
-        {t('identity.connections.page', { page, pages })}
-      </p>
-      <div className='flex gap-2'>
-        <Button
-          variant='outline'
-          size='sm'
-          disabled={page <= 1}
-          onClick={() => onPage(page - 1)}
-        >
-          <ArrowLeft className='me-1 size-4' aria-hidden='true' />
-          {t('identity.connections.previous')}
-        </Button>
-        <Button
-          variant='outline'
-          size='sm'
-          disabled={page >= pages}
-          onClick={() => onPage(page + 1)}
-        >
-          {t('identity.connections.next')}
-          <ArrowRight className='ms-1 size-4' aria-hidden='true' />
-        </Button>
-      </div>
-    </nav>
   )
 }

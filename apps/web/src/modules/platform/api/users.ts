@@ -16,8 +16,8 @@ import type {
   UserUpdate,
   UserUpdateMe,
 } from '@/api/generated'
-import { API_BASE_URL, apiRequest, parseErrorEnvelope } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
+import { API_BASE_URL, apiRequest, parseErrorEnvelope } from '@/lib/api-client'
 
 export function getMe(): Promise<UserPublic> {
   return apiRequest<UserPublic>('/users/me')
@@ -87,7 +87,7 @@ export function createUser(body: UserCreate): Promise<UserPublic> {
 
 export function updateUser(
   userId: string,
-  body: UserUpdate,
+  body: UserUpdate
 ): Promise<UserPublic> {
   return apiRequest<UserPublic>(`/users/${userId}`, {
     method: 'PATCH',
@@ -113,7 +113,7 @@ export function getUserRoles(userId: string): Promise<RolePublic[]> {
 
 export function updateUserRoles(
   userId: string,
-  body: UserRoleUpdate,
+  body: UserRoleUpdate
 ): Promise<string[]> {
   return apiRequest<string[]>(`/users/${userId}/roles`, {
     method: 'PUT',
@@ -127,7 +127,7 @@ export function getUserPosts(userId: string): Promise<PostPublic[]> {
 
 export function updateUserPosts(
   userId: string,
-  body: UserPostUpdate,
+  body: UserPostUpdate
 ): Promise<string[]> {
   return apiRequest<string[]>(`/users/${userId}/posts`, {
     method: 'PUT',

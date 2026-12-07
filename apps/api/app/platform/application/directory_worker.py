@@ -391,22 +391,9 @@ def _filter_retry_snapshot(
     )
 
 
-def _apply_snapshot(
-    session: Session,
-    run: DirectorySyncRun,
-    connection: SocialClient,
-    snapshot: DirectorySnapshot,
-) -> None:
-    conflicting_post_ids = {
-        issue.external_id
-        for issue in snapshot.issues
-        if issue.object_type == "post" and issue.code == "KEYCLOAK_POST_NAME_CONFLICT"
-    }
-    retry_targets = {
-        (str(item.get("object_type")), str(item.get("external_id")))
-        for item in run.stats_json.get("retry_objects", [])
-        if isinstance(item, dict)
-    }
+def _collect_run_item_map(
+    session: Session, run: DirectorySyncRun
+) -> dict[tuple[str, str], list[DirectorySyncItem]]:
     item_map: dict[tuple[str, str], list[DirectorySyncItem]] = {}
     for item in session.exec(
         select(DirectorySyncItem).where(
@@ -415,10 +402,16 @@ def _apply_snapshot(
         )
     ).all():
         item_map.setdefault((item.object_type, item.external_id), []).append(item)
+    return item_map
+
+
+def _apply_department_items(
+    session: Session,
+    connection: SocialClient,
+    snapshot: DirectorySnapshot,
+    item_map: dict[tuple[str, str], list[DirectorySyncItem]],
+) -> dict[str, uuid.UUID]:
     department_map: dict[str, uuid.UUID] = {}
-    failed = 0
-    applied = 0
-    skipped = 0
     departments = {row.external_id: row for row in snapshot.departments}
     for department in snapshot.departments:
         item = _next_item(item_map, "department", department.external_id)
@@ -433,10 +426,18 @@ def _apply_snapshot(
                     item.status = "applied"
                     item.action = "update" if item.before_json else "create"
                     session.add(item)
-            applied += 1
         except Exception:
             _item_failed(item, "DEPARTMENT_APPLY_FAILED")
-            failed += 1
+    return department_map
+
+
+def _apply_post_items(
+    session: Session,
+    connection: SocialClient,
+    snapshot: DirectorySnapshot,
+    item_map: dict[tuple[str, str], list[DirectorySyncItem]],
+    conflicting_post_ids: set[str],
+) -> None:
     all_posts = {
         post.external_id: post
         for person in snapshot.people
@@ -457,30 +458,50 @@ def _apply_snapshot(
                     session.add(item)
         except Exception:
             _item_failed(item, "POST_APPLY_FAILED")
+
+
+def _find_person_sync_item(
+    session: Session,
+    run: DirectorySyncRun,
+    item_map: dict[tuple[str, str], list[DirectorySyncItem]],
+    person: ExternalPerson,
+) -> DirectorySyncItem | None:
+    person_item = _next_item(item_map, "user", person.external_id)
+    if person_item is not None:
+        return person_item
+    return next(
+        (
+            item
+            for item in session.exec(
+                select(DirectorySyncItem).where(
+                    DirectorySyncItem.run_id == run.id,
+                    DirectorySyncItem.object_type == "user",
+                    DirectorySyncItem.external_id == person.external_id,
+                )
+            ).all()
+            if item.status == "failed"
+        ),
+        None,
+    )
+
+
+def _apply_person_items(
+    session: Session,
+    run: DirectorySyncRun,
+    connection: SocialClient,
+    snapshot: DirectorySnapshot,
+    item_map: dict[tuple[str, str], list[DirectorySyncItem]],
+    department_map: dict[str, uuid.UUID],
+    conflicting_post_ids: set[str],
+    retry_targets: set[tuple[str, str]],
+) -> None:
     for person in snapshot.people:
-        person_item = _next_item(item_map, "user", person.external_id)
-        if person_item is None:
-            person_item = next(
-                (
-                    item
-                    for item in session.exec(
-                        select(DirectorySyncItem).where(
-                            DirectorySyncItem.run_id == run.id,
-                            DirectorySyncItem.object_type == "user",
-                            DirectorySyncItem.external_id == person.external_id,
-                        )
-                    ).all()
-                    if item.status == "failed"
-                ),
-                None,
-            )
+        person_item = _find_person_sync_item(session, run, item_map, person)
         if not person.email:
             _item_skipped(person_item, "EMAIL_REQUIRED")
-            skipped += 1
             continue
         if "KEYCLOAK_SOURCE_MISMATCH" in person.issue_codes:
             _item_skipped(person_item, "SOURCE_NOT_ALLOWED")
-            skipped += 1
             continue
         try:
             with session.begin_nested():
@@ -493,7 +514,6 @@ def _apply_snapshot(
                 )
                 if result.user is None:
                     _item_skipped(person_item, "USER_NOT_PROVISIONED")
-                    skipped += 1
                     continue
                 user = result.user
                 binding = result.binding
@@ -509,11 +529,7 @@ def _apply_snapshot(
                     session.add(person_item)
                 full_person_apply = (
                     not retry_targets
-                    or (
-                        "user",
-                        person.external_id,
-                    )
-                    in retry_targets
+                    or ("user", person.external_id) in retry_targets
                 )
                 if full_person_apply and binding and binding.source_managed:
                     _apply_person_departments(
@@ -536,21 +552,20 @@ def _apply_snapshot(
                     )
                 else:
                     _item_failed(person_item, "POST_ARRAY_MISMATCH")
-                    failed += 1
                 if not person.enabled:
                     _disable_source_sessions(session, connection, user)
                     if binding and binding.metadata_json.get("membership_managed"):
                         _disable_owned_membership(session, connection, user)
-            applied += 1
         except ExternalIdentityError as exc:
             _item_failed(person_item, exc.code)
             if exc.code in {"EMAIL_CONFLICT", "IDENTITY_CONFLICT"}:
                 with session.begin_nested():
                     record_person_conflict(session, connection, person, exc.code)
-            failed += 1
         except Exception:
             _item_failed(person_item, "USER_APPLY_FAILED")
-            failed += 1
+
+
+def _finalize_apply_run(session: Session, run: DirectorySyncRun) -> None:
     item_statuses = session.exec(
         select(DirectorySyncItem.status).where(
             DirectorySyncItem.run_id == run.id,
@@ -560,9 +575,8 @@ def _apply_snapshot(
     applied = sum(status == "applied" for status in item_statuses)
     failed = sum(status == "failed" for status in item_statuses)
     skipped = sum(status == "skipped" for status in item_statuses)
-    total = len(item_statuses)
     run.stats_json = {
-        "objects": total,
+        "objects": len(item_statuses),
         "applied": applied,
         "failed": failed,
         "skipped": skipped,
@@ -573,6 +587,38 @@ def _apply_snapshot(
     run.lease_owner = None
     run.locked_until = None
     session.add(run)
+
+
+def _apply_snapshot(
+    session: Session,
+    run: DirectorySyncRun,
+    connection: SocialClient,
+    snapshot: DirectorySnapshot,
+) -> None:
+    conflicting_post_ids = {
+        issue.external_id
+        for issue in snapshot.issues
+        if issue.object_type == "post" and issue.code == "KEYCLOAK_POST_NAME_CONFLICT"
+    }
+    retry_targets = {
+        (str(item.get("object_type")), str(item.get("external_id")))
+        for item in run.stats_json.get("retry_objects", [])
+        if isinstance(item, dict)
+    }
+    item_map = _collect_run_item_map(session, run)
+    department_map = _apply_department_items(session, connection, snapshot, item_map)
+    _apply_post_items(session, connection, snapshot, item_map, conflicting_post_ids)
+    _apply_person_items(
+        session,
+        run,
+        connection,
+        snapshot,
+        item_map,
+        department_map,
+        conflicting_post_ids,
+        retry_targets,
+    )
+    _finalize_apply_run(session, run)
 
 
 def _upsert_department(

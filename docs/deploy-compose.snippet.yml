@@ -3,26 +3,25 @@ services:
     image: synapse/api:items
     command: bash scripts/prestart.sh
     environment:
-      PROJECT_NAME: Synapse
-      ENVIRONMENT: local
-      APP_EDITION: items
-      SOURCE_REVISION: 03d514fbdf538c030da4468099d9f85ef016541b
-      SECRET_KEY: <REDACTED>
-      POSTGRES_SERVER: 172.28.0.2
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: synapse
-      POSTGRES_USER: synapse_admin
-      POSTGRES_PASSWORD: <REDACTED>
-      APP_RUNTIME_DB_USER: synapse_runtime
-      APP_RUNTIME_DB_PASSWORD: <REDACTED>
-      FIRST_SUPERUSER: admin@example.com
-      FIRST_SUPERUSER_PASSWORD: <REDACTED>
-      REDIS_URL: redis://172.28.0.3:6379/3
-      REDIS_KEY_PREFIX: synapse
-      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: <REDACTED>
-      SMTP_HOST: 127.0.0.1
-      SMTP_PORT: 2525
-      EMAILS_FROM_EMAIL: info@example.com
+      PROJECT_NAME: ${PROJECT_NAME:-Synapse}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      APP_EDITION: ${APP_EDITION:-items}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-synapse}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-synapse_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      APP_RUNTIME_DB_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:-admin@example.com}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?set FIRST_SUPERUSER_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/3}
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-synapse}
+      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: ${SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY:?set encryption key}
+      SMTP_HOST: ${SMTP_HOST:-127.0.0.1}
+      SMTP_PORT: ${SMTP_PORT:-2525}
+      EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL:-info@example.com}
     networks: [synapse-net]
     restart: "no"
 
@@ -32,37 +31,36 @@ services:
       prestart:
         condition: service_completed_successfully
     environment:
-      PROJECT_NAME: Synapse
-      ENVIRONMENT: local
-      APP_EDITION: items
-      SOURCE_REVISION: 03d514fbdf538c030da4468099d9f85ef016541b
-      SECRET_KEY: <REDACTED>
-      POSTGRES_SERVER: 172.28.0.2
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: synapse
-      POSTGRES_USER: synapse_runtime
-      POSTGRES_PASSWORD: <REDACTED>
-      APP_RUNTIME_DB_USER: synapse_runtime
-      APP_RUNTIME_DB_PASSWORD: <REDACTED>
-      FIRST_SUPERUSER: admin@example.com
-      FIRST_SUPERUSER_PASSWORD: <REDACTED>
-      REDIS_URL: redis://172.28.0.3:6379/3
-      REDIS_KEY_PREFIX: synapse
-      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: <REDACTED>
-      FRONTEND_HOST: http://172.16.198.71:5173
-      BACKEND_CORS_ORIGINS: '["http://172.16.198.71:5173"]'
-      SMTP_HOST: 127.0.0.1
-      SMTP_PORT: 2525
-      EMAILS_FROM_EMAIL: info@example.com
-      LOGIN_CAPTCHA_ENABLED: "false"
-      LOGIN_SLIDER_CAPTCHA_ENABLED: "false"
-      MFA_TOTP_ENABLED: "false"
+      PROJECT_NAME: ${PROJECT_NAME:-Synapse}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      APP_EDITION: ${APP_EDITION:-items}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-synapse}
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      APP_RUNTIME_DB_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:-admin@example.com}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?set FIRST_SUPERUSER_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/3}
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-synapse}
+      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: ${SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY:?set encryption key}
+      FRONTEND_HOST: ${FRONTEND_HOST:-http://localhost:5173}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-'["http://localhost:5173"]'}
+      SMTP_HOST: ${SMTP_HOST:-127.0.0.1}
+      SMTP_PORT: ${SMTP_PORT:-2525}
+      EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL:-info@example.com}
+      LOGIN_CAPTCHA_ENABLED: ${LOGIN_CAPTCHA_ENABLED:-false}
+      LOGIN_SLIDER_CAPTCHA_ENABLED: ${LOGIN_SLIDER_CAPTCHA_ENABLED:-false}
+      MFA_TOTP_ENABLED: ${MFA_TOTP_ENABLED:-false}
     command: >
       fastapi run app/main.py --host 0.0.0.0 --port 8000 --workers 1
     ports:
-      - "172.16.198.71:8010:8000"
+      - "${API_BIND_PORT:-8010}:8000"
     volumes:
-      - /data/synapse/uploads:/app/apps/api/uploads
+      - ${SYNAPSE_UPLOADS_DIR:-./data/uploads}:/app/apps/api/uploads
     networks: [synapse-net]
     mem_limit: 900m
     restart: unless-stopped
@@ -79,23 +77,20 @@ services:
         condition: service_completed_successfully
     command: python -m app.modules.outbox_worker
     environment:
-      PROJECT_NAME: Synapse
-      ENVIRONMENT: local
-      APP_EDITION: items
-      SOURCE_REVISION: 03d514fbdf538c030da4468099d9f85ef016541b
-      SECRET_KEY: <REDACTED>
-      POSTGRES_SERVER: 172.28.0.2
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: synapse
-      POSTGRES_USER: synapse_runtime
-      FIRST_SUPERUSER: admin@example.com
-      FIRST_SUPERUSER_PASSWORD: <REDACTED>
-      POSTGRES_PASSWORD: <REDACTED>
-      APP_RUNTIME_DB_USER: synapse_runtime
-      APP_RUNTIME_DB_PASSWORD: <REDACTED>
-      REDIS_URL: redis://172.28.0.3:6379/3
-      REDIS_KEY_PREFIX: synapse
-      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: <REDACTED>
+      PROJECT_NAME: ${PROJECT_NAME:-Synapse}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      APP_EDITION: ${APP_EDITION:-items}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-synapse}
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      APP_RUNTIME_DB_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/3}
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-synapse}
+      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: ${SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY:?set encryption key}
     networks: [synapse-net]
     mem_limit: 400m
     restart: unless-stopped
@@ -107,23 +102,20 @@ services:
         condition: service_completed_successfully
     command: python -m app.modules.schedule_worker
     environment:
-      PROJECT_NAME: Synapse
-      ENVIRONMENT: local
-      APP_EDITION: items
-      SOURCE_REVISION: 03d514fbdf538c030da4468099d9f85ef016541b
-      SECRET_KEY: <REDACTED>
-      POSTGRES_SERVER: 172.28.0.2
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: synapse
-      POSTGRES_USER: synapse_runtime
-      FIRST_SUPERUSER: admin@example.com
-      FIRST_SUPERUSER_PASSWORD: <REDACTED>
-      POSTGRES_PASSWORD: <REDACTED>
-      APP_RUNTIME_DB_USER: synapse_runtime
-      APP_RUNTIME_DB_PASSWORD: <REDACTED>
-      REDIS_URL: redis://172.28.0.3:6379/3
-      REDIS_KEY_PREFIX: synapse
-      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: <REDACTED>
+      PROJECT_NAME: ${PROJECT_NAME:-Synapse}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      APP_EDITION: ${APP_EDITION:-items}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-synapse}
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      APP_RUNTIME_DB_USER: ${APP_RUNTIME_DB_USER:-synapse_runtime}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?set APP_RUNTIME_DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/3}
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-synapse}
+      SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY: ${SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY:?set encryption key}
     networks: [synapse-net]
     mem_limit: 400m
     restart: unless-stopped
@@ -134,7 +126,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "5173:80"
+      - "${WEB_BIND_PORT:-5173}:80"
     networks: [synapse-net]
     mem_limit: 128m
     restart: unless-stopped

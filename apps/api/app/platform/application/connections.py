@@ -1,5 +1,6 @@
 import re
 import uuid
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
@@ -17,7 +18,7 @@ from app.platform.core.identity_models import (
 SECRET_MASK = "******"
 
 
-def validate_connection_configuration(values: dict) -> None:
+def validate_connection_configuration(values: dict[str, Any]) -> None:
     if values.get("protocol") != "oidc":
         return
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", values.get("code") or ""):
@@ -170,7 +171,7 @@ def apply_connection_update(
                 status_code=409,
                 detail="Connection protocol cannot change while directory records exist",
             )
-    if next_connection.protocol.lower() == "oidc":
+    if (next_connection.protocol or "").lower() == "oidc":
         issuer_changed = next_connection.issuer != connection.issuer
         code_changed = next_connection.code != connection.code
         if (

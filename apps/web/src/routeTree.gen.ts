@@ -38,6 +38,7 @@ import { Route as AuthenticatedSystemRolesRouteImport } from './routes/_authenti
 import { Route as AuthenticatedSystemPostsRouteImport } from './routes/_authenticated/system/posts'
 import { Route as AuthenticatedSystemDepartmentsRouteImport } from './routes/_authenticated/system/departments'
 import { Route as AuthenticatedSystemSplatRouteImport } from './routes/_authenticated/system/$'
+import { Route as AuthenticatedLogsSplatRouteImport } from './routes/_authenticated/logs/$'
 import { Route as AuthenticatedIntegrationsSplatRouteImport } from './routes/_authenticated/integrations/$'
 import { Route as AuthenticatedInfraSplatRouteImport } from './routes/_authenticated/infra/$'
 import { Route as AuthenticatedGatewayUsageRouteImport } from './routes/_authenticated/gateway/usage'
@@ -212,6 +213,11 @@ const AuthenticatedSystemSplatRoute =
     path: '/system/$',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedLogsSplatRoute = AuthenticatedLogsSplatRouteImport.update({
+  id: '/logs/$',
+  path: '/logs/$',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedIntegrationsSplatRoute =
   AuthenticatedIntegrationsSplatRouteImport.update({
     id: '/integrations/$',
@@ -326,6 +332,7 @@ export interface FileRoutesByFullPath {
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -370,6 +377,7 @@ export interface FileRoutesByTo {
   '/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/infra/$': typeof AuthenticatedInfraSplatRoute
   '/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/logs/$': typeof AuthenticatedLogsSplatRoute
   '/system/$': typeof AuthenticatedSystemSplatRoute
   '/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -417,6 +425,7 @@ export interface FileRoutesById {
   '/_authenticated/gateway/usage': typeof AuthenticatedGatewayUsageRoute
   '/_authenticated/infra/$': typeof AuthenticatedInfraSplatRoute
   '/_authenticated/integrations/$': typeof AuthenticatedIntegrationsSplatRoute
+  '/_authenticated/logs/$': typeof AuthenticatedLogsSplatRoute
   '/_authenticated/system/$': typeof AuthenticatedSystemSplatRoute
   '/_authenticated/system/departments': typeof AuthenticatedSystemDepartmentsRoute
   '/_authenticated/system/posts': typeof AuthenticatedSystemPostsRoute
@@ -464,6 +473,7 @@ export interface FileRouteTypes {
     | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
+    | '/logs/$'
     | '/system/$'
     | '/system/departments'
     | '/system/posts'
@@ -508,6 +518,7 @@ export interface FileRouteTypes {
     | '/gateway/usage'
     | '/infra/$'
     | '/integrations/$'
+    | '/logs/$'
     | '/system/$'
     | '/system/departments'
     | '/system/posts'
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | '/_authenticated/gateway/usage'
     | '/_authenticated/infra/$'
     | '/_authenticated/integrations/$'
+    | '/_authenticated/logs/$'
     | '/_authenticated/system/$'
     | '/_authenticated/system/departments'
     | '/_authenticated/system/posts'
@@ -795,6 +807,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSplatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/logs/$': {
+      id: '/_authenticated/logs/$'
+      path: '/logs/$'
+      fullPath: '/logs/$'
+      preLoaderRoute: typeof AuthenticatedLogsSplatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/integrations/$': {
       id: '/_authenticated/integrations/$'
       path: '/integrations/$'
@@ -933,6 +952,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedGatewayUsageRoute: typeof AuthenticatedGatewayUsageRoute
   AuthenticatedInfraSplatRoute: typeof AuthenticatedInfraSplatRoute
   AuthenticatedIntegrationsSplatRoute: typeof AuthenticatedIntegrationsSplatRoute
+  AuthenticatedLogsSplatRoute: typeof AuthenticatedLogsSplatRoute
   AuthenticatedSystemSplatRoute: typeof AuthenticatedSystemSplatRoute
   AuthenticatedSystemDepartmentsRoute: typeof AuthenticatedSystemDepartmentsRoute
   AuthenticatedSystemPostsRoute: typeof AuthenticatedSystemPostsRoute
@@ -968,6 +988,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGatewayUsageRoute: AuthenticatedGatewayUsageRoute,
   AuthenticatedInfraSplatRoute: AuthenticatedInfraSplatRoute,
   AuthenticatedIntegrationsSplatRoute: AuthenticatedIntegrationsSplatRoute,
+  AuthenticatedLogsSplatRoute: AuthenticatedLogsSplatRoute,
   AuthenticatedSystemSplatRoute: AuthenticatedSystemSplatRoute,
   AuthenticatedSystemDepartmentsRoute: AuthenticatedSystemDepartmentsRoute,
   AuthenticatedSystemPostsRoute: AuthenticatedSystemPostsRoute,

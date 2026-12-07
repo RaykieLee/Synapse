@@ -174,11 +174,8 @@ def analyze_prompt_context(
         for idx, tool in enumerate(raw_tools, start=1):
             if not isinstance(tool, dict):
                 continue
-            fn = (
-                tool.get("function")
-                if isinstance(tool.get("function"), dict)
-                else tool
-            )
+            fn_raw = tool.get("function")
+            fn: dict[str, Any] = fn_raw if isinstance(fn_raw, dict) else tool
             tname = str(fn.get("name") or f"tool_{idx}")
             serialized = json.dumps(tool, ensure_ascii=False)
             toks = estimate_tokens(serialized)

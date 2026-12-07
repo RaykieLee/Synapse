@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { GATEWAY_MESSAGES } from './i18n-gateway'
 import { DIRECTORY_MESSAGES } from './i18n-directory'
+import { GATEWAY_MESSAGES } from './i18n-gateway'
 import { IDENTITY_MESSAGES } from './i18n-identity'
 import { ORIGINAL_UI_MESSAGES } from './i18n-original-ui'
 import { RBAC_MESSAGES } from './i18n-rbac'
@@ -59,7 +59,7 @@ export function useLocale(): Locale {
       return () => listeners.delete(listener)
     },
     getLocale,
-    (): Locale => 'zh-CN',
+    (): Locale => 'zh-CN'
   )
 }
 
@@ -195,7 +195,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'auth.login.mfaCodeLabel': ['6 位验证码', '6-digit verification code'],
   'auth.login.mfaRecoveryLabel': ['恢复码', 'Recovery code'],
   'auth.login.useRecoveryCode': ['使用恢复码', 'Use a recovery code'],
-  'auth.login.useTotpCode': ['改用 6 位验证码', 'Use 6-digit authenticator code'],
+  'auth.login.useTotpCode': [
+    '改用 6 位验证码',
+    'Use 6-digit authenticator code',
+  ],
   'auth.login.backToLogin': ['返回登录', 'Back to sign in'],
   'auth.login.verifyAndSignIn': ['验证并登录', 'Verify & sign in'],
   'auth.login.rateLimited': [
@@ -210,10 +213,19 @@ export const MESSAGES: Record<string, TranslationPair> = {
     'Drag the slider or use arrow keys to align the puzzle piece.',
   ],
   'auth.slider.loading': ['正在加载拼图验证...', 'Loading puzzle challenge...'],
-  'auth.slider.ready': ['向右拖动滑块完成拼图', 'Slide right to complete the puzzle'],
+  'auth.slider.ready': [
+    '向右拖动滑块完成拼图',
+    'Slide right to complete the puzzle',
+  ],
   'auth.slider.verifying': ['正在校验...', 'Verifying...'],
-  'auth.slider.failed': ['拼图未对齐，正在刷新...', 'Puzzle did not align, refreshing...'],
-  'auth.slider.expired': ['验证码已过期，请刷新重试。', 'Challenge expired. Please refresh.'],
+  'auth.slider.failed': [
+    '拼图未对齐，正在刷新...',
+    'Puzzle did not align, refreshing...',
+  ],
+  'auth.slider.expired': [
+    '验证码已过期，请刷新重试。',
+    'Challenge expired. Please refresh.',
+  ],
   'auth.slider.unavailable': [
     '安全验证服务暂不可用，请稍后重试。',
     'Verification service is temporarily unavailable. Please retry.',
@@ -241,7 +253,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     'Email delivery is currently disabled on this server. Contact an administrator for password recovery.',
   ],
   'auth.reset.title': ['重置密码', 'Reset password'],
-  'auth.reset.subtitle': ['请输入您的新密码（8–128 位字符）。', 'Enter your new password (8–128 characters).'],
+  'auth.reset.subtitle': [
+    '请输入您的新密码（8–128 位字符）。',
+    'Enter your new password (8–128 characters).',
+  ],
   'auth.reset.newPassword': ['新密码', 'New password'],
   'auth.reset.confirmPassword': ['确认新密码', 'Confirm new password'],
   'auth.reset.submit': ['确认重置密码', 'Reset password'],
@@ -261,7 +276,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '创建组织租户与首位管理员账号',
     'Create a new tenant organization and owner account',
   ],
-  'auth.register.disabledTitle': ['自助注册已关闭', 'Self-registration is disabled'],
+  'auth.register.disabledTitle': [
+    '自助注册已关闭',
+    'Self-registration is disabled',
+  ],
   'auth.register.disabledDesc': [
     '当前平台已关闭自助组织注册，请联系系统管理员为您开通账号。',
     'Public registration is disabled on this platform. Contact an administrator to provision your account.',
@@ -276,7 +294,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'auth.register.mobile': ['手机号', 'Mobile number'],
   'auth.register.smsCode': ['短信验证码', 'SMS code'],
   'auth.register.sendCode': ['发送验证码', 'Send code'],
-  'auth.register.debugHint': ['本地调试验证码：{code}', 'Local debug code: {code}'],
+  'auth.register.debugHint': [
+    '本地调试验证码：{code}',
+    'Local debug code: {code}',
+  ],
   'auth.register.submit': ['创建组织并登录', 'Create organization'],
   'auth.register.hasAccount': ['已有账号？', 'Already have an account?'],
 
@@ -299,16 +320,28 @@ export const MESSAGES: Record<string, TranslationPair> = {
     'Signing out will revoke the current session and clear local credentials.',
   ],
   'shell.menuError': ['导航菜单加载失败', 'Failed to load navigation menu'],
-  'shell.menuEmpty': ['当前账号暂无更多菜单权限', 'No additional menus assigned'],
-  'shell.switchedTenant': ['已切换至组织：{name}', 'Switched organization to {name}'],
-  'shell.switchedWorkspace': ['已切换至协作空间：{name}', 'Switched workspace to {name}'],
+  'shell.menuEmpty': [
+    '当前账号暂无更多菜单权限',
+    'No additional menus assigned',
+  ],
+  'shell.switchedTenant': [
+    '已切换至组织：{name}',
+    'Switched organization to {name}',
+  ],
+  'shell.switchedWorkspace': [
+    '已切换至协作空间：{name}',
+    'Switched workspace to {name}',
+  ],
   'shell.tenantPartialError': [
     '已切换至新组织，但部分上下文数据刷新失败，请点击重试。',
     'Switched organization, but some context queries failed to refresh. Please retry.',
   ],
 
   // Manifest Banner
-  'manifest.criticalTitle': ['前后端版本不兼容', 'Frontend / Backend Version Mismatch'],
+  'manifest.criticalTitle': [
+    '前后端版本不兼容',
+    'Frontend / Backend Version Mismatch',
+  ],
   'manifest.criticalDesc': [
     '检测到前端构建版本与后端运行时的平台契约或启用模块不一致，请立即刷新应用。',
     'The compiled frontend bundle does not match the backend platform contract or active modules. Reload the app immediately.',
@@ -324,32 +357,50 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '当前协作空间已归档，仅支持只读浏览，写入操作已被服务端禁止。',
     'This workspace is archived and read-only. All write operations are blocked by the server.',
   ],
-  'workspace.recovery.accessRevokedTitle': ['无权访问此协作空间', 'Workspace access unavailable'],
+  'workspace.recovery.accessRevokedTitle': [
+    '无权访问此协作空间',
+    'Workspace access unavailable',
+  ],
   'workspace.recovery.accessRevokedDesc': [
     '您不再是该协作空间的活跃成员，或当前组织成员资格已停用。',
     'You are no longer an active member of this workspace, or your organization membership is inactive.',
   ],
-  'workspace.recovery.unavailableTitle': ['协作空间不存在或不可访问', 'Workspace not found'],
+  'workspace.recovery.unavailableTitle': [
+    '协作空间不存在或不可访问',
+    'Workspace not found',
+  ],
   'workspace.recovery.unavailableDesc': [
     '该协作空间不存在、已被移除或不在当前所选组织下。',
     'This workspace does not exist or is not accessible in your current organization.',
   ],
-  'workspace.recovery.inactiveTitle': ['协作空间已归档', 'Workspace is archived'],
+  'workspace.recovery.inactiveTitle': [
+    '协作空间已归档',
+    'Workspace is archived',
+  ],
   'workspace.recovery.inactiveDesc': [
     '该协作空间当前处于归档状态，无法执行所请求的操作。',
     'This workspace is archived and cannot perform the requested action.',
   ],
-  'workspace.recovery.contextInvalidTitle': ['协作空间上下文无效', 'Invalid workspace context'],
+  'workspace.recovery.contextInvalidTitle': [
+    '协作空间上下文无效',
+    'Invalid workspace context',
+  ],
   'workspace.recovery.contextInvalidDesc': [
     '请求中的协作空间标识无效或不匹配，请重新选择有效的协作空间。',
     'The requested workspace context is invalid or mismatched. Please select a valid workspace.',
   ],
-  'workspace.recovery.unverifiedTitle': ['无法验证协作空间上下文', 'Unable to verify workspace'],
+  'workspace.recovery.unverifiedTitle': [
+    '无法验证协作空间上下文',
+    'Unable to verify workspace',
+  ],
   'workspace.recovery.unverifiedDesc': [
     '由于网络或服务暂时异常，未能验证您对该协作空间的访问权限，请稍后重试。',
     'A network or server error prevented verifying access to this workspace. Please retry.',
   ],
-  'workspace.recovery.chooseAnother': ['选择其他协作空间', 'Choose another workspace'],
+  'workspace.recovery.chooseAnother': [
+    '选择其他协作空间',
+    'Choose another workspace',
+  ],
 
   // Profile & MFA
   'profile.title': ['个人账号与安全', 'Profile & Security'],
@@ -366,7 +417,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'profile.mobile': ['手机号', 'Mobile number'],
   'profile.saved': ['个人资料已更新。', 'Profile updated successfully.'],
   'profile.unsavedChanges': ['有未保存的更改', 'Unsaved changes'],
-  'profile.password.warningTitle': ['安全提示：将撤销全部活跃会话', 'Security notice: all active sessions will be revoked'],
+  'profile.password.warningTitle': [
+    '安全提示：将撤销全部活跃会话',
+    'Security notice: all active sessions will be revoked',
+  ],
   'profile.password.warningDesc': [
     '修改密码后，您在所有设备上的当前会话都会立即失效，并跳转回登录页重新认证。',
     'Changing your password immediately revokes all active sessions across devices and redirects you to sign in again.',
@@ -385,7 +439,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'profile.mfa.enableBtn': ['启用双重验证', 'Enable MFA'],
   'profile.mfa.continueBtn': ['继续完成设置', 'Continue setup'],
   'profile.mfa.disableBtn': ['停用双重验证', 'Disable MFA'],
-  'profile.mfa.recoveryRemaining': ['剩余恢复码：{count} 个', 'Recovery codes remaining: {count}'],
+  'profile.mfa.recoveryRemaining': [
+    '剩余恢复码：{count} 个',
+    'Recovery codes remaining: {count}',
+  ],
   'profile.mfa.recoveryLow': [
     '您的恢复码剩余不足，请妥善保管并尽快重新配置。',
     'You are running low on recovery codes. Store them safely or reconfigure MFA soon.',
@@ -394,7 +451,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '您的恢复码已全部用完，如丢失验证器设备请联系管理员重置 MFA。',
     'No recovery codes remaining. Contact an administrator if you lose your authenticator device.',
   ],
-  'profile.mfa.setupTitle': ['配置双重身份验证 (TOTP)', 'Set up two-factor authentication'],
+  'profile.mfa.setupTitle': [
+    '配置双重身份验证 (TOTP)',
+    'Set up two-factor authentication',
+  ],
   'profile.mfa.step1Desc': [
     '使用身份验证器应用（如 1Password、Google Authenticator、Microsoft Authenticator）扫描下方二维码，或手动复制密钥。',
     'Scan the QR code below with your authenticator app, or copy the manual secret key.',
@@ -405,15 +465,24 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '输入身份验证器生成的 6 位验证码以激活 MFA。',
     'Enter the 6-digit code generated by your authenticator app to enable MFA.',
   ],
-  'profile.mfa.step3Title': ['请立即保存您的恢复码', 'Save your recovery codes now'],
+  'profile.mfa.step3Title': [
+    '请立即保存您的恢复码',
+    'Save your recovery codes now',
+  ],
   'profile.mfa.step3Desc': [
     '以下 10 个一次性恢复码仅展示这一次。请复制或下载妥善保存。',
     'These 10 one-time recovery codes are shown only once. Copy or download them now.',
   ],
   'profile.mfa.copyAll': ['复制全部', 'Copy all'],
   'profile.mfa.downloadTxt': ['下载 .txt', 'Download .txt'],
-  'profile.mfa.savedCheckbox': ['我已妥善保存这 10 个恢复码', 'I have securely saved my recovery codes'],
-  'profile.mfa.disableTitle': ['停用双重身份验证', 'Disable two-factor authentication'],
+  'profile.mfa.savedCheckbox': [
+    '我已妥善保存这 10 个恢复码',
+    'I have securely saved my recovery codes',
+  ],
+  'profile.mfa.disableTitle': [
+    '停用双重身份验证',
+    'Disable two-factor authentication',
+  ],
   'profile.mfa.disableDesc': [
     '为确认身份，请输入当前密码和身份验证器中的 6 位动态验证码。',
     'Enter both your current password and a current 6-digit authenticator code to disable MFA.',
@@ -425,7 +494,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'dashboard.openItems': ['进入 Items 示例', 'Open Items Workspace'],
   'dashboard.members': ['空间成员', 'Members'],
   'dashboard.items': ['业务条目', 'Items'],
-  'dashboard.noWorkspaceTitle': ['尚未加入或选择协作空间', 'No workspace available'],
+  'dashboard.noWorkspaceTitle': [
+    '尚未加入或选择协作空间',
+    'No workspace available',
+  ],
   'dashboard.noWorkspaceDesc': [
     '当前组织下暂无可进入的协作空间。请通过左侧切换器选择空间，或联系组织管理员将您加入协作空间。',
     'No active workspace is selected in this organization. Pick one from the sidebar switcher or ask an admin to add you.',
@@ -443,7 +515,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'dashboard.kpi.filesSub': ['本月新增 {count}', '+{count} this month'],
   'dashboard.kpi.operations': ['审计操作', 'Audit Operations'],
   'dashboard.kpi.operationsSub': ['今日 {count} 次', '{count} today'],
-  'dashboard.chart.hourly': ['今日活动趋势（登录 / 操作）', 'Today Activity Trend (Logins / Operations)'],
+  'dashboard.chart.hourly': [
+    '今日活动趋势（登录 / 操作）',
+    'Today Activity Trend (Logins / Operations)',
+  ],
   'dashboard.chart.monthly': ['本年各月成功登录', 'Monthly Successful Logins'],
   'dashboard.chart.sources': ['登录结果分布', 'Login Outcomes'],
   'dashboard.chart.modules': ['操作模块分布', 'Operations by Module'],
@@ -459,7 +534,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '您缺少 business:item:list 权限，无法查看此空间的业务条目。',
     'You lack the business:item:list permission required to view items in this workspace.',
   ],
-  'items.empty': ['当前协作空间暂无业务条目。', 'No items in this workspace yet.'],
+  'items.empty': [
+    '当前协作空间暂无业务条目。',
+    'No items in this workspace yet.',
+  ],
 
   // Wave 2-4 placeholder
   'placeholder.badge': ['Wave 2–4 规划模块', 'Scheduled for Wave 2–4'],
@@ -498,7 +576,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'workspaces.col.updatedAt': ['更新时间', 'Updated'],
   'workspaces.col.actions': ['操作', 'Actions'],
   'workspaces.badge.current': ['当前', 'Current'],
-  'workspaces.badge.archivedReadOnly': ['已归档 · 只读', 'Archived · Read-only'],
+  'workspaces.badge.archivedReadOnly': [
+    '已归档 · 只读',
+    'Archived · Read-only',
+  ],
   'workspaces.stats.members': ['{count} 名成员', '{count} members'],
   'workspaces.stats.items': ['{count} 条目', '{count} items'],
   'workspaces.action.enter': ['进入', 'Enter'],
@@ -513,7 +594,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '您在当前组织中尚未加入任何协作空间。创建一个新空间即可开始协作，或联系空间所有者将您添加为成员。',
     'You are not a member of any workspace in this organization yet. Create a workspace to get started, or ask a workspace owner to add you.',
   ],
-  'workspaces.empty.filteredTitle': ['未找到匹配的协作空间', 'No matching workspaces'],
+  'workspaces.empty.filteredTitle': [
+    '未找到匹配的协作空间',
+    'No matching workspaces',
+  ],
   'workspaces.empty.filteredDesc': [
     '尝试调整搜索关键词，或开启“包含已归档空间”开关查看您管理的归档空间。',
     'Try adjusting your search query, or enable "Include archived" to view archived workspaces you manage.',
@@ -543,13 +627,19 @@ export const MESSAGES: Record<string, TranslationPair> = {
     'Update workspace name, icon, or description. The workspace slug is immutable.',
   ],
   'workspaces.form.name': ['空间名称', 'Workspace name'],
-  'workspaces.form.namePlaceholder': ['例如：产品研发中心', 'e.g. Product Engineering'],
+  'workspaces.form.namePlaceholder': [
+    '例如：产品研发中心',
+    'e.g. Product Engineering',
+  ],
   'workspaces.form.nameRequired': [
     '请输入有效的空间名称（1–100 个非空白字符）。',
     'Enter a valid workspace name (1–100 non-whitespace characters).',
   ],
   'workspaces.form.slug': ['空间标识 (Slug)', 'Workspace slug'],
-  'workspaces.form.slugPlaceholder': ['product-engineering', 'product-engineering'],
+  'workspaces.form.slugPlaceholder': [
+    'product-engineering',
+    'product-engineering',
+  ],
   'workspaces.form.slugHint': [
     '仅支持小写字母、数字和连字符（1–100 字符），创建后不可更改。',
     'Lowercase letters, numbers, and hyphens only (1–100 chars). Cannot be changed after creation.',
@@ -558,7 +648,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '创建后不可更改',
     'Immutable after creation',
   ],
-  'workspaces.form.slugPreview': ['路径预览：{preview}', 'Path preview: {preview}'],
+  'workspaces.form.slugPreview': [
+    '路径预览：{preview}',
+    'Path preview: {preview}',
+  ],
   'workspaces.form.slugInvalid': [
     '标识必须以小写字母或数字开头和结尾，仅包含小写字母、数字和连字符。',
     'Slug must start and end with a lowercase letter or number, using only lowercase letters, numbers, and hyphens.',
@@ -581,7 +674,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '协作空间“{name}”已更新。',
     'Workspace "{name}" updated.',
   ],
-  'workspaces.form.discardTitle': ['放弃未保存的更改？', 'Discard unsaved changes?'],
+  'workspaces.form.discardTitle': [
+    '放弃未保存的更改？',
+    'Discard unsaved changes?',
+  ],
   'workspaces.form.discardDesc': [
     '您有尚未保存的表单内容，关闭后将丢失这些更改。',
     'You have unsaved changes in this form. Closing will discard them.',
@@ -590,7 +686,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'workspaces.form.discardConfirm': ['放弃更改', 'Discard changes'],
 
   // Workspace Archive / Restore Dialog
-  'workspaces.archive.title': ['归档协作空间“{name}”？', 'Archive workspace "{name}"?'],
+  'workspaces.archive.title': [
+    '归档协作空间“{name}”？',
+    'Archive workspace "{name}"?',
+  ],
   'workspaces.archive.desc': [
     '归档后，该空间将立即进入只读锁定状态，所有写入与成员变更操作均会被服务端拒绝。',
     'Archiving immediately locks this workspace in read-only mode. All write and membership changes will be blocked by the server.',
@@ -617,7 +716,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '协作空间“{name}”已归档。',
     'Workspace "{name}" archived.',
   ],
-  'workspaces.restore.title': ['恢复协作空间“{name}”？', 'Restore workspace "{name}"?'],
+  'workspaces.restore.title': [
+    '恢复协作空间“{name}”？',
+    'Restore workspace "{name}"?',
+  ],
   'workspaces.restore.desc': [
     '恢复后，该空间将重新变为活跃状态，恢复所有活跃成员的默认可见性与写入权限。',
     'Restoring returns this workspace to Active status, re-enabling write operations and default visibility for all active members.',
@@ -646,8 +748,14 @@ export const MESSAGES: Record<string, TranslationPair> = {
   // Workspace Members Page
   'workspaces.members.title': ['空间成员管理', 'Workspace Members'],
   'workspaces.members.breadcrumb': ['成员', 'Members'],
-  'workspaces.members.backToDirectory': ['返回协作空间列表', 'Back to Workspaces'],
-  'workspaces.members.activeOwners': ['{count} 名活跃所有者', '{count} active owners'],
+  'workspaces.members.backToDirectory': [
+    '返回协作空间列表',
+    'Back to Workspaces',
+  ],
+  'workspaces.members.activeOwners': [
+    '{count} 名活跃所有者',
+    '{count} active owners',
+  ],
   'workspaces.members.addMember': ['添加成员', 'Add member'],
   'workspaces.members.transferOwnership': ['转让所有权', 'Transfer ownership'],
   'workspaces.members.scopeNoticeTitle': ['作用域隔离说明', 'Scope boundary'],
@@ -659,7 +767,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '按姓名或邮箱搜索空间成员...',
     'Search members by name or email...',
   ],
-  'workspaces.members.status.all': ['当前成员（正常/暂停）', 'Current (Active & Suspended)'],
+  'workspaces.members.status.all': [
+    '当前成员（正常/暂停）',
+    'Current (Active & Suspended)',
+  ],
   'workspaces.members.status.active': ['正常', 'Active'],
   'workspaces.members.status.suspended': ['已暂停', 'Suspended'],
   'workspaces.members.status.removed': ['已移除', 'Removed'],
@@ -677,12 +788,18 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'workspaces.members.action.reactivate': ['重新激活', 'Reactivate'],
   'workspaces.members.action.remove': ['移除', 'Remove'],
   'workspaces.members.action.readd': ['重新加入', 'Re-add'],
-  'workspaces.members.emptyTitle': ['暂无匹配的成员记录', 'No matching members'],
+  'workspaces.members.emptyTitle': [
+    '暂无匹配的成员记录',
+    'No matching members',
+  ],
   'workspaces.members.emptyDesc': [
     '当前筛选条件下没有找到成员记录。',
     'No workspace members match the current filters.',
   ],
-  'workspaces.members.errorLoad': ['加载空间成员失败', 'Failed to load workspace members'],
+  'workspaces.members.errorLoad': [
+    '加载空间成员失败',
+    'Failed to load workspace members',
+  ],
 
   // Add Member Dialog & Combobox
   'workspaces.addMember.title': ['添加空间成员', 'Add workspace member'],
@@ -690,7 +807,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '搜索当前组织下的活跃成员并为其分配协作空间角色。',
     'Search active members of your current organization and assign a workspace role.',
   ],
-  'workspaces.addMember.userLabel': ['选择组织成员', 'Select organization member'],
+  'workspaces.addMember.userLabel': [
+    '选择组织成员',
+    'Select organization member',
+  ],
   'workspaces.addMember.searchPlaceholder': [
     '输入姓名或邮箱搜索组织成员...',
     'Type name or email to search organization members...',
@@ -708,7 +828,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '该用户已是本空间所有者，管理员无权修改所有者角色。',
     'This user is already a workspace Owner. Admins cannot modify an Owner.',
   ],
-  'workspaces.addMember.pill.active': ['已是活跃成员（{role}）', 'Already active ({role})'],
+  'workspaces.addMember.pill.active': [
+    '已是活跃成员（{role}）',
+    'Already active ({role})',
+  ],
   'workspaces.addMember.pill.suspended': [
     '已暂停 — 提交将重新激活',
     'Suspended — will reactivate',
@@ -783,7 +906,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   ],
 
   // Transfer Ownership Dialog
-  'workspaces.transfer.title': ['转让协作空间所有权', 'Transfer workspace ownership'],
+  'workspaces.transfer.title': [
+    '转让协作空间所有权',
+    'Transfer workspace ownership',
+  ],
   'workspaces.transfer.desc': [
     '选择一位当前空间的活跃成员作为新的所有者。',
     'Choose an active member of this workspace to become the new Owner.',
@@ -797,7 +923,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
     '没有其他可转让的活跃空间成员，请先添加成员。',
     'No other active workspace members available. Add a member first.',
   ],
-  'workspaces.transfer.warningTitle': ['重要影响提示', 'Important ownership transfer notice'],
+  'workspaces.transfer.warningTitle': [
+    '重要影响提示',
+    'Important ownership transfer notice',
+  ],
   'workspaces.transfer.warningDesc': [
     '转让完成后，所选成员将立即成为所有者，而您的空间角色将立即降级为管理员（Admin），且不再拥有转让所有权或管理其他所有者的权限。',
     'Immediately upon transfer, the selected member becomes Owner and your role will be demoted to Admin. You will no longer be able to transfer ownership or manage Owners.',
@@ -880,7 +1009,7 @@ const LEGACY_TEXT_MAP: Record<string, string> = {
 export function translate(
   keyOrText: string,
   target: Locale = currentLocale,
-  params?: Record<string, string | number>,
+  params?: Record<string, string | number>
 ): string {
   const trimmed = keyOrText.trim()
   const mappedKey = MESSAGES[trimmed] ? trimmed : LEGACY_TEXT_MAP[trimmed]
@@ -889,7 +1018,7 @@ export function translate(
     : keyOrText
   if (params) {
     resolved = resolved.replace(/\{(\w+)\}/g, (_, name: string) =>
-      params[name] !== undefined ? String(params[name]) : `{${name}}`,
+      params[name] !== undefined ? String(params[name]) : `{${name}}`
     )
   }
   return resolved

@@ -85,7 +85,7 @@ let unauthorizedHandler: UnauthorizedHandler | null = null
 let authExpirationInFlight = false
 
 export function registerUnauthorizedHandler(
-  handler: UnauthorizedHandler | null,
+  handler: UnauthorizedHandler | null
 ): void {
   unauthorizedHandler = handler
 }
@@ -123,7 +123,7 @@ export interface ApiRequestOptions {
 
 function buildUrl(
   path: string,
-  query?: Record<string, string | number | boolean | null | undefined>,
+  query?: Record<string, string | number | boolean | null | undefined>
 ): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const base = normalizedPath.startsWith('/api/')
@@ -142,7 +142,7 @@ function buildUrl(
 
 export async function apiRequest<T>(
   path: string,
-  options: ApiRequestOptions = {},
+  options: ApiRequestOptions = {}
 ): Promise<T> {
   const {
     method = 'GET',

@@ -76,18 +76,24 @@ export function mergeIdentitySearch<T extends Record<string, unknown>>(
   return normalizedSearch(merged) as T
 }
 
-export function identityListKey(
+export function identityListPrefixKey(
   actorId: string | null | undefined,
-  tenantId: string | null | undefined,
-  params: IdentitySearchParams
+  tenantId: string | null | undefined
 ) {
   return synapseQueryKey(
     actorId,
     tenantId,
     null,
-    'external-identity-connections',
-    params
+    'external-identity-connections'
   )
+}
+
+export function identityListKey(
+  actorId: string | null | undefined,
+  tenantId: string | null | undefined,
+  params: IdentitySearchParams
+) {
+  return [...identityListPrefixKey(actorId, tenantId), params] as const
 }
 
 export function identityDetailKey(
@@ -104,20 +110,30 @@ export function identityDetailKey(
   )
 }
 
-export function identityRunsKey(
+export function identityRunsPrefixKey(
   actorId: string | null | undefined,
   tenantId: string | null | undefined,
-  connectionId: string,
-  page: number
+  connectionId: string
 ) {
   return synapseQueryKey(
     actorId,
     tenantId,
     null,
     'external-identity-runs',
-    connectionId,
-    page
+    connectionId
   )
+}
+
+export function identityRunsKey(
+  actorId: string | null | undefined,
+  tenantId: string | null | undefined,
+  connectionId: string,
+  page: number
+) {
+  return [
+    ...identityRunsPrefixKey(actorId, tenantId, connectionId),
+    page,
+  ] as const
 }
 
 export function identityRunKey(
@@ -136,18 +152,19 @@ export function identityRunKey(
   )
 }
 
+export function externalAccountsPrefixKey(
+  actorId: string | null | undefined,
+  tenantId: string | null | undefined
+) {
+  return synapseQueryKey(actorId, tenantId, null, 'external-identity-accounts')
+}
+
 export function externalAccountsKey(
   actorId: string | null | undefined,
   tenantId: string | null | undefined,
   params: ExternalAccountsSearchParams
 ) {
-  return synapseQueryKey(
-    actorId,
-    tenantId,
-    null,
-    'external-identity-accounts',
-    params
-  )
+  return [...externalAccountsPrefixKey(actorId, tenantId), params] as const
 }
 
 export function newIdempotencyKey(): string {

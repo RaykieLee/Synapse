@@ -23,7 +23,7 @@ export type UsersSearchParams = {
 }
 
 export function parseUsersSearch(
-  search: Record<string, unknown>,
+  search: Record<string, unknown>
 ): UsersSearchParams {
   const result: UsersSearchParams = {}
   if (typeof search.connection_id === 'string' && search.connection_id.trim()) {
@@ -35,10 +35,7 @@ export function parseUsersSearch(
   if (search.status === 'active' || search.status === 'inactive') {
     result.status = search.status
   }
-  if (
-    typeof search.department_id === 'string' &&
-    search.department_id.trim()
-  ) {
+  if (typeof search.department_id === 'string' && search.department_id.trim()) {
     result.department_id = search.department_id.trim()
   }
   const pageNum = Number(search.page)
@@ -54,7 +51,7 @@ export function parseUsersSearch(
 
 export function mergeUsersSearch(
   prev: UsersSearchParams,
-  next: Partial<UsersSearchParams>,
+  next: Partial<UsersSearchParams>
 ): UsersSearchParams {
   const keyword =
     'keyword' in next ? next.keyword?.trim() || undefined : prev.keyword
@@ -75,7 +72,12 @@ export function mergeUsersSearch(
     sizeVal && (sizeVal === 10 || sizeVal === 50) ? sizeVal : undefined
 
   return {
-    ...(('connection_id' in next ? next.connection_id : prev.connection_id) ? { connection_id: 'connection_id' in next ? next.connection_id : prev.connection_id } : {}),
+    ...(('connection_id' in next ? next.connection_id : prev.connection_id)
+      ? {
+          connection_id:
+            'connection_id' in next ? next.connection_id : prev.connection_id,
+        }
+      : {}),
     ...(keyword ? { keyword } : {}),
     ...(status ? { status } : {}),
     ...(department_id ? { department_id } : {}),
@@ -91,7 +93,7 @@ export type RolesSearchParams = {
 }
 
 export function parseRolesSearch(
-  search: Record<string, unknown>,
+  search: Record<string, unknown>
 ): RolesSearchParams {
   const result: RolesSearchParams = {}
   if (typeof search.keyword === 'string' && search.keyword.trim()) {
@@ -110,7 +112,7 @@ export function parseRolesSearch(
 
 export function mergeRolesSearch(
   prev: RolesSearchParams,
-  next: Partial<RolesSearchParams>,
+  next: Partial<RolesSearchParams>
 ): RolesSearchParams {
   const keyword =
     'keyword' in next ? next.keyword?.trim() || undefined : prev.keyword
@@ -132,7 +134,7 @@ export type DepartmentsSearchParams = {
 }
 
 export function parseDepartmentsSearch(
-  search: Record<string, unknown>,
+  search: Record<string, unknown>
 ): DepartmentsSearchParams {
   const result: DepartmentsSearchParams = {}
   if (typeof search.keyword === 'string' && search.keyword.trim()) {
@@ -143,7 +145,7 @@ export function parseDepartmentsSearch(
 
 export function mergeDepartmentsSearch(
   prev: DepartmentsSearchParams,
-  next: Partial<DepartmentsSearchParams>,
+  next: Partial<DepartmentsSearchParams>
 ): DepartmentsSearchParams {
   const keyword =
     'keyword' in next ? next.keyword?.trim() || undefined : prev.keyword
@@ -160,7 +162,7 @@ export type PostsSearchParams = {
 }
 
 export function parsePostsSearch(
-  search: Record<string, unknown>,
+  search: Record<string, unknown>
 ): PostsSearchParams {
   const result: PostsSearchParams = {}
   if (typeof search.keyword === 'string' && search.keyword.trim()) {
@@ -182,7 +184,7 @@ export function parsePostsSearch(
 
 export function mergePostsSearch(
   prev: PostsSearchParams,
-  next: Partial<PostsSearchParams>,
+  next: Partial<PostsSearchParams>
 ): PostsSearchParams {
   const keyword =
     'keyword' in next ? next.keyword?.trim() || undefined : prev.keyword
@@ -213,7 +215,7 @@ export interface DepartmentTreeNode {
 }
 
 export function buildDepartmentTree(
-  departments: DepartmentPublic[],
+  departments: DepartmentPublic[]
 ): DepartmentTreeNode[] {
   const validIds = new Set(departments.map((d) => d.id))
   const byParent = new Map<string | null, DepartmentPublic[]>()
@@ -253,7 +255,7 @@ export function buildDepartmentTree(
 
 export function filterDepartmentTree(
   nodes: DepartmentTreeNode[],
-  keyword: string,
+  keyword: string
 ): DepartmentTreeNode[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return nodes
@@ -278,7 +280,7 @@ export function filterDepartmentTree(
 
 export function collectDepartmentDescendantIds(
   nodes: DepartmentTreeNode[],
-  targetId: string,
+  targetId: string
 ): Set<string> {
   const result = new Set<string>()
   const collectSubtree = (node: DepartmentTreeNode) => {
@@ -313,13 +315,13 @@ export interface FlatDepartmentOption {
 
 export function flattenDepartmentOptions(
   nodes: DepartmentTreeNode[],
-  excludedIds: ReadonlySet<string> = new Set(),
+  excludedIds: ReadonlySet<string> = new Set()
 ): FlatDepartmentOption[] {
   const out: FlatDepartmentOption[] = []
   const walk = (
     list: DepartmentTreeNode[],
     depth: number,
-    ancestors: string[],
+    ancestors: string[]
   ) => {
     for (const node of list) {
       const prefix = depth > 0 ? `${'— '.repeat(depth)}` : ''
@@ -348,7 +350,7 @@ export interface RoleMenuTreeNode {
 
 export function buildRoleMenuTree(
   menus: MenuPublic[],
-  options: { allowPlatformMenus?: boolean } = {},
+  options: { allowPlatformMenus?: boolean } = {}
 ): RoleMenuTreeNode[] {
   const allowPlatformMenus = options.allowPlatformMenus ?? false
   const allowedMenus = allowPlatformMenus
@@ -393,7 +395,7 @@ export function buildRoleMenuTree(
 
 export function filterRoleMenuTree(
   nodes: RoleMenuTreeNode[],
-  keyword: string,
+  keyword: string
 ): RoleMenuTreeNode[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return nodes
@@ -457,7 +459,7 @@ export function buildRoleMenuIndex(nodes: RoleMenuTreeNode[]): {
  */
 export function computeRoleMenuPayloadIds(
   nodes: RoleMenuTreeNode[],
-  selectedIds: Iterable<string>,
+  selectedIds: Iterable<string>
 ): string[] {
   const { parentMap, validIds } = buildRoleMenuIndex(nodes)
   const payload = new Set<string>()
@@ -476,7 +478,7 @@ export function computeRoleMenuPayloadIds(
 // 4. Error formatting & Cache invalidation
 export function getRbacErrorMessage(
   error: unknown,
-  t: (key: string) => string,
+  t: (key: string) => string
 ): string {
   if (error instanceof ApiError) {
     const key = `rbac.error.${error.code}`
@@ -487,11 +489,15 @@ export function getRbacErrorMessage(
   return error instanceof Error ? error.message : t('common.retry')
 }
 
-export function getUserDisplayName(user: Pick<UserPublic, 'full_name' | 'email'>): string {
+export function getUserDisplayName(
+  user: Pick<UserPublic, 'full_name' | 'email'>
+): string {
   return user.full_name?.trim() || user.email
 }
 
-export function getTenantDisplayName(tenant?: Pick<TenantPublic, 'name'> | null): string {
+export function getTenantDisplayName(
+  tenant?: Pick<TenantPublic, 'name'> | null
+): string {
   return tenant?.name ?? ''
 }
 
@@ -499,7 +505,7 @@ export async function invalidateRbacCaches(
   queryClient: QueryClient,
   actorId: string | null | undefined,
   tenantId: string | null | undefined,
-  options: { invalidateNav?: boolean; invalidateWorkspaces?: boolean } = {},
+  options: { invalidateNav?: boolean; invalidateWorkspaces?: boolean } = {}
 ): Promise<void> {
   if (!actorId) return
   const tasks: Promise<void>[] = []
@@ -510,14 +516,14 @@ export async function invalidateRbacCaches(
       }),
       queryClient.invalidateQueries({
         queryKey: synapseQueryKey(actorId, tenantId, null, 'permissions-me'),
-      }),
+      })
     )
   }
   if (options.invalidateWorkspaces) {
     tasks.push(
       queryClient.invalidateQueries({
         queryKey: synapseQueryKey(actorId, tenantId, null, 'workspaces'),
-      }),
+      })
     )
   }
   await Promise.all(tasks)

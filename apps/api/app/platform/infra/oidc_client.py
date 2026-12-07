@@ -41,15 +41,16 @@ class OIDCClient:
         self.jwks: KeySet | None = None
 
     async def discover(self) -> dict[str, Any]:
+        issuer = (self.connection.issuer or "").rstrip("/")
         discovery_url = self.connection.discovery_url or (
-            f"{self.connection.issuer.rstrip('/')}/.well-known/openid-configuration"
+            f"{issuer}/.well-known/openid-configuration"
         )
         try:
             response = await self.http.request(
                 "GET", discovery_url, withhold_token=True
             )
             response.raise_for_status()
-            metadata = response.json()
+            metadata: dict[str, Any] = dict(response.json())
         except Exception as exc:
             raise OIDCProtocolError("OIDC discovery failed") from exc
         if metadata.get("issuer") != self.connection.issuer:
@@ -95,7 +96,7 @@ class OIDCClient:
             raise OIDCProtocolError(
                 "OIDC authorization request could not be created"
             ) from exc
-        return authorization
+        return str(authorization)
 
     async def exchange_code(
         self,

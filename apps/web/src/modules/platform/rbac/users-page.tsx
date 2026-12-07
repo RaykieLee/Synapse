@@ -617,10 +617,13 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                       const displayName = getUserDisplayName(u)
                       const isSelf = u.id === actorId
                       const isProtected = Boolean(u.is_protected)
-                      const membershipInactive = u.tenant_membership_active === false
-                      const accountActive = u.is_active !== false && !membershipInactive
+                      const membershipInactive =
+                        u.tenant_membership_active === false
+                      const accountActive =
+                        u.is_active !== false && !membershipInactive
                       const targetBlockedByPrivilege =
-                        (Boolean(u.is_superuser) && !actorIsSuperuser) || membershipInactive
+                        (Boolean(u.is_superuser) && !actorIsSuperuser) ||
+                        membershipInactive
                       const canEditTarget =
                         canUpdate && !targetBlockedByPrivilege
                       const canMutateTarget =
@@ -711,9 +714,7 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
 
                           <TableCell>
                             <Badge
-                              variant={
-                                accountActive ? 'outline' : 'secondary'
-                              }
+                              variant={accountActive ? 'outline' : 'secondary'}
                               className={cn(
                                 accountActive
                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'

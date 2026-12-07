@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { listDirectoryConnections } from '@/modules/platform/api/directory'
 import {
   bindExternalAccount,
   listExternalAccounts,
@@ -11,8 +12,8 @@ import { listUsers } from '@/modules/platform/api/users'
 import { PermissionGuard } from '@/modules/platform/rbac/rbac-shared'
 import { useHasPermission } from '@/modules/platform/rbac/use-has-permission'
 import {
-  ErrorBox,
   EmptyState,
+  ErrorBox,
   PageHeader,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
@@ -20,11 +21,17 @@ import {
   ArrowLeft,
   ArrowRight,
   Link2Off,
+  Loader2,
   Search,
   UserRoundCheck,
+  X,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
+import { useContextStore } from '@/stores/context-store'
 import { useI18n } from '@/lib/i18n'
+import { synapseQueryKey } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,16 +44,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -62,8 +60,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { DataTableSkeletonRows } from '@/components/data-table'
+import { BindAccountDialog } from './bind-account-dialog'
 import {
   externalAccountsKey,
+  externalAccountsPrefixKey,
   formatIdentityTimestamp,
   getIdentityErrorMessage,
   mergeIdentitySearch,
@@ -71,6 +72,12 @@ import {
 } from './identity-helpers'
 
 const PAGE_SIZE = 10
+const ACCOUNT_STATUS_VALUES = [
+  'linked',
+  'unlinked',
+  'conflict',
+  'disabled',
+] as const
 
 export function ExternalAccountsPage({
   search,
@@ -82,8 +89,10 @@ export function ExternalAccountsPage({
   const queryClient = useQueryClient()
   const actorId = useAuthStore((state) => state.user?.id)
   const tenantId = useAuthStore((state) => state.tenantId)
+  const tenants = useContextStore((state) => state.tenants)
   const canList = useHasPermission('system:social-user:list')
   const canBind = useHasPermission('system:social-user:bind')
+
   const [keyword, setKeyword] = useState(search.keyword ?? '')
   const [userSearch, setUserSearch] = useState('')
   const [bindTarget, setBindTarget] = useState<ExternalIdentityAccount | null>(
@@ -139,15 +148,23 @@ export function ExternalAccountsPage({
     retry: false,
   })
 
+  const connectionsQuery = useQuery({
+    queryKey: synapseQueryKey(actorId, tenantId, null, 'directory-connections'),
+    queryFn: listDirectoryConnections,
+    enabled: canList,
+    staleTime: 60_000,
+    retry: false,
+  })
+
   const userKeyword = bindTarget ? userSearch.trim() : ''
   const usersQuery = useQuery({
-    queryKey: [
-      'synapse',
-      actorId ?? 'anonymous',
-      tenantId ?? 'global',
+    queryKey: synapseQueryKey(
+      actorId,
+      tenantId,
+      null,
       'external-identity-bind-users',
-      userKeyword,
-    ],
+      userKeyword
+    ),
     queryFn: () =>
       listUsers({
         page: 1,
@@ -161,7 +178,7 @@ export function ExternalAccountsPage({
 
   const invalidate = async () =>
     queryClient.invalidateQueries({
-      queryKey: externalAccountsKey(actorId, tenantId, {}),
+      queryKey: externalAccountsPrefixKey(actorId, tenantId),
     })
 
   const bindMutation = useMutation({
@@ -176,6 +193,7 @@ export function ExternalAccountsPage({
       setBindTarget(null)
       setError(null)
       await invalidate()
+      toast.success(t('identity.accounts.boundToast'))
     },
     onError: (reason) => setError(getIdentityErrorMessage(reason, t)),
   })
@@ -186,16 +204,28 @@ export function ExternalAccountsPage({
       setUnbindTarget(null)
       setError(null)
       await invalidate()
+      toast.success(t('identity.accounts.unboundToast'))
     },
     onError: (reason) => setError(getIdentityErrorMessage(reason, t)),
   })
 
-  const rows = accountsQuery.data?.items ?? []
-  const connections = [
-    ...new Map(
-      rows.map((account) => [account.connection_id, account.connection_name])
-    ).entries(),
-  ]
+  const rows = useMemo(
+    () => accountsQuery.data?.items ?? [],
+    [accountsQuery.data]
+  )
+  const connections = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const conn of connectionsQuery.data ?? []) {
+      map.set(conn.id, conn.name)
+    }
+    for (const account of rows) {
+      if (!map.has(account.connection_id)) {
+        map.set(account.connection_id, account.connection_name)
+      }
+    }
+    return [...map.entries()]
+  }, [connectionsQuery.data, rows])
+
   const pages = Math.max(
     1,
     Math.ceil((accountsQuery.data?.total ?? 0) / pageSize)
@@ -203,6 +233,19 @@ export function ExternalAccountsPage({
   const filtered = Boolean(
     search.keyword || search.connection_id || search.status
   )
+  const tenantName = tenants.find(
+    (membership) => membership.tenant.id === tenantId
+  )?.tenant.name
+
+  const clearFilters = () => {
+    setKeyword('')
+    updateSearch({
+      keyword: undefined,
+      connection_id: undefined,
+      status: undefined,
+      page: 1,
+    })
+  }
 
   const bindingUserLabel = (account: ExternalIdentityAccount) =>
     account.display_name ||
@@ -210,21 +253,51 @@ export function ExternalAccountsPage({
     account.email ||
     account.external_id
 
+  const statusBadge = (status: string) => {
+    const key = `identity.accounts.status.${status}`
+    const label = t(key) === key ? status : t(key)
+    const variant =
+      status === 'conflict'
+        ? 'destructive'
+        : status === 'linked'
+          ? 'outline'
+          : 'secondary'
+    return (
+      <Badge
+        variant={variant}
+        className={cn(
+          status === 'linked' &&
+            'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300'
+        )}
+      >
+        {label}
+      </Badge>
+    )
+  }
+
   return (
     <PermissionGuard permission='system:social-user:list'>
       <div className='space-y-6'>
         <PageHeader
           showScopeBadge={false}
           title={t('identity.accounts.title')}
-          description={t('identity.accounts.description')}
+          description={
+            <>
+              {t('identity.accounts.description')}{' '}
+              <span className='font-medium text-foreground'>
+                ({t('identity.connections.tenantScope')}:{' '}
+                {tenantName || tenantId || '—'})
+              </span>
+            </>
+          }
         />
 
-        <section className={panelClass}>
-          <div className='space-y-4 p-4 sm:p-5'>
-            <div className='grid gap-3 sm:grid-cols-3'>
-              <div className='relative sm:col-span-1'>
+        <section className={cn(panelClass, 'p-4 sm:p-5')}>
+          <div className='space-y-4'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <div className='relative w-full sm:w-64'>
                 <Search
-                  className='pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground'
+                  className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground'
                   aria-hidden='true'
                 />
                 <Input
@@ -232,9 +305,10 @@ export function ExternalAccountsPage({
                   onChange={(event) => setKeyword(event.target.value)}
                   placeholder={t('identity.accounts.search')}
                   aria-label={t('identity.accounts.search')}
-                  className='ps-9'
+                  className='h-8 ps-8'
                 />
               </div>
+
               <Select
                 value={search.connection_id ?? 'all'}
                 onValueChange={(value) =>
@@ -244,7 +318,10 @@ export function ExternalAccountsPage({
                   })
                 }
               >
-                <SelectTrigger aria-label={t('identity.accounts.connection')}>
+                <SelectTrigger
+                  className='h-8 w-full sm:w-48'
+                  aria-label={t('identity.accounts.connection')}
+                >
                   <SelectValue
                     placeholder={t('identity.accounts.connection')}
                   />
@@ -268,6 +345,7 @@ export function ExternalAccountsPage({
                     )}
                 </SelectContent>
               </Select>
+
               <Select
                 value={search.status ?? 'all'}
                 onValueChange={(value) =>
@@ -277,24 +355,36 @@ export function ExternalAccountsPage({
                   })
                 }
               >
-                <SelectTrigger aria-label={t('identity.accounts.status')}>
+                <SelectTrigger
+                  className='h-8 w-full sm:w-40'
+                  aria-label={t('identity.accounts.status')}
+                >
                   <SelectValue placeholder={t('identity.accounts.status')} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value='all'>
                     {t('identity.accounts.allStatuses')}
                   </SelectItem>
-                  <SelectItem value='bound'>
-                    {t('identity.accounts.boundTo')}
-                  </SelectItem>
-                  <SelectItem value='unbound'>
-                    {t('identity.accounts.unbound')}
-                  </SelectItem>
-                  <SelectItem value='conflict'>
-                    {t('identity.sync.status.failed')}
-                  </SelectItem>
+                  {ACCOUNT_STATUS_VALUES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {t(`identity.accounts.status.${status}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+
+              {filtered && (
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  className='h-8 px-2 text-xs'
+                  onClick={clearFilters}
+                >
+                  <X className='me-1 size-3.5' aria-hidden='true' />
+                  {t('identity.connections.clearFilters')}
+                </Button>
+              )}
             </div>
 
             {error && <ErrorBox message={error} />}
@@ -325,18 +415,14 @@ export function ExternalAccountsPage({
                     </TableHead>
                     <TableHead>{t('identity.accounts.boundTo')}</TableHead>
                     <TableHead>{t('identity.accounts.lastSeen')}</TableHead>
-                    <TableHead>{t('identity.connections.actions')}</TableHead>
+                    <TableHead className='text-end'>
+                      {t('identity.connections.actions')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {accountsQuery.isLoading ? (
-                    Array.from({ length: 4 }, (_, index) => (
-                      <TableRow key={index}>
-                        <TableCell colSpan={7}>
-                          <div className='h-6 animate-pulse rounded bg-muted' />
-                        </TableCell>
-                      </TableRow>
-                    ))
+                    <DataTableSkeletonRows columnCount={7} rowCount={5} />
                   ) : rows.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={7} className='p-5'>
@@ -345,6 +431,18 @@ export function ExternalAccountsPage({
                             filtered
                               ? t('identity.accounts.noMatches')
                               : t('identity.accounts.empty')
+                          }
+                          action={
+                            filtered ? (
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='sm'
+                                onClick={clearFilters}
+                              >
+                                {t('identity.connections.clearFilters')}
+                              </Button>
+                            ) : undefined
                           }
                         />
                       </TableCell>
@@ -367,17 +465,17 @@ export function ExternalAccountsPage({
                           {account.connection_name}
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant={
-                              account.external_enabled === false
-                                ? 'destructive'
-                                : 'outline'
-                            }
-                          >
-                            {account.external_enabled === false
-                              ? t('identity.connections.disabled')
-                              : t('identity.connections.enabled')}
-                          </Badge>
+                          <div className='flex flex-wrap items-center gap-1.5'>
+                            {statusBadge(account.status)}
+                            {account.external_enabled === false && (
+                              <Badge
+                                variant='destructive'
+                                className='text-[10px]'
+                              >
+                                {t('identity.connections.disabled')}
+                              </Badge>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className='max-w-52 truncate text-sm'>
                           {account.internal_id
@@ -395,7 +493,7 @@ export function ExternalAccountsPage({
                             {formatIdentityTimestamp(account.last_login_at)}
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className='text-end'>
                           {canBind &&
                             (account.internal_id ? (
                               <Button
@@ -457,17 +555,9 @@ export function ExternalAccountsPage({
                           {account.user_no || account.external_id}
                         </p>
                       </div>
-                      <Badge
-                        variant={
-                          account.external_enabled === false
-                            ? 'destructive'
-                            : 'outline'
-                        }
-                      >
-                        {account.external_enabled === false
-                          ? t('identity.connections.disabled')
-                          : t('identity.connections.enabled')}
-                      </Badge>
+                      <div className='flex flex-wrap gap-1'>
+                        {statusBadge(account.status)}
+                      </div>
                     </div>
                     <dl className='mt-3 grid grid-cols-2 gap-2 text-sm'>
                       <div>
@@ -553,6 +643,17 @@ export function ExternalAccountsPage({
                         ? t('identity.accounts.noMatches')
                         : t('identity.accounts.empty')
                     }
+                    action={
+                      filtered ? (
+                        <Button
+                          variant='ghost'
+                          size='sm'
+                          onClick={clearFilters}
+                        >
+                          {t('identity.connections.clearFilters')}
+                        </Button>
+                      ) : undefined
+                    }
                   />
                 )}
             </div>
@@ -633,6 +734,12 @@ export function ExternalAccountsPage({
                   if (unbindTarget) unbindMutation.mutate(unbindTarget.id)
                 }}
               >
+                {unbindMutation.isPending && (
+                  <Loader2
+                    className='me-2 size-4 animate-spin'
+                    aria-hidden='true'
+                  />
+                )}
                 {t('identity.accounts.unbind')}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -641,137 +748,4 @@ export function ExternalAccountsPage({
       </div>
     </PermissionGuard>
   )
-}
-
-function BindAccountDialog({
-  account,
-  error,
-  saving,
-  users,
-  usersLoading,
-  usersError,
-  onSearch,
-  search,
-  onRetry,
-  onClose,
-  onBind,
-}: {
-  account: ExternalIdentityAccount | null
-  error: string | null
-  saving: boolean
-  users: Array<{
-    id: string
-    email: string
-    full_name?: string | null
-    is_active?: boolean
-  }>
-  usersLoading: boolean
-  usersError: boolean
-  onSearch: (value: string) => void
-  search: string
-  onRetry: () => void
-  onClose: () => void
-  onBind: (userId: string) => void
-}) {
-  const { t } = useI18n()
-  const [userId, setUserId] = useState('')
-
-  return (
-    <Dialog open={Boolean(account)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>{t('identity.accounts.bind')}</DialogTitle>
-          <DialogDescription>
-            {account ? bindingDescription(account) : ''}
-          </DialogDescription>
-        </DialogHeader>
-        <p className='rounded-md bg-muted/40 p-3 text-sm text-muted-foreground'>
-          {t('identity.accounts.bindNote')}
-        </p>
-        <div className='space-y-2'>
-          <Label htmlFor='identity-user-search'>
-            {t('identity.accounts.selectUser')}
-          </Label>
-          <Input
-            id='identity-user-search'
-            value={search}
-            onChange={(event) => {
-              setUserId('')
-              onSearch(event.target.value)
-            }}
-            placeholder={t('identity.accounts.searchUsers')}
-          />
-          {usersError && (
-            <div className='space-y-2'>
-              <ErrorBox message={t('identity.accounts.loadFailed')} />
-              <Button variant='outline' size='sm' onClick={onRetry}>
-                {t('common.retry')}
-              </Button>
-            </div>
-          )}
-          {usersLoading ? (
-            <div className='space-y-2' role='status'>
-              <div className='h-10 animate-pulse rounded bg-muted' />
-              <div className='h-10 animate-pulse rounded bg-muted' />
-            </div>
-          ) : users.length === 0 ? (
-            <p className='rounded-md bg-muted/30 p-3 text-sm text-muted-foreground'>
-              {t('identity.accounts.noUsers')}
-            </p>
-          ) : (
-            <div
-              className='max-h-56 space-y-1 overflow-y-auto rounded-md border p-1'
-              role='listbox'
-              aria-label={t('identity.accounts.selectUser')}
-            >
-              {users.map((user) => (
-                <button
-                  key={user.id}
-                  type='button'
-                  role='option'
-                  aria-selected={userId === user.id}
-                  className={`flex w-full flex-col items-start rounded px-3 py-2 text-start text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring ${userId === user.id ? 'bg-muted' : ''}`}
-                  onClick={() => setUserId(user.id)}
-                >
-                  <span className='font-medium'>
-                    {user.full_name || user.email}
-                  </span>
-                  <span className='text-xs text-muted-foreground'>
-                    {user.email}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {error && <ErrorBox message={error} />}
-        <DialogFooter className='flex-col-reverse sm:flex-row'>
-          <Button
-            type='button'
-            variant='outline'
-            disabled={saving}
-            onClick={onClose}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type='button'
-            disabled={!userId || saving}
-            onClick={() => onBind(userId)}
-          >
-            {saving ? t('common.saving') : t('identity.accounts.bind')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function bindingDescription(account: ExternalIdentityAccount) {
-  return [
-    account.display_name || account.external_username || account.external_id,
-    account.email,
-  ]
-    .filter(Boolean)
-    .join(' · ')
 }

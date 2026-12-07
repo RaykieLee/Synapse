@@ -467,7 +467,9 @@ class EnterpriseOidcIdentity(SQLModel, table=True):
         default_factory=get_datetime_utc,
         sa_type=DateTime(timezone=True),  # type: ignore
     )
-    last_login_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    last_login_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)  # type: ignore
+    )
 
 
 class EnterpriseOidcLoginTicket(SQLModel, table=True):
@@ -525,7 +527,9 @@ class SocialClientBase(SQLModel):
     sync_enabled: bool = False
     sync_schedule_enabled: bool = False
     sync_interval_seconds: int = Field(default=900, ge=60, le=86400)
-    last_sync_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    last_sync_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)  # type: ignore
+    )
     last_sync_status: str | None = Field(default=None, max_length=32)
 
 

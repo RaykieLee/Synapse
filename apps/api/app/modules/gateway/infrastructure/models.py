@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -55,10 +56,10 @@ class Provider(GatewayBase):
     key_routing: Mapped[str] = mapped_column(String(24), default="order", nullable=False)
     sink_on_429: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     low_balance_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
-    models: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    models: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     timeout_seconds: Mapped[float] = mapped_column(Float, default=30.0, nullable=False)
-    extra_config: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    extra_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -187,7 +188,7 @@ class ApiKey(GatewayBase):
         String(64), unique=True, index=True, nullable=False
     )
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    allowed_groups: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    allowed_groups: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     rate_limit_rpm: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     semantic_pii_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
@@ -282,7 +283,7 @@ class GatewayRequest(GatewayBase):
     cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     context_window: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    prompt_breakdown: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    prompt_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     ttft_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tps: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -340,7 +341,7 @@ class AlertConfig(GatewayBase):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Optional logical reference to Synapse Platform MailAccount.id (NULL = use tenant default active account)
     mail_account_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
-    to_emails: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    to_emails: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     cooldown_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     alert_on_failover: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
@@ -368,7 +369,7 @@ class AlertLog(GatewayBase):
     )
     subject: Mapped[str] = mapped_column(String(240), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
-    recipients: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    recipients: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="sent", nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
