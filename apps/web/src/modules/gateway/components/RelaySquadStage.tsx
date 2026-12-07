@@ -39,7 +39,7 @@ export function RelaySquadStage({ strategy, members, providers }: RelaySquadStag
   );
 
   return (
-    <div className="rounded-2xl border border-border bg-gradient-to-b from-secondary/35 via-secondary/20 to-secondary/35 p-4 space-y-3">
+    <div className="min-w-0 rounded-2xl border border-border bg-gradient-to-b from-secondary/35 via-secondary/20 to-secondary/35 p-4 space-y-3">
       {/* Stage Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -79,8 +79,8 @@ export function RelaySquadStage({ strategy, members, providers }: RelaySquadStag
       {/* Relay Track & Character Cards */}
       <div
         className={cn(
-          "flex items-stretch gap-1.5 pb-1",
-          members.length <= 4 ? "justify-between" : "overflow-x-auto"
+          "flex items-stretch gap-1.5 overflow-x-auto pb-1",
+          members.length <= 4 && "justify-between"
         )}
       >
         {members.map((m, idx) => {

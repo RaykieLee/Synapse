@@ -544,7 +544,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
 
       {/* Add / Edit Provider Dialog: Vendor Picker + Multi-Key Manager + Balance Query Settings */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? t("editProvider", { name: editing.name }) : t("addProvider")}</DialogTitle>
             <DialogDescription>{t("providerDialogDesc")}</DialogDescription>

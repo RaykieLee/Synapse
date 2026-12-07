@@ -256,7 +256,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? t("editGroup", { name: editing.name }) : t("newGroup")}</DialogTitle>
             <DialogDescription>
@@ -312,7 +312,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
             <Switch checked={semanticPii} onCheckedChange={setSemanticPii} />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <div className="flex items-center justify-between">
               <Label>{t("upstreamCandidates", { n: members.length })}</Label>
               <Button type="button" variant="outline" size="sm" onClick={addMemberRow}>
@@ -320,7 +320,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
               </Button>
             </div>
 
-            <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-[240px] overflow-x-auto overflow-y-auto pr-1">
               {members.map((m, idx) => {
                 const prov = providers.find((p) => p.id === m.provider_id);
                 return (
