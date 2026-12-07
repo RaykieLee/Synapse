@@ -185,21 +185,21 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
       <div className="space-y-2.5">
         {groups.map((g) => (
           <Card key={g.id} className="p-4">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-3 @xl/gateway:flex-row @xl/gateway:items-start @xl/gateway:justify-between">
               <div className="min-w-0 flex-1 space-y-2.5">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <span
                     className="h-2 w-2 rounded-full shrink-0"
                     style={{ backgroundColor: g.enabled ? "var(--status-green)" : "var(--muted-foreground)" }}
                   />
-                  <span className="text-[14px] font-semibold">{g.name}</span>
+                  <span className="text-sm font-semibold wrap-anywhere">{g.name}</span>
                   <button
                     type="button"
                     onClick={() => copySlug(g.slug)}
-                    className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 font-mono text-[11.5px] text-foreground/85 hover:bg-secondary/70 transition-colors"
+                    className="inline-flex max-w-full items-center gap-1 rounded bg-secondary px-2 py-0.5 text-start font-mono text-xs text-foreground/85 transition-colors hover:bg-secondary/70"
                     title={t("copyModelSlug")}
                   >
-                    {g.slug}
+                    <span className="wrap-anywhere">{g.slug}</span>
                     {copiedSlug === g.slug ? <Check className="h-3 w-3 text-[var(--status-green)]" /> : <Copy className="h-3 w-3 opacity-60" />}
                   </button>
                   <Badge variant="outline">{strategyLabel(g.strategy)}</Badge>
@@ -213,9 +213,9 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                   {g.members.map((m, idx) => {
                     const prov = providers.find((p) => p.id === m.provider_id);
                     return (
-                      <div key={`${m.provider_id}-${m.model_id}-${idx}`} className="inline-flex items-center gap-1.5">
+                      <div key={`${m.provider_id}-${m.model_id}-${idx}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5">
                         <div
-                          className={`inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 py-1 text-[12px] ${
+                          className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2 py-1 text-xs ${
                             !m.enabled ? "opacity-50 line-through" : ""
                           }`}
                         >
@@ -223,9 +223,9 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                             #{idx + 1}
                           </span>
                           <VendorIcon vendor={prov?.vendor} slug={prov?.slug || m.provider_slug} modelId={m.model_id} size={14} />
-                          <span className="font-medium">{m.provider_slug || m.provider_name}</span>
+                          <span className="font-medium wrap-anywhere">{m.provider_slug || m.provider_name}</span>
                           <span className="text-muted-foreground">/</span>
-                          <span className="font-mono text-[11.5px]">{m.model_id}</span>
+                          <span className="font-mono text-xs wrap-anywhere">{m.model_id}</span>
                           {g.strategy === "weighted" && (
                             <span className="ml-1 rounded bg-card px-1 text-[10.5px] text-muted-foreground tabular-nums">
                               w:{m.weight}
@@ -241,14 +241,14 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <Button variant="ghost" size="icon" onClick={() => openEdit(g)}>
+              <div className="flex shrink-0 items-center justify-end gap-2">
+                <Button variant="ghost" size="icon" aria-label={t("editGroup", { name: g.name })} onClick={() => openEdit(g)}>
                   <Pencil className="h-3.5 w-3.5" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => handleDelete(g)}>
+                <Button variant="ghost" size="icon" aria-label={t("deleteGroup", { name: g.name })} onClick={() => handleDelete(g)}>
                   <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                 </Button>
-                <Switch checked={g.enabled} onCheckedChange={(v) => handleToggle(g, v)} />
+                <Switch aria-label={t("groupStatus", { name: g.name })} checked={g.enabled} onCheckedChange={(v) => handleToggle(g, v)} />
               </div>
             </div>
           </Card>
@@ -256,7 +256,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="@container/route-editor sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? t("editGroup", { name: editing.name }) : t("newGroup")}</DialogTitle>
             <DialogDescription>
@@ -267,7 +267,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
           {/* Q-Version Chibi Relay Squad Stage */}
           <RelaySquadStage strategy={strategy} members={members} providers={providers} />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 @md/route-editor:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{t("groupName")}</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Coding Default" />
@@ -284,11 +284,11 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 @md/route-editor:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{t("routingStrategy")}</Label>
               <Select value={strategy} onValueChange={(v) => setStrategy(v as typeof strategy)}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -313,29 +313,27 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
           </div>
 
           <div className="space-y-2 min-w-0">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label>{t("upstreamCandidates", { n: members.length })}</Label>
               <Button type="button" variant="outline" size="sm" onClick={addMemberRow}>
                 <Plus className="h-3.5 w-3.5" /> {t("addCandidate")}
               </Button>
             </div>
 
-            <div className="space-y-1.5 max-h-[240px] overflow-x-auto overflow-y-auto pr-1">
+            <div className="space-y-2">
               {members.map((m, idx) => {
                 const prov = providers.find((p) => p.id === m.provider_id);
                 return (
                   <div
                     key={idx}
-                    className={`grid items-center gap-2 rounded-lg border border-border bg-secondary/35 px-2.5 py-2 ${
+                    className={`grid grid-cols-2 items-center gap-2 rounded-lg border border-border bg-secondary/35 px-2 py-2 ${
                       strategy === "weighted"
-                        ? "grid-cols-[20px_22px_minmax(180px,1.25fr)_minmax(150px,1fr)_72px_auto]"
-                        : "grid-cols-[20px_22px_minmax(190px,1.25fr)_minmax(160px,1fr)_auto]"
+                        ? "@xl/route-editor:grid-cols-[auto_minmax(0,1.25fr)_minmax(0,1fr)_4.5rem_auto]"
+                        : "@xl/route-editor:grid-cols-[auto_minmax(0,1.25fr)_minmax(0,1fr)_auto]"
                     }`}
                   >
-                    <span className="text-center text-[11.5px] font-semibold text-muted-foreground tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <div className="flex items-center justify-center">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground tabular-nums">
+                      <span>{idx + 1}</span>
                       <VendorIcon vendor={prov?.vendor} slug={prov?.slug} modelId={m.model_id} size={16} />
                     </div>
                     <Select
@@ -349,7 +347,10 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                         });
                       }}
                     >
-                      <SelectTrigger className="w-full h-8">
+                      <SelectTrigger
+                        aria-label={t("candidateProvider", { n: idx + 1 })}
+                        className="col-span-2 h-8 w-full min-w-0 @xl/route-editor:col-span-1"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -362,14 +363,18 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                     </Select>
 
                     <Input
+                      aria-label={t("candidateModel", { n: idx + 1 })}
                       value={m.model_id}
                       onChange={(e) => updateMember(idx, { model_id: e.target.value })}
                       placeholder={prov?.models[0] || "model-id"}
-                      className="w-full h-8 font-mono text-[12.5px]"
+                      className={strategy === "weighted"
+                        ? "h-8 w-full font-mono text-sm"
+                        : "col-span-2 h-8 w-full font-mono text-sm @xl/route-editor:col-span-1"}
                     />
 
                     {strategy === "weighted" && (
                       <Input
+                        aria-label={t("candidateWeight", { n: idx + 1 })}
                         type="number"
                         min={1}
                         max={1000}
@@ -379,12 +384,13 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                       />
                     )}
 
-                    <div className="flex items-center gap-0.5 justify-end">
+                    <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @xl/route-editor:col-start-auto @xl/route-editor:row-auto">
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="size-8"
+                        aria-label={t("moveCandidateUp", { n: idx + 1 })}
                         onClick={() => moveMember(idx, -1)}
                         disabled={idx === 0}
                       >
@@ -394,7 +400,8 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="size-8"
+                        aria-label={t("moveCandidateDown", { n: idx + 1 })}
                         onClick={() => moveMember(idx, 1)}
                         disabled={idx === members.length - 1}
                       >
@@ -404,7 +411,8 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="size-8"
+                        aria-label={t("removeCandidate", { n: idx + 1 })}
                         onClick={() => removeMember(idx)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />

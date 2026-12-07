@@ -71,11 +71,15 @@ export function MailLogsPage() {
 
   const resendMutation = useMutation({
     mutationFn: (logId: string) => resendMailLog(logId),
-    onSuccess: async () => {
+    onSuccess: async (log) => {
       await queryClient.invalidateQueries({
         queryKey: mailLogsQueryKey(actorId, tenantId),
       })
-      toast.success(t('mail.logs.resent'))
+      if (log.send_status === 'success') {
+        toast.success(t('mail.logs.resent'))
+      } else {
+        toast.error(t('mail.logs.deliveryFailed'))
+      }
       setResendingId(null)
     },
     onError: (error) => {

@@ -548,10 +548,10 @@ export function ExternalAccountsPage({
                   <article key={account.id} className='rounded-lg border p-3'>
                     <div className='flex items-start justify-between gap-2'>
                       <div className='min-w-0'>
-                        <h2 className='truncate font-medium'>
+                        <h2 className='wrap-anywhere font-medium'>
                           {bindingUserLabel(account)}
                         </h2>
-                        <p className='truncate font-mono text-xs text-muted-foreground'>
+                        <p className='wrap-anywhere font-mono text-xs text-muted-foreground'>
                           {account.user_no || account.external_id}
                         </p>
                       </div>
@@ -570,7 +570,7 @@ export function ExternalAccountsPage({
                         <dt className='text-xs text-muted-foreground'>
                           {t('identity.accounts.connectionName')}
                         </dt>
-                        <dd>{account.connection_name}</dd>
+                          <dd className='wrap-anywhere'>{account.connection_name}</dd>
                       </div>
                       <div>
                         <dt className='text-xs text-muted-foreground'>
@@ -588,13 +588,15 @@ export function ExternalAccountsPage({
                         <dt className='text-xs text-muted-foreground'>
                           {t('identity.accounts.lastSeen')}
                         </dt>
-                        <dd>{formatIdentityTimestamp(account.last_seen_at)}</dd>
+                          <dd className='wrap-anywhere'>
+                            {formatIdentityTimestamp(account.last_seen_at)}
+                          </dd>
                       </div>
                       <div>
                         <dt className='text-xs text-muted-foreground'>
                           {t('identity.accounts.lastLogin')}
                         </dt>
-                        <dd>
+                        <dd className='wrap-anywhere'>
                           {formatIdentityTimestamp(account.last_login_at)}
                         </dd>
                       </div>

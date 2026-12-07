@@ -46,4 +46,6 @@ def send_mail(
         smtp_options["password"] = account.password
 
     response = message.send(to=to_email, smtp=smtp_options)
+    if not response.success:
+        raise RuntimeError("SMTP server did not accept the message.")
     return getattr(response, "message_id", None)

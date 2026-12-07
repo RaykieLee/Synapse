@@ -159,20 +159,20 @@ export function GatewayPage({
       />
 
       <Tabs defaultValue="playground">
-        <TabsList>
-          <TabsTrigger value="playground">{t("tabPlayground")}</TabsTrigger>
-          <TabsTrigger value="keys">{t("tabApiKeys", { n: apiKeys.length })}</TabsTrigger>
-          <TabsTrigger value="connect">{t("tabClientSetup")}</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsTrigger value="playground" className="h-8">{t("tabPlayground")}</TabsTrigger>
+          <TabsTrigger value="keys" className="h-8">{t("tabApiKeys", { n: apiKeys.length })}</TabsTrigger>
+          <TabsTrigger value="connect" className="h-8">{t("tabClientSetup")}</TabsTrigger>
         </TabsList>
 
         {/* Live Playground */}
         <TabsContent value="playground" className="space-y-3">
           <Card className="p-4 space-y-3.5">
-            <div className="grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_minmax(200px,1fr)_auto] items-end gap-3">
+            <div className="grid items-end gap-3 @lg/gateway:grid-cols-2 @3xl/gateway:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div className="space-y-1.5 min-w-0">
-                <Label className="text-[11.5px] text-muted-foreground">{t("targetModelLabel")}</Label>
+                <Label htmlFor="gateway-playground-model" className="text-xs text-muted-foreground">{t("targetModelLabel")}</Label>
                 <Select value={pgModel} onValueChange={setPgModel}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="gateway-playground-model" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -185,8 +185,9 @@ export function GatewayPage({
                 </Select>
               </div>
               <div className="space-y-1.5 min-w-0">
-                <Label className="text-[11.5px] text-muted-foreground">{t("sessionIdLabel")}</Label>
+                <Label htmlFor="gateway-playground-session" className="text-xs text-muted-foreground">{t("sessionIdLabel")}</Label>
                 <Input
+                  id="gateway-playground-session"
                   value={pgSession}
                   onChange={(e) => setPgSession(e.target.value)}
                   className="w-full font-mono"
@@ -196,7 +197,8 @@ export function GatewayPage({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 whitespace-nowrap"
+                className="h-auto min-h-8 justify-self-start whitespace-normal"
+                disabled={!groups.some((group) => group.slug === "failover-demo")}
                 onClick={() => {
                   setPgModel("failover-demo");
                   setPgMessage(
@@ -212,8 +214,9 @@ export function GatewayPage({
             </div>
 
             <div className="space-y-1.5">
-              <Label>{t("promptLabel")}</Label>
+              <Label htmlFor="gateway-playground-prompt">{t("promptLabel")}</Label>
               <Textarea
+                id="gateway-playground-prompt"
                 value={pgMessage}
                 onChange={(e) => setPgMessage(e.target.value)}
                 rows={3}
@@ -221,7 +224,7 @@ export function GatewayPage({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px] text-muted-foreground">{t("pipelineHint")}</span>
               <Button onClick={runPlayground} disabled={pgLoading || !pgMessage.trim()}>
                 <Send className="h-3.5 w-3.5" />
@@ -240,10 +243,10 @@ export function GatewayPage({
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {/* Restored Assistant Response */}
               <Card className="p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold">{t("clientResponseTitle")}</span>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="success">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <Badge variant="success" className="max-w-full whitespace-normal wrap-anywhere">
                       {pgResult.provider_slug}/{pgResult.model_id}
                     </Badge>
                     <Badge variant="outline" className="tabular-nums">
@@ -251,7 +254,7 @@ export function GatewayPage({
                     </Badge>
                   </div>
                 </div>
-                <div className="rounded-lg border border-border bg-secondary/40 p-3 text-[13px] leading-relaxed whitespace-pre-wrap">
+                <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
                   {pgResult.response.choices?.[0]?.message?.content || "(empty)"}
                 </div>
 
@@ -341,14 +344,14 @@ export function GatewayPage({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-border bg-secondary/40 text-[11.5px] font-medium text-muted-foreground">
+                  <tr className="border-b border-border bg-secondary/40 text-xs font-medium text-muted-foreground">
                     <th className="py-2.5 pl-4 pr-2">{locale === "zh" ? "名称" : "Name"}</th>
                     <th className="py-2.5 px-2">{locale === "zh" ? "Key 前缀" : "Key Prefix"}</th>
                     <th className="py-2.5 px-2">{locale === "zh" ? "允许路由组" : "Allowed Groups"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "限流" : "Rate Limit"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "调用 / Tokens" : "Calls / Tokens"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "最近使用" : "Last Used"}</th>
-                    <th className="py-2.5 pl-2 pr-4 text-right">{locale === "zh" ? "操作" : "Actions"}</th>
+                    <th className="sticky end-0 bg-card px-2 py-2.5 text-end @3xl/gateway:static">{locale === "zh" ? "操作" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-[12.5px]">
@@ -396,12 +399,12 @@ export function GatewayPage({
                       <td className="py-2.5 px-2 text-right text-[12px] text-muted-foreground whitespace-nowrap">
                         {formatRelativeTime(k.last_used_at)}
                       </td>
-                      <td className="py-2.5 pl-2 pr-4">
+                      <td className="sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static">
                         <div className="flex items-center justify-end gap-2">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleDeleteKey(k)}>
+                          <Button variant="ghost" size="icon" className="size-8" aria-label={t("revokeKey", { name: k.name })} onClick={() => handleDeleteKey(k)}>
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                           </Button>
-                          <Switch checked={k.enabled} onCheckedChange={(v) => handleToggleKey(k, v)} />
+                          <Switch aria-label={t("keyStatus", { name: k.name })} checked={k.enabled} onCheckedChange={(v) => handleToggleKey(k, v)} />
                         </div>
                       </td>
                     </tr>
@@ -425,7 +428,7 @@ export function GatewayPage({
                 {copiedId === "base" ? t("copied") : t("copyUrl")}
               </Button>
             </div>
-            <code className="block rounded-lg border border-border bg-secondary/50 px-3 py-2 font-mono text-[12.5px]">
+            <code className="block rounded-lg border border-border bg-secondary/50 px-3 py-2 font-mono text-xs wrap-anywhere">
               {gatewayBaseUrl}
             </code>
 

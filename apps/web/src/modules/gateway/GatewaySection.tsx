@@ -120,10 +120,10 @@ export function GatewaySection({ section }: { section: GatewaySectionKind }) {
   }))
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-4 p-4 md:p-6">
+    <div className="@container/gateway mx-auto w-full max-w-[1400px] space-y-4">
       {overview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/60 px-3.5 py-2 text-[12px]">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span
               className="h-2 w-2 rounded-full"
               style={{ backgroundColor: 'var(--status-green)' }}
@@ -140,11 +140,11 @@ export function GatewaySection({ section }: { section: GatewaySectionKind }) {
                   ? '内嵌模式 (embedded)'
                   : 'Embedded Mode'}
             </Badge>
-            <code className="hidden rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
+            <code className="hidden max-w-full rounded bg-secondary px-1.5 py-0.5 font-mono text-xs wrap-anywhere text-muted-foreground sm:inline">
               {overview.gateway_data_plane_url}
             </code>
           </div>
-          <div className="flex items-center gap-3 text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             <span>
               {zh ? '供应商' : 'Providers'}:{' '}
               <strong className="text-foreground">{overview.providers_enabled}</strong>/

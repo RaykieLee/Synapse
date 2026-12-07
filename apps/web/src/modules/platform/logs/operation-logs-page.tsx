@@ -236,7 +236,7 @@ export function OperationLogsPage({
                   <TableHead>{t('logs.colPath')}</TableHead>
                   <TableHead>{t('logs.colStatusCode')}</TableHead>
                   <TableHead>{t('logs.colDuration')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className='sticky end-0 bg-card text-end @4xl/content:static'>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -300,16 +300,18 @@ export function OperationLogsPage({
                       <TableCell className='text-xs whitespace-nowrap text-muted-foreground tabular-nums'>
                         {formatDuration(log.duration_ms)}
                       </TableCell>
-                      <TableCell className='text-end'>
+                      <TableCell className='sticky end-0 bg-card text-end @4xl/content:static'>
                         <Button
                           type='button'
                           variant='ghost'
                           size='sm'
+                          aria-label={t('logs.detail.view')}
+                          title={t('logs.detail.view')}
                           className='h-8 px-2 text-xs'
                           onClick={() => setDetail(log)}
                         >
-                          <Eye className='me-1 size-3.5' aria-hidden='true' />
-                          {t('logs.detail.view')}
+                          <Eye className='size-4' aria-hidden='true' />
+                          <span className='hidden @4xl/content:inline'>{t('logs.detail.view')}</span>
                         </Button>
                       </TableCell>
                     </TableRow>

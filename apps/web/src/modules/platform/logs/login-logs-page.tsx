@@ -208,7 +208,7 @@ export function LoginLogsPage({
                   <TableHead>{t('logs.colIp')}</TableHead>
                   <TableHead>{t('logs.colStatus')}</TableHead>
                   <TableHead>{t('logs.colReason')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className='sticky end-0 bg-card text-end @3xl/content:static'>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -263,16 +263,18 @@ export function LoginLogsPage({
                       >
                         {log.failure_reason || '—'}
                       </TableCell>
-                      <TableCell className='text-end'>
+                      <TableCell className='sticky end-0 bg-card text-end @3xl/content:static'>
                         <Button
                           type='button'
                           variant='ghost'
                           size='sm'
+                          aria-label={t('logs.detail.view')}
+                          title={t('logs.detail.view')}
                           className='h-8 px-2 text-xs'
                           onClick={() => setDetail(log)}
                         >
-                          <Eye className='me-1 size-3.5' aria-hidden='true' />
-                          {t('logs.detail.view')}
+                          <Eye className='size-4' aria-hidden='true' />
+                          <span className='hidden @3xl/content:inline'>{t('logs.detail.view')}</span>
                         </Button>
                       </TableCell>
                     </TableRow>

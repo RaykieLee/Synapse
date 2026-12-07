@@ -49,7 +49,6 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CommandMenu } from '@/components/command-menu'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { LanguageSwitch } from '@/components/language-switch'
 import { Header } from '@/components/layout/header'
@@ -129,23 +128,18 @@ function routeBackTarget(pathname: string): string | null {
 function RouteBackButton({ pathname }: { pathname: string }) {
   const { t } = useI18n()
   const target = routeBackTarget(pathname)
+  if (!target) return null
 
   return (
-    <div className='flex w-7 shrink-0 justify-center'>
-      {target ? (
-        <Button asChild variant='ghost' size='icon' className='size-7'>
-          <Link
-            to={target as never}
-            aria-label={t('shell.back')}
-            title={t('shell.back')}
-          >
-            <ArrowLeft className='size-4' aria-hidden='true' />
-          </Link>
-        </Button>
-      ) : (
-        <span aria-hidden='true' className='w-7' />
-      )}
-    </div>
+    <Button asChild variant='ghost' size='icon' className='size-8 shrink-0'>
+      <Link
+        to={target as never}
+        aria-label={t('shell.back')}
+        title={t('shell.back')}
+      >
+        <ArrowLeft className='size-4' aria-hidden='true' />
+      </Link>
+    </Button>
   )
 }
 
@@ -157,7 +151,6 @@ export function AppShell() {
         <SearchProvider>
           <SkipToMain />
           <AppShellInner />
-          <CommandMenu />
         </SearchProvider>
       </SidebarProvider>
     </LayoutProvider>
@@ -565,27 +558,33 @@ function AppShellInner() {
           <RouteBackButton pathname={location.pathname} />
           <nav
             aria-label={t('shell.breadcrumb')}
-            className='min-w-0 flex-1 overflow-x-auto'
+            className='min-w-0 flex-1'
           >
-            <ol className='flex min-w-max items-center gap-1 whitespace-nowrap text-sm'>
+            <ol className='flex items-center gap-1 whitespace-nowrap text-sm'>
               {breadcrumbs.map((segment, index) => {
                 const isLast = index === breadcrumbs.length - 1
                 return (
                   <li
                     key={`${segment.title}-${segment.url ?? index}`}
-                    className='flex min-w-0 shrink-0 items-center gap-1'
+                    className={cn(
+                      'min-w-0 items-center gap-1',
+                      isLast
+                        ? 'flex'
+                        : 'hidden max-w-40 shrink @4xl/content:flex',
+                    )}
                   >
                     {index > 0 ? (
                       <ChevronRight
                         aria-hidden='true'
-                        className='size-3 shrink-0 text-muted-foreground'
+                        className='hidden size-3 shrink-0 text-muted-foreground @4xl/content:block'
                       />
                     ) : null}
                     {isLast || !segment.url ? (
                       <span
                         aria-current={isLast ? 'page' : undefined}
+                        title={segment.title}
                         className={cn(
-                          'max-w-44 truncate',
+                          'truncate',
                           isLast
                             ? 'font-medium text-foreground'
                             : 'text-muted-foreground',
@@ -596,7 +595,8 @@ function AppShellInner() {
                     ) : (
                       <Link
                         to={segment.url as never}
-                        className='max-w-40 truncate text-muted-foreground transition-colors hover:text-foreground'
+                        title={segment.title}
+                        className='truncate text-muted-foreground transition-colors hover:text-foreground'
                       >
                         {segment.title}
                       </Link>
@@ -607,7 +607,7 @@ function AppShellInner() {
             </ol>
           </nav>
 
-          <div className='ms-auto flex shrink-0 items-center space-x-2 sm:space-x-4'>
+          <div className='ms-auto flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-4'>
             <Search />
             <LanguageSwitch />
             <ThemeSwitch />

@@ -3,13 +3,13 @@ import type {
   MailAccountPublic,
   MailAccountsPublic,
   MailAccountUpdate,
+  MailLogPublic,
   MailLogsPublic,
   MailSendRequest,
   MailTemplateCreate,
   MailTemplatePublic,
   MailTemplatesPublic,
   MailTemplateUpdate,
-  Message,
 } from '@/api/generated'
 import { apiRequest } from '@/lib/api-client'
 
@@ -101,8 +101,8 @@ export function deleteMailTemplate(templateId: string): Promise<void> {
 export function sendTestMail(
   templateId: string,
   body: MailSendRequest
-): Promise<Message> {
-  return apiRequest<Message>(
+): Promise<MailLogPublic> {
+  return apiRequest<MailLogPublic>(
     `/mail/templates/${encodeURIComponent(templateId)}/send-test`,
     { method: 'POST', body }
   )
@@ -124,8 +124,8 @@ export function listMailLogs(
   return apiRequest<MailLogsPublic>('/mail/logs', { query: { ...query } })
 }
 
-export function resendMailLog(logId: string): Promise<Message> {
-  return apiRequest<Message>(`/mail/logs/${encodeURIComponent(logId)}/resend`, {
+export function resendMailLog(logId: string): Promise<MailLogPublic> {
+  return apiRequest<MailLogPublic>(`/mail/logs/${encodeURIComponent(logId)}/resend`, {
     method: 'POST',
   })
 }

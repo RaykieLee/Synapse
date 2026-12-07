@@ -147,8 +147,7 @@ export function DashboardPage() {
           </Card>
         ) : workspaceSummaryQuery.isLoading ? (
           <Card>
-            <CardContent className='grid gap-4 pt-6 sm:grid-cols-3'>
-              <Skeleton className='h-14 w-full' />
+            <CardContent className='grid grid-cols-2 gap-4 pt-6'>
               <Skeleton className='h-14 w-full' />
               <Skeleton className='h-14 w-full' />
             </CardContent>
@@ -215,7 +214,7 @@ export function DashboardPage() {
               )}
             </CardHeader>
 
-            <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
+            <CardContent className='grid grid-cols-2 gap-3 px-4 sm:gap-4 sm:px-6'>
               <div className='rounded-lg border p-3.5'>
                 <p className='text-xs text-muted-foreground'>
                   {t('dashboard.members')}
@@ -258,7 +257,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
         ) : analyticsQuery.isLoading ? (
-          <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+          <div className='grid grid-cols-2 gap-3 @3xl/content:grid-cols-4'>
             <Skeleton className='h-28 w-full' />
             <Skeleton className='h-28 w-full' />
             <Skeleton className='h-28 w-full' />
@@ -287,7 +286,7 @@ export function DashboardPage() {
         ) : analytics ? (
           <div className='space-y-4'>
             {/* 4 Responsive KPI Cards */}
-            <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+            <div className='grid grid-cols-2 gap-3 @3xl/content:grid-cols-4 [&_[data-slot=card]]:gap-2 [&_[data-slot=card]]:py-4 [&_[data-slot=card-content]]:px-4 [&_[data-slot=card-header]]:px-4'>
               <Card>
                 <CardHeader className='flex flex-row items-center justify-between pb-2'>
                   <CardTitle className='text-sm font-medium'>
@@ -392,7 +391,7 @@ export function DashboardPage() {
                     </p>
                   ) : (
                     <div className='flex h-44 items-end gap-1 pt-4'>
-                      {analytics.hourly_trends.map((point) => (
+                      {analytics.hourly_trends.map((point, index) => (
                         <div
                           key={point.hour}
                           className='flex min-w-0 flex-1 flex-col items-center gap-1'
@@ -418,7 +417,11 @@ export function DashboardPage() {
                               }}
                             />
                           </div>
-                          <span className='truncate text-[10px] text-muted-foreground'>
+                          <span
+                            className={`truncate text-xs text-muted-foreground ${
+                              index % 3 === 0 ? '' : 'invisible @4xl/content:visible'
+                            }`}
+                          >
                             {point.hour.replace(':00', '')}
                           </span>
                         </div>

@@ -46,7 +46,9 @@ def _dispatch_via_synapse_platform_sync(
                         MailAccount.tenant_id == tenant_id,
                         MailAccount.is_active.is_(True),
                     )
-                    .order_by(MailAccount.is_default.desc(), MailAccount.created_at.asc())
+                    .order_by(
+                        MailAccount.is_default.desc(), MailAccount.created_at.asc()
+                    )
                 ).first()
             if account is None:
                 return (
@@ -55,7 +57,9 @@ def _dispatch_via_synapse_platform_sync(
                 )
 
             escaped = html.escape(body).replace("\n", "<br/>")
-            html_content = f"<div style='font-family:sans-serif;line-height:1.6'>{escaped}</div>"
+            html_content = (
+                f"<div style='font-family:sans-serif;line-height:1.6'>{escaped}</div>"
+            )
             now = get_datetime_utc()
             errors: list[str] = []
 
@@ -94,7 +98,7 @@ def _dispatch_via_synapse_platform_sync(
                         created_at=now,
                     )
                 )
-            uow.commit()
+            raw_session.commit()
             if errors:
                 return False, "; ".join(errors)[:400]
             return True, None
@@ -152,7 +156,10 @@ class StandaloneHttpMailDispatcher:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(url, json=payload, headers=headers)
                 if resp.status_code >= 400:
-                    return False, f"Synapse mail dispatch HTTP {resp.status_code}: {resp.text[:240]}"
+                    return (
+                        False,
+                        f"Synapse mail dispatch HTTP {resp.status_code}: {resp.text[:240]}",
+                    )
                 data = resp.json()
                 return bool(data.get("ok")), data.get("error")
         except Exception as exc:

@@ -353,7 +353,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
           const isCheckingAll = Boolean(balanceLoading[`p:${p.id}`]);
           return (
             <Card key={p.id} className="p-4 transition-colors hover:border-border/80">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-4">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   {/* Official LobeHub Vendor Icon */}
                   <div className="h-9 w-9 rounded-lg border border-border bg-secondary/45 flex items-center justify-center shrink-0 mt-0.5">
@@ -373,8 +373,8 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                         }}
                         title={p.enabled ? (p.in_cooldown ? t("inCooldown") : t("healthy")) : t("disabled")}
                       />
-                      <span className="text-[14px] font-semibold">{p.name}</span>
-                      <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground">
+                      <span className="text-sm font-semibold wrap-anywhere">{p.name}</span>
+                      <code className="max-w-full rounded bg-secondary px-1.5 py-0.5 font-mono text-xs wrap-anywhere text-muted-foreground">
                         {p.slug}
                       </code>
                       <Badge variant="outline" className="text-[11px]">
@@ -393,9 +393,9 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                     </div>
 
                     <div className="flex items-center gap-3 flex-wrap text-[12px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5 font-mono truncate max-w-[340px]">
+                      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-mono">
                         <Globe className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                        {p.base_url || t("defaultEndpoint")}
+                        <span className="wrap-anywhere">{p.base_url || t("defaultEndpoint")}</span>
                       </span>
                       {p.keys.length > 1 && (
                         <span className="inline-flex items-center gap-1 text-[11.5px]">
@@ -414,32 +414,32 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
 
                     {/* Magpie-style Multi-API-Key Aligned Grid (*** masked + notes + balance pills) */}
                     {p.keys.length > 0 && (
-                      <div className="divide-y divide-border/60 rounded-lg border border-border/70 bg-secondary/25 overflow-hidden">
+                      <div className="@container/keys divide-y divide-border/60 rounded-lg border border-border/70 bg-secondary/25">
                         {p.keys.map((k) => {
                           const checkingK = Boolean(balanceLoading[`k:${k.id}`]);
                           return (
                             <div
                               key={k.id}
-                              className={`grid grid-cols-[minmax(110px,1fr)_minmax(140px,1.2fr)_72px_minmax(100px,0.9fr)_auto] items-center gap-3 px-3 py-1.5 text-[12px] ${
+                              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-xs @lg/keys:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto_minmax(0,1fr)_auto] ${
                                 !k.enabled ? "opacity-55" : ""
                               }`}
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <KeyRound className="h-3 w-3 text-muted-foreground shrink-0" />
-                                <span className="font-medium text-foreground truncate">
+                                <span className="truncate font-medium text-foreground" title={k.label}>
                                   {k.label || (zh ? "未命名 Key" : "Unnamed")}
                                 </span>
                               </div>
 
-                              <code className="font-mono text-[11.5px] text-muted-foreground truncate">
+                              <code className="col-span-2 row-start-2 truncate font-mono text-xs text-muted-foreground @lg/keys:col-span-1 @lg/keys:row-auto" title={k.api_key_masked}>
                                 {k.api_key_masked}
                               </code>
 
-                              <div className="text-[11px] text-muted-foreground tabular-nums text-right">
+                              <div className="text-xs tabular-nums text-muted-foreground @lg/keys:text-end">
                                 {p.key_routing === "weighted" ? `w:${k.weight}` : `${k.request_count} ${zh ? "次" : "req"}`}
                               </div>
 
-                              <div className="flex items-center justify-end min-w-0">
+                              <div className="flex min-w-0 items-center justify-end">
                                 {k.in_cooldown ? (
                                   <Badge variant="warning" className="text-[10px] px-1.5 py-0">
                                     {t("inCooldown")}
@@ -465,17 +465,18 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                                 )}
                               </div>
 
-                              <div className="flex items-center justify-end gap-2 shrink-0">
+                              <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-2 @lg/keys:col-start-auto @lg/keys:row-auto">
                                 <button
                                   type="button"
                                   onClick={() => handleCheckSingleKeyBalance(p.id, k.id)}
                                   disabled={checkingK}
-                                  className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                  aria-label={zh ? "查询此 Key 余额" : "Query this key's balance"}
                                   title={zh ? "查询此 Key 余额" : "Query this key's balance"}
                                 >
                                   <RefreshCw className={`h-3 w-3 ${checkingK ? "animate-spin" : ""}`} />
                                 </button>
-                                <Switch checked={k.enabled} onCheckedChange={(v) => handleToggleKey(p.id, k, v)} />
+                                <Switch aria-label={t("keyStatus", { name: k.label || k.api_key_masked })} checked={k.enabled} onCheckedChange={(v) => handleToggleKey(p.id, k, v)} />
                               </div>
                             </div>
                           );
@@ -487,7 +488,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                       {p.models.map((m) => (
                         <span
                           key={m}
-                          className="rounded-md bg-secondary/80 px-2 py-0.5 font-mono text-[11.5px] text-foreground/85"
+                          className="max-w-full rounded-md bg-secondary/80 px-2 py-0.5 font-mono text-xs wrap-anywhere text-foreground/85"
                         >
                           {m}
                         </span>
@@ -503,7 +504,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                         }`}
                       >
                         {tr.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0" />}
-                        <span className="truncate">
+                        <span className="wrap-anywhere">
                           {tr.ok
                             ? t("connectedMsg", { ms: tr.latency_ms ?? 0, preview: tr.preview || "OK" })
                             : t("failedMsg", { ms: tr.latency_ms ?? 0, error: tr.error || "" })}
@@ -513,7 +514,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                   <Button
                     variant="outline"
                     size="sm"
@@ -528,13 +529,13 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                     <Zap className="h-3.5 w-3.5" />
                     {tr?.loading ? t("testingBtn") : t("testBtn")}
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                  <Button variant="ghost" size="icon" aria-label={t("editProvider", { name: p.name })} onClick={() => openEdit(p)}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(p)}>
+                  <Button variant="ghost" size="icon" aria-label={t("deleteProvider", { name: p.name })} onClick={() => handleDelete(p)}>
                     <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                   </Button>
-                  <Switch checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
+                  <Switch aria-label={t("providerStatus", { name: p.name })} checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
                 </div>
               </div>
             </Card>

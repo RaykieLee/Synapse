@@ -12,18 +12,18 @@ interface PageHeaderProps {
  */
 export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
-      <div className="min-w-0 flex-1">
-        <h1 className="text-[18.5px] font-semibold tracking-tight leading-snug text-foreground">
+    <div className="flex flex-col gap-3 pb-1 @3xl/gateway:flex-row @3xl/gateway:items-start @3xl/gateway:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {title}
         </h1>
         {description && (
-          <p className="text-[12.5px] text-muted-foreground mt-0.5 leading-relaxed truncate">
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">
             {description}
           </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

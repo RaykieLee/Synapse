@@ -355,7 +355,11 @@ function SendTestMailBody({
         to_email: toEmail.trim(),
         template_params: params,
       }),
-    onSuccess: async () => {
+    onSuccess: async (log) => {
+      if (log.send_status !== 'success') {
+        setFormError(t('mail.logs.deliveryFailed'))
+        return
+      }
       await queryClient.invalidateQueries({
         queryKey: mailTemplatesQueryKey(actorId, tenantId),
       })

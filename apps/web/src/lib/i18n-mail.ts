@@ -149,6 +149,10 @@ export const MAIL_MESSAGES: Record<string, readonly [zh: string, en: string]> =
     'mail.logs.status.pending': ['发送中', 'Pending'],
     'mail.logs.status.success': ['成功', 'Success'],
     'mail.logs.status.failed': ['失败', 'Failed'],
+    'mail.logs.deliveryFailed': [
+      '邮件发送失败，请检查发信账户配置。',
+      'Email delivery failed. Check the sender account settings.',
+    ],
     'mail.logs.resend': ['重发', 'Resend'],
     'mail.logs.resent': ['邮件已重新发送', 'Email resent'],
     'mail.logs.detailTitle': ['邮件详情', 'Mail Detail'],
