@@ -395,7 +395,8 @@ export function buildRoleMenuTree(
 
 export function filterRoleMenuTree(
   nodes: RoleMenuTreeNode[],
-  keyword: string
+  keyword: string,
+  translate: (text: string) => string = (text) => text
 ): RoleMenuTreeNode[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return nodes
@@ -403,9 +404,10 @@ export function filterRoleMenuTree(
   for (const node of nodes) {
     const matchesSelf =
       node.menu.title.toLowerCase().includes(q) ||
+      translate(node.menu.title).toLowerCase().includes(q) ||
       (node.menu.permission_code ?? '').toLowerCase().includes(q) ||
       (node.menu.route_path ?? '').toLowerCase().includes(q)
-    const filteredChildren = filterRoleMenuTree(node.children, keyword)
+    const filteredChildren = filterRoleMenuTree(node.children, keyword, translate)
     if (matchesSelf || filteredChildren.length > 0) {
       out.push({
         menu: node.menu,

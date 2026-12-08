@@ -911,7 +911,7 @@ function RoleMenusBody({
   role: RolePublic
   onClose: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const actorId = useAuthStore((s) => s.user?.id)
   const currentTenantId = useAuthStore((s) => s.tenantId)
@@ -949,8 +949,9 @@ function RoleMenusBody({
     [tree],
   )
   const filteredTree = useMemo(
-    () => filterRoleMenuTree(tree, filterText),
-    [tree, filterText],
+    () => filterRoleMenuTree(tree, filterText, t),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t only changes with locale
+    [tree, filterText, locale],
   )
 
   const selectedSet = useMemo(() => {
@@ -1042,7 +1043,7 @@ function RoleMenusBody({
                 htmlFor={`role-menu-${node.menu.id}`}
                 className='cursor-pointer truncate text-sm font-normal'
               >
-                {node.menu.title}
+                {t(node.menu.title)}
               </Label>
             </div>
             <div className='flex shrink-0 items-center gap-1.5'>

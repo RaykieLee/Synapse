@@ -167,6 +167,7 @@ function buildPlanMenuTree(menus: MenuPublic[]): PlanMenuTreeNode[] {
 function filterPlanMenuTree(
   nodes: PlanMenuTreeNode[],
   keyword: string,
+  translate: (text: string) => string = (text) => text,
 ): PlanMenuTreeNode[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return nodes
@@ -174,9 +175,10 @@ function filterPlanMenuTree(
   for (const node of nodes) {
     const matchesSelf =
       node.menu.title.toLowerCase().includes(q) ||
+      translate(node.menu.title).toLowerCase().includes(q) ||
       (node.menu.permission_code ?? '').toLowerCase().includes(q) ||
       (node.menu.route_path ?? '').toLowerCase().includes(q)
-    const filteredChildren = filterPlanMenuTree(node.children, keyword)
+    const filteredChildren = filterPlanMenuTree(node.children, keyword, translate)
     if (matchesSelf || filteredChildren.length > 0) {
       out.push({
         menu: node.menu,
@@ -1342,7 +1344,7 @@ function PlanMenusBody({
   onClose: () => void
   onSaved: (plan: TenantPlanPublic) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const actorId = useAuthStore((s) => s.user?.id)
   const isReadOnly = Boolean(plan.is_default)
@@ -1377,8 +1379,9 @@ function PlanMenusBody({
     [tree],
   )
   const filteredTree = useMemo(
-    () => filterPlanMenuTree(tree, filterText),
-    [tree, filterText],
+    () => filterPlanMenuTree(tree, filterText, t),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t only changes with locale
+    [tree, filterText, locale],
   )
 
   const selectedSet = useMemo(() => {
@@ -1476,7 +1479,7 @@ function PlanMenusBody({
                 htmlFor={`plan-menu-${node.menu.id}`}
                 className='cursor-pointer truncate text-sm font-normal'
               >
-                {node.menu.title}
+                {t(node.menu.title)}
               </Label>
             </div>
             <div className='flex shrink-0 items-center gap-1.5'>
