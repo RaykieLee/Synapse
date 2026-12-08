@@ -1,5 +1,9 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-08 AgentScope 页面集成
+
+`a40fbd6f` 已部署到 `172.16.198.71`。工作空间包含流程工作台、智能体、对话、会话、SOP、模型与凭据、知识库、MCP、技能、定时任务、渠道和语音配置。浏览器页面和空间隔离已核验。线上通过模拟模型的流程、多轮对话和定时任务等验收。向量索引、外部技能市场、双向渠道、实时语音和旧 AgentScope 数据迁移列为后续项。[验收记录](verification/agentscope-workbench.md#agentscope-页面补齐)
+
 ## 2026-12-08 智能体工作台
 
 `feat/fast-vben-on-synapse-ui` 的 `e841c91f` 已发布到 `172.16.198.71`。工作空间侧栏可配置并运行 `TeamPipeline`、`GoalPipeline` 和 SOP，由独立 `agent-worker` 调用模型网关。三条流程通过本地和线上模拟模型全链路验收。真实供应商联调需配置支持工具调用的模型路由。详见 [集成设计](architecture/agentscope-workbench.md) 和 [验收记录](verification/agentscope-workbench.md)。
