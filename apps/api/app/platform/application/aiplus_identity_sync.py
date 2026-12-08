@@ -174,8 +174,11 @@ def sync_aiplus_identities(
             if matched is None and email:
                 matched = _match_email(aiplus_client.search(email), email)
             if matched is None and user.full_name:
+                # OA 的 display_name 常带 " -" 之类的尾部标记（如 "邓颖 -"），
+                # 需归一化后再比对，否则姓名兜底永远命中不了。
                 matched = _match_name(
-                    aiplus_client.query(name=user.full_name), user.full_name
+                    aiplus_client.query(name=_clean_display_name(user.full_name)),
+                    user.full_name,
                 )
         except Exception as exc:  # noqa: BLE001 - 单用户失败不阻断整批
             report.failed += 1
@@ -252,9 +255,28 @@ def _match_email(rows, email: str) -> object | None:
 
 def _match_name(rows, name: str) -> object | None:
     """姓名兜底：仅当唯一命中且姓名完全一致时采用，避免同名人误绑。"""
-    normalized = name.strip()
-    hits = [row for row in rows if (row.name or "").strip() == normalized]
+    normalized = _clean_display_name(name)
+    hits = [
+        row
+        for row in rows
+        if _clean_display_name(row.name or "") == normalized
+    ]
     return hits[0] if len(hits) == 1 else None
+
+
+def _clean_display_name(name: str) -> str:
+    """剥掉 OA 姓名里的尾部状态标记，如 "邓颖 -" -> "邓颖"。"""
+    cleaned = name.strip()
+    for suffix in (" -", " - ", "-"):
+        if cleaned.endswith(suffix):
+            return cleaned[: -len(suffix)].strip()
+    for marker in (" - ", " · "):
+        if marker in cleaned:
+            return cleaned.split(marker, 1)[0].strip()
+    end = max(
+        cleaned.rfind(" -"), cleaned.rfind(" ·"), cleaned.rfind(" |")
+    )
+    return cleaned[:end].strip() if end > 0 else cleaned
 
 
 def _upsert_binding(

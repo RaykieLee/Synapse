@@ -351,3 +351,11 @@ def test_sync_falls_back_to_unique_full_name(db: Session) -> None:
         )
         assert report.linked == 1
         assert report.not_found == 0
+
+
+def test_clean_display_name_strips_oa_suffix() -> None:
+    from app.platform.application.aiplus_identity_sync import _clean_display_name
+
+    assert _clean_display_name("邓颖 -") == "邓颖"
+    assert _clean_display_name("邓颖") == "邓颖"
+    assert _clean_display_name("  邓颖 -  ") == "邓颖"
