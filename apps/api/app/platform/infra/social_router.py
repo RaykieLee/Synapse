@@ -487,3 +487,127 @@ def unbind_social_user(
     session.commit()
     session.refresh(social_user)
     return _social_user_public(session, social_user)
+
+
+class AiplusSyncRequest(BaseModel):
+    base_url: str
+    agent_id: str
+    agent_secret: str
+    aiplus_tenant_id: int = 1
+    dry_run: bool = False
+
+
+class AiplusSyncResponse(BaseModel):
+    total: int
+    linked: int
+    already_linked: int
+    not_found: int
+    skipped: int
+    failed: int
+    details: list[dict[str, str]]
+    dry_run: bool
+
+
+@router.post(
+    "/aiplus/sync-identities",
+    response_model=AiplusSyncResponse,
+    dependencies=[Depends(require_permission("system:social-client:sync"))],
+)
+def sync_aiplus_identities(
+    *,
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    body: AiplusSyncRequest,
+) -> AiplusSyncResponse:
+    """一次性把 OA 绑定按 username 对齐到 AI+ 19 位用户 ID。
+
+    只补 `aiplus` binding，不建号、不改租户成员资格。凭据写入连接配置后
+    可重复执行；已对齐的用户会被跳过。
+    """
+    from app.platform.application.aiplus_identity_sync import (
+        ensure_aiplus_connection,
+    )
+    from app.platform.application.aiplus_identity_sync import (
+        sync_aiplus_identities as run_sync,
+    )
+    from app.platform.infra.aiplus_directory import AiplusDirectoryClient
+
+    if not body.base_url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=422, detail="Invalid AI+ base URL")
+    connection = ensure_aiplus_connection(
+        session,
+        tenant_id=tenant_context.tenant_id,
+        base_url=body.base_url,
+        agent_id=body.agent_id,
+        agent_secret=body.agent_secret,
+        aiplus_tenant_id=body.aiplus_tenant_id,
+    )
+    client = AiplusDirectoryClient(connection)
+    try:
+        report = run_sync(
+            session,
+            tenant_id=tenant_context.tenant_id,
+            aiplus_client=client,
+            dry_run=body.dry_run,
+        )
+    finally:
+        client.close()
+    return AiplusSyncResponse(
+        **report.as_dict(), dry_run=body.dry_run
+    )
+
+
+@router.get(
+    "/aiplus/identities",
+    dependencies=[Depends(require_permission("system:social-client:list"))],
+)
+def list_aiplus_identities(
+    *,
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, object]:
+    """列出 AI+ 绑定结果，便于核对落库情况。"""
+    page, page_size = normalize_pagination(page=page, page_size=page_size)
+    connection = session.exec(
+        select(SocialClient).where(
+            SocialClient.code == "aiplus",
+            SocialClient.tenant_id == tenant_context.tenant_id,
+        )
+    ).first()
+    if connection is None:
+        return {"items": [], "total": 0, "page": page, "page_size": page_size}
+    filters = (
+        ExternalObjectBinding.connection_id == connection.id,
+        ExternalObjectBinding.tenant_id == tenant_context.tenant_id,
+        ExternalObjectBinding.object_type == "user",
+    )
+    total = session.exec(
+        select(func.count()).select_from(ExternalObjectBinding).where(*filters)
+    ).one()
+    rows = session.exec(
+        select(ExternalObjectBinding)
+        .where(*filters)
+        .order_by(col(ExternalObjectBinding.status), ExternalObjectBinding.user_no)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return {
+        "items": [
+            {
+                "external_id": row.external_id,
+                "internal_id": str(row.internal_id) if row.internal_id else None,
+                "user_no": row.user_no,
+                "external_username": row.external_username,
+                "email": row.email,
+                "display_name": row.display_name,
+                "status": row.status,
+                "reason_code": row.reason_code,
+            }
+            for row in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
