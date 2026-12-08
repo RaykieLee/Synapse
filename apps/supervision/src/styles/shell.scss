@@ -1,0 +1,208 @@
+@use 'utils/mixins';
+
+// 独立应用壳层：仅承载页面切换与两大业务组件的宿主容器。
+// 业务组件自身的样式（TasksPage / LongxiaoduLedgerRhs）保持原样，不在此覆盖。
+.StandaloneApp {
+    display: flex;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    background: var(--ax-color-bg-page, #F3F3F3);
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-family: var(--ax-font-family, 'Noto Sans SC', sans-serif);
+
+    &__topbar {
+        display: flex;
+        height: 48px;
+        flex: 0 0 48px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        background: var(--ax-color-white, #fff);
+    }
+
+    &__brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    &__logo {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-brand, #0066FF);
+        color: var(--ax-color-white, #fff);
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    &__title {
+        font-size: var(--ax-font-title-size, 16px);
+        font-weight: var(--ax-font-title-weight, 500);
+    }
+
+    &__subtitle {
+        padding: 2px 8px;
+        border-radius: var(--ax-radius-full, 999px);
+        background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-caption-size, 12px);
+    }
+
+    &__nav {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+    }
+
+    &__tab {
+        padding: 6px 14px;
+        border: none;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-family: inherit;
+        font-size: var(--ax-font-body-size, 14px);
+        cursor: pointer;
+        transition: background var(--ax-duration-fast, 120ms) var(--ax-ease-standard, ease);
+
+        &:hover {
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        }
+
+        &--active {
+            background: var(--ax-color-white, #fff);
+            box-shadow: var(--ax-shadow-xs, 0 3px 12px rgba(0, 0, 0, 0.02));
+            color: var(--ax-color-brand, #0066FF);
+            font-weight: 500;
+        }
+    }
+
+    &__main {
+        display: flex;
+        overflow: hidden;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    // 看板宿主：对齐 Mattermost 中 #channel_view 的白卡片容器（内边距由 TasksPage 自己负责）
+    &__boardHost {
+        display: flex;
+        overflow: hidden;
+        width: 100%;
+        flex-direction: column;
+        border-radius: 12px;
+        background: var(--ax-color-bg-page, #F2F7FF);
+
+        .TasksPage {
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+    }
+
+    // 面板宿主：还原 Mattermost `.main-wrapper` 的三列 grid（lhs / center / rhs-holder），
+    // `#sidebar-right` 绝对定位铺在右缘，由 `--overrideRhsWidth` 控宽、holder 占位推挤聊天区
+    &__panelHost {
+        position: relative;
+        display: grid;
+        overflow: hidden;
+        width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
+        background: var(--ax-color-bg-page, #F2F7FF);
+        grid-template: 'center rhs' minmax(0, 1fr) / minmax(385px, 1fr) min-content;
+    }
+
+    &__panelChat {
+        position: relative;
+        display: flex;
+        overflow: hidden;
+        flex-direction: column;
+        grid-area: center;
+        border-radius: 12px;
+        background: var(--ax-color-white, #fff);
+    }
+
+    &__panelChatPlaceholder {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: center;
+        justify-content: center;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-caption-size, 12px);
+    }
+
+    &__panelComposer {
+        flex: 0 0 auto;
+        padding: 12px 16px;
+        border-top: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-body-size, 14px);
+    }
+
+}
+
+.StandaloneApp__panelHost > .sidebar--right--width-holder {
+    grid-area: rhs;
+    transform: none;
+}
+
+// Mattermost：RHS 绝对定位在右缘，不参与 grid 布局。
+// 原始 .sidebar--right 默认 translateX(100%) 隐藏，Mattermost 由 .move--left 归位；
+// 独立应用始终展示面板，直接取消位移。
+.StandaloneApp__panelHost > #sidebar-right {
+    position: absolute;
+    top: 0;
+    right: 0;
+    transform: none;
+}
+
+// RHS 左缘拖拽分隔条（对应 Mattermost ResizableDivider 的 styled-components 样式）
+.StandaloneApp__rhsDivider {
+    position: absolute;
+    z-index: 50;
+    top: 0;
+    left: -12px;
+    width: 12px;
+    height: 100%;
+    cursor: col-resize;
+
+    &::after {
+        position: absolute;
+        width: 4px;
+        height: 100%;
+        background-color: transparent;
+        content: '';
+    }
+
+    &:hover::after,
+    &--active::after {
+        background-color: var(--sidebar-text-active-border, var(--ax-color-brand, #0066ff));
+        transition: background-color 400ms step-end;
+    }
+}
+
+body.layout-changing,
+body:has(.StandaloneApp__rhsDivider--active) {
+    cursor: col-resize;
+    user-select: none;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    font-family: var(--ax-font-family, 'Noto Sans SC', sans-serif);
+}

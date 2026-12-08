@@ -1,0 +1,49 @@
+{
+  "name": "longxiaodu-supervision-standalone",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "龙小督督办 — 督办看板 + 督办面板，Synapse 的督办前端子应用",
+  "scripts": {
+    "dev": "vite --port 5180 --strictPort",
+    "build": "tsc --noEmit -p tsconfig.json && vite build --base=/supervision/",
+    "preview": "vite preview --port 5180 --strictPort",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@floating-ui/react": "0.26.6",
+    "bootstrap": "^3.4.1",
+    "buffer": "6.0.3",
+    "classnames": "2.3.2",
+    "crypto-browserify": "3.12.0",
+    "date-fns": "2.29.3",
+    "font-awesome": "4.7.0",
+    "moment": "^2.29.4",
+    "moment-timezone": "0.5.38",
+    "react": "18.2.0",
+    "react-bootstrap": "0.32.4",
+    "react-day-picker": "8.3.6",
+    "react-dom": "18.2.0",
+    "react-intl": "^7.1.5",
+    "react-redux": "9.2.0",
+    "react-transition-group": "4.4.5",
+    "react-virtualized-auto-sizer": "1.0.25",
+    "react-window": "1.8.11",
+    "react-window-infinite-loader": "1.0.10",
+    "redux": "5.0.1",
+    "redux-thunk": "3.1.0",
+    "stream-browserify": "3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "@types/react": "18.2.64",
+    "@types/react-dom": "18.2.25",
+    "@types/react-transition-group": "4.4.5",
+    "@types/react-window": "1.8.5",
+    "@types/react-window-infinite-loader": "1.0.6",
+    "@vitejs/plugin-react": "4.3.4",
+    "sass": "1.77.8",
+    "typescript": "5.6.3",
+    "vite": "5.4.11"
+  }
+}

@@ -12,7 +12,7 @@ export function SupervisionPage({
 }) {
   const { t } = useI18n()
   const workspace = useActiveWorkspace()
-  const appUrl = `/supervision/index.html?workspace=${encodeURIComponent(
+  const appUrl = `/supervision/index.html?embed=1&workspace=${encodeURIComponent(
     workspaceId
   )}#${view}`
 
@@ -21,21 +21,8 @@ export function SupervisionPage({
       aria-label={t('supervision.workspaceLabel', {
         workspace: workspace?.name ?? '工作空间',
       })}
-      className='-mx-4 -my-6 flex min-h-[calc(100svh-9rem)] min-w-0 flex-col overflow-hidden border-y bg-background sm:-mx-6 lg:-mx-8'
+      className='relative -mx-4 -my-6 flex h-[calc(100svh-3.5rem)] min-w-0 flex-col overflow-hidden bg-background sm:-mx-6 lg:-mx-8'
     >
-      <div className='flex items-center justify-between gap-3 border-b px-4 py-2 sm:px-6'>
-        <p className='min-w-0 truncate text-sm text-muted-foreground'>
-          {t('supervision.workspaceLabel', {
-            workspace: workspace?.name ?? '工作空间',
-          })}
-        </p>
-        <Button type='button' variant='ghost' size='sm' asChild>
-          <a href={appUrl} target='_blank' rel='noreferrer'>
-            <ExternalLink className='me-1.5 size-4' aria-hidden='true' />
-            {t('supervision.openNewWindow')}
-          </a>
-        </Button>
-      </div>
       <iframe
         key={`${workspaceId}:${view}`}
         title={t('supervision.contentTitle', {
@@ -44,8 +31,25 @@ export function SupervisionPage({
         })}
         src={appUrl}
         loading='eager'
-        className='min-h-[calc(100svh-12rem)] w-full flex-1 border-0 bg-white'
+        className='w-full flex-1 border-0 bg-white'
       />
+      <Button
+        type='button'
+        variant='outline'
+        size='icon'
+        className='absolute right-4 bottom-4 z-10 size-9 rounded-full bg-background/90 shadow-md backdrop-blur'
+        asChild
+      >
+        <a
+          href={appUrl}
+          target='_blank'
+          rel='noreferrer'
+          title={t('supervision.openNewWindow')}
+          aria-label={t('supervision.openNewWindow')}
+        >
+          <ExternalLink className='size-4' aria-hidden='true' />
+        </a>
+      </Button>
     </section>
   )
 }

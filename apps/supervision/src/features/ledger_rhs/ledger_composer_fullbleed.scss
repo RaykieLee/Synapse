@@ -1,0 +1,51 @@
+// Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+// See LICENSE.txt for license information.
+
+// 龙小督台账打开时：底部聊天输入通栏（横跨聊天区 + RHS），RHS 底部让位以免遮挡。
+// 注意：仅在 body.ledger-composer-fullbleed--ready 时启用 fixed，
+// 避免刷新竞态下 CSS 变量未写入时回退成 left:0 / width:100% 盖住左侧栏。
+body.ledger-composer-fullbleed.ledger-composer-fullbleed--ready {
+    #post-create.post-create__container {
+        position: fixed;
+        z-index: 25;
+        right: auto;
+        left: var(--ax-ledger-composer-left);
+        bottom: var(--ax-ledger-composer-bottom, 0);
+        width: var(--ax-ledger-composer-width);
+        max-width: none;
+        // 整卡底边左右圆角（与顶栏 12px 一致）；勿被其它选择器清成 0
+        border-radius: 0 0 var(--ax-radius-lg, 12px) var(--ax-radius-lg, 12px) !important;
+        background: var(--ax-color-white, var(--center-channel-bg, #fff));
+        box-shadow: none;
+        pointer-events: auto;
+        // 必须 visible：@ 提及 / 斜杠命令浮层绝对定位在输入框上方，hidden 会裁成一条缝
+        overflow: visible;
+
+        form.center {
+            max-width: none;
+        }
+    }
+
+    // fixed 后脱离文档流，用伪元素占位，避免消息列表被输入框挡住
+    #app-content.app__content::after {
+        display: block;
+        flex: 0 0 var(--ax-ledger-composer-height, 0px);
+        width: 100%;
+        height: var(--ax-ledger-composer-height, 0px);
+        content: '';
+        pointer-events: none;
+    }
+
+    // 台账面板高度止于输入框上方（推挤 / 全屏盖满均适用）
+    #sidebar-right.sidebar--right--push-chat,
+    #sidebar-right.sidebar--right--cover-expanded {
+        height: calc(100% - var(--ax-ledger-composer-height, 0px));
+        max-height: calc(100% - var(--ax-ledger-composer-height, 0px));
+    }
+
+    // 关闭动效期间仍保持通栏，避免高度突变
+    #sidebar-right.sidebar--right--closing {
+        height: calc(100% - var(--ax-ledger-composer-height, 0px));
+        max-height: calc(100% - var(--ax-ledger-composer-height, 0px));
+    }
+}

@@ -1,0 +1,2541 @@
+@use 'utils/mixins';
+
+// Figma 6560:8883 事项看板 — 页面底 #F2F7FF；内容区顶/右/底 16px 由壳层承担
+.TasksPage {
+    --ax-color-brand: #0066FF;
+    --ax-color-brand-toggle: #3370FF;
+    --ax-color-brand-soft: rgba(0, 102, 255, 0.04);
+    --ax-color-white: #FFFFFF;
+    --ax-color-text-primary: rgba(34, 34, 34, 0.88);
+    --ax-color-text-secondary: rgba(34, 34, 34, 0.65);
+    --ax-color-text-tertiary: rgba(34, 34, 34, 0.45);
+    --ax-color-border: rgba(34, 34, 34, 0.1);
+    --ax-color-border-strong: rgba(34, 34, 34, 0.25);
+    --ax-color-error: #FE360D;
+    --ax-color-warning: #FF7305;
+    --ax-color-success: #22B91C;
+    --ax-color-bg-page: #F2F7FF;
+    --ax-color-bg-selected: rgba(0, 102, 255, 0.04);
+    // 表头 tint；sticky 时用不透明实色，避免行内容透出盖住表头文案
+    --tasks-table-header-bg: rgba(0, 102, 255, 0.03);
+    --tasks-table-header-bg-solid: #F7FAFF;
+    --tasks-row-selected-bg: #F5F9FF;
+    // 固定列右缘分隔阴影（对齐设计：box-shadow 5px 0 10px / 6% 品牌蓝）
+    --tasks-sticky-divider-shadow: 5px 0 10px 0 rgba(0, 102, 255, 0.06);
+    // Figma 6530:7772 选择框 — 已选 chip / 下拉浮层
+    --tasks-chip-bg: rgba(34, 34, 34, 0.06);
+    --tasks-dropdown-shadow: 0 2px 16px rgba(0, 0, 0, 0.12);
+    // Figma 6530:7772 勾选态：16×16 / rx4 / 品牌蓝底 + 白对勾（stroke 1.2）
+    --tasks-checkbox-checked-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Crect width='16' height='16' rx='4' fill='%230066FF'/%3E%3Crect x='0.5' y='0.5' width='15' height='15' rx='3.5' stroke='%23222222' stroke-opacity='0.06'/%3E%3Cpath d='M4 7.5L7 10.5L12 5.5' stroke='%23fff' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --tasks-status-normal-bg: rgba(0, 102, 255, 0.1);
+    --tasks-status-risk-bg: rgba(255, 115, 5, 0.1);
+    --tasks-status-overdue-bg: rgba(254, 54, 13, 0.1);
+    --ax-radius-sm: 4px;
+    --ax-radius-md: 8px;
+    --ax-radius-lg: 12px;
+    --ax-radius-full: 999px;
+    --ax-space-1: 4px;
+    --ax-space-2: 8px;
+    --ax-space-3: 12px;
+    --ax-space-4: 16px;
+    --ax-space-5: 24px;
+    --ax-space-6: 32px;
+    --ax-layout-section-gap: 16px;
+    --ax-color-bg-muted: rgba(34, 34, 34, 0.02);
+    --ax-shadow-md: 0 10px 32px rgba(0, 0, 0, 0.08);
+    --ax-duration-fast: 120ms;
+    --ax-duration-slow: 300ms;
+    --ax-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --ax-font-family: 'PingFang SC', 'Noto Sans SC', sans-serif;
+
+    overflow: hidden;
+    min-width: 0;
+    height: 100%;
+    background: var(--ax-color-bg-page);
+    color: var(--ax-color-text-primary);
+    font-family: var(--ax-font-family);
+
+    &.app__content {
+        padding-top: 0;
+        background: var(--ax-color-bg-page);
+    }
+
+    &__container {
+        position: relative;
+        display: flex;
+        overflow: hidden;
+        height: 100%;
+        min-height: 0;
+        min-width: 0;
+        flex: 1 1 0;
+        flex-direction: column;
+        // 顶/右/底 16px 由 main-wrapper；左由一级导航区承担
+        padding: 0;
+        gap: var(--ax-layout-section-gap);
+    }
+
+    // 设计稿标题层隐藏；保留 h1 供无障碍访问
+    &__title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+        white-space: nowrap;
+    }
+
+    &__stats {
+        display: grid;
+        flex-shrink: 0;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: var(--ax-layout-section-gap);
+    }
+
+    &__statCard {
+        display: flex;
+        min-height: 94px;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
+        padding: var(--ax-space-4);
+        border: 0;
+        border-radius: var(--ax-radius-lg);
+        background: var(--ax-color-white);
+        box-shadow: none;
+        text-align: left;
+        gap: var(--ax-space-3);
+        cursor: default;
+        pointer-events: none;
+        user-select: none;
+    }
+
+    &__statValue {
+        display: flex;
+        align-items: baseline;
+        min-height: 32px;
+        color: var(--ax-color-text-primary);
+        gap: var(--ax-space-2);
+
+        &--warning {
+            color: var(--ax-color-warning);
+        }
+
+        &--danger {
+            color: var(--ax-color-error);
+        }
+
+        &--brand {
+            color: var(--ax-color-brand);
+        }
+
+        &--success {
+            color: var(--ax-color-success);
+        }
+    }
+
+    &__statNumber {
+        font-size: 24px;
+        font-weight: 600;
+        line-height: 32px;
+    }
+
+    &__statHint {
+        overflow: hidden;
+        font-size: 10px;
+        font-weight: 400;
+        line-height: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__statLabel {
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+
+    &__statDot {
+        display: none;
+    }
+
+    &__filterCard {
+        // 高于表格 sticky 列（z-index 2/3），避免下拉浮层被冻结列遮挡
+        position: relative;
+        z-index: 20;
+        display: flex;
+        flex-shrink: 0;
+        flex-direction: column;
+        min-width: 0;
+        padding: var(--ax-space-4);
+        border: 0;
+        border-radius: var(--ax-radius-lg);
+        background: var(--ax-color-white);
+    }
+
+    &__tableCard {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        overflow: hidden;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 0;
+        flex-direction: column;
+        padding: var(--ax-space-4);
+        border: 0;
+        border-radius: var(--ax-radius-lg);
+        background: var(--ax-color-white);
+        box-shadow: none;
+        gap: var(--ax-space-4);
+    }
+
+    &__filters {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-shrink: 0;
+        flex-direction: column;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        gap: var(--ax-space-4);
+    }
+
+    &__filterRow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        min-width: 0;
+        gap: var(--ax-space-3);
+
+        &--primary {
+            flex-wrap: nowrap;
+            gap: var(--ax-space-6);
+        }
+
+        &--checks {
+            flex-wrap: wrap;
+            gap: 48px;
+        }
+    }
+
+    &__filterSelects {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: center;
+        gap: var(--ax-space-4);
+    }
+
+    &__filterField {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        gap: var(--ax-space-3);
+
+        &--search {
+            width: 236px;
+            flex: 0 0 236px;
+        }
+
+        &--select {
+            min-width: 0;
+            flex: 1 1 0;
+        }
+
+        &--checks {
+            flex: 0 0 auto;
+        }
+    }
+
+    &__filterLabel {
+        flex-shrink: 0;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__searchIcon {
+        flex-shrink: 0;
+        color: var(--ax-color-text-tertiary);
+    }
+
+    &__textInput {
+        display: flex;
+        width: 100%;
+        height: 36px;
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: center;
+        padding: 0 var(--ax-space-3);
+        border: 1px solid var(--ax-color-border);
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        color: var(--ax-color-text-tertiary);
+        font-weight: 400;
+        gap: var(--ax-space-2);
+        transition: border-color var(--ax-duration-fast) var(--ax-ease-standard);
+
+        &:focus-within {
+            border-color: var(--ax-color-brand);
+        }
+
+        input {
+            width: 100%;
+            min-width: 0;
+            border: 0;
+            background: transparent;
+            color: var(--ax-color-text-primary);
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 22px;
+
+            &:focus {
+                outline: none;
+            }
+
+            &::placeholder {
+                color: var(--ax-color-text-tertiary);
+                font-weight: 400;
+            }
+        }
+    }
+
+    &__textInputClear {
+        display: inline-flex;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-full);
+        background: transparent;
+        color: var(--ax-color-text-tertiary);
+        cursor: pointer;
+
+        &:hover {
+            color: var(--ax-color-text-secondary);
+        }
+
+        i {
+            font-size: 14px;
+        }
+    }
+
+    &__dropdown {
+        position: relative;
+        width: auto;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    &__dropdownTrigger {
+        // 左：可压缩文案；右：箭头/搜索区固定占位，窄屏也不被挤出框外
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        overflow: hidden; // 窄屏裁切右侧搜索区蓝底，避免溢出圆角边框
+        width: 100%;
+        min-width: 0;
+        height: 36px;
+        min-height: 36px;
+        align-items: center;
+        column-gap: var(--ax-space-2);
+        padding: 0 8px 0 12px;
+        border: 1px solid var(--ax-color-border);
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        color: var(--ax-color-text-tertiary);
+        cursor: text;
+        font-family: inherit;
+        font-size: 12px;
+        line-height: 18px;
+        transition: border-color var(--ax-duration-fast) var(--ax-ease-standard);
+
+        &--open {
+            border-color: var(--ax-color-brand);
+
+            .TasksPage__dropdownChip {
+                background: var(--ax-color-brand-soft);
+            }
+        }
+
+        // Figma 6530:7772：展开且有值时，显示区:搜索区 = 55:45；显示区最小 80px；拉宽等比例
+        &--open#{&}--filled {
+            padding-right: 0;
+            column-gap: 0;
+            grid-template-columns: minmax(80px, 55fr) minmax(0, 45fr);
+        }
+
+        &--filled:not(&--open) {
+            .TasksPage__dropdownChip {
+                background: var(--tasks-chip-bg);
+            }
+        }
+    }
+
+    &__dropdownControl {
+        display: flex;
+        overflow: hidden;
+        min-width: 0;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: var(--ax-space-1);
+
+        &--collapsed {
+            display: none;
+        }
+    }
+
+    &__dropdownMeasure {
+        // 固定叠在左侧列，避免参与 grid 自动占位把箭头挤出
+        position: absolute;
+        grid-area: 1 / 1;
+        top: 0;
+        left: 0;
+        z-index: -1;
+        display: flex;
+        visibility: hidden;
+        height: 0;
+        flex-wrap: nowrap;
+        align-items: center;
+        pointer-events: none;
+        gap: var(--ax-space-1);
+        white-space: nowrap;
+    }
+
+    &__dropdownChip {
+        // 须用 block/inline-block，inline-flex 下 text-overflow: ellipsis 不生效
+        // Figma 6530:7772：显示区最小 80px，单 chip 超出打点
+        display: block;
+        box-sizing: border-box;
+        max-width: 80px;
+        min-width: 0;
+        height: 18px;
+        flex: 0 1 auto; // 窄屏可压缩，由自身省略号裁切而非被父级硬截断
+        padding: 0 var(--ax-space-1);
+        border-radius: var(--ax-radius-sm);
+        background: var(--tasks-chip-bg);
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &--count {
+            max-width: none;
+            flex: 0 0 auto;
+        }
+    }
+
+    &__dropdownSearch {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        align-self: stretch;
+        gap: var(--ax-space-2);
+
+        // 无选中值展开时占满左侧列（control 已 display:none）
+        .TasksPage__dropdownTrigger--open:not(.TasksPage__dropdownTrigger--filled) & {
+            grid-column: 1 / -1;
+            width: 100%;
+        }
+
+        &--active {
+            // 宽度由 trigger 的 45fr 列决定，随容器等比例放宽
+            box-sizing: border-box;
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+            padding: 0 8px 0 4px;
+            border-radius: 0 var(--ax-radius-md) var(--ax-radius-md) 0;
+            background: var(--ax-color-brand-soft);
+            gap: 0;
+        }
+    }
+
+    &__dropdownInput {
+        min-width: 0;
+        width: 100%;
+        flex: 1 1 auto;
+        height: 18px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--ax-color-text-primary);
+        caret-color: var(--ax-color-brand);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+
+        &:focus {
+            outline: none;
+        }
+
+        &::placeholder {
+            color: var(--ax-color-text-tertiary);
+            font-weight: 400;
+        }
+    }
+
+    &__dropdownClear {
+        display: inline-flex;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-full);
+        background: transparent;
+        color: var(--ax-color-text-tertiary);
+        cursor: pointer;
+
+        &:hover {
+            color: var(--ax-color-text-secondary);
+        }
+
+        i {
+            font-size: 14px;
+        }
+    }
+
+    &__dropdownChevron {
+        display: inline-flex;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        justify-self: end;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--ax-color-text-tertiary);
+        cursor: pointer;
+        transition: transform var(--ax-duration-fast) var(--ax-ease-standard);
+
+        &--open {
+            transform: rotate(180deg);
+        }
+    }
+
+    &__dropdownValue {
+        overflow: hidden;
+        color: var(--ax-color-text-primary);
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__dropdownPlaceholder {
+        overflow: hidden;
+        min-width: 0;
+        flex: 1 1 auto;
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__dropdownMenu,
+    &__columnMenu {
+        position: absolute;
+        // 筛选卡片内最高层；整卡已高于表格 sticky，此处保证盖住同卡内其它筛选项
+        z-index: 30;
+        top: calc(100% + 4px);
+        left: 0;
+        min-width: 100%;
+        padding: var(--ax-space-1);
+        border: 0;
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        box-shadow: var(--tasks-dropdown-shadow);
+    }
+
+    &__dropdownMenu {
+        display: flex;
+        max-height: 260px;
+        flex-direction: column;
+        overflow: auto;
+        gap: 2px;
+        @include mixins.ax-scrollbar;
+    }
+
+    &__dropdownOption {
+        display: flex;
+        width: 100%;
+        box-sizing: border-box;
+        align-items: center;
+        margin: 0;
+        padding: 8px 6px;
+        border: 0;
+        border-radius: var(--ax-radius-sm);
+        background: transparent;
+        color: var(--ax-color-text-primary);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        text-align: left;
+        gap: var(--ax-space-2);
+
+        &:hover {
+            background: var(--ax-color-brand-soft);
+        }
+
+        &--active {
+            background: var(--ax-color-brand-soft);
+            border-radius: var(--ax-radius-md);
+        }
+
+        span {
+            min-width: 0;
+            flex: 1 1 auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        input[type='checkbox'],
+        input[type='radio'] {
+            appearance: none;
+            box-sizing: border-box;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            flex-shrink: 0;
+            border: 1px solid var(--ax-color-border-strong);
+            border-radius: var(--ax-radius-sm);
+            background: var(--ax-color-white);
+            cursor: pointer;
+
+            &:checked {
+                border-color: transparent;
+                background-color: transparent;
+                background-image: var(--tasks-checkbox-checked-icon);
+                background-position: center;
+                background-repeat: no-repeat;
+                background-size: 16px 16px;
+            }
+        }
+    }
+
+    &__dropdownEmpty {
+        padding: 8px 6px;
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        text-align: left;
+    }
+
+    &__checkGroup {
+        display: flex;
+        align-items: center;
+        gap: var(--ax-space-3);
+    }
+
+    &__checkOption {
+        display: inline-flex;
+        align-items: center;
+        margin: 0;
+        color: var(--ax-color-text-primary);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+        gap: 6px;
+
+        // Figma 6530:7772 勾选 icon（与下拉选项同源）
+        input[type='checkbox'] {
+            appearance: none;
+            box-sizing: border-box;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            flex-shrink: 0;
+            border: 1px solid var(--ax-color-border-strong);
+            border-radius: var(--ax-radius-sm);
+            background: var(--ax-color-white);
+            cursor: pointer;
+
+            &:checked {
+                border-color: transparent;
+                background-color: transparent;
+                background-image: var(--tasks-checkbox-checked-icon);
+                background-position: center;
+                background-repeat: no-repeat;
+                background-size: 16px 16px;
+            }
+        }
+    }
+
+    &__filterActions {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        margin-left: auto;
+        gap: var(--ax-space-3);
+    }
+
+    &__actionButton {
+        min-width: 64px;
+        height: 32px;
+        padding: 0 var(--ax-space-3);
+        border: 1px solid var(--ax-color-brand);
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        color: var(--ax-color-brand);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+
+        &:focus-visible {
+            outline: 2px solid var(--ax-color-brand);
+            outline-offset: 1px;
+        }
+
+        &--primary {
+            border-color: var(--ax-color-brand);
+            background: var(--ax-color-brand);
+            color: var(--ax-color-white);
+        }
+    }
+
+    // 表头在 tableHead 固定；仅 tableBody 纵向/横向滚动（避免 table sticky 失效）
+    &__tableWrap {
+        display: flex;
+        overflow: hidden;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 0;
+        flex-direction: column;
+    }
+
+    &__tableHead {
+        flex-shrink: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        min-width: 0;
+        background: var(--tasks-table-header-bg-solid, #F7FAFF);
+        // 与表体预留滚动条槽对齐，避免横滚列宽错位
+        scrollbar-gutter: stable;
+        // 横向滚动由 tableBody 驱动同步，表头自身不展示滚动条
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+            height: 0;
+        }
+    }
+
+    &__tableBody {
+        // 与通讯录列表的浅蓝滑块保持一致
+        --ax-scrollbar-thumb: rgb(247, 250, 255);
+        --ax-scrollbar-thumb-hover: rgb(247, 250, 255);
+
+        overflow: auto;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 0;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-gutter: stable;
+        @include mixins.ax-scrollbar;
+    }
+
+    // Figma 6560:9729 — 无单元格/行边框；标准行高 72，双行任务名行高 90
+    &__table {
+        width: max-content;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: auto;
+
+        &--loading {
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
+        thead tr {
+            background: var(--tasks-table-header-bg-solid);
+        }
+
+        th,
+        td {
+            padding: 0 16px 0 0;
+            border: 0;
+            text-align: left;
+            vertical-align: middle;
+            font-size: 12px;
+            line-height: 18px;
+        }
+
+        th:first-child,
+        td:first-child {
+            padding-left: 12px;
+            padding-right: 12px;
+        }
+
+        th:last-child,
+        td:last-child {
+            padding-right: 16px;
+        }
+
+        th {
+            height: 40px;
+            box-sizing: border-box;
+            padding-top: 11px;
+            padding-bottom: 11px;
+            background: var(--tasks-table-header-bg-solid);
+            color: var(--ax-color-text-primary);
+            font-weight: 500;
+            white-space: nowrap;
+
+            &:first-child {
+                border-radius: var(--ax-radius-md) 0 0 var(--ax-radius-md);
+            }
+
+            &:last-child {
+                border-radius: 0 var(--ax-radius-md) var(--ax-radius-md) 0;
+            }
+        }
+
+        td {
+            color: var(--ax-color-text-primary);
+            font-weight: 400;
+            background: var(--ax-color-white);
+        }
+
+        tbody tr {
+            min-height: 48px;
+            cursor: pointer;
+            transition: background-color var(--ax-duration-fast) var(--ax-ease-standard);
+
+            &:hover td {
+                background: var(--tasks-table-header-bg-solid);
+            }
+
+            &:hover td:first-child,
+            &.TasksPage__tableRow--active td:first-child {
+                border-radius: var(--ax-radius-md) 0 0 var(--ax-radius-md);
+            }
+
+            &:hover td:last-child,
+            &.TasksPage__tableRow--active td:last-child {
+                border-radius: 0 var(--ax-radius-md) var(--ax-radius-md) 0;
+            }
+
+            &.TasksPage__tableRow--active td {
+                background: var(--tasks-row-selected-bg);
+            }
+
+            // Figma：逾期/风险行左侧警示条 2×32（48 行高版本；依托 sticky 序号列定位，勿改 position）
+            &.TasksPage__tableRow--overdue td.TasksPage__indexCell,
+            &.TasksPage__tableRow--risk td.TasksPage__indexCell {
+                &::before {
+                    position: absolute;
+                    top: 50%;
+                    left: 0;
+                    width: 2px;
+                    height: 32px;
+                    content: '';
+                    transform: translateY(-50%);
+                    pointer-events: none;
+                }
+            }
+
+            &.TasksPage__tableRow--overdue td.TasksPage__indexCell::before {
+                background: var(--ax-color-error);
+            }
+
+            &.TasksPage__tableRow--risk td.TasksPage__indexCell::before {
+                background: var(--ax-color-warning);
+            }
+        }
+    }
+
+    // 序号列 48px（配合 sticky 任务列 left:48px）
+    &__indexCell {
+        box-sizing: border-box;
+        width: 48px;
+        min-width: 48px;
+        max-width: 48px;
+        color: var(--ax-color-text-primary);
+        text-align: left;
+        white-space: nowrap;
+        background: var(--ax-color-white);
+    }
+
+    // —— 横向固定：序号(left:0) + 任务名称/编号/事项状态(left:48px) ——
+    .TasksPage__table {
+        td.TasksPage__indexCell,
+        th.TasksPage__indexCell {
+            position: sticky;
+            left: 0;
+            z-index: 2;
+        }
+
+        td.TasksPage__col--task,
+        th.TasksPage__col--task {
+            position: sticky;
+            left: 48px;
+            z-index: 2;
+            border-right: 1px solid var(--ax-color-white);
+            box-shadow: none;
+            transition: box-shadow var(--ax-duration-fast) var(--ax-ease-standard);
+        }
+
+        th.TasksPage__indexCell,
+        th.TasksPage__col--task {
+            z-index: 3;
+            background: var(--tasks-table-header-bg-solid, #F7FAFF);
+        }
+
+        th.TasksPage__col--task {
+            border-right-color: var(--tasks-table-header-bg-solid, #F7FAFF);
+        }
+    }
+
+    // 横向滚动遮挡内容时才显示右缘分隔阴影（对齐设计 box-shadow）
+    &__tableWrap--scrolled .TasksPage__table {
+        th.TasksPage__col--task,
+        td.TasksPage__col--task {
+            box-shadow: var(--tasks-sticky-divider-shadow);
+        }
+    }
+
+    &__col {
+        white-space: nowrap;
+
+        &--task {
+            box-sizing: border-box;
+            width: 232px;
+            min-width: 232px;
+            max-width: 232px;
+            white-space: normal;
+            background: var(--ax-color-white);
+        }
+
+        &--content {
+            box-sizing: border-box;
+            width: 200px;
+            min-width: 200px;
+            max-width: 200px;
+            white-space: normal;
+        }
+
+        &--date {
+            box-sizing: border-box;
+            width: 134px;
+            min-width: 134px;
+        }
+
+        &--source,
+        &--topic,
+        &--assign {
+            box-sizing: border-box;
+            width: 134px;
+            min-width: 134px;
+            max-width: 134px;
+            white-space: normal;
+        }
+
+        &--unit,
+        &--person {
+            box-sizing: border-box;
+            width: 134px;
+            min-width: 134px;
+            white-space: normal;
+        }
+
+        &--contact {
+            box-sizing: border-box;
+            width: 148px;
+            min-width: 148px;
+            white-space: normal;
+        }
+
+        &--feedback {
+            box-sizing: border-box;
+            width: 200px;
+            min-width: 200px;
+            max-width: 200px;
+            white-space: normal;
+        }
+
+        &--progress {
+            box-sizing: border-box;
+            width: 100px;
+            min-width: 100px;
+        }
+
+        &--category {
+            box-sizing: border-box;
+            width: 88px;
+            min-width: 88px;
+            text-align: left;
+            white-space: normal;
+        }
+
+        &--sector,
+        &--freq {
+            box-sizing: border-box;
+            width: 100px;
+            min-width: 100px;
+            white-space: normal;
+        }
+
+        &--instruction {
+            box-sizing: border-box;
+            width: 200px;
+            min-width: 200px;
+            max-width: 200px;
+            white-space: normal;
+        }
+    }
+
+    &__taskCell {
+        display: flex;
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: 216px;
+        flex-direction: column;
+        justify-content: center;
+        // 单行任务名：16+18+4+18+16 = 72；双行名行相应加高
+        padding: 16px 0;
+        gap: 4px;
+    }
+
+    // 任务名称列：名称最多 2 行，超出省略
+    &__taskName {
+        display: -webkit-box;
+        overflow: hidden;
+        min-width: 0;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        word-break: break-word;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    &__taskMeta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+    }
+
+    &__taskCode {
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+    }
+
+    &__itemStatus {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 18px;
+        padding: 0 6px;
+        border-radius: var(--ax-radius-sm);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+
+        &--normal {
+            background: var(--tasks-status-normal-bg);
+            color: var(--ax-color-brand);
+        }
+
+        &--risk {
+            background: var(--tasks-status-risk-bg);
+            color: var(--ax-color-warning);
+        }
+
+        &--overdue {
+            background: var(--tasks-status-overdue-bg);
+            color: var(--ax-color-error);
+        }
+    }
+
+    // 其他列正文：最多 3 行，超出省略
+    &__cellText,
+    &__contentText {
+        display: -webkit-box;
+        overflow: hidden;
+        max-width: 100%;
+        min-width: 0;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        text-align: left;
+        text-decoration: none;
+        text-overflow: ellipsis;
+        white-space: normal;
+        word-break: break-word;
+    }
+
+    &__progress {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--ax-space-2);
+        color: var(--ax-color-text-primary);
+        white-space: nowrap;
+
+        &--brand {
+            .TasksPage__progressDot {
+                background: var(--ax-color-brand);
+            }
+        }
+
+        &--success {
+            .TasksPage__progressDot {
+                background: var(--ax-color-success);
+            }
+        }
+
+        &--danger {
+            .TasksPage__progressDot {
+                background: var(--ax-color-error);
+            }
+        }
+    }
+
+    &__progressDot {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        flex-shrink: 0;
+        border-radius: var(--ax-radius-full);
+        background: var(--ax-color-text-tertiary);
+    }
+
+    &__progressLabel {
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    &__settingHeader,
+    &__settingsSpacer {
+        width: 44px;
+        padding-right: 18px;
+        text-align: right;
+    }
+
+    &__columnSettings {
+        position: relative;
+        display: inline-flex;
+        justify-content: flex-end;
+    }
+
+    &__columnSettingsButton {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--ax-color-text-tertiary);
+        cursor: pointer;
+    }
+
+    &__columnMenu {
+        right: 0;
+        left: auto;
+        min-width: 160px;
+    }
+
+    &__columnMenuTitle {
+        padding: 6px 10px 10px;
+        color: var(--ax-color-text-primary);
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    &__emptyCell {
+        padding: 48px 12px;
+        color: var(--ax-color-text-tertiary);
+        text-align: center;
+
+        &--error {
+            color: var(--ax-color-error);
+        }
+    }
+
+    // 规范：分页控件整体居右（共X条/条数/页码为一组）
+    &__pagination {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: flex-end;
+        padding-top: var(--ax-space-3);
+        gap: var(--ax-space-4);
+    }
+
+    &__paginationLeft {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--ax-space-3);
+    }
+
+    &__paginationInfo {
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__paginationControls {
+        display: flex;
+        align-items: center;
+        gap: var(--ax-layout-section-gap);
+    }
+
+    &__pageSize {
+        display: inline-flex;
+        align-items: center;
+
+        select {
+            height: 28px;
+            padding: 0 24px 0 10px;
+            border: 1px solid var(--ax-color-border);
+            border-radius: var(--ax-radius-sm);
+            background-color: var(--ax-color-white);
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23222222' fill-opacity='0.45' d='M2.5 4.5L6 8l3.5-3.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            color: var(--ax-color-text-primary);
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 18px;
+            appearance: none;
+
+            &:focus {
+                border-color: var(--ax-color-brand);
+                outline: none;
+            }
+        }
+    }
+
+    &__pageNav {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--ax-space-2);
+    }
+
+    &__pageEllipsis {
+        display: inline-flex;
+        min-width: 24px;
+        height: 32px;
+        align-items: center;
+        justify-content: center;
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        line-height: 18px;
+        user-select: none;
+    }
+
+    &__stateTip {
+        display: flex;
+        min-height: 120px;
+        align-items: center;
+        justify-content: center;
+        padding: var(--ax-space-5);
+        color: var(--ax-color-text-secondary);
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 20px;
+        text-align: center;
+
+        &--error {
+            min-height: auto;
+            justify-content: flex-start;
+            padding: var(--ax-space-3) var(--ax-space-4);
+            border: 1px solid rgba(254, 54, 13, 0.2);
+            border-radius: var(--ax-radius-md);
+            background: rgba(254, 54, 13, 0.04);
+            color: var(--ax-color-error);
+        }
+    }
+
+    &__followBatchNo {
+        margin: 0 0 var(--ax-space-2);
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+
+    &__pageArrow,
+    &__pageNumber {
+        display: inline-flex;
+        min-width: 32px;
+        height: 32px;
+        align-items: center;
+        justify-content: center;
+        padding: 0 8px;
+        border: 1px solid var(--ax-color-border);
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        color: var(--ax-color-text-secondary);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    &__pageArrow:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &__pageNumber--active {
+        border-color: var(--ax-color-brand);
+        background: var(--ax-color-brand);
+        color: var(--ax-color-white);
+        cursor: default;
+
+        // 仅一页时按钮 disabled，仍保持选中实色，勿被浏览器默认灰化
+        &:disabled {
+            opacity: 1;
+        }
+    }
+
+    &__drawerRoot {
+        position: fixed;
+        z-index: 1200;
+        inset: 0;
+        pointer-events: none;
+    }
+
+    &__drawerRoot--open {
+        pointer-events: auto;
+
+        .TasksPage__drawerBackdrop {
+            opacity: 1;
+        }
+
+        .TasksPage__drawerPanel {
+            transform: translateX(0);
+        }
+    }
+
+    &__drawerBackdrop {
+        position: absolute;
+        inset: 0;
+        padding: 0;
+        border: 0;
+        // Figma 6569:11889 遮罩 65%
+        background: rgba(34, 34, 34, 0.65);
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity var(--ax-duration-slow) var(--ax-ease-standard);
+    }
+
+    &__drawerPanel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: flex;
+        // Figma 详情折叠面板宽度 643
+        width: min(643px, 100vw);
+        height: 100%;
+        flex-direction: column;
+        background: var(--ax-color-white);
+        box-shadow: var(--ax-shadow-md);
+        transform: translateX(100%);
+        transition: transform var(--ax-duration-slow) var(--ax-ease-standard);
+    }
+
+    &__drawerHeader {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 20px 16px 16px;
+        border-bottom: 1px solid var(--ax-color-border);
+        gap: var(--ax-space-3);
+
+        &--flow {
+            align-items: center;
+            padding: var(--ax-space-4) var(--ax-space-5);
+            border-bottom: 0;
+            gap: var(--ax-space-2);
+
+            .TasksPage__drawerHeaderMain {
+                padding-right: 0;
+            }
+        }
+    }
+
+    &__drawerClose {
+        display: inline-flex;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        margin-top: 0;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm);
+        background: transparent;
+        color: var(--ax-color-text-tertiary);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--ax-color-bg-muted);
+            color: var(--ax-color-text-secondary);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ax-color-brand);
+            outline-offset: 1px;
+        }
+
+        i {
+            font-size: 18px;
+        }
+    }
+
+    &__drawerHeaderMain {
+        min-width: 0;
+        flex: 1;
+        padding-right: var(--ax-space-4);
+    }
+
+    &__drawerTitle {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 0;
+        color: var(--ax-color-text-primary);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 22px;
+        gap: var(--ax-space-2);
+        word-break: break-word;
+    }
+
+    &__drawerTitleCode,
+    &__drawerTitleName {
+        min-width: 0;
+    }
+
+    &__drawerMeta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: var(--ax-space-1);
+        gap: var(--ax-space-2);
+    }
+
+    &__drawerMetaText {
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+
+    &__drawerProgress {
+        display: flex;
+        width: 168px;
+        flex-shrink: 0;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+    }
+
+    &__drawerProgressLabel {
+        color: #66758c;
+        font-size: 13px;
+    }
+
+    &__drawerProgressTrack {
+        overflow: hidden;
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        background: #edf2fb;
+    }
+
+    &__drawerProgressBar {
+        height: 100%;
+        border-radius: inherit;
+        background: #1677ff;
+    }
+
+    &__drawerProgressValue {
+        color: #1677ff;
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    &__drawerTabs {
+        display: flex;
+        padding: 0 var(--ax-space-5);
+        border-bottom: 1px solid var(--ax-color-border);
+        gap: var(--ax-space-5);
+    }
+
+    &__drawerTab {
+        position: relative;
+        padding: var(--ax-space-3) 0;
+        border: 0;
+        background: transparent;
+        color: var(--ax-color-text-secondary);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 22px;
+
+        &--active {
+            color: var(--ax-color-brand);
+
+            &::after {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                left: 0;
+                height: 2px;
+                border-radius: var(--ax-radius-full);
+                background: var(--ax-color-brand);
+                content: '';
+            }
+        }
+    }
+
+    &__drawerBody {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        padding: var(--ax-space-4) 0 var(--ax-space-5);
+        background: var(--ax-color-white);
+        @include mixins.ax-scrollbar;
+
+        &--flow {
+            padding: 0 var(--ax-space-5) var(--ax-space-5);
+        }
+    }
+
+    &__detailPanel {
+        min-width: 0;
+        padding: 0 16px;
+    }
+
+    &__detailPanelTitle {
+        margin: 0 0 var(--ax-space-3);
+        color: var(--ax-color-text-primary);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 22px;
+    }
+
+    &__followPanel {
+        min-width: 0;
+        margin-top: var(--ax-space-5);
+        padding: 0 16px;
+    }
+
+    // Figma 6622:13112 / 6622:13115 — 左侧共用 6px 轨道 + 连续中线 + 6×6 实心圆点
+    &__followTimeline {
+        --tasks-follow-rail-size: 6px;
+        --tasks-follow-rail-gap: 16px;
+        --tasks-follow-item-gap: 24px;
+        --tasks-follow-dot-top: 8px; // 对齐日期行（设计稿 Italic Text y=8）
+
+        display: flex;
+        align-items: stretch;
+        gap: var(--tasks-follow-rail-gap);
+    }
+
+    &__followRail {
+        position: relative;
+        flex: 0 0 var(--tasks-follow-rail-size);
+        width: var(--tasks-follow-rail-size);
+        align-self: stretch;
+
+        // Vector 3231：中线自轨道顶贯通到底，stroke #0066FF @ 10%
+        &::before {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 1px;
+            background: rgba(0, 102, 255, 0.1);
+            content: '';
+            transform: translateX(-50%);
+        }
+    }
+
+    &__followItems {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: var(--tasks-follow-item-gap);
+    }
+
+    &__followItem {
+        position: relative;
+        display: block;
+        min-width: 0;
+    }
+
+    // 圆点落在左侧 6px 轨道正中，叠在连续轴线上
+    &__followDot {
+        position: absolute;
+        top: var(--tasks-follow-dot-top);
+        left: calc(-1 * (var(--tasks-follow-rail-gap) + var(--tasks-follow-rail-size)));
+        z-index: 1;
+        display: block;
+        width: var(--tasks-follow-rail-size);
+        height: var(--tasks-follow-rail-size);
+        border: 0;
+        border-radius: var(--ax-radius-full);
+        background: var(--ax-color-brand, #0066FF);
+        box-sizing: border-box;
+        pointer-events: none;
+    }
+
+    &__followContent {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 12px; // Figma 条目内 header→shell = 12
+    }
+
+    &__followHeader {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        // Figma 6622:13121 — 日期 / 状态 / 节点标签间距 16
+        gap: 16px;
+        min-height: 18px;
+
+        .TasksPage__followHistoryButton.btn {
+            display: inline-flex;
+            max-width: 100%;
+            min-height: 18px;
+            align-items: center;
+            margin-left: auto;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            color: var(--ax-color-brand);
+            font-size: 12px;
+            font-weight: 400;
+            white-space: nowrap;
+            line-height: 18px;
+
+            &:hover,
+            &:active {
+                background: transparent;
+                color: var(--ax-color-brand);
+            }
+
+            svg {
+                flex: none;
+                margin-right: 1px;
+            }
+        }
+    }
+
+    &__followDate {
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+    }
+
+    &__followHeaderStatus {
+        display: inline-flex;
+        align-items: center;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__followHeaderLabel {
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+
+    // 跟进状态为纯色文字（非胶囊底）
+    &__followStatus {
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+        color: var(--ax-color-text-primary);
+
+        &--brand {
+            color: var(--ax-color-brand);
+        }
+
+        &--success {
+            color: var(--ax-color-success);
+        }
+
+        &--danger {
+            color: var(--ax-color-error);
+        }
+
+        &--warning {
+            color: var(--ax-color-warning);
+        }
+
+        &--muted {
+            // 归档、已撤回 = color-45
+            color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        }
+    }
+
+    &__followNodeTag {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 6px;
+        border-radius: var(--ax-radius-sm);
+        background: rgba(0, 102, 255, 0.05);
+        color: var(--ax-color-brand);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__followShell {
+        display: flex;
+        flex-direction: column;
+        padding: var(--ax-space-3);
+        border-radius: var(--ax-radius-md);
+        background: rgba(0, 102, 255, 0.03);
+        gap: var(--ax-space-3);
+    }
+
+    &__followRoles {
+        display: flex;
+        overflow-x: auto;
+        min-width: 0;
+        align-items: stretch;
+        gap: var(--ax-space-2);
+        @include mixins.ax-scrollbar;
+
+        .LongxiaoduLedgerRhs__collaborator {
+            position: relative;
+            min-width: 94px;
+            height: 54px;
+            justify-content: flex-start;
+            padding: 8px;
+            border-color: rgba(34, 34, 34, 0.1);
+            border-radius: var(--ax-radius-md);
+            gap: 8px;
+        }
+
+        .LongxiaoduLedgerRhs__collaboratorRoleLine {
+            flex-direction: column-reverse;
+            align-items: flex-start;
+            gap: 0;
+        }
+
+        .LongxiaoduLedgerRhs__collaboratorStatus {
+            position: absolute;
+            bottom: 9px;
+            left: 28px;
+            overflow: hidden;
+            width: 12px;
+            height: 12px;
+            background: url('../../images/aiplus/longxiaodu/figma142/collaborator-pending.svg') center no-repeat;
+            font-size: 0;
+
+            i {
+                display: none;
+            }
+
+            &--submitted {
+                background-image: url('../../images/aiplus/longxiaodu/figma142/collaborator-submitted.svg');
+            }
+        }
+    }
+
+    &__followCard {
+        display: flex;
+        flex-direction: column;
+        padding: var(--ax-space-3);
+        border-radius: var(--ax-radius-md);
+        background: var(--ax-color-white);
+        gap: var(--ax-space-3);
+    }
+
+    &__followCardTop {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--ax-space-4);
+
+    }
+
+    &__followCardMeta {
+        display: inline-flex;
+        align-items: baseline;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__followCardLabel {
+        color: var(--ax-color-text-secondary);
+        font-weight: 400;
+    }
+
+    &__followProgressValue {
+        color: var(--ax-color-text-primary);
+        font-weight: 400;
+
+        &--brand {
+            color: var(--ax-color-brand);
+        }
+
+        &--success {
+            color: var(--ax-color-success);
+        }
+
+        &--danger {
+            color: var(--ax-color-error);
+        }
+    }
+
+    &__followCardDate {
+        color: var(--ax-color-text-secondary);
+        font-weight: 400;
+    }
+
+    &__followCardBody {
+        display: flex;
+        flex-direction: column;
+        gap: var(--ax-space-2);
+    }
+
+    &__followField {
+        display: flex;
+        align-items: flex-start;
+        font-size: 12px;
+        line-height: 18px;
+        gap: var(--ax-space-5);
+    }
+
+    &__followFieldLabel {
+        width: 72px;
+        flex-shrink: 0;
+        color: var(--ax-color-text-secondary);
+        font-weight: 400;
+    }
+
+    &__followFieldValue {
+        min-width: 0;
+        color: var(--ax-color-text-primary);
+        font-weight: 400;
+        word-break: break-word;
+    }
+
+    .TasksPage__flowBack.btn {
+        display: inline-flex;
+        width: 24px;
+        min-width: 24px;
+        height: 24px;
+        min-height: 24px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm);
+        background: transparent;
+        color: var(--ax-color-text-secondary);
+
+        &:hover {
+            background: var(--ax-color-brand-soft);
+            color: var(--ax-color-brand);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ax-color-brand);
+            outline-offset: 2px;
+        }
+    }
+
+    &__flowPanel.FollowHistory {
+        min-width: 0;
+        padding: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    &__flowCount {
+        flex: 0 0 auto;
+        padding: 2px var(--ax-space-3);
+        border-radius: var(--ax-radius-full);
+        background: var(--ax-color-bg-muted);
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        line-height: 20px;
+    }
+
+    &__flowFilters {
+        display: flex;
+        gap: var(--ax-space-2);
+        padding-bottom: var(--ax-space-2);
+        overflow-x: auto;
+        margin-bottom: var(--ax-space-2);
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    .TasksPage__flowFilter.btn {
+        flex: 0 0 auto;
+        min-height: 24px;
+        padding: 2px var(--ax-space-2);
+        border: 0;
+        border-radius: var(--ax-radius-sm);
+        background: transparent;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 20px;
+
+        &:hover,
+        &.TasksPage__flowFilter--active {
+            background: var(--ax-color-brand-soft);
+            color: var(--ax-color-brand);
+        }
+    }
+
+    &__flowContext {
+        margin-bottom: var(--ax-space-4);
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    &__flowList {
+        display: flex;
+        flex-direction: column;
+        padding: 0 0 0 var(--ax-space-5);
+        margin: 0;
+        gap: var(--ax-space-5);
+        list-style: none;
+    }
+
+    &__flowItem {
+        position: relative;
+        min-width: 0;
+
+        &::before {
+            position: absolute;
+            top: 12px;
+            bottom: calc(0px - var(--ax-space-5) - 12px);
+            left: -21px;
+            width: 1px;
+            background: rgba(0, 102, 255, 0.1);
+            content: '';
+        }
+
+        &:last-child::before {
+            display: none;
+        }
+    }
+
+    &__flowMarker {
+        position: absolute;
+        top: 9px;
+        left: -24px;
+        width: 6px;
+        height: 6px;
+        border-radius: var(--ax-radius-full);
+        background: var(--ax-color-brand);
+    }
+
+    .TasksPage__flowCard {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        margin: 0;
+        background: transparent;
+        gap: var(--ax-space-2);
+
+        .FollowHistory__identity {
+            width: auto;
+            min-height: 24px;
+            flex: 1 1 auto;
+        }
+
+        .FollowHistory__action {
+            margin: 0;
+            font-family: inherit;
+            font-weight: 400;
+        }
+
+        .FollowHistory__detailHead {
+            margin-top: var(--ax-space-1);
+        }
+    }
+
+    &__flowCardHeader {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--ax-space-4);
+    }
+
+    &__flowTime {
+        flex: none;
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__flowEventMeta {
+        display: flex;
+        flex-wrap: wrap;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        gap: var(--ax-space-1) var(--ax-space-2);
+        line-height: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    &__flowExpandedDetails {
+        display: flex;
+        flex-direction: column;
+        gap: var(--ax-space-2);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    &__flowTransitions {
+        dd {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--ax-space-1);
+
+            span {
+                &:not([aria-hidden='true']) {
+                    min-width: 0;
+                }
+            }
+        }
+    }
+
+    &__srOnly {
+        position: absolute;
+        overflow: hidden;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    &__flowReason {
+        padding: 0;
+        margin: 0;
+        background: transparent;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+
+        p {
+            margin: var(--ax-space-1) 0 0;
+        }
+
+        strong {
+            font-weight: 500;
+        }
+    }
+
+    &__flowAttachmentNotice {
+        margin: 0;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    &__flowAttachments {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: var(--ax-space-2);
+    }
+
+    &__flowAttachmentsHeader {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--ax-space-2);
+    }
+
+    &__flowAttachmentsTitle {
+        margin: 0;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+    }
+
+    &__flowAttachmentToggle {
+        display: inline-flex;
+        flex: 0 0 auto;
+        height: auto;
+        min-height: 18px;
+        align-items: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        color: var(--ax-color-brand);
+        font-size: 12px;
+        font-weight: 400;
+        gap: var(--ax-space-1);
+        line-height: 18px;
+
+        &:hover,
+        &:focus,
+        &:active {
+            background: transparent;
+            box-shadow: none;
+            color: var(--ax-color-brand);
+        }
+    }
+
+    &__flowAttachmentArrow {
+        width: 12px;
+        height: 12px;
+        transition: transform 150ms ease;
+
+        &--expanded {
+            transform: scaleY(-1);
+        }
+    }
+
+    &__flowAttachmentDetails {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: var(--ax-space-2);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    &__flowAttachmentList {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        padding: 0;
+        margin: 0;
+        gap: var(--ax-space-1);
+        list-style: none;
+    }
+
+    &__flowAttachment {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        padding: var(--ax-space-2);
+        border-radius: var(--ax-radius-sm);
+        gap: var(--ax-space-2);
+
+        &:hover {
+            background: var(--ax-color-bg-muted);
+        }
+    }
+
+    &__flowAttachmentIcon {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+    }
+
+    &__flowAttachmentName {
+        overflow: hidden;
+        min-width: 0;
+        flex: 1 1 auto;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__flowAttachmentSize {
+        flex: 0 0 auto;
+        color: var(--ax-color-text-tertiary);
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__flowAttachmentDownload {
+        flex: 0 0 auto;
+    }
+
+    &__flowAttachmentError {
+        margin: 0;
+        color: var(--ax-color-error);
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    &__drawerState {
+        padding: 32px 12px;
+        color: #8b97aa;
+        text-align: center;
+
+        &--error {
+            color: #ff5f59;
+        }
+    }
+
+    &__drawerSection {
+        padding: 18px 20px;
+        border: 1px solid #e6ecf5;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 4px 14px rgba(24, 39, 75, 0.04);
+
+        & + & {
+            margin-top: 16px;
+        }
+    }
+
+    &__drawerSectionTitle {
+        margin-bottom: 16px;
+        color: #1f2f47;
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    &__workflowStepper {
+        display: flex;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        gap: 8px;
+    }
+
+    &__workflowStep {
+        position: relative;
+        display: flex;
+        min-width: 92px;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+
+        &--completed {
+            .TasksPage__workflowStepIndicator {
+                border-color: #52c41a;
+                background: #52c41a;
+                color: #fff;
+            }
+
+            .TasksPage__workflowStepTitle {
+                color: #24324b;
+            }
+        }
+
+        &--active {
+            .TasksPage__workflowStepIndicator {
+                border-color: #1677ff;
+                background: #1677ff;
+                color: #fff;
+            }
+
+            .TasksPage__workflowStepTitle {
+                color: #1677ff;
+            }
+        }
+
+        &--pending {
+            .TasksPage__workflowStepIndicator {
+                border-color: #dce4f0;
+                background: #fff;
+                color: #9aa6b6;
+            }
+
+            .TasksPage__workflowStepTitle {
+                color: #9aa6b6;
+            }
+        }
+    }
+
+    &__workflowStepIndicator {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #dce4f0;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    &__workflowStepContent {
+        min-height: 42px;
+    }
+
+    &__workflowStepTitle {
+        color: #24324b;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    &__workflowStepSubtitle {
+        margin-top: 4px;
+        color: #9aa6b6;
+        font-size: 12px;
+    }
+
+    &__workflowStepLine {
+        position: absolute;
+        top: 14px;
+        left: calc(50% + 18px);
+        width: calc(100% - 36px);
+        height: 2px;
+        background: #e6ecf5;
+    }
+
+    &__workflowStep--completed &__workflowStepLine {
+        background: #52c41a;
+    }
+
+    &__detailGrid {
+        display: grid;
+        gap: 20px;
+        grid-template-columns: minmax(0, 1fr) 180px;
+
+        &--single {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &__detailMain {
+        display: flex;
+        flex-direction: column;
+        gap: var(--ax-space-2);
+    }
+
+    &__detailRow {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--ax-space-5);
+    }
+
+    &__detailLabel {
+        width: 56px;
+        flex-shrink: 0;
+        color: var(--ax-color-text-secondary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__detailValue {
+        min-width: 0;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        word-break: break-word;
+    }
+
+    &__detailLongText {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--ax-space-1);
+    }
+
+    &__detailLongTextValue {
+        min-width: 0;
+        color: var(--ax-color-text-primary);
+        font-size: 12px;
+        line-height: 18px;
+        white-space: pre-wrap;
+        word-break: break-word;
+
+        &--collapsed {
+            display: -webkit-box;
+            overflow: hidden;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 5;
+        }
+    }
+
+    &__detailLongTextToggle {
+        align-self: flex-start;
+        min-height: 18px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--ax-color-brand);
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    &__superviseTag {
+        display: inline-flex;
+        height: 22px;
+        align-items: center;
+        padding: 0 8px;
+        border-radius: 6px;
+        background: #eef4ff;
+        color: #1677ff;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    &__detailTimes {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    &__timeCard {
+        display: flex;
+        flex-direction: column;
+        padding: 14px 16px;
+        border-radius: 12px;
+        gap: 8px;
+
+        &--assigned {
+            background: #eef4ff;
+
+            .TasksPage__timeCardValue {
+                color: #1677ff;
+            }
+        }
+
+        &--deadline {
+            background: #fff1f0;
+
+            .TasksPage__timeCardValue {
+                color: #ff5f59;
+            }
+        }
+    }
+
+    &__timeCardLabel {
+        color: #66758c;
+        font-size: 13px;
+    }
+
+    &__timeCardValue {
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    &__recordList,
+    &__factList {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    &__recordItem,
+    &__factItem {
+        padding: 14px 16px;
+        border: 1px solid #eef2f8;
+        border-radius: 12px;
+        background: #fbfcff;
+    }
+
+    &__recordTitle,
+    &__factTitle {
+        color: #24324b;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    &__recordMeta,
+    &__factTime {
+        color: #9aa6b6;
+        font-size: 12px;
+    }
+
+    &__recordMeta {
+        margin-bottom: 8px;
+    }
+
+    &__recordContent,
+    &__factDescription {
+        color: #42516a;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre-line;
+    }
+
+    &__factTime {
+        margin-bottom: 6px;
+    }
+
+    &__factTitle {
+        margin-bottom: 6px;
+    }
+}

@@ -1,0 +1,211 @@
+// Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+// See LICENSE.txt for license information.
+
+// 督办台账「协作者」与事项看板跟进记录人员卡共用（BEM 前缀保持 LongxiaoduLedgerRhs）
+
+.LongxiaoduLedgerRhs__collaborator {
+    display: flex;
+    min-width: 138px;
+    height: 52px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 8px 5px 6px;
+    border: 1px solid #e7edf5;
+    border-radius: 999px;
+    background: var(--ax-color-white, #fff);
+    gap: 6px;
+    text-align: left;
+
+    &--static {
+        cursor: default;
+    }
+
+    &--empty {
+        border-style: solid;
+        cursor: default;
+    }
+
+    &--collector {
+        overflow: hidden;
+        width: 162px;
+        min-width: 162px;
+        height: 54px;
+        justify-content: flex-start;
+        padding: 8px 12px;
+        border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        gap: 8px;
+    }
+}
+
+.LongxiaoduLedgerRhs__avatarWrap {
+    position: relative;
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+
+    &--stack {
+        width: auto;
+        min-width: 32px;
+    }
+}
+
+// Figma 5818:13875 — 多人：32px 头像，后一枚左移 18px（重叠 14px），外侧 2px 白描边
+.LongxiaoduLedgerRhs__avatarStack {
+    display: inline-flex;
+    align-items: center;
+
+    > .LongxiaoduLedgerRhs__avatar {
+        position: relative;
+        margin-left: -14px;
+        box-shadow: 0 0 0 2px var(--ax-color-white, #fff);
+
+        &:first-child {
+            margin-left: 0;
+        }
+    }
+}
+
+.LongxiaoduLedgerRhs__avatar {
+    display: inline-flex;
+    overflow: hidden;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--ax-color-white, #fff);
+    color: #fff;
+    font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+
+    &--empty {
+        background: transparent;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+    }
+
+    &--more {
+        background: rgba(34, 34, 34, 0.06);
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-size: 10px;
+        font-weight: 500;
+    }
+}
+
+.LongxiaoduLedgerRhs__avatarImg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.LongxiaoduLedgerRhs__avatarBadge {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: block;
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+}
+
+.LongxiaoduLedgerRhs__collaboratorMeta {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+    font-size: var(--ax-font-caption-size, 12px);
+    font-weight: 400;
+    gap: 0;
+    line-height: var(--ax-font-caption-line, 18px);
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__collaboratorName {
+    overflow: hidden;
+    max-width: 72px;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    text-overflow: ellipsis;
+}
+
+.LongxiaoduLedgerRhs__collaboratorRoleLine {
+    display: flex;
+    overflow: hidden;
+    min-width: 0;
+    align-items: baseline;
+    gap: 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &--collector {
+        width: 92px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+    }
+}
+
+.LongxiaoduLedgerRhs__collaboratorRoleLine--collector .LongxiaoduLedgerRhs__collaboratorName {
+    width: 100%;
+    max-width: 92px;
+}
+
+.LongxiaoduLedgerRhs__collaborator--collector .LongxiaoduLedgerRhs__avatar {
+    box-shadow: 0 0 0 2px var(--ax-color-white, #fff);
+}
+
+.LongxiaoduLedgerRhs__collaborator--collector .LongxiaoduLedgerRhs__avatarWrap {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    align-items: center;
+    justify-content: center;
+}
+
+.LongxiaoduLedgerRhs__collaborator--collector .LongxiaoduLedgerRhs__collaboratorMeta {
+    width: 92px;
+    flex: 0 0 92px;
+}
+
+.LongxiaoduLedgerRhs__collaborator--collector .LongxiaoduLedgerRhs__collaboratorRole {
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__collaborator--multi .LongxiaoduLedgerRhs__collaboratorName {
+    max-width: 108px;
+}
+
+.LongxiaoduLedgerRhs__collaboratorRole {
+    color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+}
+
+.LongxiaoduLedgerRhs__collaboratorStatus {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    color: var(--ax-color-warning, #d97706);
+    font-size: var(--ax-font-caption-size, 12px);
+    gap: 4px;
+    line-height: 18px;
+    white-space: nowrap;
+
+    i {
+        width: 6px;
+        height: 6px;
+        flex: 0 0 6px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+}
+
+.LongxiaoduLedgerRhs__collaboratorStatus--submitted {
+    color: #22b91c;
+}

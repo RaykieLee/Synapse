@@ -1,0 +1,543 @@
+// Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+// See LICENSE.txt for license information.
+
+.LongxiaoduLedgerRhs {
+    &__batchSelectRoot--portal {
+        display: contents;
+    }
+
+    &__batchSelectRoot &__batchSelectMenu {
+        z-index: 1000;
+        top: calc(100% + 6px);
+        right: auto;
+        left: 0;
+        overflow: hidden;
+        width: min(900px, calc(100vw - 32px));
+        max-width: calc(100vw - 32px);
+        max-height: min(620px, 70vh);
+        padding: 0;
+        border: 1px solid #e1e7f0;
+        border-radius: 8px;
+        box-shadow: 0 2px 16px rgba(0, 0, 0, 0.12);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        container-name: ledger-batch-picker;
+        container-type: inline-size;
+        gap: 0;
+    }
+
+    &__batchShortcuts {
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 16px 12px 4px;
+        border-bottom: 0;
+        background: var(--ax-color-white, #fff);
+        gap: 8px;
+    }
+
+    &__batchShortcuts &__batchShortcut {
+        display: inline-flex;
+        height: 18px;
+        align-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: rgba(34, 34, 34, 0.88);
+        font-size: 12px;
+        font-weight: 400;
+        gap: 6px;
+        line-height: 18px;
+
+        &::before {
+            width: 18px;
+            height: 18px;
+            box-sizing: border-box;
+            border: 1px solid rgba(34, 34, 34, 0.25);
+            border-radius: 4px;
+            content: '';
+        }
+
+        &--selected::before {
+            border: 0;
+            background-color: #0066ff;
+            background-image:
+                linear-gradient(
+                    45deg,
+                    transparent calc(50% - 0.8px),
+                    #fff calc(50% - 0.8px),
+                    #fff calc(50% + 0.8px),
+                    transparent calc(50% + 0.8px)
+                ),
+                linear-gradient(
+                    135deg,
+                    transparent calc(50% - 0.8px),
+                    #fff calc(50% - 0.8px),
+                    #fff calc(50% + 0.8px),
+                    transparent calc(50% + 0.8px)
+                );
+            background-position:
+                4px 7.5px,
+                7px 5.5px;
+            background-repeat: no-repeat;
+            background-size:
+                5px 5px,
+                7px 7px;
+        }
+
+        &--clear {
+            margin-left: auto;
+            color: var(--ax-color-brand, #0066ff);
+
+            &::before {
+                display: none;
+            }
+        }
+    }
+
+    &__batchNotice {
+        display: block;
+        flex-shrink: 0;
+        padding: 8px;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        margin: 8px 12px 4px;
+        background: rgba(255, 115, 5, 0.05);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: var(--ax-font-caption-weight, 400);
+        line-height: var(--ax-font-caption-line, 18px);
+    }
+
+    &__batchNoticeCount {
+        color: var(--ax-color-warning, #ff7305);
+    }
+
+    &__batchGroups,
+    &__batchGroups ul {
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__batchGroups {
+        overflow: auto;
+        min-height: 0;
+        flex: 1;
+        padding: 0 12px 12px;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+    }
+
+    &__batchGroupTitle {
+        display: flex;
+        align-items: center;
+        padding: 8px 0;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 500;
+        gap: 6px;
+        line-height: 18px;
+
+        span {
+            font-size: 12px;
+            font-weight: 400;
+        }
+    }
+
+    &__batchGroups > li + li {
+        border-top: 0;
+        margin-top: 6px;
+    }
+
+    &__batchSelectRoot &__batchSelectOption {
+        display: grid;
+        min-width: 0;
+        align-items: center;
+        padding: 8px;
+        border-radius: 8px;
+        border-bottom: 0;
+        background: transparent;
+        gap: 4px 12px;
+        grid-template-columns: 18px minmax(0, 1fr) auto;
+
+        &:last-child {
+            border-bottom: 0;
+        }
+
+        &:hover {
+            background: var(--ax-color-brand-soft, rgba(0, 102, 255, 0.03));
+        }
+    }
+
+    &__batchSelectRoot &__batchSelectCheckbox {
+        display: block;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        border: 1px solid rgba(34, 34, 34, 0.1);
+        border-radius: 4px;
+        margin: 0;
+        accent-color: var(--ax-color-brand, #0066ff);
+        appearance: none;
+        background: #fff;
+        cursor: pointer;
+        grid-column: 1;
+        grid-row: 1 / 3;
+
+        &:checked {
+            border: 0;
+            background-color: #0066ff;
+            background-image:
+                linear-gradient(
+                    45deg,
+                    transparent calc(50% - 0.8px),
+                    #fff calc(50% - 0.8px),
+                    #fff calc(50% + 0.8px),
+                    transparent calc(50% + 0.8px)
+                ),
+                linear-gradient(
+                    135deg,
+                    transparent calc(50% - 0.8px),
+                    #fff calc(50% - 0.8px),
+                    #fff calc(50% + 0.8px),
+                    transparent calc(50% + 0.8px)
+                );
+            background-position:
+                4px 7.5px,
+                7px 5.5px;
+            background-repeat: no-repeat;
+            background-size:
+                5px 5px,
+                7px 7px;
+        }
+
+        &:focus-visible {
+            outline: 2px solid #0066ff;
+            outline-offset: 2px;
+        }
+    }
+
+    &__batchOptionContent {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 4px;
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    &__batchOptionTitleRow {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+
+    &__batchSelectRoot &__batchOptionLabel {
+        display: flex;
+        overflow: hidden;
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    &__batchOptionContent &__batchOptionLabel {
+        flex: 0 1 auto;
+    }
+
+    &__batchSelectRoot &__batchOptionCode {
+        overflow: hidden;
+        max-width: 100%;
+        flex: 0 0 auto;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--ax-font-title-weight, 500);
+        line-height: var(--ax-font-body-line, 22px);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__batchOptionAlias {
+        overflow: hidden;
+        min-width: 0;
+        max-width: 100%;
+        flex: 1 1 0;
+        padding-left: 8px;
+        border-left: 1px solid #dde3ec;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: var(--ax-font-title-weight, 500);
+        line-height: var(--ax-font-body-line, 22px);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__batchSelectRoot &__batchOptionTitleRow > &__batchAliasEdit {
+        display: inline-flex;
+        width: 22px;
+        min-width: 22px;
+        height: 22px;
+        min-height: 22px;
+        flex: 0 0 22px;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+
+        img {
+            display: block;
+            width: 20px;
+            height: 20px;
+            flex: none;
+        }
+
+        &:hover,
+        &:focus-visible {
+            background: rgba(0, 102, 255, 0.08);
+            color: var(--ax-color-brand, #0066ff);
+        }
+    }
+
+    &__batchAliasInline {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 12px;
+    }
+
+    &__batchAliasField {
+        display: flex;
+        width: 400px;
+        min-width: 0;
+        max-width: calc(100% - 84px);
+        height: 28px;
+        box-sizing: border-box;
+        flex: 0 1 400px;
+        padding: 2px 4px;
+        border: 1px solid rgba(0, 102, 255, 0.1);
+        border-radius: 4px;
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: var(--ax-font-title-weight, 500);
+        line-height: var(--ax-font-body-line, 22px);
+
+        &:focus-within {
+            outline: 1px solid var(--ax-color-brand, #0066ff);
+        }
+    }
+
+    &__batchAliasPrefix {
+        display: inline-flex;
+        overflow: hidden;
+        min-width: 0;
+        max-width: 75%;
+        flex-shrink: 0;
+        align-items: center;
+        font: inherit;
+        white-space: nowrap;
+
+        > span {
+            color: var(--ax-color-brand, #0066ff);
+        }
+    }
+
+    &__batchAliasField &__batchAliasInput {
+        width: 0;
+        min-width: 0;
+        height: 22px;
+        flex: 1;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font: inherit;
+        outline: none;
+
+        &::placeholder {
+            color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+            font: inherit;
+            line-height: var(--ax-font-body-line, 22px);
+            opacity: 1;
+        }
+
+        &:disabled {
+            opacity: 0.6;
+        }
+    }
+
+    &__batchAliasInline &__batchAliasActions .btn {
+        margin: 0;
+    }
+
+    &__batchAliasActions {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+    }
+
+    &__batchAliasActions &__batchAliasCancel,
+    &__batchAliasActions &__batchAliasSave {
+        display: inline-flex;
+        min-width: 32px;
+        height: 24px;
+        align-items: center;
+        justify-content: center;
+        padding: 2px 4px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.5;
+        }
+    }
+
+    &__batchAliasActions &__batchAliasCancel {
+        border-color: rgba(34, 34, 34, 0.1);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+    }
+
+    &__batchAliasActions &__batchAliasSave {
+        background: var(--ax-color-brand, #0066ff);
+        color: var(--ax-color-white, #fff);
+    }
+
+    &__batchAliasFeedback {
+        flex-basis: 100%;
+        order: 1;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: normal;
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    &__batchDetails {
+        display: flex;
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
+        align-items: baseline;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-caption-size, 12px);
+        font-variant-numeric: tabular-nums;
+        gap: 2px 8px;
+        grid-column: 2;
+        grid-row: 2;
+        line-height: 18px;
+        white-space: normal;
+
+        &:focus-visible {
+            border-radius: 2px;
+            outline: 2px solid var(--ax-color-brand, #0066ff);
+            outline-offset: 1px;
+        }
+    }
+
+    &__batchMetric {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: baseline;
+
+        &:nth-child(2) {
+            padding-left: 8px;
+            border-left: 1px solid #dde3ec;
+        }
+
+        &:nth-child(3) {
+            margin-left: 8px;
+        }
+        strong {
+            color: rgba(34, 34, 34, 0.72);
+            font-weight: 500;
+        }
+    }
+
+    &__batchMetric--warning strong {
+        color: #d97706;
+    }
+
+    &__batchMetric--danger strong {
+        color: var(--ax-color-error, #e5484d);
+    }
+
+    &__batchExportStatus {
+        align-self: center;
+        padding-top: 0;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: var(--ax-font-caption-size, 12px);
+        grid-column: 3;
+        grid-row: 1 / 3;
+        line-height: 18px;
+        white-space: nowrap;
+
+        &--exportable {
+            color: #0066ff;
+        }
+
+        &--blocked {
+            color: #ff7305;
+        }
+    }
+}
+
+
+@container ledger-batch-picker (max-width: 500px) {
+    .LongxiaoduLedgerRhs__batchSelectRoot .LongxiaoduLedgerRhs__batchSelectOption {
+        grid-template-columns: 18px minmax(0, 1fr);
+    }
+
+    .LongxiaoduLedgerRhs__batchSelectCheckbox {
+        grid-row: 1 / 4;
+    }
+
+    .LongxiaoduLedgerRhs__batchExportStatus {
+        grid-column: 2;
+        grid-row: 3;
+        justify-self: start;
+    }
+
+
+    .LongxiaoduLedgerRhs__batchMetric:nth-child(2) {
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    .LongxiaoduLedgerRhs__batchMetric:nth-child(3) {
+        margin-left: 0;
+    }
+
+    .LongxiaoduLedgerRhs__batchAliasField {
+        max-width: 100%;
+        flex-basis: 100%;
+    }
+
+    .LongxiaoduLedgerRhs__batchAliasActions {
+        max-width: 100%;
+        flex-shrink: 1;
+        flex-wrap: wrap;
+    }
+}

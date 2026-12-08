@@ -1,0 +1,377 @@
+// Figma 7441:11643 — 台账「本次填报」附件卡；色值走 --ax-* token
+
+.LongxiaoduLedgerRhs__attachments {
+    display: flex;
+    flex-direction: column;
+    padding: var(--ax-space-3, 12px);
+    border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+    border-radius: var(--ax-radius-md, 8px);
+    background: var(--ax-color-white, #fff);
+    gap: var(--ax-space-3, 12px);
+}
+
+.LongxiaoduLedgerRhs__attachmentsHeader {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    gap: var(--ax-space-3, 12px);
+}
+
+.LongxiaoduLedgerRhs__attachmentsToggle {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    img {
+        transform: rotate(180deg);
+    }
+
+    &--collapsed img {
+        transform: none;
+    }
+}
+
+.LongxiaoduLedgerRhs__attachmentsCount {
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-size: var(--ax-font-body-size, 14px);
+    font-weight: 500;
+    line-height: var(--ax-font-body-line, 22px);
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__attachmentsHint {
+    min-width: 0;
+    flex: 1 1 auto;
+    color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+}
+
+.LongxiaoduLedgerRhs__attachmentsFailureSummary {
+    color: var(--ax-color-error, #FE360D);
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__uploadButton {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    padding: 7px var(--ax-space-3, 12px);
+    border: 0;
+    border-radius: var(--ax-radius-md, 8px);
+    background: var(--ax-color-brand, #0066FF);
+    color: var(--ax-color-white, #fff);
+    cursor: pointer;
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__limitBanner {
+    display: flex;
+    align-items: center;
+    padding: var(--ax-space-2, 8px);
+    border-radius: var(--ax-radius-md, 8px);
+    background: rgba(254, 54, 13, 0.05);
+    color: var(--ax-color-error, #FE360D);
+    font-size: var(--ax-font-caption-size, 12px);
+    gap: var(--ax-space-2, 8px);
+    line-height: var(--ax-font-caption-line, 18px);
+}
+
+.LongxiaoduLedgerRhs__limitBannerClose {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.LongxiaoduLedgerRhs__attachmentList {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.LongxiaoduLedgerRhs__attachmentRow {
+    display: flex;
+    align-items: center;
+    padding: var(--ax-space-2, 8px);
+    border-radius: var(--ax-radius-md, 8px);
+    gap: var(--ax-space-2, 8px);
+
+    &--editable:hover,
+    &--editable:focus-within {
+        background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+    }
+}
+
+.LongxiaoduLedgerRhs__attachmentIcon {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.LongxiaoduLedgerRhs__attachmentMeta {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--ax-layout-section-gap, 16px);
+}
+
+.LongxiaoduLedgerRhs__attachmentName {
+    overflow: hidden;
+    min-width: 0;
+    flex: 1 1 auto;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-size: var(--ax-font-body-size, 14px);
+    font-weight: 500;
+    line-height: var(--ax-font-body-line, 22px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__attachmentSize {
+    width: 104px;
+    flex-shrink: 0;
+    color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+}
+
+.LongxiaoduLedgerRhs__attachmentActions {
+    display: flex;
+    width: 120px;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+.LongxiaoduLedgerRhs__attachmentAction {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ax-color-brand, #0066FF);
+    cursor: pointer;
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+    text-decoration: none;
+
+    &--danger {
+        margin-left: 4px;
+        color: var(--ax-color-error, #FE360D);
+        opacity: 0;
+    }
+
+    &--danger:hover,
+    &--danger:focus-visible {
+        opacity: 1;
+    }
+
+    &--always-visible {
+        margin-left: 0;
+        opacity: 1;
+    }
+}
+
+.LongxiaoduLedgerRhs__attachmentRow--editable:hover .LongxiaoduLedgerRhs__attachmentAction--danger,
+.LongxiaoduLedgerRhs__attachmentRow--editable:focus-within .LongxiaoduLedgerRhs__attachmentAction--danger {
+    opacity: 1;
+}
+
+.LongxiaoduLedgerRhs__attachmentPending {
+    color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+}
+
+.LongxiaoduLedgerRhs__attachmentProgress {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.LongxiaoduLedgerRhs__attachmentProgressHead {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.LongxiaoduLedgerRhs__attachmentFailure {
+    // Figma 7441:11720 — 行内失败文案为 #F24A4A，语义错误色由头部/提示条使用
+    color: #F24A4A;
+    font-size: var(--ax-font-caption-size, 12px);
+    line-height: var(--ax-font-caption-line, 18px);
+}
+
+.LongxiaoduLedgerRhs__retryButton {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.LongxiaoduLedgerRhs__progressTrack {
+    overflow: hidden;
+    height: 2px;
+    border-radius: 28px;
+    background: rgba(34, 34, 34, 0.04);
+
+    &--failure .LongxiaoduLedgerRhs__progressFill {
+        // Figma 7441:11727 — 失败进度条 #F24A4A
+        background: #F24A4A;
+    }
+}
+
+.LongxiaoduLedgerRhs__progressFill {
+    height: 2px;
+    border-radius: 28px;
+    background: var(--ax-color-brand, #0066FF);
+}
+
+.LongxiaoduLedgerRhs__fileInput {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmOverlay {
+    position: fixed;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(34, 34, 34, 0.45);
+    inset: 0;
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmModal {
+    display: flex;
+    width: 480px;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: var(--ax-space-4, 16px);
+    padding-bottom: 20px;
+    border-radius: 20px;
+    background: var(--ax-color-white, #fff);
+    gap: var(--ax-layout-section-gap, 16px);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmHeader {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmTitle {
+    margin: 0;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-size: var(--ax-font-body-size, 14px);
+    font-weight: 500;
+    line-height: var(--ax-font-body-line, 22px);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmClose {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmBody {
+    width: 100%;
+    margin: 0;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-size: var(--ax-font-body-size, 14px);
+    line-height: var(--ax-font-body-line, 22px);
+}
+
+.LongxiaoduLedgerRhs__attachmentDanger {
+    color: var(--ax-color-error, #FE360D);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmFile {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    box-sizing: border-box;
+    align-items: center;
+    padding: var(--ax-space-3, 12px);
+    border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+    border-radius: var(--ax-radius-md, 8px);
+    gap: var(--ax-space-2, 8px);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmFileName {
+    overflow: hidden;
+    min-width: 0;
+    flex: 1 1 auto;
+    color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+    font-size: var(--ax-font-body-size, 14px);
+    line-height: var(--ax-font-body-line, 22px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmFooter {
+    display: flex;
+    align-items: center;
+    gap: var(--ax-space-3, 12px);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmCancel {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    padding: 5px 18px;
+    border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+    border-radius: var(--ax-radius-md, 8px);
+    background: transparent;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    cursor: pointer;
+    font-size: var(--ax-font-body-size, 14px);
+    line-height: var(--ax-font-body-line, 22px);
+}
+
+.LongxiaoduLedgerRhs__attachmentConfirmOk {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    padding: 5px 20px;
+    border: 0;
+    border-radius: var(--ax-radius-md, 8px);
+    background: var(--ax-color-error, #FE360D);
+    color: var(--ax-color-white, #fff);
+    cursor: pointer;
+    font-size: var(--ax-font-body-size, 14px);
+    line-height: var(--ax-font-body-line, 22px);
+}

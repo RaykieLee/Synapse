@@ -1,0 +1,2738 @@
+// Longxiaodu ledger RHS — Figma 查收面板；色值走 --ax-*
+@use 'utils/mixins';
+
+.LongxiaoduLedgerRhs {
+    display: flex;
+    overflow: hidden;
+    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    background: var(--ax-color-white, #fff);
+
+    // Figma 5466:10078 — 顶栏 20/16 内边距；覆盖全局 RHS header 56px/底边
+    &__header.sidebar--right__header {
+        height: auto;
+        min-height: 58px;
+        flex: 0 0 auto;
+        padding: 20px 16px 16px;
+        border-bottom: none;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    }
+
+    &__header {
+        flex-shrink: 0;
+    }
+
+    // Figma 5681:11321 — 刷新 / 分隔线 / 折叠，间距 12px
+    &__headerActions {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        margin-left: auto;
+        gap: 12px;
+    }
+
+    &__headerDivider {
+        flex-shrink: 0;
+        color: rgba(34, 34, 34, 0.15);
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        user-select: none;
+    }
+
+    // 与聊天顶栏历史/详情 icon 一致：20×20，无 hover 底色
+    &__closeBtn {
+        display: inline-flex;
+        width: 20px;
+        min-width: 20px;
+        height: 20px;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        margin: 0;
+        background: transparent;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        cursor: pointer;
+        transition: color 0.15s ease;
+
+        &:hover,
+        &:focus-visible {
+            background-color: transparent;
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+            outline: none;
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.65;
+        }
+
+        // 刷新按钮：无 hover 变色
+        &--noHover {
+            &:hover,
+            &:focus-visible {
+                color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+            }
+        }
+    }
+
+    &__closeIcon {
+        display: block;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        pointer-events: none;
+    }
+
+    &__refreshIcon {
+        display: block;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        pointer-events: none;
+
+        &--spinning {
+            animation: longxiaodu-ledger-refresh-spin 0.8s linear infinite;
+        }
+    }
+
+    @keyframes longxiaodu-ledger-refresh-spin {
+        from {
+            transform: rotate(0deg);
+        }
+
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    // Figma 5466:10081 — PingFang Medium 14/22，覆盖全局 Metropolis 16/600
+    &__title.sidebar--right__title {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: center;
+        padding: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        gap: 0;
+        line-height: var(--ax-font-body-line, 22px);
+
+        h2 {
+            overflow: hidden;
+            margin: 0;
+            color: inherit;
+            font-family: inherit;
+            font-size: inherit;
+            font-weight: inherit;
+            line-height: inherit;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    &__title {
+        display: flex;
+        align-items: center;
+        gap: var(--ax-space-2, 8px);
+    }
+
+    &__scroll {
+        min-height: 0;
+        flex: 1 1 auto;
+        -webkit-overflow-scrolling: touch;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        @include mixins.ax-scrollbar;
+    }
+
+    &__stateTip {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: var(--ax-space-8, 32px) var(--ax-space-4, 16px);
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-size: var(--ax-font-size-sm, 14px);
+        gap: var(--ax-space-3, 12px);
+        line-height: 22px;
+        text-align: center;
+
+        &--error {
+            color: var(--ax-color-error, #e5484d);
+        }
+
+        p {
+            margin: 0;
+        }
+    }
+
+    &__retryBtn {
+        padding: 6px 14px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 6px);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        cursor: pointer;
+        font-size: var(--ax-font-size-sm, 14px);
+
+        &:hover {
+            border-color: var(--ax-color-brand, #0066ff);
+            color: var(--ax-color-brand, #0066ff);
+        }
+    }
+
+    &__section {
+        padding: var(--ax-space-4, 16px);
+        border-bottom: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+
+        &--items {
+            padding-bottom: var(--ax-space-4, 16px);
+        }
+    }
+
+    // Figma Group 1171279448：批次 + 事项统一浅蓝底模块
+    &__batchPanel {
+        display: flex;
+        flex-direction: column;
+        padding: 12px;
+        border: 0;
+        border-radius: var(--ax-radius-md, 8px);
+        margin: 0 var(--ax-space-4, 16px) var(--ax-space-4, 16px);
+        background: #f5f8fd;
+        container-name: ledger-batch-controls;
+        container-type: inline-size;
+        gap: 12px;
+    }
+
+    &__sectionLabel {
+        margin-bottom: var(--ax-space-2, 8px);
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-size: var(--ax-font-caption-size, 12px);
+        line-height: var(--ax-font-caption-line, 18px);
+    }
+
+    &__sectionTitle {
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-size: var(--ax-font-title-size, 16px);
+        font-weight: 600;
+        line-height: var(--ax-font-title-line, 24px);
+    }
+
+    &__batchRow {
+        display: grid;
+        align-items: center;
+        justify-content: start;
+        gap: 12px;
+        grid-template-columns: auto minmax(132px, 1fr) auto;
+
+        .LongxiaoduLedgerRhs__exportBtnWrap,
+        > .LongxiaoduLedgerRhs__exportBtn {
+            grid-column: 3;
+            justify-self: end;
+        }
+    }
+
+    &__batchLabel {
+        flex-shrink: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        white-space: nowrap;
+    }
+
+    &__batchSelectWrap {
+        position: relative;
+        display: block;
+        min-width: 132px;
+        grid-column: 2;
+        justify-self: stretch;
+    }
+
+    &__batchSelectRoot {
+        position: relative;
+        width: 100%;
+    }
+
+    // Figma 5474:10194 — 触发器：白底浅蓝描边 12/18
+    &__batchSelectTrigger {
+        position: relative;
+        display: flex;
+        width: 100%;
+        height: 32px;
+        align-items: center;
+        padding: 0 28px 0 12px;
+        border: 1px solid rgba(0, 102, 255, 0.1);
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        text-align: left;
+
+        &:focus-visible {
+            outline: 2px solid color-mix(in srgb, #0066FF 45%, transparent);
+            outline-offset: 1px;
+        }
+    }
+
+    &__batchSelectChevron {
+        position: absolute;
+        top: 50%;
+        right: 8px;
+        width: 16px;
+        height: 16px;
+        background-image: url('../../images/aiplus/longxiaodu/figma142/chevron.svg');
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: 16px 16px;
+        pointer-events: none;
+        transform: translateY(-50%);
+        transition: transform var(--ax-duration-fast, 120ms) var(--ax-ease-standard, ease);
+    }
+
+    &__batchSelectRoot--open &__batchSelectChevron {
+        transform: translateY(-50%) rotate(180deg);
+    }
+
+    // Figma 5698:12492 Frame 2147224901 — 下拉浮层（约 4 行固定高，超出滚动）
+    // 4px*2 + 30*4 + 2*3 = 134
+    &__batchSelectMenu {
+        position: absolute;
+        z-index: 20;
+        top: calc(100% + 4px);
+        right: 0;
+        left: 0;
+        display: flex;
+        width: 100%;
+        max-height: 134px;
+        flex-direction: column;
+        padding: 4px;
+        border: 0;
+        border-radius: var(--ax-radius-md, 8px);
+        margin: 0;
+        background: var(--ax-color-white, #fff);
+        box-shadow: 0 2px 16px rgba(0, 0, 0, 0.12);
+        gap: 2px;
+        list-style: none;
+        overflow-x: hidden;
+        overflow-y: auto;
+        @include mixins.ax-scrollbar;
+    }
+
+    &__batchSelectOption {
+        flex-shrink: 0;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__batchSelectOptionBtn {
+        display: flex;
+        width: 100%;
+        height: 30px;
+        box-sizing: border-box;
+        align-items: center;
+        padding: 6px;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        gap: 8px;
+        line-height: var(--ax-font-caption-line, 18px);
+        text-align: left;
+
+        &:hover {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+    }
+
+    // 选中：浅蓝底 rgba(0,102,255,0.04) + 圆角 8 + 右侧勾选
+    &__batchSelectOption--active &__batchSelectOptionBtn {
+        padding: 6px 8px;
+        border-radius: var(--ax-radius-md, 8px);
+        background: rgba(0, 102, 255, 0.04);
+
+        &:hover {
+            background: rgba(0, 102, 255, 0.06);
+        }
+    }
+
+    &__batchOptionLabel {
+        display: block;
+        overflow: hidden;
+        min-width: 0;
+        flex: 1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__batchOptionCode,
+    &__batchOptionSuffix {
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    }
+
+    &__batchOptionPending {
+        color: var(--ax-color-warning, #FF7305);
+    }
+
+    &__batchSelectCheck {
+        display: block;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+    }
+
+    // 包裹禁用按钮，保证 tooltip 仍能响应 hover（原生 disabled 不触发鼠标事件）
+    &__exportBtnWrap {
+        display: inline-flex;
+        flex-shrink: 0;
+    }
+
+    &__exportBtn.btn.btn-primary {
+        --button-color-rgb: 255, 255, 255;
+
+        display: inline-flex;
+        min-width: 82px;
+        height: var(--ax-space-6, 32px);
+        box-sizing: border-box;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 7px var(--ax-space-3, 12px);
+        border: 0;
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-brand, #0066ff);
+        color: var(--ax-color-white, #fff);
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: var(--ax-font-caption-weight, 400);
+        line-height: var(--ax-font-caption-line, 18px);
+        white-space: nowrap;
+
+        &:hover,
+        &:focus,
+        &:active {
+            background: var(--ax-color-brand, #0066ff);
+        }
+
+        &:focus-visible,
+        &.a11y--focused {
+            box-shadow: 0 0 0 2px var(--ax-color-white, #fff), 0 0 0 4px var(--ax-color-brand, #0066ff);
+        }
+
+        &:disabled,
+        &:disabled:hover,
+        &:disabled:focus,
+        &:disabled:active {
+            border: 0;
+            background: var(--ax-color-brand, #0066ff);
+            cursor: not-allowed;
+            opacity: 0.4;
+            pointer-events: none;
+        }
+    }
+
+    &__exportBtnLabel {
+        color: var(--ax-color-white, #fff);
+    }
+
+    &__meta {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        gap: 10px;
+        gap: 4px 16px;
+        line-height: var(--ax-font-caption-line, 18px);
+        white-space: nowrap;
+
+        em {
+            font-style: normal;
+            font-weight: 400;
+        }
+
+        &--brand {
+            color: var(--ax-color-brand, #0066FF);
+        }
+
+        // Figma 已填：#22B91C
+        &--filled {
+            color: #22B91C;
+        }
+
+        // Figma 待填：错误红
+        &--pending {
+            color: var(--ax-color-error, #FE360D);
+        }
+    }
+
+    &__metaGroup {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    &__metaKey {
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+    }
+
+    &__metaValue {
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    }
+
+    &__metaRange {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+
+        strong {
+            margin-left: 4px;
+            color: rgba(34, 34, 34, 0.72);
+            font-size: inherit;
+            font-variant-numeric: normal;
+            font-weight: 400;
+            white-space: normal;
+        }
+    }
+
+    &__metaSummary {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-left: 13px;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        gap: 0;
+
+        &::before {
+            position: absolute;
+            top: 5px;
+            left: 0;
+            width: 1px;
+            height: 12px;
+            background: #dde3ec;
+            content: '';
+        }
+
+        > span {
+            white-space: nowrap;
+
+            + span::before {
+                display: inline-block;
+                margin: 0 5px;
+                color: #aab5c5;
+                content: '·';
+            }
+        }
+
+        strong {
+            margin: 0;
+            color: inherit;
+            font-size: inherit;
+            font-variant-numeric: tabular-nums;
+            font-weight: 400;
+        }
+    }
+
+    &__itemsBlock {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+    }
+
+    &__itemsHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--ax-space-2, 8px) 0;
+        gap: var(--ax-space-3, 12px);
+    }
+
+    &__itemsTitle {
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 20px;
+    }
+
+    &__pager {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    &__pagerText {
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        text-align: right;
+        white-space: nowrap;
+
+        em {
+            font-style: normal;
+            font-weight: 400;
+        }
+    }
+
+    // Figma：当前页品牌蓝，总数辅助灰
+    &__pagerCurrent {
+        color: var(--ax-color-brand, #0066FF);
+    }
+
+    &__pagerTotal {
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+    }
+
+    &__pagerBtn {
+        display: inline-flex;
+        width: 16px;
+        height: 18px;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--ax-color-brand, #0066ff);
+        cursor: pointer;
+        transition:
+            background-color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+            color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1));
+
+        &:hover:not(:disabled) {
+            background: #f2f7ff;
+        }
+
+        // Figma 5545:11553 — 可翻页箭头为品牌蓝（上一页/下一页对称）
+        &--prev:not(:disabled),
+        &--next:not(:disabled) {
+            color: var(--ax-color-brand, #0066FF);
+        }
+
+        &:disabled {
+            border-color: #d6e4ff;
+            background: var(--ax-color-white, #fff);
+            color: var(--ax-color-brand, #0066ff);
+            cursor: not-allowed;
+            opacity: 0.28;
+        }
+    }
+
+    &__pagerChevron {
+        display: block;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+
+        &--prev {
+            transform: rotate(90deg);
+        }
+
+        &--next {
+            transform: rotate(-90deg);
+        }
+    }
+
+    &__cards {
+        display: flex;
+        align-items: stretch;
+        gap: 12px;
+        overflow-x: auto;
+        @include mixins.ax-scrollbar;
+    }
+
+    // Reserve room for the reporting deadline and status within each card.
+    &__card {
+        display: flex;
+        width: 260px;
+        min-width: 260px;
+        min-height: 126px;
+        box-sizing: border-box;
+        flex-direction: column;
+        padding: 12px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        border-top-width: 1px;
+        background: var(--ax-color-white, #fff);
+        cursor: pointer;
+        gap: 8px;
+        text-align: left;
+        transition:
+            border-color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+            box-shadow var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1));
+
+        &--selected {
+            border-color: var(--ax-color-brand, #0066FF);
+            background: #fff;
+            box-shadow: none;
+        }
+
+
+
+
+
+    }
+
+    &__cardTop {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    &__cardId {
+        overflow: hidden;
+        min-width: 0;
+        flex: 1 1 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 400;
+        letter-spacing: 0;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__cardStatus {
+        display: inline-flex;
+        max-width: 100%;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: flex-end;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        gap: 5px;
+        line-height: 16px;
+        overflow-wrap: anywhere;
+
+        i {
+            display: none;
+            width: 6px;
+            height: 6px;
+            flex: 0 0 6px;
+            border-radius: 50%;
+            background: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        }
+
+        &--late,
+        &--pending {
+            color: #fe360d;
+
+            i {
+                background: #d46b08;
+            }
+        }
+
+        &--progress {
+            color: #0066ff;
+
+            i {
+                background: var(--ax-color-brand, #0066ff);
+            }
+        }
+
+        &--rejected {
+            color: #ff7305;
+
+            i {
+                background: #ad5c00;
+            }
+        }
+
+        &--filled,
+        &--reviewed {
+            color: #22b91c;
+
+            i {
+                background: #22b91c;
+            }
+        }
+
+        &--archived,
+        &--withdrawn {
+            i {
+                background: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+            }
+        }
+    }
+
+    &__statusDot {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    // Figma 5545:11564 — Medium 14/22，两行截断
+    &__cardSummary {
+        display: -webkit-box;
+        overflow: hidden;
+        height: 44px;
+        min-height: 44px;
+        margin: 0;
+        -webkit-box-orient: vertical;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 14px;
+        font-weight: 500;
+        -webkit-line-clamp: 2;
+        line-height: 22px;
+    }
+
+    &__cardTags {
+        display: flex;
+        width: 100%;
+        margin-top: auto;
+        gap: 8px;
+    }
+
+    // Figma 5545:11565/11574 — Regular 12/18，圆角 4，px6 py2
+    &__tag {
+        display: inline-flex;
+        overflow: hidden;
+        max-width: 100%;
+        height: 22px;
+        align-items: center;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 22px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &--danger {
+            background: color-mix(in srgb, var(--ax-color-error, #FE360D) 10%, transparent);
+            color: var(--ax-color-error, #FE360D);
+            line-height: 18px;
+        }
+
+        &--warning {
+            background: rgba(255, 115, 5, 0.1);
+            color: var(--ax-color-warning, #FF7305);
+        }
+
+        &--info {
+            background: rgba(0, 102, 255, 0.08);
+            color: var(--ax-color-brand, #0066FF);
+        }
+
+        &--neutral {
+            background: rgba(34, 34, 34, 0.04);
+            color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        }
+
+        &--success {
+            background: color-mix(in srgb, #22B91C 12%, transparent);
+            color: #22B91C;
+        }
+    }
+
+    &__detail {
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        border-top: none;
+        margin: 0 var(--ax-space-4, 16px) var(--ax-space-4, 16px);
+        gap: var(--ax-space-4, 16px);
+    }
+
+    // Figma Frame 1171279441 — 交办内容 + 完成时限 + 协作者
+    &__detailHeading {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    &__detailSummary {
+        display: flex;
+        flex-direction: column;
+        padding: 12px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        background: #fff;
+        gap: 12px;
+
+        .LongxiaoduLedgerRhs__collaborator {
+            position: relative;
+            min-width: 94px;
+            height: 54px;
+            justify-content: flex-start;
+            padding: 8px;
+            border-color: rgba(34, 34, 34, 0.1);
+            border-radius: 8px;
+            gap: 8px;
+        }
+
+        .LongxiaoduLedgerRhs__collaboratorRoleLine {
+            flex-direction: column-reverse;
+            align-items: flex-start;
+            gap: 0;
+        }
+
+        .LongxiaoduLedgerRhs__collaborator--collector {
+            width: 162px;
+            min-width: 162px;
+            padding: 8px 12px;
+        }
+
+        .LongxiaoduLedgerRhs__collaborator--collector .LongxiaoduLedgerRhs__collaboratorRoleLine--collector {
+            overflow: visible;
+            flex-direction: column;
+        }
+
+        .LongxiaoduLedgerRhs__collaboratorStatus {
+            position: absolute;
+            bottom: 9px;
+            left: 28px;
+            overflow: hidden;
+            width: 12px;
+            height: 12px;
+            background: url('../../images/aiplus/longxiaodu/figma142/collaborator-pending.svg') center no-repeat;
+            font-size: 0;
+
+            i {
+                display: none;
+            }
+
+            &--submitted {
+                background-image: url('../../images/aiplus/longxiaodu/figma142/collaborator-submitted.svg');
+            }
+        }
+    }
+
+    &__fillSection {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: var(--ax-color-white, #fff);
+        gap: var(--ax-space-3, 12px);
+    }
+
+    &__fillHeader {
+        display: flex;
+        min-width: 0;
+        align-items: flex-start;
+        gap: var(--ax-space-3, 12px);
+    }
+
+    &__fillTitle {
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        line-height: var(--ax-font-body-line, 22px);
+        white-space: nowrap;
+    }
+
+    &__detailTitleRow {
+        display: flex;
+        min-width: 0;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding-bottom: 0;
+        border-bottom: 0;
+        gap: 12px;
+    }
+
+    // Figma 7114:28399 — Medium 12/18，长交办内容完整换行展示
+    &__detailTitle {
+        min-width: 0;
+        flex: 1 1 auto;
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    // Figma 7259:2021 — Regular 12/18，45% 灰
+    &__detailDeadline {
+        margin: 0;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    &__collaborators {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        margin-bottom: 0;
+        gap: 8px;
+    }
+
+    &__collaboratorsLabel {
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        white-space: nowrap;
+    }
+
+    &__collaboratorList {
+        display: flex;
+        align-items: stretch;
+        gap: 12px;
+        overflow-x: auto;
+        @include mixins.ax-scrollbar;
+    }
+
+    // 协作者卡片 / 头像 / 勾选角标样式见 collaborator_card.scss（事项看板复用）
+
+    &__collaboratorSet {
+        color: var(--ax-color-brand, #0066FF);
+        font-weight: 400;
+    }
+
+    &__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--ax-space-4, 16px);
+    }
+
+    &__fieldsHint {
+        margin: 0;
+        color: var(--ax-color-warning, #FF7305);
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: var(--ax-font-caption-weight, 400);
+        line-height: var(--ax-font-caption-line, 18px);
+        transform: translateY(1px);
+    }
+
+    &__fieldHeader {
+        display: flex;
+        align-items: center;
+        margin-bottom: var(--ax-space-2, 8px);
+        gap: 8px;
+    }
+
+    &__fieldHeaderHint {
+        transform: translateY(0);
+    }
+
+    &__fieldLabel {
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        line-height: var(--ax-font-body-line, 22px);
+    }
+
+    &__required {
+        margin-left: 0;
+        color: var(--ax-color-error, #FE360D);
+        font-style: normal;
+    }
+
+    // Figma 5605:5182 Frame 1171279448：p=12 / gap=10 / icon 20×20 贴顶
+    &__inputWithAi {
+        display: flex;
+        min-height: 48px;
+        max-height: 136px;
+        align-items: flex-start;
+        padding: 12px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+        gap: 10px; // text.x+w=318 → icon.x=328
+
+        &:focus-within {
+            border-color: var(--ax-color-brand, #0066FF);
+            box-shadow: 0 0 0 2px color-mix(in srgb, #0066FF 18%, transparent);
+        }
+
+        &--readonly {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+            cursor: default;
+
+            &:focus-within {
+                border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+                box-shadow: none;
+            }
+        }
+
+        .LongxiaoduLedgerRhs__textarea {
+            width: auto;
+            min-width: 0;
+            min-height: 22px; // 单行；外层上下 padding 12 → 总高 48
+            max-height: 110px; // 136 - 24
+            flex: 1 1 auto;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+
+            // 方案 A：有滚动条时按实测宽度负 margin，保持与润色按钮 gap=10
+            &--overflowing {
+                margin-right: calc(-1 * var(--ax-ledger-textarea-sb, 6px));
+            }
+
+            &:focus {
+                border: 0;
+                box-shadow: none;
+                outline: none;
+            }
+        }
+    }
+
+    // Figma icon/润色：20×20，默认浅品牌底，圆角 4
+    &__aiBtn {
+        display: inline-flex;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        color: var(--ax-color-brand, #0066FF);
+        cursor: pointer;
+        transition: background-color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1));
+
+        .LongxiaoduLedgerRhs__aiIcon {
+            display: block;
+            width: 14px;
+            height: 14px;
+
+            &--active {
+                display: none;
+            }
+        }
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-brand-soft, rgba(0, 102, 255, 0.04));
+
+            .LongxiaoduLedgerRhs__aiIcon--default {
+                display: none;
+            }
+
+            .LongxiaoduLedgerRhs__aiIcon--active {
+                display: block;
+            }
+        }
+
+        &:disabled,
+        &--disabled {
+            cursor: not-allowed;
+            opacity: 0.35;
+        }
+    }
+
+    // 润色双星：呼吸换位 × 高光扫过
+    &__aiPolishMotion {
+        --ai-polish-cycle: 2.8s;
+
+        overflow: visible;
+        color: var(--ax-color-brand, #0066FF);
+    }
+
+    &__aiPolishMotionMain,
+    &__aiPolishMotionSmall {
+        animation-duration: var(--ai-polish-cycle);
+        animation-iteration-count: infinite;
+        animation-timing-function: linear;
+        transform-box: view-box;
+    }
+
+    &__aiPolishMotionMain {
+        animation-name: longxiaodu-ai-polish-main-swap;
+        transform-origin: 9.51228px 10.488345px;
+    }
+
+    &__aiPolishMotionSmall {
+        animation-name: longxiaodu-ai-polish-small-swap;
+        transform-origin: 13.61195px 6.3883px;
+    }
+
+    &__aiPolishMotionShineA,
+    &__aiPolishMotionShineB {
+        animation-duration: var(--ai-polish-cycle);
+        animation-iteration-count: infinite;
+        animation-timing-function: linear;
+    }
+
+    &__aiPolishMotionShineA {
+        animation-name: longxiaodu-ai-polish-shine-a;
+    }
+
+    &__aiPolishMotionShineB {
+        animation-name: longxiaodu-ai-polish-shine-b;
+    }
+
+    @keyframes longxiaodu-ai-polish-main-swap {
+        0%,
+        82%,
+        100% {
+            opacity: 1;
+            transform: translate(0, 0) scale(1);
+        }
+
+        4%,
+        78% {
+            opacity: .9954;
+            transform: translate(1.3875px, .3625px) scale(.97682);
+        }
+
+        8%,
+        74% {
+            opacity: .9824;
+            transform: translate(2.5249px, .4750px) scale(.91084);
+        }
+
+        12%,
+        70% {
+            opacity: .9630;
+            transform: translate(3.4124px, .3375px) scale(.81206);
+        }
+
+        16%,
+        66% {
+            opacity: .9400;
+            transform: translate(4.0498px, -.0500px) scale(.69555);
+        }
+
+        20%,
+        62% {
+            opacity: .9170;
+            transform: translate(4.4373px, -.6875px) scale(.57905);
+        }
+
+        24%,
+        58% {
+            opacity: .8976;
+            transform: translate(4.5748px, -1.5750px) scale(.48027);
+        }
+
+        28%,
+        54% {
+            opacity: .8846;
+            transform: translate(4.4622px, -2.7125px) scale(.41428);
+        }
+
+        32%,
+        50% {
+            opacity: .88;
+            transform: translate(4.09967px, -4.100045px) scale(.3911);
+        }
+    }
+
+    @keyframes longxiaodu-ai-polish-small-swap {
+        0%,
+        82%,
+        100% {
+            opacity: .88;
+            transform: translate(0, 0) scale(1);
+        }
+
+        4%,
+        78% {
+            opacity: .8846;
+            transform: translate(-1.3875px, -.3625px) scale(1.05926);
+        }
+
+        8%,
+        74% {
+            opacity: .8976;
+            transform: translate(-2.5249px, -.4750px) scale(1.22802);
+        }
+
+        12%,
+        70% {
+            opacity: .9170;
+            transform: translate(-3.4124px, -.3375px) scale(1.48053);
+        }
+
+        16%,
+        66% {
+            opacity: .9400;
+            transform: translate(-4.0498px, .0500px) scale(1.77845);
+        }
+
+        20%,
+        62% {
+            opacity: .9630;
+            transform: translate(-4.4373px, .6875px) scale(2.07627);
+        }
+
+        24%,
+        58% {
+            opacity: .9824;
+            transform: translate(-4.5748px, 1.5750px) scale(2.32878);
+        }
+
+        28%,
+        54% {
+            opacity: .9954;
+            transform: translate(-4.4622px, 2.7125px) scale(2.49754);
+        }
+
+        32%,
+        50% {
+            opacity: 1;
+            transform: translate(-4.09967px, 4.100045px) scale(2.55689);
+        }
+    }
+
+    @keyframes longxiaodu-ai-polish-shine-b {
+        0%,
+        32% {
+            opacity: 0;
+            transform: translateX(-24px);
+        }
+
+        35% {
+            opacity: .05;
+            transform: translateX(-20px);
+        }
+
+        39% {
+            opacity: .30;
+            transform: translateX(-12px);
+        }
+
+        42.5% {
+            opacity: .70;
+            transform: translateX(0);
+        }
+
+        46% {
+            opacity: .30;
+            transform: translateX(12px);
+        }
+
+        49% {
+            opacity: .05;
+            transform: translateX(20px);
+        }
+
+        50%,
+        100% {
+            opacity: 0;
+            transform: translateX(24px);
+        }
+    }
+
+    @keyframes longxiaodu-ai-polish-shine-a {
+        0%,
+        82% {
+            opacity: 0;
+            transform: translateX(-24px);
+        }
+
+        85% {
+            opacity: .05;
+            transform: translateX(-20px);
+        }
+
+        89% {
+            opacity: .30;
+            transform: translateX(-12px);
+        }
+
+        92.5% {
+            opacity: .70;
+            transform: translateX(0);
+        }
+
+        96% {
+            opacity: .30;
+            transform: translateX(12px);
+        }
+
+        99% {
+            opacity: .05;
+            transform: translateX(20px);
+        }
+
+        100% {
+            opacity: 0;
+            transform: translateX(24px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &__aiPolishMotionMain,
+        &__aiPolishMotionSmall,
+        &__aiPolishMotionShineA,
+        &__aiPolishMotionShineB {
+            animation: none;
+        }
+
+        &__aiPolishMotionMain {
+            opacity: 1;
+            transform: translate(0, 0) scale(1);
+        }
+
+        &__aiPolishMotionSmall {
+            opacity: .88;
+            transform: translate(0, 0) scale(1);
+        }
+
+        &__aiPolishMotionShineA,
+        &__aiPolishMotionShineB {
+            opacity: 0;
+        }
+    }
+
+    // Figma 输入框：默认高 48、最大 136 后滚动
+    &__textarea {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        max-height: 136px;
+        padding: 12px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-size: var(--ax-font-body-size, 14px);
+        line-height: var(--ax-font-body-line, 22px);
+        overflow-y: auto;
+        resize: none;
+        @include mixins.ax-scrollbar;
+
+        &::placeholder {
+            color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        }
+
+        &:focus {
+            border-color: var(--ax-color-brand, #0066FF);
+            box-shadow: 0 0 0 2px color-mix(in srgb, #0066FF 18%, transparent);
+            outline: none;
+        }
+
+        &--readonly {
+            caret-color: transparent;
+            cursor: default;
+            resize: none;
+
+            &:focus {
+                border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+                box-shadow: none;
+            }
+        }
+    }
+
+    &__datePicker {
+        .date-picker__wrapper {
+            width: 100%;
+        }
+
+        .date-time-input {
+            width: 100%;
+            min-height: 48px;
+            padding: 0 12px;
+            border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+            border-radius: var(--ax-radius-md, 8px);
+            background: var(--ax-color-white, #fff);
+            gap: 12px;
+
+            &:hover {
+                border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+            }
+
+            &:focus,
+            &--open {
+                border-color: var(--ax-color-brand, #0066FF);
+                box-shadow: 0 0 0 2px color-mix(in srgb, #0066FF 18%, transparent);
+            }
+        }
+
+        &--readonly {
+            .date-time-input {
+                display: flex;
+                align-items: center;
+                background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+                cursor: default;
+                pointer-events: none;
+
+                &:hover,
+                &:focus,
+                &--open {
+                    border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+                    box-shadow: none;
+                }
+            }
+        }
+
+        .date-time-input__icon {
+            display: inline-flex;
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+            align-items: center;
+            justify-content: center;
+            order: 2;
+            margin-right: 0;
+            margin-left: auto;
+            color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+
+            img {
+                display: block;
+                width: 20px;
+                height: 20px;
+            }
+
+            .icon {
+                font-size: 20px;
+                line-height: 1;
+            }
+        }
+
+        .date-time-input__value {
+            order: 1;
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+            font-size: var(--ax-font-body-size, 14px);
+            line-height: var(--ax-font-body-line, 22px);
+        }
+
+        .LongxiaoduLedgerRhs__datePlaceholder {
+            order: 1;
+            color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+            font-size: var(--ax-font-body-size, 14px);
+            line-height: var(--ax-font-body-line, 22px);
+        }
+
+        .date-picker__popper {
+            border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+            border-radius: var(--ax-radius-md, 8px);
+            box-shadow: var(--ax-shadow-md, 0 8px 24px rgba(0, 0, 0, 0.12));
+        }
+
+        .rdp-caption_dropdowns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .rdp-dropdown_month,
+        .rdp-dropdown_year {
+            select {
+                height: 28px;
+                padding: 0 24px 0 8px;
+                border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+                border-radius: var(--ax-radius-sm, 4px);
+                background: var(--ax-color-white, #fff);
+                color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+                cursor: pointer;
+                font-size: 13px;
+            }
+        }
+    }
+
+    &__dateWrap {
+        position: relative;
+        display: block;
+    }
+
+    &__dateInput {
+        display: block;
+        width: 100%;
+        height: 36px;
+        padding: 0 36px 0 12px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-size: 14px;
+        line-height: 20px;
+
+        &:focus {
+            border-color: var(--ax-color-brand, #0066FF);
+            box-shadow: 0 0 0 2px color-mix(in srgb, #0066FF 18%, transparent);
+            outline: none;
+        }
+
+        &::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            opacity: 0;
+        }
+    }
+
+    &__dateIcon {
+        position: absolute;
+        top: 50%;
+        right: 12px;
+        display: inline-flex;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        pointer-events: none;
+        transform: translateY(-50%);
+    }
+
+    &__progressGroup {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: var(--ax-space-3, 12px);
+    }
+
+    // Figma: compact 60 x 32 tags, including the border.
+    &__progressBtn {
+        display: inline-flex;
+        min-width: 60px;
+        height: var(--ax-space-6, 32px);
+        box-sizing: border-box;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 11px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        border-radius: var(--ax-radius-md, 8px);
+        background: transparent;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: var(--ax-font-caption-weight, 400);
+        line-height: var(--ax-font-caption-line, 18px);
+        transition:
+            border-color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+            background-color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+            color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, cubic-bezier(0.4, 0, 0.2, 1));
+        white-space: nowrap;
+
+        &--active {
+            border-color: var(--ax-color-brand, #0066FF);
+            color: var(--ax-color-brand, #0066FF);
+        }
+
+        &:focus-visible,
+        &.a11y--focused {
+            outline: 2px solid var(--ax-color-brand, #0066FF);
+            outline-offset: 2px;
+        }
+
+        &--readonly,
+        &:disabled {
+            cursor: default;
+            opacity: 1;
+        }
+
+        // 归档预览：透明底普通边框，复用外层只读弱化背景
+        &--readonly.LongxiaoduLedgerRhs__progressBtn--active,
+        &:disabled.LongxiaoduLedgerRhs__progressBtn--active {
+            border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+            background: transparent;
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        }
+    }
+
+    &__footerSlot {
+        flex-shrink: 0;
+        background: var(--ax-color-white, #fff);
+    }
+
+    &__footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 16px;
+        border-top: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        gap: 8px;
+    }
+
+    &__footerHint {
+        min-width: 0;
+        flex: 1 1 180px;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    &__footerHintCount {
+        color: var(--ax-color-error, #FE360D);
+        font-style: normal;
+        font-weight: 400;
+    }
+
+    &__footerActions {
+        display: flex;
+        width: auto;
+        max-width: 100%;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        margin-left: auto;
+        gap: 12px;
+    }
+
+    &__footerGroup {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+    }
+
+    &__footer .btn.LongxiaoduLedgerRhs__footerButton {
+        min-width: 64px;
+        height: 32px;
+        flex-shrink: 0;
+        padding: 0 12px;
+        border: 1px solid var(--ax-color-brand, #0066ff);
+        border-radius: 8px;
+        margin: 0;
+        background: var(--ax-color-brand, #0066ff);
+        color: var(--ax-color-white, #fff);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 20px;
+
+        &--neutral {
+            border-color: #0066ff;
+            background: var(--ax-color-white, #fff);
+            color: #0066ff;
+
+            &:hover:enabled {
+                background: #f5f8fd;
+            }
+        }
+
+        &--danger {
+            &,
+            &:hover:enabled,
+            &:focus:enabled,
+            &:active:enabled {
+                border-color: #fe360d;
+                background: var(--ax-color-white, #fff);
+                color: #fe360d;
+            }
+
+            &:hover:enabled {
+                background: #fff5f5;
+            }
+        }
+
+        &:disabled {
+            opacity: 0.45;
+        }
+
+        &.btn-primary:disabled,
+        &.btn-primary:disabled:hover,
+        &.btn-primary:disabled:focus,
+        &.btn-primary:disabled:active {
+            border-color: var(--ax-color-brand, #0066ff);
+            background: var(--ax-color-brand, #0066ff);
+            color: var(--ax-color-white, #fff) !important;
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+    }
+
+    &__transferBtnWrap {
+        display: inline-flex;
+        flex-shrink: 0;
+    }
+
+    &__transferBtn {
+        height: 36px;
+        flex-shrink: 0;
+        padding: 0 20px;
+        border: 1px solid var(--ax-color-brand, #0066FF);
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-brand, #0066FF);
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+
+        &:hover:not(:disabled) {
+            background: rgba(0, 102, 255, 0.04);
+        }
+
+        &:disabled {
+            border-color: color-mix(in srgb, #0066FF 35%, transparent);
+            color: color-mix(in srgb, #0066FF 45%, transparent);
+            cursor: not-allowed;
+            opacity: 1;
+        }
+    }
+
+    &__submitBtn {
+        height: 36px;
+        flex-shrink: 0;
+        padding: 0 20px;
+        border: 0;
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-brand, #0066FF);
+        color: var(--ax-color-white, #fff);
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+
+        &:hover:not(:disabled) {
+            filter: brightness(1.05);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__assignOverlay {
+        position: fixed;
+        z-index: 1200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(34, 34, 34, 0.45);
+        inset: 0;
+    }
+
+    // Figma Frame 2147224889 — 560 内容区，圆角 20，pt16/pb24/px20
+    &__assignModal {
+        display: flex;
+        width: min(600px, 100%);
+        height: min(680px, calc(100vh - 48px));
+        max-height: min(680px, calc(100vh - 48px));
+        box-sizing: border-box;
+        flex-direction: column;
+        align-items: flex-end;
+        padding: 16px 20px 24px;
+        border-radius: 20px;
+        background: var(--ax-color-white, #fff);
+        box-shadow: var(--ax-shadow-md, 0 8px 24px rgba(0, 0, 0, 0.12));
+        gap: 24px;
+    }
+
+    &__assignMain {
+        display: flex;
+        overflow: hidden;
+        width: 100%;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    &__assignHeader {
+        display: flex;
+        height: 28px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0;
+        gap: 12px;
+    }
+
+    // Figma 5616:8279 — Medium 14/22 #222
+    &__assignTitle {
+        margin: 0;
+        color: #222;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        line-height: var(--ax-font-body-line, 22px);
+    }
+
+    &__assignClose {
+        display: inline-flex;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        cursor: pointer;
+        opacity: 0.88;
+
+        img {
+            display: block;
+            width: 24px;
+            height: 24px;
+        }
+
+        &:hover {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+            opacity: 1;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+    }
+
+    // Figma 5616:8291 — 高 40，浅蓝底 rgba(0,102,255,0.03)，无描边
+    &__assignSearch {
+        display: flex;
+        width: 100%;
+        height: 40px;
+        box-sizing: border-box;
+        flex-shrink: 0;
+        align-items: center;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--ax-radius-md, 8px);
+        margin: 0;
+        background: rgba(0, 102, 255, 0.03);
+        gap: 12px;
+
+        input {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            background: transparent;
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+            font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+            font-size: var(--ax-font-caption-size, 12px);
+            font-weight: 400;
+            line-height: var(--ax-font-caption-line, 18px);
+            outline: none;
+
+            &::placeholder {
+                color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+            }
+        }
+    }
+
+    &__assignSearchIcon {
+        display: block;
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        opacity: 0.65;
+        pointer-events: none;
+    }
+
+    &__assignBody {
+        display: flex;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        padding: 0;
+        gap: 12px;
+    }
+
+    &__assignSelectHeader {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        align-items: flex-start;
+        margin-bottom: 0;
+        gap: 4px;
+    }
+
+    &__assignSelectLabel {
+        color: #222;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        line-height: var(--ax-font-body-line, 22px);
+    }
+
+    &__assignBreadcrumb {
+        margin: 0;
+        color: rgba(34, 34, 34, 0.65);
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        word-break: break-all;
+    }
+
+    &__assignBreadcrumbSep {
+        color: rgba(34, 34, 34, 0.65);
+    }
+
+    &__assignBreadcrumbPart {
+        color: rgba(34, 34, 34, 0.65);
+
+        &--current {
+            color: rgba(34, 34, 34, 0.88);
+            font-weight: 500;
+        }
+    }
+
+    &__assignSelected,
+    &__assignOrgRow,
+    &__assignOrgName,
+    &__assignOrgCount {
+        display: none;
+    }
+
+    &__assignEmpty {
+        display: flex;
+        min-height: 120px;
+        flex: 1 1 auto;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-size: 14px;
+        line-height: 22px;
+        text-align: center;
+    }
+
+    &__assignMemberList {
+        display: flex;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        padding: 0;
+        margin: 0;
+    }
+
+    &__assignMemberRow {
+        display: flex;
+        height: 100%;
+        box-sizing: border-box;
+        align-items: stretch;
+        padding: 2px 0;
+    }
+
+    &__assignMemberLoading {
+        display: flex;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    // Figma 成员行：px12 py8，圆角 12；选中浅蓝底
+    &__assignMember {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        cursor: pointer;
+        gap: 12px;
+        text-align: left;
+
+        &:hover {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+
+        &--selected {
+            background: rgba(0, 102, 255, 0.03);
+        }
+    }
+
+    &__assignCheck {
+        display: inline-flex;
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+
+        img {
+            display: block;
+            width: 18px;
+            height: 18px;
+        }
+    }
+
+    &__assignCheckBox {
+        display: block;
+        width: 16px;
+        height: 16px;
+        box-sizing: border-box;
+        border: 1px solid rgba(34, 34, 34, 0.25);
+        border-radius: 4px;
+        background: var(--ax-color-white, #fff);
+    }
+
+    &__assignRadio {
+        display: none;
+    }
+
+    &__assignAvatar {
+        display: inline-flex;
+        overflow: hidden;
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        object-fit: cover;
+    }
+
+    &__assignMemberMeta {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    &__assignMemberTop {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        align-items: center;
+        gap: 12px;
+    }
+
+    &__assignMemberName {
+        overflow: hidden;
+        flex-shrink: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 500;
+        line-height: var(--ax-font-body-line, 22px);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__assignMemberDept {
+        overflow: hidden;
+        min-width: 0;
+        flex: 1 1 auto;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__assignMemberEmail {
+        overflow: hidden;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__assignFooter {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 0;
+        gap: 12px;
+    }
+
+    &__assignCancel,
+    &__assignConfirm {
+        display: inline-flex;
+        height: auto;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--ax-radius-md, 8px);
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-body-size, 14px);
+        font-weight: 400;
+        line-height: var(--ax-font-body-line, 22px);
+        white-space: nowrap;
+    }
+
+    // Figma：取消 px18 py5；确认 px20 py5
+    &__assignCancel {
+        padding: 5px 18px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__assignConfirm {
+        padding: 5px 20px;
+        border: 0;
+        background: var(--ax-color-brand, #0066FF);
+        color: var(--ax-color-white, #fff);
+
+        &:hover:not(:disabled) {
+            filter: brightness(1.05);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__confirmOverlay {
+        position: fixed;
+        z-index: 1200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(34, 34, 34, 0.45);
+        inset: 0;
+    }
+
+    &__confirmModal {
+        display: flex;
+        width: min(400px, 100%);
+        flex-direction: column;
+        border-radius: var(--ax-radius-lg, 12px);
+        background: var(--ax-color-white, #fff);
+        box-shadow: var(--ax-shadow-md, 0 8px 24px rgba(0, 0, 0, 0.12));
+    }
+
+    &__confirmHeader {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 20px 8px;
+        gap: 12px;
+    }
+
+    &__confirmTitle {
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-size: var(--ax-font-size-md, 16px);
+        font-weight: 600;
+        line-height: 24px;
+    }
+
+    &__confirmClose {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__confirmBody {
+        padding: 8px 20px 4px;
+    }
+
+    &__confirmMessage {
+        margin: 0;
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+        font-size: var(--ax-font-size-sm, 14px);
+        line-height: 22px;
+    }
+
+    &__confirmFooter {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 16px 20px 20px;
+        gap: 8px;
+    }
+
+    &__confirmCancel,
+    &__confirmOk {
+        height: 36px;
+        padding: 0 16px;
+        border-radius: var(--ax-radius-md, 8px);
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    &__confirmCancel {
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        background: var(--ax-color-white, #fff);
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__confirmOk {
+        border: 0;
+        background: var(--ax-color-brand, #0066FF);
+        color: var(--ax-color-white, #fff);
+
+        &:hover:not(:disabled) {
+            filter: brightness(1.05);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    // Figma 5681:12040 / 5681:12002 — 润色浮框（输入框右上角锚定、底边贴合输入框顶边；外点不关闭）
+    // 外层只负责定位 + drop-shadow（避免 overflow 裁切投影）
+    &__polishFloat {
+        position: fixed;
+        z-index: 1200;
+        width: 360px;
+        max-width: calc(100vw - 24px);
+        max-height: min(640px, calc(100vh - 24px));
+
+        // Figma: drop-shadow(0px 1px 6px rgba(0,102,255,0.1))
+        filter: drop-shadow(0 1px 6px rgba(0, 102, 255, 0.1));
+        pointer-events: auto;
+    }
+
+    &__polishFloatCard {
+        position: relative;
+        display: flex;
+        overflow: hidden;
+        max-height: inherit;
+        flex-direction: column;
+        padding: 12px 16px 16px;
+        border: 1px solid rgba(0, 102, 255, 0.1);
+        border-radius: var(--ax-radius-lg, 12px);
+        background: transparent;
+        gap: 16px;
+        isolation: isolate;
+    }
+
+    &__polishFloatBg {
+        position: absolute;
+        z-index: 0;
+        overflow: hidden;
+        border-radius: inherit;
+        background: var(--ax-color-white, #fff);
+        inset: 0;
+        pointer-events: none;
+    }
+
+    &__polishFloatBgImg {
+        position: absolute;
+        display: block;
+        width: 100%;
+        height: 100%;
+        inset: 0;
+        object-fit: cover;
+        object-position: center top;
+    }
+
+    &__polishHeader,
+    &__polishBody,
+    &__polishFooter {
+        position: relative;
+        z-index: 1;
+    }
+
+    &__polishHeader {
+        display: flex;
+        height: 28px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+
+        h2 {
+            margin: 0;
+            color: #222;
+            font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+            font-size: var(--ax-font-size-sm, 14px);
+            font-weight: 500;
+            line-height: 22px;
+        }
+    }
+
+    &__polishClose {
+        display: inline-flex;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ax-radius-sm, 4px);
+        background: transparent;
+        cursor: pointer;
+        opacity: 0.88;
+
+        img {
+            display: block;
+            width: 24px;
+            height: 24px;
+        }
+
+        &:hover {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+            opacity: 1;
+        }
+    }
+
+    &__polishBody {
+        display: flex;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 8px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        @include mixins.ax-scrollbar;
+    }
+
+    &__polishLoadingCard,
+    &__polishCompareCard {
+        display: flex;
+        width: 100%;
+        flex-shrink: 0;
+        align-items: flex-start;
+        border: 1px solid rgba(0, 102, 255, 0.1);
+        border-radius: var(--ax-radius-md, 8px);
+        background: var(--ax-color-white, #fff);
+    }
+
+    &__polishLoadingCard {
+        align-items: center;
+        padding: 8px;
+        gap: 8px;
+    }
+
+    &__polishCompareCard {
+        padding: 12px;
+
+        &--suggest {
+            padding: 12px 12px 12px 8px;
+            gap: 8px;
+        }
+    }
+
+    &__polishStar {
+        display: inline-flex;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        color: var(--ax-color-brand, #0066FF);
+        line-height: 0;
+
+        img,
+        .LongxiaoduLedgerRhs__aiPolishMotion {
+            display: block;
+            width: 20px;
+            height: 20px;
+        }
+    }
+
+    &__polishLoadingText {
+        min-width: 0;
+        flex: 1;
+        margin: 0;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+    }
+
+    &__polishLoadingDots {
+        display: inline-flex;
+        margin-left: 1px;
+        letter-spacing: 0;
+
+        > span {
+            display: inline-block;
+            animation: longxiaodu-polish-dot-wave 1.2s ease-in-out infinite;
+            opacity: 0.28;
+
+            &:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+
+            &:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+        }
+    }
+
+    @keyframes longxiaodu-polish-dot-wave {
+        0%,
+        80%,
+        100% {
+            opacity: 0.28;
+            transform: translateY(0);
+        }
+
+        40% {
+            opacity: 1;
+            transform: translateY(-2px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &__polishLoadingDots > span {
+            animation: none;
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    &__polishCompareCol {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    &__polishCompareLabel {
+        margin: 0;
+        color: var(--ax-color-text-tertiary, rgba(34, 34, 34, 0.45));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+    }
+
+    // 原始填报：最多 3 行预览；润色建议固定高度，超出滚动
+    &__polishCompareText {
+        display: -webkit-box;
+        overflow: hidden;
+        margin: 0;
+        -webkit-box-orient: vertical;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        -webkit-line-clamp: 3;
+        line-height: var(--ax-font-caption-line, 18px);
+        word-break: break-word;
+
+        &--suggest {
+            display: block;
+            max-height: calc(var(--ax-font-caption-line, 18px) * 6);
+            -webkit-box-orient: unset;
+            font-weight: 500;
+            -webkit-line-clamp: unset;
+            overflow-x: hidden;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            @include mixins.ax-scrollbar;
+        }
+    }
+
+    &__polishDisclaimer {
+        flex-shrink: 0;
+        margin: 0;
+        color: var(--ax-color-warning, #FF7305);
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-caption-size, 12px);
+        font-weight: 400;
+        line-height: var(--ax-font-caption-line, 18px);
+    }
+
+    &__polishFooter {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    &__polishCancel,
+    &__polishAdopt {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--ax-radius-md, 8px);
+        cursor: pointer;
+        font-family: var(--ax-font-family, 'PingFang SC', 'Noto Sans SC', sans-serif);
+        font-size: var(--ax-font-size-sm, 14px);
+        font-weight: 400;
+        line-height: 22px;
+    }
+
+    &__polishCancel {
+        padding: 5px 18px;
+        border: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        background: transparent;
+        color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+
+        &:hover {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+    }
+
+    &__polishAdopt {
+        padding: 5px 20px;
+        border: 0;
+        background: var(--ax-color-brand, #0066FF);
+        color: var(--ax-color-white, #fff);
+
+        &:hover:not(:disabled) {
+            filter: brightness(1.05);
+        }
+
+        &:disabled,
+        &--disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+    }
+}
+
+// 保证 RHS 外层 flex 链可收缩，内容区才能纵向滚动
+.sidebar--right__content:has(> .LongxiaoduLedgerRhs),
+.sidebar-right-container:has(.LongxiaoduLedgerRhs) {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.sidebar--right__content:has(> .LongxiaoduLedgerRhs) > .LongxiaoduLedgerRhs {
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+// Figma 5466:10076 — 台账折叠面板外框：保留左侧细分割线，去掉 elevation 投影与底边线；
+// 右上/右下圆角与聊天区左上圆角形成整卡四角一致（通栏输入时底边圆角由输入框承担）
+#sidebar-right.sidebar--right--push-chat:has(.LongxiaoduLedgerRhs),
+#sidebar-right.sidebar--right--cover-expanded:has(.LongxiaoduLedgerRhs) {
+    overflow: hidden;
+    border-bottom: none;
+    border-bottom-right-radius: var(--ax-radius-lg, 12px);
+    border-top-right-radius: var(--ax-radius-lg, 12px);
+    box-shadow: none;
+}
+
+// 台账打开：聊天区只保留左侧圆角，右侧贴合台账；整卡外轮廓四角完整
+body:has(#sidebar-right.sidebar--right--push-chat .LongxiaoduLedgerRhs),
+body:has(#sidebar-right.sidebar--right--cover-expanded .LongxiaoduLedgerRhs) {
+    #channel_view.channel-view {
+        border-bottom-right-radius: 0;
+        border-top-right-radius: 0;
+    }
+
+    #channel_view .channel-header {
+        border-top-right-radius: 0;
+    }
+}
+
+body.ledger-composer-fullbleed.ledger-composer-fullbleed--ready {
+    #sidebar-right.sidebar--right--push-chat:has(.LongxiaoduLedgerRhs),
+    #sidebar-right.sidebar--right--cover-expanded:has(.LongxiaoduLedgerRhs) {
+        border-bottom-right-radius: 0;
+    }
+
+    // 通栏输入在下方：聊天区仍保留左下圆角，避免输入框圆角外露出直角白底
+    #channel_view.channel-view {
+        border-bottom-left-radius: var(--ax-radius-lg, 12px);
+    }
+}
+
+@media screen and (min-width: 769px) {
+    #sidebar-right.sidebar--right--push-chat:has(.LongxiaoduLedgerRhs),
+    #sidebar-right.sidebar--right--cover-expanded:has(.LongxiaoduLedgerRhs) {
+        box-shadow: none;
+    }
+}
+
+@container ledger-batch-controls (max-width: 360px) {
+    .LongxiaoduLedgerRhs__batchRow {
+        grid-template-columns: auto minmax(0, 1fr);
+
+        .LongxiaoduLedgerRhs__exportBtnWrap,
+        > .LongxiaoduLedgerRhs__exportBtn {
+            grid-column: 2;
+            grid-row: 2;
+        }
+    }
+
+    .LongxiaoduLedgerRhs__batchSelectWrap {
+        min-width: 0;
+    }
+}

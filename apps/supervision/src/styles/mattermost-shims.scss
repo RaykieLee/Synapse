@@ -1,0 +1,126 @@
+// `@mattermost/*` 替身组件的样式。
+// 原组件样式来自 compass design 的全局 CSS，这里只补业务实际用到的部分，
+// 全部复用项目已有的 `--ax-*` token，不引入新的颜色值。
+
+.a11y__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: var(--ax-radius-sm, 4px);
+    background: transparent;
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-family: inherit;
+    font-size: var(--ax-font-body-size, 14px);
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        background var(--ax-duration-fast, 120ms) var(--ax-ease-standard, ease),
+        color var(--ax-duration-fast, 120ms) var(--ax-ease-standard, ease);
+
+    &:hover:not(:disabled) {
+        background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ax-color-brand, #0066ff);
+        outline-offset: 1px;
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &--primary {
+        background: var(--ax-color-brand, #0066ff);
+        color: var(--ax-color-white, #fff);
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-brand, #0066ff);
+            filter: brightness(0.95);
+        }
+    }
+
+    &--secondary {
+        border-color: var(--ax-color-border, rgba(34, 34, 34, 0.1));
+        background: var(--ax-color-white, #fff);
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-bg-muted, rgba(34, 34, 34, 0.02));
+        }
+    }
+
+    &--tertiary {
+        color: var(--ax-color-text-secondary, rgba(34, 34, 34, 0.65));
+
+        &:hover:not(:disabled) {
+            color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+        }
+    }
+
+    &--destructive {
+        border-color: var(--ax-color-error, #d9534f);
+        color: var(--ax-color-error, #d9534f);
+
+        &:hover:not(:disabled) {
+            background: var(--ax-color-error, #d9534f);
+            color: var(--ax-color-white, #fff);
+        }
+    }
+
+    &--xs {
+        min-height: 24px;
+        padding: 3px 8px;
+        font-size: var(--ax-font-caption-size, 12px);
+    }
+
+    &--sm {
+        min-height: 28px;
+        padding: 4px 10px;
+        font-size: var(--ax-font-caption-size, 12px);
+    }
+
+    &--md {
+        min-height: 32px;
+        padding: 6px 14px;
+    }
+}
+
+.GenericModal__backdrop {
+    position: fixed;
+    z-index: 1050;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.GenericModal {
+    display: flex;
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100vh - 48px);
+    flex-direction: column;
+    border-radius: var(--ax-radius-lg, 12px);
+    background: var(--ax-color-white, #fff);
+    box-shadow: var(--ax-shadow-md, 0 8px 32px rgba(0, 0, 0, 0.16));
+    color: var(--ax-color-text-primary, rgba(34, 34, 34, 0.88));
+    font-family: var(--ax-font-family, 'Noto Sans SC', sans-serif);
+}
+
+.GenericModal__header {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--ax-color-border, rgba(34, 34, 34, 0.1));
+    font-size: var(--ax-font-title-size, 16px);
+    font-weight: var(--ax-font-title-weight, 500);
+}
+
+.GenericModal__body {
+    overflow: auto;
+    padding: 20px;
+}
