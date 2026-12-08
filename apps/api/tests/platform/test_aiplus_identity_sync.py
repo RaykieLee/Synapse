@@ -217,3 +217,42 @@ def test_sync_is_idempotent(db: Session) -> None:
         assert first.linked == 1
         assert second.already_linked == 1
         assert second.linked == 0
+
+
+def test_sync_picks_exact_username_when_query_returns_prefix_matches(
+    db: Session,
+) -> None:
+    """AI+ 的 username 查询是模糊匹配，会带出 zhangchengkai 这类前缀命中。"""
+    assert db is not None
+    with identity_session() as session:
+        oa = oa_connection(session)
+        seed_oa_binding(session, oa, "chengkai", "chengkai@example.com")
+        ensure_aiplus_connection(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            base_url="http://aiplus.test",
+            agent_id="tester",
+            agent_secret="secret-value",
+            aiplus_tenant_id=1,
+        )
+        client = FakeAiplusClient(
+            {
+                "chengkai": aiplus_user("chengkai", "chengkai@example.com"),
+                "zhangchengkai": aiplus_user(
+                    "zhangchengkai", "zhangchengkai@example.com"
+                ),
+            }
+        )
+        client.query = lambda **kw: [  # type: ignore[method-assign]
+            client.users["chengkai"],
+            client.users["zhangchengkai"],
+        ]
+        report = sync_aiplus_identities(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            aiplus_client=client,
+            source_connection_code=oa.code,
+            commit=False,
+        )
+        assert report.linked == 1
+        assert report.not_found == 0

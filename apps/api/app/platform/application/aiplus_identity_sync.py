@@ -167,7 +167,9 @@ def sync_aiplus_identities(
         matched = None
         try:
             if username:
-                matched = _unique(aiplus_client.query(username=username))
+                matched = _match_username(
+                    aiplus_client.query(username=username), username
+                )
             if matched is None and email:
                 matched = _match_email(aiplus_client.search(email), email)
         except Exception as exc:  # noqa: BLE001 - 单用户失败不阻断整批
@@ -225,9 +227,12 @@ def sync_aiplus_identities(
     return report
 
 
-def _unique(rows) -> object | None:
-    if len(rows) == 1:
-        return rows[0]
+def _match_username(rows, username: str) -> object | None:
+    """AI+ 的 username 查询是前缀/模糊匹配，需再按 username 精确筛一次。"""
+    normalized = username.strip().lower()
+    for row in rows:
+        if (row.username or "").strip().lower() == normalized:
+            return row
     return None
 
 
