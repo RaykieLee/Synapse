@@ -26,21 +26,24 @@ export function ManifestMismatchBanner({
   return (
     <div
       role={isCritical ? 'alert' : 'status'}
-      className={`border-b px-4 py-2.5 text-sm ${
+      className={`border-b px-4 py-2 text-sm ${
         isCritical
-          ? 'border-destructive/30 bg-destructive/10 text-destructive'
-          : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+          ? 'border-destructive/25 bg-destructive/10 text-destructive'
+          : 'border-border bg-muted/60 text-foreground'
       }`}
     >
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex min-w-0 items-start gap-2'>
+      <div className='mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+        <div className='flex min-w-0 flex-1 basis-64 items-center gap-2.5'>
           {isCritical ? (
             <AlertTriangle
-              className='mt-0.5 size-4 shrink-0'
+              className='size-4 shrink-0'
               aria-hidden='true'
             />
           ) : (
-            <Info className='mt-0.5 size-4 shrink-0' aria-hidden='true' />
+            <Info
+              className='size-4 shrink-0 text-muted-foreground'
+              aria-hidden='true'
+            />
           )}
           <div className='min-w-0'>
             <p className='font-medium'>
@@ -48,7 +51,7 @@ export function ManifestMismatchBanner({
                 ? t('manifest.criticalTitle')
                 : t('manifest.driftTitle')}
             </p>
-            <p className='text-xs opacity-90'>
+            <p className='truncate text-xs text-muted-foreground'>
               {isCritical
                 ? t('manifest.criticalDesc')
                 : t('manifest.driftDesc')}
@@ -56,30 +59,30 @@ export function ManifestMismatchBanner({
           </div>
         </div>
 
-        <div className='flex items-center gap-1.5'>
+        <div className='flex shrink-0 items-center gap-1 max-sm:ms-auto'>
           <Button
             type='button'
             size='sm'
             variant='ghost'
-            className='h-8 px-2 text-xs'
+            className='h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground'
             aria-expanded={showDetails}
             onClick={() => setShowDetails((prev) => !prev)}
           >
             {t('common.details')}
             {showDetails ? (
-              <ChevronUp className='ms-1 size-3.5' aria-hidden='true' />
+              <ChevronUp className='size-3.5' aria-hidden='true' />
             ) : (
-              <ChevronDown className='ms-1 size-3.5' aria-hidden='true' />
+              <ChevronDown className='size-3.5' aria-hidden='true' />
             )}
           </Button>
           <Button
             type='button'
             size='sm'
-            variant={isCritical ? 'destructive' : 'outline'}
-            className='h-8'
+            variant={isCritical ? 'destructive' : 'default'}
+            className='h-7 gap-1.5 px-2.5 text-xs'
             onClick={() => window.location.reload()}
           >
-            <RefreshCw className='me-1.5 size-3.5' aria-hidden='true' />
+            <RefreshCw className='size-3.5' aria-hidden='true' />
             {t('common.reloadApp')}
           </Button>
           {!isCritical && (
@@ -87,34 +90,36 @@ export function ManifestMismatchBanner({
               type='button'
               size='icon'
               variant='ghost'
-              className='h-8 w-8'
+              className='size-7 text-muted-foreground hover:text-foreground'
               aria-label={t('common.dismiss')}
               onClick={() => setDismissedDigest(report.runtimeDigest)}
             >
-              <X className='size-4' aria-hidden='true' />
+              <X className='size-3.5' aria-hidden='true' />
             </Button>
           )}
         </div>
       </div>
 
       {showDetails && (
-        <div className='mt-2 rounded-md border bg-background/80 p-2.5 font-mono text-xs text-foreground'>
-          <ul className='list-disc space-y-0.5 ps-4'>
-            {report.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-          <div className='mt-2 grid gap-1 text-[11px] text-muted-foreground sm:grid-cols-2'>
-            <span>
-              Client: edition={report.compiledEdition}, contract=v
-              {report.compiledContractVersion}, rev=
-              {report.compiledRevision.slice(0, 8)}
-            </span>
-            <span>
-              Server: edition={report.runtimeEdition}, contract=v
-              {report.runtimeContractVersion}, rev=
-              {report.runtimeRevision.slice(0, 8)}
-            </span>
+        <div className='mx-auto mt-2 w-full max-w-7xl'>
+          <div className='rounded-md border bg-background/80 p-3 font-mono text-xs text-foreground'>
+            <ul className='list-disc space-y-0.5 ps-4'>
+              {report.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+            <div className='mt-2 grid gap-1 text-[11px] text-muted-foreground sm:grid-cols-2'>
+              <span>
+                Client: edition={report.compiledEdition}, contract=v
+                {report.compiledContractVersion}, rev=
+                {report.compiledRevision.slice(0, 8)}
+              </span>
+              <span>
+                Server: edition={report.runtimeEdition}, contract=v
+                {report.runtimeContractVersion}, rev=
+                {report.runtimeRevision.slice(0, 8)}
+              </span>
+            </div>
           </div>
         </div>
       )}
