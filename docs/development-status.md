@@ -2,7 +2,7 @@
 
 ## 2026-12-08 空间成员组织树批量添加
 
-空间所有者和管理员可在「添加空间成员」中按组织、公司、部门及人员勾选并批量分配空间角色。已通过 653 人接口测试及 `app_runtime` 浏览器验收。[验收记录](verification/workspace-member-organization.md)
+空间所有者和管理员可在「添加空间成员」中按组织、公司、部门及人员勾选并批量分配空间角色。已通过 653 人接口测试及 `app_runtime` 浏览器验收。`2e5b18d4` 已发布到 `172.16.198.71`，线上验证零候选时仍能展开组织树和切换单人搜索。[验收记录](verification/workspace-member-organization.md)
 
 ## 2026-12-08 AgentScope 页面集成
 
