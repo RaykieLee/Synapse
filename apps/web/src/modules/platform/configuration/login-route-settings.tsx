@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getOidcLoginConnections } from '@/modules/platform/api/auth'
 import {
@@ -41,7 +41,10 @@ export function LoginRouteSettings() {
   const actorId = useAuthStore((state) => state.user?.id)
   const tenantId = useAuthStore((state) => state.tenantId)
   const canUpdate = useHasPermission('system:setting:update')
-  const [draft, setDraft] = useState<LoginRoutePreferences | null>(null)
+  const [draft, setDraft] = useState<{
+    settingValue: string
+    preferences: LoginRoutePreferences
+  } | null>(null)
 
   const settingsKey = synapseQueryKey(
     actorId,
@@ -72,20 +75,29 @@ export function LoginRouteSettings() {
   const setting = settingsQuery.data?.items.find(
     (item) => item.key === LOGIN_ROUTE_SETTING_KEY
   )
-  const savedPreferences = useMemo(
-    () => readLoginRoutePreferences(setting ? [setting] : undefined),
-    [setting]
+  const savedPreferences = readLoginRoutePreferences(
+    setting ? [setting] : undefined,
   )
+  const settingValue = setting?.value ?? ''
+  const currentDraft =
+    draft && draft.settingValue === settingValue ? draft.preferences : null
+  const preferences = currentDraft ?? savedPreferences
+  const updateDraft = (patch: Partial<LoginRoutePreferences>) => {
+    if (!setting) return
+    setDraft({
+      settingValue,
+      preferences: { ...preferences, ...patch },
+    })
+  }
 
-  useEffect(() => {
-    if (setting) setDraft(savedPreferences)
-  }, [savedPreferences, setting])
-
-  const preferences = draft ?? savedPreferences
   const mutation = useMutation({
     mutationFn: () => {
-      if (!setting || !draft) throw new Error('LOGIN_ROUTE_SETTING_UNAVAILABLE')
-      return updateSetting(setting.key, { value: JSON.stringify(draft) })
+      if (!setting || !currentDraft) {
+        throw new Error('LOGIN_ROUTE_SETTING_UNAVAILABLE')
+      }
+      return updateSetting(setting.key, {
+        value: JSON.stringify(currentDraft),
+      })
     },
     onSuccess: async () => {
       await Promise.all([
@@ -94,6 +106,7 @@ export function LoginRouteSettings() {
           queryKey: ['synapse', 'public', 'login-route-settings'],
         }),
       ])
+      setDraft(null)
       toast.success(t('configuration.loginRoute.saveSuccess'))
     },
   })
@@ -101,22 +114,19 @@ export function LoginRouteSettings() {
   const workspaces = (workspacesQuery.data?.items ?? []).filter(
     (workspace) => workspace.status === 'active'
   )
-  const canConfigureLogin = canUpdate && Boolean(actorId && tenantId)
+  const canConfigureLogin =
+    canUpdate && Boolean(actorId && tenantId) && !mutation.isPending
   const selectedWorkspace = supervisionPathSelection(
     preferences.post_login_path
   )
 
   const setDefaultConnection = (code: string) =>
-    setDraft((previous) => ({
-      ...(previous ?? savedPreferences),
+    updateDraft({
       oidc_connection_code: code === AUTOMATIC_OIDC_SELECTION ? '' : code,
-    }))
+    })
 
   const setDefaultPage = (path: string) =>
-    setDraft((previous) => ({
-      ...(previous ?? savedPreferences),
-      post_login_path: path,
-    }))
+    updateDraft({ post_login_path: path })
 
   if (settingsQuery.isPending || workspacesQuery.isPending) {
     return (
@@ -269,10 +279,7 @@ export function LoginRouteSettings() {
               id='auto-oidc-redirect'
               checked={preferences.auto_redirect_oidc}
               onCheckedChange={(checked) =>
-                setDraft((previous) => ({
-                  ...(previous ?? savedPreferences),
-                  auto_redirect_oidc: checked,
-                }))
+                updateDraft({ auto_redirect_oidc: checked })
               }
               disabled={!canConfigureLogin}
             />
@@ -296,7 +303,7 @@ export function LoginRouteSettings() {
               onClick={() => mutation.mutate()}
               disabled={
                 !canConfigureLogin ||
-                !draft ||
+                !currentDraft ||
                 mutation.isPending ||
                 connectionsQuery.isError ||
                 Boolean(

@@ -108,7 +108,6 @@ export function LoginPage({
     publicSettingsQuery.data
   )
   const publicSettingsRef = useRef(publicSettingsQuery.data)
-  publicSettingsRef.current = publicSettingsQuery.data
 
   const [email, setEmail] = useState(() => getRememberedEmail())
   const [rememberEmail, setRememberEmail] = useState(() =>
@@ -159,7 +158,7 @@ export function LoginPage({
   const isExchangingOidc = Boolean(enterpriseTicket) && !formError
 
   const beginOidcLogin = useCallback(
-    (connection: OidcLoginConnection) => {
+    (connection: OidcLoginConnection): boolean => {
       const returnPath = resolvePostLoginPath(
         redirect,
         publicSettingsQuery.data
@@ -171,18 +170,19 @@ export function LoginPage({
           window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
         }
       } catch {
-        setFormError(t('identity.login.errorFallback'))
-        return
+        return false
       }
 
       const startUrl = new URL(connection.login_url, window.location.origin)
       if (returnPath) startUrl.searchParams.set('return_path', returnPath)
       window.location.assign(startUrl.toString())
+      return true
     },
-    [publicSettingsQuery.data, redirect, t]
+    [publicSettingsQuery.data, redirect]
   )
 
   useEffect(() => {
+    publicSettingsRef.current = publicSettingsQuery.data
     if (publicSettingsQuery.data) {
       cacheLoginRoutePreferences(publicSettingsQuery.data)
     }
@@ -212,8 +212,7 @@ export function LoginPage({
         : undefined
     if (!connection) return
 
-    autoRedirectedRef.current = true
-    beginOidcLogin(connection)
+    autoRedirectedRef.current = beginOidcLogin(connection)
   }, [
     autoRedirectCancelled,
     beginOidcLogin,
@@ -874,7 +873,11 @@ export function LoginPage({
                         variant='outline'
                         className='login-secondary-button'
                         disabled={submitting || isExchangingOidc}
-                        onClick={() => beginOidcLogin(connection)}
+                        onClick={() => {
+                          if (!beginOidcLogin(connection)) {
+                            setFormError(t('identity.login.errorFallback'))
+                          }
+                        }}
                       >
                         <Building2 aria-hidden='true' />
                         <span>
