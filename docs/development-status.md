@@ -1,5 +1,9 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-08 智能体工作台
+
+`feat/fast-vben-on-synapse-ui` 的 `e841c91f` 已发布到 `172.16.198.71`。工作空间侧栏可配置并运行 `TeamPipeline`、`GoalPipeline` 和 SOP，由独立 `agent-worker` 调用模型网关。三条流程通过本地和线上模拟模型全链路验收。真实供应商联调需配置支持工具调用的模型路由。详见 [集成设计](architecture/agentscope-workbench.md) 和 [验收记录](verification/agentscope-workbench.md)。
+
 ## 2026-12-08 最新分支部署（主线程完成）
 
 按用户要求将 `feat/fast-vben-on-synapse-ui` 最新提交 `f4c5fbc` 部署到既有环境 `172.16.198.71`，复用原 PostgreSQL、Redis 与运行账号，未新建中间件实例。发布标签 `latest-20261208-f4c5fbc`，六个服务镜像与 revision 一致且健康；manifest、Web 入口资源、管理员接口、OIDC 302 跳转、目录全量同步（977 applied / 0 failed）与独立网关冒烟均通过，新增审计日志两页在浏览器中实际渲染成功。详细证据见 `verification/deployment-2026-12-08-f4c5fbc.md`。
