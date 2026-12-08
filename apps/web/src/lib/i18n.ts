@@ -813,8 +813,30 @@ export const MESSAGES: Record<string, TranslationPair> = {
   // Add Member Dialog & Combobox
   'workspaces.addMember.title': ['添加空间成员', 'Add workspace member'],
   'workspaces.addMember.desc': [
-    '搜索当前组织下的活跃成员并为其分配协作空间角色。',
-    'Search active members of your current organization and assign a workspace role.',
+    '选择组织成员并分配空间角色。',
+    'Select organization members and assign a workspace role.',
+  ],
+  'workspaces.addMember.organization': ['按组织选择', 'Browse organization'],
+  'workspaces.addMember.searchPerson': ['搜索单个成员', 'Search for a person'],
+  'workspaces.addMember.organizationRoot': ['整个组织 · {name}', 'Entire organization · {name}'],
+  'workspaces.addMember.organizationHint': [
+    '勾选部门时会选中下级部门的可添加人员。展开可单独勾选人员。',
+    'Selecting a department includes eligible people in its subdepartments. Expand it to select individuals.',
+  ],
+  'workspaces.addMember.unassigned': ['未分配部门', 'No department'],
+  'workspaces.addMember.branchCount': ['{count} 人', '{count} people'],
+  'workspaces.addMember.selectedCount': ['已选择 {count} 人', '{count} people selected'],
+  'workspaces.addMember.clearSelection': ['清空选择', 'Clear selection'],
+  'workspaces.addMember.expandBranch': ['展开 {name}', 'Expand {name}'],
+  'workspaces.addMember.collapseBranch': ['收起 {name}', 'Collapse {name}'],
+  'workspaces.addMember.loadingOrganization': ['正在加载组织机构', 'Loading organization'],
+  'workspaces.addMember.organizationEmpty': ['当前组织暂无可批量添加的成员。', 'There are no eligible people to add in this organization.'],
+  'workspaces.addMember.organizationError': ['加载组织机构失败。', 'Could not load the organization.'],
+  'workspaces.addMember.batchSubmit': ['添加 {count} 人', 'Add {count} people'],
+  'workspaces.addMember.batchSuccess': ['已添加 {added} 人。', 'Added {added} people.'],
+  'workspaces.addMember.batchSkipped': [
+    '已添加 {added} 人，跳过 {skipped} 人（已在空间或当前不可添加）。',
+    'Added {added} people and skipped {skipped} people who already belong to the workspace or are no longer eligible.',
   ],
   'workspaces.addMember.userLabel': [
     '选择组织成员',

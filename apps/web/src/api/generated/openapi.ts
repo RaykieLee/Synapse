@@ -1898,6 +1898,16 @@ export type WorkspaceCreate = {
   settings_json?: Record<string, unknown>
 }
 
+export type WorkspaceMemberBatchAdd = {
+  user_ids: string[]
+  role: "admin" | "member" | "viewer"
+}
+
+export type WorkspaceMemberBatchResult = {
+  added: number
+  skipped: number
+}
+
 export type WorkspaceMemberCandidatePublic = {
   user_id: string
   email: string
@@ -1912,6 +1922,12 @@ export type WorkspaceMemberCandidatesPublic = {
   total: number
   page: number
   page_size: number
+}
+
+export type WorkspaceMemberOrganization = {
+  name: string
+  departments: WorkspaceOrganizationDepartment[]
+  members: WorkspaceOrganizationMember[]
 }
 
 export type WorkspaceMemberPublic = {
@@ -1941,6 +1957,19 @@ export type WorkspaceMembersPublic = {
 }
 
 export type WorkspaceMembershipStatus = "active" | "suspended" | "removed"
+
+export type WorkspaceOrganizationDepartment = {
+  id: string
+  parent_id: string | null
+  name: string
+}
+
+export type WorkspaceOrganizationMember = {
+  user_id: string
+  email: string
+  full_name: string | null
+  department_ids: string[]
+}
 
 export type WorkspacePublic = {
   slug: string
@@ -3181,6 +3210,12 @@ export interface ApiPaths {
       response: WorkspaceMemberCandidatesPublic
     }
   }
+  "/api/v1/workspaces/{workspace_id}/member-organization": {
+    get: {
+      request: never
+      response: WorkspaceMemberOrganization
+    }
+  }
   "/api/v1/workspaces/{workspace_id}/members": {
     get: {
       request: never
@@ -3195,6 +3230,12 @@ export interface ApiPaths {
     delete: {
       request: never
       response: void
+    }
+  }
+  "/api/v1/workspaces/{workspace_id}/members/batch": {
+    post: {
+      request: WorkspaceMemberBatchAdd
+      response: WorkspaceMemberBatchResult
     }
   }
   "/api/v1/workspaces/{workspace_id}/transfer-ownership": {

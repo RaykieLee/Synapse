@@ -1,6 +1,9 @@
 import type {
   WorkspaceCreate,
+  WorkspaceMemberBatchAdd,
+  WorkspaceMemberBatchResult,
   WorkspaceMemberCandidatesPublic,
+  WorkspaceMemberOrganization,
   WorkspaceMemberPublic,
   WorkspaceMembershipStatus,
   WorkspaceMembersPublic,
@@ -127,6 +130,26 @@ export function upsertWorkspaceMember(
       workspaceId,
       body,
     },
+  )
+}
+
+export function getWorkspaceMemberOrganization(
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceMemberOrganization> {
+  return apiRequest<WorkspaceMemberOrganization>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/member-organization`,
+    { workspaceId, signal },
+  )
+}
+
+export function batchAddWorkspaceMembers(
+  workspaceId: string,
+  body: WorkspaceMemberBatchAdd,
+): Promise<WorkspaceMemberBatchResult> {
+  return apiRequest<WorkspaceMemberBatchResult>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/members/batch`,
+    { workspaceId, method: 'POST', body },
   )
 }
 

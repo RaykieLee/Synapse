@@ -14,13 +14,20 @@ from app.api.deps import (
 from app.core.clock import get_datetime_utc
 from app.core.tenancy import get_active_tenant_membership
 from app.modules.access import evaluate_module_access
+from app.platform.application.workspace_member_organization import (
+    add_organization_members,
+    read_organization,
+)
 from app.platform.core.identity_models import User
 from app.platform.core.tenancy_models import TenantMembership
 from app.platform.core.workspace_models import (
     Workspace,
     WorkspaceCreate,
+    WorkspaceMemberBatchAdd,
+    WorkspaceMemberBatchResult,
     WorkspaceMemberCandidatePublic,
     WorkspaceMemberCandidatesPublic,
+    WorkspaceMemberOrganization,
     WorkspaceMemberPublic,
     WorkspaceMembership,
     WorkspaceMembershipStatus,
@@ -71,13 +78,15 @@ def _get_workspace_and_membership(
     workspace_id: uuid.UUID,
     user_id: uuid.UUID,
     required_roles: set[WorkspaceRole] | None = None,
+    lock_workspace: bool = False,
 ) -> tuple[Workspace, WorkspaceMembership]:
-    workspace = session.exec(
-        select(Workspace).where(
-            Workspace.id == workspace_id,
-            Workspace.tenant_id == tenant_id,
-        )
-    ).first()
+    statement = select(Workspace).where(
+        Workspace.id == workspace_id,
+        Workspace.tenant_id == tenant_id,
+    )
+    if lock_workspace:
+        statement = statement.with_for_update()
+    workspace = session.exec(statement).first()
     if workspace is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
@@ -600,6 +609,60 @@ def list_workspace_member_candidates(
     )
 
 
+@router.get(
+    "/{workspace_id}/member-organization", response_model=WorkspaceMemberOrganization
+)
+def read_workspace_member_organization(
+    *,
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+    workspace_id: uuid.UUID,
+    x_workspace_id: OptionalWorkspaceHeader = None,
+) -> WorkspaceMemberOrganization:
+    _ensure_header_matches_path(
+        x_workspace_id=x_workspace_id, workspace_id=workspace_id
+    )
+    workspace, _ = _get_workspace_and_membership(
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        required_roles={WorkspaceRole.OWNER, WorkspaceRole.ADMIN},
+    )
+    if workspace.status != WorkspaceStatus.ACTIVE:
+        raise HTTPException(status_code=409, detail="Workspace is archived")
+    return read_organization(session, workspace)
+
+
+@router.post("/{workspace_id}/members/batch", response_model=WorkspaceMemberBatchResult)
+def batch_add_workspace_members(
+    *,
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+    workspace_id: uuid.UUID,
+    body: WorkspaceMemberBatchAdd,
+    x_workspace_id: OptionalWorkspaceHeader = None,
+) -> WorkspaceMemberBatchResult:
+    _ensure_header_matches_path(
+        x_workspace_id=x_workspace_id, workspace_id=workspace_id
+    )
+    workspace, _ = _get_workspace_and_membership(
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        required_roles={WorkspaceRole.OWNER, WorkspaceRole.ADMIN},
+        lock_workspace=True,
+    )
+    if workspace.status != WorkspaceStatus.ACTIVE:
+        raise HTTPException(status_code=409, detail="Workspace is archived")
+    result = add_organization_members(session, workspace, body)
+    session.commit()
+    return result
+
+
 @router.put("/{workspace_id}/members/{user_id}", response_model=WorkspaceMemberPublic)
 def upsert_workspace_member(
     *,
@@ -620,6 +683,7 @@ def upsert_workspace_member(
         workspace_id=workspace_id,
         user_id=current_user.id,
         required_roles={WorkspaceRole.OWNER, WorkspaceRole.ADMIN},
+        lock_workspace=True,
     )
     if workspace.status != WorkspaceStatus.ACTIVE:
         raise HTTPException(status_code=409, detail="Workspace is archived")
@@ -727,6 +791,7 @@ def remove_workspace_member(
         workspace_id=workspace_id,
         user_id=current_user.id,
         required_roles={WorkspaceRole.OWNER, WorkspaceRole.ADMIN},
+        lock_workspace=True,
     )
     if workspace.status != WorkspaceStatus.ACTIVE:
         raise HTTPException(status_code=409, detail="Workspace is archived")
@@ -792,6 +857,7 @@ def transfer_workspace_ownership(
         workspace_id=workspace_id,
         user_id=current_user.id,
         required_roles={WorkspaceRole.OWNER},
+        lock_workspace=True,
     )
     if workspace.status != WorkspaceStatus.ACTIVE:
         raise HTTPException(status_code=409, detail="Workspace is archived")

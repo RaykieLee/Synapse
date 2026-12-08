@@ -2,9 +2,9 @@ import re
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import (
     JSON,
     Column,
@@ -233,6 +233,37 @@ class WorkspaceMemberCandidatesPublic(SQLModel):
     total: int
     page: int
     page_size: int
+
+
+class WorkspaceOrganizationDepartment(BaseModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    name: str
+
+
+class WorkspaceOrganizationMember(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    full_name: str | None
+    department_ids: list[uuid.UUID]
+
+
+class WorkspaceMemberOrganization(BaseModel):
+    name: str
+    departments: list[WorkspaceOrganizationDepartment]
+    members: list[WorkspaceOrganizationMember]
+
+
+class WorkspaceMemberBatchAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_ids: set[uuid.UUID] = Field(min_length=1)
+    role: Literal["admin", "member", "viewer"]
+
+
+class WorkspaceMemberBatchResult(BaseModel):
+    added: int
+    skipped: int
 
 
 class WorkspaceTransferOwnershipRequest(SQLModel):

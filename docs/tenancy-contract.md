@@ -38,6 +38,8 @@
 - **认证与租户切换**：采用 OAuth2 Bearer JWT（`Authorization: Bearer <token>`），JWT 载荷包含 `sub`、`jti`、`tenant_id` 并与 `UserSession` 绑定。调用 `POST /api/v1/tenants/switch` 签发新租户会话并使旧会话按策略失效。
 - **Workspace 上下文传递**：
   - 空间管理端点：`/api/v1/workspaces`、`POST /api/v1/workspaces`、`GET/PATCH /api/v1/workspaces/{workspace_id}`、`GET/PUT/DELETE /api/v1/workspaces/{workspace_id}/members/{user_id}`、`POST /api/v1/workspaces/{workspace_id}/transfer-ownership`。
+  - 空间所有者和管理员可通过 `GET /workspaces/{workspace_id}/member-organization` 读取当前租户的选人目录。部门包含本地及已同步的任职关系。树上勾选部门会选中该部门及下级部门的可添加成员。租户根节点同时包含未分配部门的成员。
+  - `POST /workspaces/{workspace_id}/members/batch` 接收所选人员的 `user_ids` 和统一的 `role`。服务端去重并按当前资格添加尚未加入或已移除的活跃租户成员，返回 `added`、`skipped`。批量可分配 `admin`、`member`、`viewer`。活跃成员、暂停成员和已移除的所有者通过单人成员流程管理。
   - 空间业务端点（如 `/api/v1/items/*`）：必须携带请求头 `X-Workspace-ID: <workspace_uuid>`。若缺失返回 `400 WORKSPACE_CONTEXT_REQUIRED`；若 URL 同时包含 `workspace_id` 且与 Header 不一致返回 `400 CONTEXT_MISMATCH`；若空间不存在或不属于当前租户返回 `404 WORKSPACE_NOT_FOUND`；若空间已归档禁止写入返回 `409 WORKSPACE_INACTIVE`；若非空间 active 成员或租户成员已失效返回 `403 WORKSPACE_MEMBERSHIP_REQUIRED` / `403 MEMBERSHIP_INACTIVE`。
 - **统一错误响应**：沿用 Fast-Vben-Admin 契约：
 

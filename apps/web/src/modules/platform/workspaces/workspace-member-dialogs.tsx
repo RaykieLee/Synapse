@@ -1,17 +1,26 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  batchAddWorkspaceMembers,
+  getWorkspaceMemberOrganization,
+  listWorkspaceMemberCandidates,
+  listWorkspaceMembers,
+  transferWorkspaceOwnership,
+  upsertWorkspaceMember,
+} from '@/modules/platform/api/workspaces'
 import { AlertCircle, AlertTriangle, Crown, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
+  WorkspaceMemberBatchAdd,
   WorkspaceMemberCandidatePublic,
   WorkspaceMemberPublic,
   WorkspacePublic,
   WorkspaceRole,
 } from '@/api/generated'
-import { useI18n } from '@/lib/i18n'
-import { synapseQueryKey } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
+import { useI18n } from '@/lib/i18n'
+import { synapseQueryKey } from '@/lib/query-keys'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -31,12 +40,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  listWorkspaceMemberCandidates,
-  listWorkspaceMembers,
-  transferWorkspaceOwnership,
-  upsertWorkspaceMember,
-} from '@/modules/platform/api/workspaces'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { MemberOrganizationPicker } from './member-organization-picker'
 import {
   MemberPickerCombobox,
   type MemberPickerOption,
@@ -46,6 +52,7 @@ import {
   getWorkspaceErrorMessage,
   invalidateWorkspaceMutationCaches,
   workspaceDetailKey,
+  workspaceMemberCandidatesPrefix,
 } from './workspace-helpers'
 
 export interface AddWorkspaceMemberDialogProps {
@@ -54,9 +61,7 @@ export interface AddWorkspaceMemberDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-export function AddWorkspaceMemberDialog(
-  props: AddWorkspaceMemberDialogProps,
-) {
+export function AddWorkspaceMemberDialog(props: AddWorkspaceMemberDialogProps) {
   if (!props.open) return null
   return <AddWorkspaceMemberDialogInner key={props.workspace.id} {...props} />
 }
@@ -83,7 +88,14 @@ function AddWorkspaceMemberDialogInner({
     useState<WorkspaceMemberCandidatePublic | null>(null)
   const [listboxOpen, setListboxOpen] = useState(false)
   const [role, setRole] = useState<WorkspaceRole>('member')
+  const [mode, setMode] = useState<'organization' | 'person'>('organization')
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const [batchRole, setBatchRole] =
+    useState<WorkspaceMemberBatchAdd['role']>('member')
   const [formError, setFormError] = useState<string | null>(null)
+  const byOrganization = mode === 'organization'
 
   const userLabelId = useId()
   const roleId = useId()
@@ -109,8 +121,36 @@ function AddWorkspaceMemberDialogInner({
         page: 1,
         page_size: 20,
       }),
-    enabled: open && Boolean(actorId),
+    enabled: open && Boolean(actorId) && !byOrganization,
   })
+
+  const organizationQuery = useQuery({
+    queryKey: [
+      ...workspaceMemberCandidatesPrefix(actorId, tenantId, workspace.id),
+      'organization',
+      workspace.id,
+    ],
+    queryFn: ({ signal }) =>
+      getWorkspaceMemberOrganization(workspace.id, signal),
+    enabled: open && Boolean(actorId) && byOrganization,
+    retry: false,
+  })
+  const userIdsToAdd =
+    organizationQuery.data?.members
+      .filter((member) => selectedUserIds.has(member.user_id))
+      .map((member) => member.user_id) ?? []
+
+  const toggleOrganizationMembers = (userIds: string[], checked: boolean) => {
+    setFormError(null)
+    setSelectedUserIds((previous) => {
+      const next = new Set(previous)
+      for (const userId of userIds) {
+        if (checked) next.add(userId)
+        else next.delete(userId)
+      }
+      return next
+    })
+  }
 
   const candidateItems = useMemo(
     () => candidatesQuery.data?.items ?? [],
@@ -154,6 +194,15 @@ function AddWorkspaceMemberDialogInner({
     workspace.my_role !== 'owner' &&
     selectedCandidate?.existing_role === 'owner'
 
+  const invalidateMembers = () =>
+    invalidateWorkspaceMutationCaches(queryClient, {
+      actorId,
+      tenantId,
+      workspaceId: workspace.id,
+      includeMembers: true,
+      includeCandidates: true,
+    })
+
   const upsertMutation = useMutation({
     mutationFn: () => {
       if (!selectedCandidate) throw new Error('Candidate required')
@@ -163,13 +212,7 @@ function AddWorkspaceMemberDialogInner({
       })
     },
     onSuccess: async (member) => {
-      await invalidateWorkspaceMutationCaches(queryClient, {
-        actorId,
-        tenantId,
-        workspaceId: workspace.id,
-        includeMembers: true,
-        includeCandidates: true,
-      })
+      await invalidateMembers()
       const displayName = member.full_name?.trim() || member.email
       const msg = t('workspaces.addMember.successToast', { name: displayName })
       announce(msg)
@@ -182,24 +225,46 @@ function AddWorkspaceMemberDialogInner({
     },
   })
 
+  const batchMutation = useMutation({
+    mutationFn: (body: WorkspaceMemberBatchAdd) =>
+      batchAddWorkspaceMembers(workspace.id, body),
+    onSuccess: async ({ added, skipped }) => {
+      await invalidateMembers()
+      const message = skipped
+        ? t('workspaces.addMember.batchSkipped', { added, skipped })
+        : t('workspaces.addMember.batchSuccess', { added })
+      announce(message)
+      if (skipped) toast.info(message)
+      else toast.success(message)
+      onOpenChange(false)
+    },
+    onError: (error) => setFormError(getWorkspaceErrorMessage(error, t)),
+  })
+  const isSaving = upsertMutation.isPending || batchMutation.isPending
+  const canSubmit = byOrganization
+    ? userIdsToAdd.length > 0 && !organizationQuery.isError
+    : Boolean(selectedCandidate) && !isAdminModifyingOwner
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
-    if (!selectedCandidate || isAdminModifyingOwner) return
+    if (isSaving || !canSubmit) return
     setListboxOpen(false)
     setFormError(null)
-    upsertMutation.mutate()
+    if (byOrganization)
+      batchMutation.mutate({ user_ids: userIdsToAdd, role: batchRole })
+    else upsertMutation.mutate()
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && upsertMutation.isPending) return
+        if (!nextOpen && isSaving) return
         onOpenChange(nextOpen)
       }}
     >
       <DialogContent
-        className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-lg'
+        className='flex max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-xl'
         onEscapeKeyDown={(event) => {
           if (listboxOpen) {
             event.preventDefault()
@@ -207,7 +272,7 @@ function AddWorkspaceMemberDialogInner({
           }
         }}
       >
-        <DialogHeader className='border-b px-6 pt-6 pb-4'>
+        <DialogHeader className='border-b px-4 pt-6 pb-4 sm:px-6'>
           <DialogTitle className='flex items-center gap-2'>
             <UserPlus className='size-5 text-primary' aria-hidden='true' />
             <span>{t('workspaces.addMember.title')}</span>
@@ -220,7 +285,7 @@ function AddWorkspaceMemberDialogInner({
         <form
           id='add-workspace-member-form'
           onSubmit={handleSubmit}
-          className='min-h-[18rem] flex-1 space-y-5 overflow-y-auto px-6 py-4'
+          className='min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6'
         >
           {formError && (
             <Alert variant='destructive' role='alert'>
@@ -229,80 +294,173 @@ function AddWorkspaceMemberDialogInner({
             </Alert>
           )}
 
-          <div className='space-y-1.5'>
-            <Label id={userLabelId}>
-              {t('workspaces.addMember.userLabel')}
-              <span className='ms-0.5 text-destructive' aria-hidden='true'>
-                *
-              </span>
-            </Label>
-            <MemberPickerCombobox
-              open={listboxOpen}
-              onOpenChange={setListboxOpen}
-              labelId={userLabelId}
-              options={pickerOptions}
-              selectedUserId={selectedCandidate?.user_id ?? null}
-              searchValue={searchInput}
-              onSearchChange={setSearchInput}
-              onSelect={(opt) => {
-                setFormError(null)
-                if (!opt) {
-                  setSelectedCandidate(null)
-                  return
+          <Tabs
+            value={mode}
+            onValueChange={(value) => {
+              setMode(value === 'organization' ? 'organization' : 'person')
+              setListboxOpen(false)
+              setFormError(null)
+            }}
+          >
+            <TabsList aria-label={t('workspaces.addMember.userLabel')}>
+              <TabsTrigger value='organization' disabled={isSaving}>
+                {t('workspaces.addMember.organization')}
+              </TabsTrigger>
+              <TabsTrigger value='person' disabled={isSaving}>
+                {t('workspaces.addMember.searchPerson')}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value='organization' className='space-y-2'>
+              <p className='text-sm text-muted-foreground'>
+                {t('workspaces.addMember.organizationHint')}
+              </p>
+              {organizationQuery.isPending && (
+                <div
+                  className='space-y-2 rounded-lg border p-3'
+                  role='status'
+                  aria-label={t('workspaces.addMember.loadingOrganization')}
+                >
+                  <Skeleton className='h-8 w-full' />
+                  <Skeleton className='h-8 w-4/5' />
+                </div>
+              )}
+              {organizationQuery.isError && (
+                <Alert variant='destructive'>
+                  <AlertCircle className='size-4' aria-hidden='true' />
+                  <AlertDescription>
+                    <span>{t('workspaces.addMember.organizationError')}</span>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      disabled={organizationQuery.isFetching}
+                      onClick={() => void organizationQuery.refetch()}
+                    >
+                      {t('common.retry')}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {organizationQuery.isSuccess && (
+                <MemberOrganizationPicker
+                  organization={organizationQuery.data}
+                  selected={selectedUserIds}
+                  disabled={isSaving}
+                  onToggle={toggleOrganizationMembers}
+                />
+              )}
+              <div className='flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm'>
+                <p
+                  aria-live='polite'
+                  className='text-muted-foreground tabular-nums'
+                >
+                  {t('workspaces.addMember.selectedCount', {
+                    count: userIdsToAdd.length,
+                  })}
+                </p>
+                {userIdsToAdd.length > 0 && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='ghost'
+                    disabled={isSaving}
+                    onClick={() =>
+                      toggleOrganizationMembers([...selectedUserIds], false)
+                    }
+                  >
+                    {t('workspaces.addMember.clearSelection')}
+                  </Button>
+                )}
+              </div>
+            </TabsContent>
+            <TabsContent value='person' className='space-y-1.5'>
+              <Label id={userLabelId}>
+                {t('workspaces.addMember.userLabel')}
+                <span className='ms-0.5 text-destructive' aria-hidden='true'>
+                  *
+                </span>
+              </Label>
+              <MemberPickerCombobox
+                open={listboxOpen}
+                onOpenChange={setListboxOpen}
+                labelId={userLabelId}
+                options={pickerOptions}
+                selectedUserId={selectedCandidate?.user_id ?? null}
+                searchValue={searchInput}
+                onSearchChange={setSearchInput}
+                onSelect={(opt) => {
+                  setFormError(null)
+                  if (!opt) {
+                    setSelectedCandidate(null)
+                    return
+                  }
+                  const found =
+                    candidateItems.find(
+                      (item) => item.user_id === opt.userId,
+                    ) ??
+                    (selectedCandidate?.user_id === opt.userId
+                      ? selectedCandidate
+                      : null)
+                  setSelectedCandidate(found)
+                  if (
+                    found?.existing_role &&
+                    assignableRoles.includes(found.existing_role)
+                  ) {
+                    setRole(found.existing_role)
+                  }
+                }}
+                placeholder={t('workspaces.addMember.searchPlaceholder')}
+                emptyText={t('workspaces.addMember.noCandidates')}
+                isLoading={candidatesQuery.isFetching}
+                isError={candidatesQuery.isError}
+                errorText={
+                  candidatesQuery.isError
+                    ? getWorkspaceErrorMessage(candidatesQuery.error, t)
+                    : undefined
                 }
-                const found =
-                  candidateItems.find((item) => item.user_id === opt.userId) ??
-                  (selectedCandidate?.user_id === opt.userId
-                    ? selectedCandidate
-                    : null)
-                setSelectedCandidate(found)
-                if (
-                  found?.existing_role &&
-                  assignableRoles.includes(found.existing_role)
-                ) {
-                  setRole(found.existing_role)
-                }
-              }}
-              placeholder={t('workspaces.addMember.searchPlaceholder')}
-              emptyText={t('workspaces.addMember.noCandidates')}
-              isLoading={candidatesQuery.isFetching}
-              isError={candidatesQuery.isError}
-              errorText={
-                candidatesQuery.isError
-                  ? getWorkspaceErrorMessage(candidatesQuery.error, t)
-                  : undefined
-              }
-              onRetry={() => void candidatesQuery.refetch()}
-              disabled={upsertMutation.isPending}
-            />
-          </div>
+                onRetry={() => void candidatesQuery.refetch()}
+                disabled={isSaving}
+              />
+            </TabsContent>
+          </Tabs>
 
           <div className='space-y-1.5'>
             <Label htmlFor={roleId}>
               {t('workspaces.addMember.roleLabel')}
             </Label>
             <Select
-              value={role}
-              onValueChange={(value) => setRole(value as WorkspaceRole)}
-              disabled={upsertMutation.isPending || isAdminModifyingOwner}
+              value={byOrganization ? batchRole : role}
+              onValueChange={(value) => {
+                if (
+                  byOrganization &&
+                  (value === 'admin' ||
+                    value === 'member' ||
+                    value === 'viewer')
+                )
+                  setBatchRole(value)
+                else if (!byOrganization) setRole(value as WorkspaceRole)
+              }}
+              disabled={isSaving || (!byOrganization && isAdminModifyingOwner)}
             >
               <SelectTrigger id={roleId} className='min-h-11 w-full'>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {assignableRoles.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {t(`role.${r}`)}
-                  </SelectItem>
-                ))}
+                {assignableRoles
+                  .filter((option) => !byOrganization || option !== 'owner')
+                  .map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {t(`role.${r}`)}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
-            {workspace.my_role === 'admin' && (
+            {!byOrganization && workspace.my_role === 'admin' && (
               <p className='text-xs text-muted-foreground'>
                 {t('workspaces.addMember.adminRoleNote')}
               </p>
             )}
-            {isAdminModifyingOwner && (
+            {!byOrganization && isAdminModifyingOwner && (
               <p role='alert' className='text-xs text-destructive'>
                 {t('workspaces.addMember.ownerProtectedNote')}
               </p>
@@ -310,12 +468,12 @@ function AddWorkspaceMemberDialogInner({
           </div>
         </form>
 
-        <DialogFooter className='border-t px-6 py-4'>
+        <DialogFooter className='border-t px-4 py-4 sm:px-6'>
           <Button
             type='button'
             variant='outline'
             className='min-h-11'
-            disabled={upsertMutation.isPending}
+            disabled={isSaving}
             onClick={() => onOpenChange(false)}
           >
             {t('common.cancel')}
@@ -324,15 +482,15 @@ function AddWorkspaceMemberDialogInner({
             type='submit'
             form='add-workspace-member-form'
             className='min-h-11'
-            disabled={
-              upsertMutation.isPending ||
-              !selectedCandidate ||
-              isAdminModifyingOwner
-            }
+            disabled={isSaving || !canSubmit}
           >
-            {upsertMutation.isPending
+            {isSaving
               ? t('workspaces.addMember.submitting')
-              : t('workspaces.addMember.submit')}
+              : byOrganization && userIdsToAdd.length > 0
+                ? t('workspaces.addMember.batchSubmit', {
+                    count: userIdsToAdd.length,
+                  })
+                : t('workspaces.addMember.submit')}
           </Button>
         </DialogFooter>
       </DialogContent>

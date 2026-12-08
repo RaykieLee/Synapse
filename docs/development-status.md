@@ -1,5 +1,9 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-08 空间成员组织树批量添加
+
+空间所有者和管理员可在「添加空间成员」中按组织、公司、部门及人员勾选并批量分配空间角色。已通过 653 人接口测试及 `app_runtime` 浏览器验收。[验收记录](verification/workspace-member-organization.md)
+
 ## 2026-12-08 AgentScope 页面集成
 
 `a40fbd6f` 已部署到 `172.16.198.71`。工作空间包含流程工作台、智能体、对话、会话、SOP、模型与凭据、知识库、MCP、技能、定时任务、渠道和语音配置。浏览器页面和空间隔离已核验。线上通过模拟模型的流程、多轮对话和定时任务等验收。向量索引、外部技能市场、双向渠道、实时语音和旧 AgentScope 数据迁移列为后续项。[验收记录](verification/agentscope-workbench.md#agentscope-页面补齐)
