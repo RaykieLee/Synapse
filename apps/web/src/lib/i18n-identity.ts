@@ -1,4 +1,25 @@
 export const IDENTITY_MESSAGES: Record<string, readonly [string, string]> = {
+  'supervision.navigation': ['龙小督督办', 'Longxiaodu supervision'],
+  'supervision.loading': [
+    '正在加载龙小督督办',
+    'Loading Longxiaodu supervision',
+  ],
+  'supervision.openNewWindow': ['在新窗口打开', 'Open in a new window'],
+  'supervision.workspaceLabel': [
+    '{workspace} · 龙小督督办',
+    '{workspace} · Longxiaodu supervision',
+  ],
+  'supervision.view.board': ['督办看板', 'Supervision board'],
+  'supervision.view.panel': ['督办面板', 'Supervision panel'],
+  'supervision.contentTitle': [
+    '{workspace} · 龙小督督办 · {view}',
+    '{workspace} · Longxiaodu supervision · {view}',
+  ],
+  'identity.login.redirecting': [
+    '正在跳转到企业身份登录。',
+    'Redirecting to enterprise sign in.',
+  ],
+  'identity.login.passwordInstead': ['使用密码登录', 'Use password instead'],
   'identity.sync.upstreamNote': [
     '同步仅反映 Keycloak 当前目录；不会触发或恢复上游身份系统 → Keycloak 的上游同步。',
     'Sync reflects the current Keycloak directory. It does not trigger or restore upstream directory synchronization to Keycloak.',

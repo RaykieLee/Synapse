@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ChevronRight,
+  ClipboardList,
   LayoutDashboard,
   RefreshCw,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ import { getMe } from '@/modules/platform/api/users'
 import { listWorkspaces } from '@/modules/platform/api/workspaces'
 import { buildManifest } from '@/modules/build-manifest'
 import { compareBuildManifests } from '@/modules/manifest-compatibility'
+import { createWorkspaceSupervisionPath } from '@/modules/platform/auth/login-preferences'
 import { workspaceDetailKey } from '@/modules/platform/workspaces/workspace-helpers'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -300,10 +302,30 @@ function AppShellInner() {
     [platformMenus, isSuperuser],
   )
 
-  const workspaceNavItems = useMemo(
-    () => menuTreeToNavItems(workspaceMenus, activeWorkspaceId, locale),
-    [workspaceMenus, activeWorkspaceId, locale],
-  )
+  const currentTenant =
+    tenants.find((item) => item.is_current) ??
+    tenants.find((item) => item.tenant.id === tenantId)
+  const currentWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId)
+
+  const workspaceNavItems = useMemo(() => {
+    const items = menuTreeToNavItems(workspaceMenus, activeWorkspaceId, locale)
+    if (
+      !currentWorkspace ||
+      currentWorkspace.status !== 'active' ||
+      currentWorkspace.slug !== 'loongxiaodu'
+    ) {
+      return items
+    }
+    return [
+      {
+        id: 'workspace:loongxiaodu-supervision',
+        title: t('supervision.navigation'),
+        icon: ClipboardList,
+        url: createWorkspaceSupervisionPath(currentWorkspace.id, 'board'),
+      },
+      ...items,
+    ]
+  }, [workspaceMenus, activeWorkspaceId, locale, currentWorkspace, t])
 
   const tenantNavItems = useMemo(
     () => menuTreeToNavItems(tenantMenus, activeWorkspaceId, locale),
@@ -314,11 +336,6 @@ function AppShellInner() {
     () => menuTreeToNavItems(governanceMenus, activeWorkspaceId, locale),
     [governanceMenus, activeWorkspaceId, locale],
   )
-
-  const currentTenant =
-    tenants.find((item) => item.is_current) ??
-    tenants.find((item) => item.tenant.id === tenantId)
-  const currentWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId)
 
   const workspaceMembersMatch = /^\/workspaces\/([^/]+)\/members\/?$/.exec(
     location.pathname,

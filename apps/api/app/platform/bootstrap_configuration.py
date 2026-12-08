@@ -264,6 +264,18 @@ def seed_settings(*, session: Session, tenant: Tenant) -> None:
     ensure_setting(
         session=session,
         tenant=tenant,
+        key="login.default_route",
+        name="默认登录入口与首页",
+        value='{"oidc_connection_code":"","post_login_path":"/dashboard","auto_redirect_oidc":true}',
+        value_type="json",
+        group="login",
+        description="选择默认 OIDC 连接、登录后首页以及是否自动跳转身份认证。",
+        is_public=True,
+        is_system=True,
+    )
+    ensure_setting(
+        session=session,
+        tenant=tenant,
         key="upload.max_size_mb",
         name="上传大小限制 MB",
         value="10",

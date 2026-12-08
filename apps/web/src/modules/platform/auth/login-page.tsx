@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   exchangeOidcTicket,
   getOidcLoginConnections,
+  getPublicSettings,
   getLoginConfig,
   getMathCaptcha,
   loginAccessToken,
   type LoginPayload,
+  type OidcLoginConnection,
 } from '@/modules/platform/api/auth'
 import {
   AlertCircle,
@@ -23,6 +25,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  LogIn,
   UserRound,
 } from 'lucide-react'
 import type { LoginCaptchaChallenge, LoginConfig } from '@/api/generated'
@@ -47,6 +50,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { AuthLayout } from './auth-layout'
+import {
+  cacheLoginRoutePreferences,
+  readLoginRoutePreferences,
+  resolvePostLoginPath,
+} from './login-preferences'
 import { SliderCaptchaModal } from './slider-captcha-modal'
 
 const OIDC_REDIRECT_KEY = 'synapse:oidc-redirect'
@@ -61,6 +69,7 @@ export interface LoginPageProps {
   reason?: string
   enterpriseTicket?: string
   oidcError?: string
+  manualLogin?: boolean
 }
 
 export function LoginPage({
@@ -68,6 +77,7 @@ export function LoginPage({
   reason,
   enterpriseTicket,
   oidcError,
+  manualLogin = false,
 }: LoginPageProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -88,6 +98,17 @@ export function LoginPage({
     staleTime: 60_000,
     retry: false,
   })
+  const publicSettingsQuery = useQuery({
+    queryKey: ['synapse', 'public', 'login-route-settings'],
+    queryFn: getPublicSettings,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const loginRoutePreferences = readLoginRoutePreferences(
+    publicSettingsQuery.data
+  )
+  const publicSettingsRef = useRef(publicSettingsQuery.data)
+  publicSettingsRef.current = publicSettingsQuery.data
 
   const [email, setEmail] = useState(() => getRememberedEmail())
   const [rememberEmail, setRememberEmail] = useState(() =>
@@ -101,11 +122,16 @@ export function LoginPage({
   }>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [autoRedirectCancelled, setAutoRedirectCancelled] = useState(false)
   const [infoDialog, setInfoDialog] = useState<{
     title: string
     description: string
   } | null>(null)
-  const exchangedTicketRef = useRef<string | null>(null)
+  const exchangedTicketRef = useRef<{
+    ticket: string
+    promise: ReturnType<typeof exchangeOidcTicket>
+  } | null>(null)
+  const autoRedirectedRef = useRef(false)
 
   // Slider captcha state
   const [sliderOpen, setSliderOpen] = useState(false)
@@ -132,16 +158,95 @@ export function LoginPage({
 
   const isExchangingOidc = Boolean(enterpriseTicket) && !formError
 
+  const beginOidcLogin = useCallback(
+    (connection: OidcLoginConnection) => {
+      const returnPath = resolvePostLoginPath(
+        redirect,
+        publicSettingsQuery.data
+      )
+      try {
+        if (returnPath) {
+          window.sessionStorage.setItem(OIDC_REDIRECT_KEY, returnPath)
+        } else {
+          window.sessionStorage.removeItem(OIDC_REDIRECT_KEY)
+        }
+      } catch {
+        setFormError(t('identity.login.errorFallback'))
+        return
+      }
+
+      const startUrl = new URL(connection.login_url, window.location.origin)
+      if (returnPath) startUrl.searchParams.set('return_path', returnPath)
+      window.location.assign(startUrl.toString())
+    },
+    [publicSettingsQuery.data, redirect, t]
+  )
+
+  useEffect(() => {
+    if (publicSettingsQuery.data) {
+      cacheLoginRoutePreferences(publicSettingsQuery.data)
+    }
+  }, [publicSettingsQuery.data])
+
+  useEffect(() => {
+    const connections = oidcConnectionsQuery.data
+    if (
+      manualLogin ||
+      oidcError ||
+      enterpriseTicket ||
+      autoRedirectCancelled ||
+      autoRedirectedRef.current ||
+      !loginRoutePreferences.auto_redirect_oidc ||
+      !connections ||
+      !publicSettingsQuery.isSuccess
+    ) {
+      return
+    }
+
+    const connection = loginRoutePreferences.oidc_connection_code
+      ? connections.find(
+          (item) => item.code === loginRoutePreferences.oidc_connection_code
+        )
+      : connections.length === 1
+        ? connections[0]
+        : undefined
+    if (!connection) return
+
+    autoRedirectedRef.current = true
+    beginOidcLogin(connection)
+  }, [
+    autoRedirectCancelled,
+    beginOidcLogin,
+    enterpriseTicket,
+    loginRoutePreferences.auto_redirect_oidc,
+    loginRoutePreferences.oidc_connection_code,
+    manualLogin,
+    oidcConnectionsQuery.data,
+    oidcError,
+    publicSettingsQuery.isSuccess,
+  ])
+
   useEffect(() => {
     if (!enterpriseTicket) return
-    if (exchangedTicketRef.current === enterpriseTicket) return
-    exchangedTicketRef.current = enterpriseTicket
-    let cancelled = false
+    let exchange = exchangedTicketRef.current
+    if (!exchange || exchange.ticket !== enterpriseTicket) {
+      exchange = {
+        ticket: enterpriseTicket,
+        promise: exchangeOidcTicket(enterpriseTicket),
+      }
+      exchangedTicketRef.current = exchange
+    }
+    const exchangePromise = exchange.promise
+    let active = true
 
     const runExchange = async () => {
       try {
-        const token = await exchangeOidcTicket(enterpriseTicket)
-        if (cancelled) return
+        const token = await exchangePromise
+        if (!active) return
+        const publicSettings =
+          publicSettingsRef.current ??
+          (await getPublicSettings().catch(() => []))
+        if (!active) return
         let savedRedirect: string | null = null
         try {
           savedRedirect = window.sessionStorage.getItem(OIDC_REDIRECT_KEY)
@@ -155,14 +260,16 @@ export function LoginPage({
           accessToken: token.access_token,
           tenantId: token.tenant_id ?? null,
         })
-        const target = isSafeRedirectPath(redirect)
-          ? redirect!
-          : isSafeRedirectPath(savedRedirect)
-            ? savedRedirect!
-            : '/dashboard'
+        const target = resolvePostLoginPath(
+          redirect ?? savedRedirect,
+          publicSettings
+        )
         await navigate({ to: target as '/dashboard', replace: true })
       } catch (err) {
-        if (cancelled) return
+        if (!active) return
+        if (exchangedTicketRef.current?.ticket === enterpriseTicket) {
+          exchangedTicketRef.current = null
+        }
         const locale = getLocale()
         if (err instanceof ApiError) {
           const codeKey = `auth.oidc.error.${err.code}`
@@ -185,7 +292,7 @@ export function LoginPage({
 
     void runExchange()
     return () => {
-      cancelled = true
+      active = false
     }
   }, [
     enterpriseTicket,
@@ -259,7 +366,9 @@ export function LoginPage({
         tenantId: token.tenant_id ?? null,
       })
 
-      const target = isSafeRedirectPath(redirect) ? redirect! : '/dashboard'
+      const publicSettings =
+        publicSettingsQuery.data ?? (await getPublicSettings().catch(() => []))
+      const target = resolvePostLoginPath(redirect, publicSettings)
       await navigate({ to: target as '/dashboard', replace: true })
     } catch (err) {
       if (!(err instanceof ApiError)) {
@@ -521,23 +630,29 @@ export function LoginPage({
             </Alert>
           )}
 
-          {reason === 'session_expired' && !formError && !oidcError && (
-            <Alert role='alert'>
-              <AlertCircle className='size-4' aria-hidden='true' />
-              <AlertDescription>
-                {t('auth.login.sessionExpired')}
-              </AlertDescription>
-            </Alert>
-          )}
+          {reason === 'session_expired' &&
+            !formError &&
+            !oidcError &&
+            !enterpriseTicket && (
+              <Alert role='alert'>
+                <AlertCircle className='size-4' aria-hidden='true' />
+                <AlertDescription>
+                  {t('auth.login.sessionExpired')}
+                </AlertDescription>
+              </Alert>
+            )}
 
-          {reason === 'password_changed' && !formError && !oidcError && (
-            <Alert role='status'>
-              <AlertCircle className='size-4' aria-hidden='true' />
-              <AlertDescription>
-                {t('auth.login.passwordChanged')}
-              </AlertDescription>
-            </Alert>
-          )}
+          {reason === 'password_changed' &&
+            !formError &&
+            !oidcError &&
+            !enterpriseTicket && (
+              <Alert role='status'>
+                <AlertCircle className='size-4' aria-hidden='true' />
+                <AlertDescription>
+                  {t('auth.login.passwordChanged')}
+                </AlertDescription>
+              </Alert>
+            )}
 
           <div className='login-field'>
             <label htmlFor='login-email' className='login-field-label'>
@@ -561,6 +676,35 @@ export function LoginPage({
             {fieldErrors.email && (
               <p className='login-field-error'>{fieldErrors.email}</p>
             )}
+
+            {!manualLogin &&
+              !autoRedirectCancelled &&
+              !enterpriseTicket &&
+              !oidcError &&
+              loginRoutePreferences.auto_redirect_oidc &&
+              publicSettingsQuery.isSuccess &&
+              oidcConnectionsQuery.data?.some(
+                (connection) =>
+                  connection.code ===
+                    loginRoutePreferences.oidc_connection_code ||
+                  (!loginRoutePreferences.oidc_connection_code &&
+                    oidcConnectionsQuery.data?.length === 1)
+              ) && (
+                <Alert role='status'>
+                  <LogIn className='size-4' aria-hidden='true' />
+                  <AlertDescription className='flex flex-wrap items-center justify-between gap-3'>
+                    <span>{t('identity.login.redirecting')}</span>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() => setAutoRedirectCancelled(true)}
+                    >
+                      {t('identity.login.passwordInstead')}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
           </div>
 
           <div className='login-field'>
@@ -730,23 +874,7 @@ export function LoginPage({
                         variant='outline'
                         className='login-secondary-button'
                         disabled={submitting || isExchangingOidc}
-                        onClick={() => {
-                          try {
-                            if (isSafeRedirectPath(redirect)) {
-                              window.sessionStorage.setItem(
-                                OIDC_REDIRECT_KEY,
-                                redirect!
-                              )
-                            } else {
-                              window.sessionStorage.removeItem(
-                                OIDC_REDIRECT_KEY
-                              )
-                            }
-                          } catch {
-                            setFormError(t('identity.login.errorFallback'))
-                          }
-                          window.location.assign(connection.login_url)
-                        }}
+                        onClick={() => beginOidcLogin(connection)}
                       >
                         <Building2 aria-hidden='true' />
                         <span>

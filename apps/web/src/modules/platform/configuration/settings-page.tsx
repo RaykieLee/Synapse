@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listSettings } from '@/modules/platform/api/configuration'
+import { LOGIN_ROUTE_SETTING_KEY } from '@/modules/platform/auth/login-preferences'
 import { PermissionGuard } from '@/modules/platform/rbac/rbac-shared'
 import { useHasPermission } from '@/modules/platform/rbac/use-has-permission'
 import {
@@ -39,6 +40,7 @@ import {
   settingsQueryKey,
   type SettingsSearchParams,
 } from './configuration-helpers'
+import { LoginRouteSettings } from './login-route-settings'
 import {
   SettingEditDialog,
   closedSettingForm,
@@ -123,8 +125,18 @@ export function SettingsPage({
     [groupsQuery.data]
   )
 
-  const items = settingsQuery.data?.items ?? []
-  const total = settingsQuery.data?.total ?? 0
+  const items = (settingsQuery.data?.items ?? []).filter(
+    (setting) => setting.key !== LOGIN_ROUTE_SETTING_KEY
+  )
+  const total = Math.max(
+    0,
+    (settingsQuery.data?.total ?? 0) -
+      (settingsQuery.data?.items.some(
+        (setting) => setting.key === LOGIN_ROUTE_SETTING_KEY
+      )
+        ? 1
+        : 0)
+  )
 
   return (
     <PermissionGuard permission='system:setting:list'>
@@ -139,6 +151,8 @@ export function SettingsPage({
             {t('configuration.settings.readOnlyHint')}
           </p>
         )}
+
+        <LoginRouteSettings />
 
         {settingsQuery.isError && (
           <ErrorBox

@@ -1,12 +1,14 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useAuthStore } from '@/stores/auth-store'
 import { LoginPage } from '@/modules/platform/auth/login-page'
+import { getCachedPostLoginPath } from '@/modules/platform/auth/login-preferences'
+import { useAuthStore } from '@/stores/auth-store'
 
 export function parseLoginSearch(search: Record<string, unknown>): {
   redirect?: string
   reason?: string
   enterprise_ticket?: string
   oidc_error?: string
+  manual?: boolean
 } {
   return {
     ...(typeof search.redirect === 'string' && search.redirect.trim()
@@ -22,14 +24,20 @@ export function parseLoginSearch(search: Record<string, unknown>): {
     ...(typeof search.oidc_error === 'string' && search.oidc_error.trim()
       ? { oidc_error: search.oidc_error.trim() }
       : {}),
+    ...(search.manual === true || search.manual === 'true'
+      ? { manual: true }
+      : {}),
   }
 }
 
 export const Route = createFileRoute('/auth/login')({
   validateSearch: parseLoginSearch,
   beforeLoad: () => {
-    if (useAuthStore.getState().accessToken) {
-      throw redirect({ to: '/dashboard' })
+    const auth = useAuthStore.getState()
+    if (auth.accessToken) {
+      throw redirect({
+        to: getCachedPostLoginPath(auth.tenantId) as '/dashboard',
+      })
     }
   },
   component: LoginRouteComponent,
@@ -41,6 +49,7 @@ function LoginRouteComponent() {
     reason,
     enterprise_ticket: enterpriseTicket,
     oidc_error: oidcError,
+    manual,
   } = Route.useSearch()
   return (
     <LoginPage
@@ -48,6 +57,7 @@ function LoginRouteComponent() {
       reason={reason}
       enterpriseTicket={enterpriseTicket}
       oidcError={oidcError}
+      manualLogin={manual}
     />
   )
 }

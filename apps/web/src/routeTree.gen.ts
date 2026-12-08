@@ -57,6 +57,7 @@ import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_au
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
 import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
 import { Route as AuthenticatedWWorkspaceIdVoiceProfileRouteImport } from './routes/_authenticated/w/$workspaceId/voice-profile'
+import { Route as AuthenticatedWWorkspaceIdSupervisionRouteImport } from './routes/_authenticated/w/$workspaceId/supervision'
 import { Route as AuthenticatedWWorkspaceIdSopRouteImport } from './routes/_authenticated/w/$workspaceId/sop'
 import { Route as AuthenticatedWWorkspaceIdSkillsRouteImport } from './routes/_authenticated/w/$workspaceId/skills'
 import { Route as AuthenticatedWWorkspaceIdSessionsRouteImport } from './routes/_authenticated/w/$workspaceId/sessions'
@@ -356,6 +357,12 @@ const AuthenticatedWWorkspaceIdVoiceProfileRoute =
     path: '/voice-profile',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceIdSupervisionRoute =
+  AuthenticatedWWorkspaceIdSupervisionRouteImport.update({
+    id: '/supervision',
+    path: '/supervision',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdSopRoute =
   AuthenticatedWWorkspaceIdSopRouteImport.update({
     id: '/sop',
@@ -602,6 +609,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
   '/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
+  '/w/$workspaceId/supervision': typeof AuthenticatedWWorkspaceIdSupervisionRoute
   '/w/$workspaceId/voice-profile': typeof AuthenticatedWWorkspaceIdVoiceProfileRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -680,6 +688,7 @@ export interface FileRoutesByTo {
   '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
   '/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
+  '/w/$workspaceId/supervision': typeof AuthenticatedWWorkspaceIdSupervisionRoute
   '/w/$workspaceId/voice-profile': typeof AuthenticatedWWorkspaceIdVoiceProfileRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -761,6 +770,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/_authenticated/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
   '/_authenticated/w/$workspaceId/sop': typeof AuthenticatedWWorkspaceIdSopRoute
+  '/_authenticated/w/$workspaceId/supervision': typeof AuthenticatedWWorkspaceIdSupervisionRoute
   '/_authenticated/w/$workspaceId/voice-profile': typeof AuthenticatedWWorkspaceIdVoiceProfileRoute
   '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -842,6 +852,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/sessions'
     | '/w/$workspaceId/skills'
     | '/w/$workspaceId/sop'
+    | '/w/$workspaceId/supervision'
     | '/w/$workspaceId/voice-profile'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId/'
@@ -920,6 +931,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/sessions'
     | '/w/$workspaceId/skills'
     | '/w/$workspaceId/sop'
+    | '/w/$workspaceId/supervision'
     | '/w/$workspaceId/voice-profile'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId'
@@ -1000,6 +1012,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceId/sessions'
     | '/_authenticated/w/$workspaceId/skills'
     | '/_authenticated/w/$workspaceId/sop'
+    | '/_authenticated/w/$workspaceId/supervision'
     | '/_authenticated/w/$workspaceId/voice-profile'
     | '/_authenticated/workspaces/$workspaceId/members'
     | '/_authenticated/w/$workspaceId/'
@@ -1368,6 +1381,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdVoiceProfileRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/w/$workspaceId/supervision': {
+      id: '/_authenticated/w/$workspaceId/supervision'
+      path: '/supervision'
+      fullPath: '/w/$workspaceId/supervision'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdSupervisionRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/w/$workspaceId/sop': {
       id: '/_authenticated/w/$workspaceId/sop'
       path: '/sop'
@@ -1594,6 +1614,7 @@ interface AuthenticatedWWorkspaceIdRouteRouteChildren {
   AuthenticatedWWorkspaceIdSessionsRoute: typeof AuthenticatedWWorkspaceIdSessionsRoute
   AuthenticatedWWorkspaceIdSkillsRoute: typeof AuthenticatedWWorkspaceIdSkillsRoute
   AuthenticatedWWorkspaceIdSopRoute: typeof AuthenticatedWWorkspaceIdSopRoute
+  AuthenticatedWWorkspaceIdSupervisionRoute: typeof AuthenticatedWWorkspaceIdSupervisionRoute
   AuthenticatedWWorkspaceIdVoiceProfileRoute: typeof AuthenticatedWWorkspaceIdVoiceProfileRoute
   AuthenticatedWWorkspaceIdIndexRoute: typeof AuthenticatedWWorkspaceIdIndexRoute
 }
@@ -1618,6 +1639,8 @@ const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRout
       AuthenticatedWWorkspaceIdSessionsRoute,
     AuthenticatedWWorkspaceIdSkillsRoute: AuthenticatedWWorkspaceIdSkillsRoute,
     AuthenticatedWWorkspaceIdSopRoute: AuthenticatedWWorkspaceIdSopRoute,
+    AuthenticatedWWorkspaceIdSupervisionRoute:
+      AuthenticatedWWorkspaceIdSupervisionRoute,
     AuthenticatedWWorkspaceIdVoiceProfileRoute:
       AuthenticatedWWorkspaceIdVoiceProfileRoute,
     AuthenticatedWWorkspaceIdIndexRoute: AuthenticatedWWorkspaceIdIndexRoute,

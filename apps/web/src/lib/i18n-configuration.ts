@@ -2,6 +2,71 @@ export const CONFIGURATION_MESSAGES: Record<
   string,
   readonly [zh: string, en: string]
 > = {
+  'configuration.loginRoute.title': ['登录与首页', 'Sign in and landing page'],
+  'configuration.loginRoute.description': [
+    '设置登录后默认页面和 OIDC 连接。安全的站内回跳链接仍优先使用。',
+    'Choose the post sign in landing page and OIDC connection. Safe in app return links take priority.',
+  ],
+  'configuration.loginRoute.connection': [
+    '默认 OIDC 连接',
+    'Default OIDC connection',
+  ],
+  'configuration.loginRoute.connectionPlaceholder': [
+    '选择登录连接',
+    'Choose a sign in connection',
+  ],
+  'configuration.loginRoute.connectionAutomatic': [
+    '自动选择唯一可用连接',
+    'Automatically use the only available connection',
+  ],
+  'configuration.loginRoute.connectionFailed': [
+    '无法读取 OIDC 连接，请稍后重试。',
+    'Could not load OIDC connections. Try again later.',
+  ],
+  'configuration.loginRoute.connectionEmpty': [
+    '当前没有可用的 OIDC 登录连接。',
+    'No OIDC sign in connections are available.',
+  ],
+  'configuration.loginRoute.landingPage': [
+    '登录后的默认页面',
+    'Default page after sign in',
+  ],
+  'configuration.loginRoute.landingPlaceholder': [
+    '选择登录后的默认页面',
+    'Choose the page to open after sign in',
+  ],
+  'configuration.loginRoute.platformDashboard': [
+    '平台仪表盘',
+    'Platform dashboard',
+  ],
+  'configuration.loginRoute.landingUnavailable': [
+    '当前默认空间不可用，请改选一个有权访问的空间页面。',
+    'The selected workspace is unavailable. Choose a page in a workspace you can access.',
+  ],
+  'configuration.loginRoute.autoRedirect': [
+    '自动跳转 OIDC 登录',
+    'Automatically redirect to OIDC sign in',
+  ],
+  'configuration.loginRoute.autoRedirectDescription': [
+    '设置默认连接后，访问登录页会直接跳转身份认证。',
+    'When a default connection is set, opening the sign in page goes directly to identity authentication.',
+  ],
+  'configuration.loginRoute.saveSuccess': [
+    '登录与首页设置已保存',
+    'Sign in and landing page settings saved',
+  ],
+  'configuration.loginRoute.uninitialized': [
+    '登录配置尚未初始化。请重新部署 API 后刷新本页。',
+    'Sign in settings are not initialized. Redeploy the API and reload this page.',
+  ],
+  'configuration.loginRoute.connectionCount': [
+    '可用 OIDC 连接：{count} 个；可访问工作空间：{workspaces} 个。',
+    'Available OIDC connections: {count}; accessible workspaces: {workspaces}.',
+  ],
+  'configuration.loginRoute.save': [
+    '保存登录与首页设置',
+    'Save sign in and landing page settings',
+  ],
   'configuration.dictionaries.title': ['数据字典', 'Data Dictionaries'],
   'configuration.dictionaries.desc': [
     '维护租户级字典类型及其键值项，供表单与业务模块统一引用。',

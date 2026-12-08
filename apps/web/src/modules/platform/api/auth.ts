@@ -5,6 +5,7 @@ import type {
   NewPassword,
   SmsCodeRequest,
   SmsCodeSent,
+  SystemSettingPublic,
   TenantRegistrationRequest,
   Token,
 } from '@/api/generated'
@@ -48,6 +49,13 @@ export interface OidcLoginConnection {
 
 export function getLoginConfig(): Promise<LoginConfig> {
   return apiRequest<LoginConfig>('/login/config', {
+    skipAuth: true,
+    skipAuthRedirect: true,
+  })
+}
+
+export function getPublicSettings(): Promise<SystemSettingPublic[]> {
+  return apiRequest<SystemSettingPublic[]>('/settings/public', {
     skipAuth: true,
     skipAuthRedirect: true,
   })
