@@ -21,6 +21,7 @@ from app.modules.gateway.infrastructure.database import (
 )
 from app.modules.gateway.infrastructure.models import ApiKey, Provider, RouteGroup
 from app.modules.gateway.infrastructure.redis_store import gateway_runtime_state
+from app.modules.gateway.public_api.chat import KEY_TENANT_HEADER, KEY_WORKSPACE_HEADER
 
 router = APIRouter(tags=["gateway-openai"])
 
@@ -34,11 +35,13 @@ def _extract_bearer_token(authorization: str | None) -> str:
     return parts[1].strip()
 
 
-def _resolve_tenant_and_key_hash(authorization: str | None) -> tuple[uuid.UUID, str]:
+def _resolve_tenant_and_key_hash(
+    authorization: str | None, expected_tenant_id: uuid.UUID | None = None,
+) -> tuple[uuid.UUID, str]:
     raw_key = _extract_bearer_token(authorization)
     key_hash = hash_api_key(raw_key)
     tenant_id = resolve_api_key_tenant_id(key_hash)
-    if tenant_id is None:
+    if tenant_id is None or (expected_tenant_id is not None and tenant_id != expected_tenant_id):
         raise HTTPException(status_code=401, detail="Invalid or disabled API key")
     return tenant_id, key_hash
 
@@ -58,9 +61,13 @@ def _load_api_key(db: Session, tenant_id: uuid.UUID, key_hash: str) -> ApiKey:
     return api_key
 
 
-def _enforce_rate_limit(tenant_id: uuid.UUID, key_hash: str) -> None:
+def _enforce_rate_limit(
+    tenant_id: uuid.UUID, key_hash: str, expected_workspace_id: uuid.UUID | None = None,
+) -> None:
     with gateway_tenant_session(tenant_id) as db:
         api_key = _load_api_key(db, tenant_id, key_hash)
+        if expected_workspace_id is not None and api_key.workspace_id not in (None, expected_workspace_id):
+            raise HTTPException(status_code=403, detail="API key is not valid for this workspace")
         key_id, rate_limit_rpm = api_key.id, api_key.rate_limit_rpm
     if not gateway_runtime_state.check_and_record_rpm(str(key_id), rate_limit_rpm):
         raise HTTPException(
@@ -159,9 +166,11 @@ async def v1_chat_completions(
     authorization: str | None = Header(default=None),
     x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
     x_agent_name: str | None = Header(default=None, alias="X-Agent-Name"),
+    x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
+    x_synapse_key_workspace: uuid.UUID | None = Header(default=None, alias=KEY_WORKSPACE_HEADER),
 ):
     tenant_id, key_hash = await asyncio.to_thread(
-        _resolve_tenant_and_key_hash, authorization
+        _resolve_tenant_and_key_hash, authorization, x_synapse_key_tenant
     )
     try:
         payload = await request.json()
@@ -173,7 +182,7 @@ async def v1_chat_completions(
     if not isinstance(payload, dict) or not payload.get("model"):
         raise HTTPException(status_code=400, detail="Field 'model' is required")
 
-    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash)
+    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, x_synapse_key_workspace)
 
     session_id = x_session_id or str(payload.get("user") or "").strip() or "default"
     agent_name = (x_agent_name or "").strip()

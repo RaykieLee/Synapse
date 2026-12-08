@@ -18,10 +18,12 @@ export interface MenuTreeNode {
 const MODULE_PERMISSION_PREFIX_MAP: Record<string, string> = {
   'business:item:': 'items',
   'gateway:': 'gateway',
+  'agent:': 'agentscope',
 }
 
 const MODULE_ROUTE_PREFIX_MAP: Record<string, string> = {
   '/w/:workspaceId/items': 'items',
+  '/w/:workspaceId/agents': 'agentscope',
   '/items': 'items',
   '/gateway': 'gateway',
 }

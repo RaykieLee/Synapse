@@ -3,3 +3,4 @@ modules:
   - platform
   - items
   - gateway
+  - agentscope

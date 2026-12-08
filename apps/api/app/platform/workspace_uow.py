@@ -81,6 +81,8 @@ class WorkspaceUnitOfWork:
         return self
 
     def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+        if not self.session.is_active:
+            self.session.rollback()
         if self._previous_forbid_bulk_dml is None:
             self.session.info.pop("workspace_forbid_bulk_dml", None)
         else:

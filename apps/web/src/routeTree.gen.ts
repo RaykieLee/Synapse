@@ -57,6 +57,7 @@ import { Route as AuthenticatedWWorkspaceIdRouteRouteImport } from './routes/_au
 import { Route as AuthenticatedWWorkspaceIdIndexRouteImport } from './routes/_authenticated/w/$workspaceId/index'
 import { Route as AuthenticatedWorkspacesWorkspaceIdMembersRouteImport } from './routes/_authenticated/workspaces/$workspaceId/members'
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
+import { Route as AuthenticatedWWorkspaceIdAgentsRouteImport } from './routes/_authenticated/w/$workspaceId/agents'
 import { Route as AuthenticatedSystemSocialUsersRouteImport } from './routes/_authenticated/system/social/users'
 import { Route as AuthenticatedSystemOauth2TokensRouteImport } from './routes/_authenticated/system/oauth2/tokens'
 import { Route as AuthenticatedSystemOauth2ClientsRouteImport } from './routes/_authenticated/system/oauth2/clients'
@@ -344,6 +345,12 @@ const AuthenticatedWWorkspaceIdItemsRoute =
     path: '/items',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceIdAgentsRoute =
+  AuthenticatedWWorkspaceIdAgentsRouteImport.update({
+    id: '/agents',
+    path: '/agents',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
 const AuthenticatedSystemSocialUsersRoute =
   AuthenticatedSystemSocialUsersRouteImport.update({
     id: '/system/social/users',
@@ -506,6 +513,7 @@ export interface FileRoutesByFullPath {
   '/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
   '/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
+  '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -572,6 +580,7 @@ export interface FileRoutesByTo {
   '/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
   '/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
+  '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/w/$workspaceId': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -641,6 +650,7 @@ export interface FileRoutesById {
   '/_authenticated/system/oauth2/clients': typeof AuthenticatedSystemOauth2ClientsRoute
   '/_authenticated/system/oauth2/tokens': typeof AuthenticatedSystemOauth2TokensRoute
   '/_authenticated/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
+  '/_authenticated/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/workspaces/$workspaceId/members': typeof AuthenticatedWorkspacesWorkspaceIdMembersRoute
   '/_authenticated/w/$workspaceId/': typeof AuthenticatedWWorkspaceIdIndexRoute
@@ -710,6 +720,7 @@ export interface FileRouteTypes {
     | '/system/oauth2/clients'
     | '/system/oauth2/tokens'
     | '/system/social/users'
+    | '/w/$workspaceId/agents'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId/'
@@ -776,6 +787,7 @@ export interface FileRouteTypes {
     | '/system/oauth2/clients'
     | '/system/oauth2/tokens'
     | '/system/social/users'
+    | '/w/$workspaceId/agents'
     | '/w/$workspaceId/items'
     | '/workspaces/$workspaceId/members'
     | '/w/$workspaceId'
@@ -844,6 +856,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system/oauth2/clients'
     | '/_authenticated/system/oauth2/tokens'
     | '/_authenticated/system/social/users'
+    | '/_authenticated/w/$workspaceId/agents'
     | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/workspaces/$workspaceId/members'
     | '/_authenticated/w/$workspaceId/'
@@ -1212,6 +1225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdItemsRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/w/$workspaceId/agents': {
+      id: '/_authenticated/w/$workspaceId/agents'
+      path: '/agents'
+      fullPath: '/w/$workspaceId/agents'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdAgentsRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/system/social/users': {
       id: '/_authenticated/system/social/users'
       path: '/system/social/users'
@@ -1342,12 +1362,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedWWorkspaceIdRouteRouteChildren {
+  AuthenticatedWWorkspaceIdAgentsRoute: typeof AuthenticatedWWorkspaceIdAgentsRoute
   AuthenticatedWWorkspaceIdItemsRoute: typeof AuthenticatedWWorkspaceIdItemsRoute
   AuthenticatedWWorkspaceIdIndexRoute: typeof AuthenticatedWWorkspaceIdIndexRoute
 }
 
 const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRouteRouteChildren =
   {
+    AuthenticatedWWorkspaceIdAgentsRoute: AuthenticatedWWorkspaceIdAgentsRoute,
     AuthenticatedWWorkspaceIdItemsRoute: AuthenticatedWWorkspaceIdItemsRoute,
     AuthenticatedWWorkspaceIdIndexRoute: AuthenticatedWWorkspaceIdIndexRoute,
   }

@@ -223,10 +223,21 @@ def get_current_workspace_context(
                 detail="Workspace context does not match request path",
             )
 
+    return resolve_workspace_context(
+        session, tenant_context.tenant_id, workspace_uuid, current_user.id
+    )
+
+
+def resolve_workspace_context(
+    session: Session,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> WorkspaceContext:
     active_tenant_membership = get_active_tenant_membership(
         session=session,
-        user_id=current_user.id,
-        tenant_id=tenant_context.tenant_id,
+        user_id=user_id,
+        tenant_id=tenant_id,
     )
     if active_tenant_membership is None:
         raise HTTPException(
@@ -234,11 +245,11 @@ def get_current_workspace_context(
             detail="Tenant membership is inactive",
         )
 
-    activate_platform_tenant_scope(session, tenant_context.tenant_id)
+    activate_platform_tenant_scope(session, tenant_id)
     workspace = session.exec(
         select(Workspace).where(
-            Workspace.id == workspace_uuid,
-            Workspace.tenant_id == tenant_context.tenant_id,
+            Workspace.id == workspace_id,
+            Workspace.tenant_id == tenant_id,
         )
     ).first()
     if workspace is None:
@@ -250,8 +261,8 @@ def get_current_workspace_context(
     workspace_membership = session.exec(
         select(WorkspaceMembership).where(
             WorkspaceMembership.workspace_id == workspace.id,
-            WorkspaceMembership.tenant_id == tenant_context.tenant_id,
-            WorkspaceMembership.user_id == current_user.id,
+            WorkspaceMembership.tenant_id == tenant_id,
+            WorkspaceMembership.user_id == user_id,
         )
     ).first()
     if (
@@ -264,11 +275,11 @@ def get_current_workspace_context(
         )
 
     return WorkspaceContext(
-        tenant_id=tenant_context.tenant_id,
+        tenant_id=tenant_id,
         workspace_id=workspace.id,
         workspace_slug=workspace.slug,
         workspace_status=workspace.status,
-        user_id=current_user.id,
+        user_id=user_id,
         workspace_role=workspace_membership.role,
     )
 

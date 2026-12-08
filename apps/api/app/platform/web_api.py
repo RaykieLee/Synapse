@@ -2,15 +2,22 @@ import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
+from sqlmodel import Session
 
 from app.api import deps as _deps
 from app.core.data_permissions import build_owner_data_scope_filter_for_principal
+from app.modules.access import evaluate_module_access
+from app.platform.core.identity_models import User
 from app.platform.core.workspace_models import WorkspaceRole, WorkspaceStatus
 from app.platform.infra.file_directory import SqlFileAssetDirectory
 from app.platform.public_api.files import FileAssetDirectory
 from app.platform.public_api.users import UserDirectory
 from app.platform.user_directory import SqlUserDirectory
+from app.platform.workspace_uow import (
+    WorkspaceUnitOfWork,
+    register_workspace_scoped_model,
+)
 
 
 @dataclass(frozen=True)
@@ -131,6 +138,37 @@ def require_module_access(module_code: str, permission_code: str):
     return _deps.require_module_access(module_code, permission_code)
 
 
+def workspace_actor_has_module_access(
+    session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    module_code: str,
+    permission_code: str,
+    write: bool = False,
+) -> bool:
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        return False
+    try:
+        context = _deps.resolve_workspace_context(
+            session, tenant_id, workspace_id, user_id
+        )
+        if write:
+            _deps.require_workspace_write(context)
+    except HTTPException as exc:
+        if exc.status_code in {403, 404, 409}:
+            return False
+        raise
+    return evaluate_module_access(
+        session=session, tenant_id=tenant_id, module_code=module_code
+    ).allowed and _deps.user_has_permission(
+        session=session, current_user=user, tenant_id=tenant_id,
+        permission_code=permission_code,
+    )
+
+
 __all__ = [
     "CurrentTenant",
     "CurrentWorkspace",
@@ -141,8 +179,11 @@ __all__ = [
     "Principal",
     "TenantContext",
     "WorkspaceContext",
+    "WorkspaceUnitOfWork",
     "build_owner_data_scope_filter",
     "normalize_pagination",
     "require_module_access",
     "require_workspace_write",
+    "register_workspace_scoped_model",
+    "workspace_actor_has_module_access",
 ]

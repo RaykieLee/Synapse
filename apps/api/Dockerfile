@@ -19,6 +19,16 @@ COPY ./apps/api/pyproject.toml ./apps/api/uv.lock ./apps/api/alembic.ini ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
+ARG AGENTSCOPE_RUNTIME=0
+COPY ./apps/api/agentscope-revision.txt ./apps/api/agentscope.requirements.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=artifacts,target=/build-artifacts,readonly \
+    if [ "$AGENTSCOPE_RUNTIME" = "1" ]; then \
+      revision="$(cat agentscope-revision.txt)" && \
+      uv pip install --no-deps -r agentscope.requirements.lock "/build-artifacts/agent-runtime/${revision}/"agentscope-*.whl && \
+      uv pip check; \
+    fi
+
 COPY ./apps/api/scripts ./scripts
 COPY ./apps/api/app ./app
 COPY ./editions /app/editions

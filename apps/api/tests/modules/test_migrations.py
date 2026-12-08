@@ -11,12 +11,14 @@ from app.modules.migrations import (
     module_alembic_config,
 )
 
+ITEMS_EDITION_MODULES = ["platform", "items", "gateway", "agentscope"]
+
 
 def test_module_migration_configuration_is_namespaced() -> None:
     items_config = module_alembic_config("items")
 
     assert migration_order(edition="base") == ["platform"]
-    assert migration_order(edition="items") == ["platform", "items"]
+    assert migration_order(edition="items") == ITEMS_EDITION_MODULES
     assert items_config.get_main_option("script_location") == "app/modules/items/migrations"
     assert items_config.get_main_option("version_table") == "alembic_version_items"
     assert items_config.get_main_option("version_table_schema") == "public"
@@ -32,7 +34,7 @@ def test_items_edition_migration_records_independent_items_revision(db: Session)
         connection.execute(
             text("UPDATE moduleregistry SET observed_state = 'bundled' WHERE code = 'items'")
         )
-    assert migrate_edition(edition="items") == ["platform", "items"]
+    assert migrate_edition(edition="items") == ITEMS_EDITION_MODULES
 
     with engine.connect() as connection:
         assert connection.execute(
@@ -67,7 +69,7 @@ def test_items_edition_migration_records_independent_items_revision(db: Session)
             )
         ).scalar_one()
 
-    assert migrate_edition(edition="items") == ["platform", "items"]
+    assert migrate_edition(edition="items") == ITEMS_EDITION_MODULES
     with engine.connect() as connection:
         assert connection.execute(
             text(
@@ -127,7 +129,7 @@ def test_failed_module_migration_marks_only_the_failed_module_degraded(
 
     monkeypatch.setattr(migrations.command, "upgrade", original_upgrade)
     monkeypatch.setattr(migrations, "migration_is_current", original_is_current)
-    assert migrate_edition(edition="items") == ["platform", "items"]
+    assert migrate_edition(edition="items") == ITEMS_EDITION_MODULES
     with engine.connect() as connection:
         assert connection.execute(
             text("SELECT observed_state FROM moduleregistry WHERE code = 'items'")

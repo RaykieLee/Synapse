@@ -598,6 +598,16 @@ def seed_menus(*, session: Session) -> list[Menu]:
         permission_code="business:item:list",
         sort=20,
     )
+    agent_workbench = ensure_menu(
+        session=session,
+        title="智能体工作台",
+        type="menu",
+        route_path="/w/:workspaceId/agents",
+        route_name="AgentWorkbench",
+        icon="lucide:bot",
+        permission_code="agent:read",
+        sort=10,
+    )
     gateway = ensure_menu(
         session=session,
         title="menu.gateway",
@@ -773,6 +783,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         (items.id, "新增示例", "business:item:create", 51),
         (items.id, "编辑示例", "business:item:update", 52),
         (items.id, "删除示例", "business:item:delete", 53),
+        (agent_workbench.id, "配置智能体流程", "agent:configure", 10),
+        (agent_workbench.id, "运行智能体流程", "agent:execute", 20),
         (gateway_providers.id, "管理供应商与密钥池", "gateway:provider:manage", 11),
         (gateway_groups.id, "管理路由组", "gateway:group:manage", 21),
         (gateway_keys.id, "管理网关密钥", "gateway:key:manage", 31),
@@ -838,6 +850,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
         mail_templates,
         mail_logs,
         items,
+        agent_workbench,
         gateway,
         gateway_providers,
         gateway_groups,

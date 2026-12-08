@@ -110,6 +110,8 @@ if (buildImages) {
     'apps/api/Dockerfile',
     '--build-arg',
     `BUILD_MANIFEST=${manifestArgument}`,
+    '--build-arg',
+    `AGENTSCOPE_RUNTIME=${process.env.AGENTSCOPE_RUNTIME ?? '0'}`,
     '--label',
     `org.opencontainers.image.revision=${manifest.source_revision}`,
     '--label',

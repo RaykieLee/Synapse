@@ -24,10 +24,15 @@ export const registeredModules: readonly RegisteredFrontendModule[] = [
     "code": "gateway",
     "apiPrefix": "/api/v1/gateway",
     "workspaceScoped": true
+  },
+  {
+    "code": "agentscope",
+    "apiPrefix": "/api/v1/ai",
+    "workspaceScoped": true
   }
 ] as const
 
-export const enabledModuleCodes: readonly string[] = ["platform","items","gateway"] as const
+export const enabledModuleCodes: readonly string[] = ["platform","items","gateway","agentscope"] as const
 
 export function isModuleEnabled(moduleCode: string): boolean {
   return enabledModuleCodes.includes(moduleCode)

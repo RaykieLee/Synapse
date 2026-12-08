@@ -20,37 +20,48 @@ export interface BuildManifest {
 }
 
 export const buildManifest: BuildManifest = {
-  schema_version: 2,
-  edition: 'items',
-  source_revision: '03d514fbdf538c030da4468099d9f85ef016541b',
-  platform_contract_version: 1,
-  platform_version: '1.0.0',
-  modules: [
+  "schema_version": 2,
+  "edition": "items",
+  "source_revision": "agent-qa-local",
+  "platform_contract_version": 1,
+  "platform_version": "1.0.0",
+  "modules": [
     {
-      code: 'platform',
-      version: '1.0.0',
-      migration_namespace: 'platform',
-      migration_heads: ['e9a3c7d5b2f0'],
-      openapi_sha256:
-        'sha256:5f67792d38d077ab38646d2b79bb351105d24024b50d22a490987cf81fe69f09',
+      "code": "platform",
+      "version": "1.0.0",
+      "migration_namespace": "platform",
+      "migration_heads": [
+        "e9a3c7d5b2f0"
+      ],
+      "openapi_sha256": "sha256:588925f12b76eb01e9500d8d6c587b2818290a41f06529586e84f3e7cd5f7475"
     },
     {
-      code: 'items',
-      version: '1.0.0',
-      migration_namespace: 'items',
-      migration_heads: ['items_add_workspace_scope'],
-      openapi_sha256:
-        'sha256:9c9be953aa2eaec3d38db828c5272d20ef6284788ce3fd29b672b9e2e79f2bb8',
+      "code": "items",
+      "version": "1.0.0",
+      "migration_namespace": "items",
+      "migration_heads": [
+        "items_add_workspace_scope"
+      ],
+      "openapi_sha256": "sha256:9c9be953aa2eaec3d38db828c5272d20ef6284788ce3fd29b672b9e2e79f2bb8"
     },
     {
-      code: 'gateway',
-      version: '1.0.0',
-      migration_namespace: 'gateway',
-      migration_heads: ['20261206_gateway_baseline_rls'],
-      openapi_sha256:
-        'sha256:45b2a8232a41e7c4c68b99cede05f81494d223c289d8a17793408f49c42c66b8',
+      "code": "gateway",
+      "version": "1.0.0",
+      "migration_namespace": "gateway",
+      "migration_heads": [
+        "20261206_gateway_baseline_rls"
+      ],
+      "openapi_sha256": "sha256:45b2a8232a41e7c4c68b99cede05f81494d223c289d8a17793408f49c42c66b8"
     },
+    {
+      "code": "agentscope",
+      "version": "1.0.0",
+      "migration_namespace": "agentscope",
+      "migration_heads": [
+        "agentscope_workspace_runtime"
+      ],
+      "openapi_sha256": "sha256:3d9787dda6ec216293f37a6f8df7b645ed7676b39526cfaa79986a0fb83dfe9e"
+    }
   ],
-  manifest_digest:
-    'sha256:7e907d1dfdc897fec614495184d9bfa229c3a0f0cf95f88e69d1e9a36636a92f',
+  "manifest_digest": "sha256:f25157c264e8938f9b8ae7764d37a24d8f96e478a77061a3adc057f183ae8378"
 } as const
