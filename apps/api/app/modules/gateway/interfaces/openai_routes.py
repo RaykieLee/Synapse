@@ -104,8 +104,10 @@ def _run_non_stream_chat(
 @router.get("/v1/models")
 def list_v1_models(
     authorization: str | None = Header(default=None),
+    x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
+    x_synapse_key_workspace: uuid.UUID | None = Header(default=None, alias=KEY_WORKSPACE_HEADER),
 ) -> dict[str, Any]:
-    tenant_id, key_hash = _resolve_tenant_and_key_hash(authorization)
+    tenant_id, key_hash = _resolve_tenant_and_key_hash(authorization, x_synapse_key_tenant)
     with gateway_tenant_session(tenant_id) as db:
         api_key = (
             db.query(ApiKey)
@@ -118,6 +120,8 @@ def list_v1_models(
         )
         if api_key is None:
             raise HTTPException(status_code=401, detail="Invalid or disabled API key")
+        if x_synapse_key_workspace is not None and api_key.workspace_id not in (None, x_synapse_key_workspace):
+            raise HTTPException(status_code=403, detail="API key is not valid for this workspace")
 
         allowed = set(api_key.allowed_groups or [])
         now_ts = int(time.time())

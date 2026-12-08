@@ -20,6 +20,19 @@
 - 人工确认保存各参与者的状态、流程快照及管线进度。确认后恢复原 `reply_id`；等待期间可重启 Worker。执行者可看到历史进度并停止自己的运行。
 - 工作台填写该租户的模型网关密钥及路由标识。绑定空间的密钥仅可用于对应空间。密钥加密后暂存在排队和运行记录中，运行结束或暂停即清除；恢复时再次提交。真实供应商应支持工具调用和流式 Chat Completions。
 
+## AgentScope 页面
+
+| 工作空间路由 | 功能与数据归属 |
+| --- | --- |
+| `agents`、`agent-library`、`sop` | 流程工作台、智能体定义、独立 SOP 配置与运行。定义在工作空间共享，运行记录归发起人。 |
+| `chat`、`sessions`、`credential` | 多轮会话、历史、会话管理和网关凭据。按租户、空间、本人隔离，浏览器只读取凭据名称。 |
+| `knowledge` | 工作空间知识库、UTF-8 TXT 和 Markdown 导入、预览、关键词检索。在对话中选取知识库，由 PostgreSQL 检索并提交有界摘录。 |
+| `skills`、`mcp` | 个人文本技能和授权 MCP 服务挂载。对话中显式选择资源，技能作为提示词，MCP 通过 AgentScope 的 HTTP 适配器加载。 |
+| `schedule` | 个人单次或周期任务和立即运行。现有 `schedule-worker` 负责入队，每次重验所有者权限，独立 Agent Worker 负责运行。 |
+| `channel`、`voice-profile` | 个人渠道配置支持加密存储飞书、钉钉和 Discord 机器人 Webhook，用户确认后发出消息。语音配置使用浏览器音色和语速，可试听和朗读回复。 |
+
+MCP 服务由运营人员在 API、`agent-worker` 的 `AGENTSCOPE_MCP_CATALOG` 配置中按租户和空间授权。目录条目包含 `id`、`title`、`tenant_id`、`workspace_id`、`url`、`tools` 和可选 `bearer_token`。界面只展示服务名称和授权工具。知识库和技能不需要新建中间件。旧应用的会话和资源数据迁移、向量索引、外部技能市场、双向渠道和实时语音属于后续接入范围。
+
 ## 构建与上线
 
 在 Synapse 根目录准备运行时和生成构建产物。`<fork-checkout>` 指向已获取锁定提交的 AgentScope checkout。使用 Linux/amd64、Python 3.14 镜像。
@@ -32,4 +45,4 @@ docker compose --profile agentscope up -d --build
 
 远端发布可设置 `AGENTSCOPE_RUNTIME=1` 并执行 `node scripts/build-edition.mjs --edition items --images`。API、独立 `agent-worker` 和模型网关可共用同一镜像标签，通过不同启动命令部署。Worker 命令为 `python -m app.modules.agentscope.worker`，连接现有 PostgreSQL，并通过 `GATEWAY_BASE_URL` 调用现有网关。发布前运行 `prestart` 执行模块迁移、授权及菜单初始化。上线后在租户配置授权范围，并通过工作台验证带工具调用的路由。
 
-控制面接口集中在 `/api/v1/ai/workflows` 和 `/api/v1/ai/runs`。事件流支持 `Last-Event-ID`，确认与停止分别为 `/runs/{id}/confirm` 和 `/runs/{id}/cancel`。本版开放文本、团队内部派工、验收和人工确认。宿主机工具、第三方 MCP、知识库和旧 AgentScope 会话迁移属于后续接入范围。
+控制面接口位于 `/api/v1/ai`，包括 `workflows`、`runs`、`sessions`、`credentials`、`resources` 与 `schedules`。事件流支持 `Last-Event-ID`，确认与停止分别为 `/runs/{id}/confirm` 和 `/runs/{id}/cancel`。资源正文、模型凭据、渠道凭据和运行结果按各自的数据归属授权。

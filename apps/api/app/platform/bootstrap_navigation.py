@@ -608,6 +608,30 @@ def seed_menus(*, session: Session) -> list[Menu]:
         permission_code="agent:read",
         sort=10,
     )
+    agent_pages = [
+        ensure_menu(
+            session=session,
+            title=title,
+            type="menu",
+            route_path=f"/w/:workspaceId/{path}",
+            route_name=route_name,
+            icon=f"lucide:{icon}",
+            sort=sort,
+        )
+        for title, path, route_name, icon, sort in (
+            ("智能体", "agent-library", "WorkspaceAgentLibrary", "bot", 11),
+            ("智能体对话", "chat", "WorkspaceAgentChat", "messages-square", 12),
+            ("会话管理", "sessions", "WorkspaceAgentSessions", "history", 13),
+            ("SOP", "sop", "WorkspaceAgentSop", "clipboard-list", 14),
+            ("模型与凭据", "credential", "WorkspaceAgentCredentials", "key-round", 15),
+            ("知识库", "knowledge", "WorkspaceAgentKnowledge", "book-open", 16),
+            ("MCP", "mcp", "WorkspaceAgentMcp", "plug", 17),
+            ("技能", "skills", "WorkspaceAgentSkills", "layers", 18),
+            ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 19),
+            ("渠道", "channel", "WorkspaceAgentChannel", "send", 20),
+            ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 21),
+        )
+    ]
     gateway = ensure_menu(
         session=session,
         title="menu.gateway",
@@ -851,6 +875,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
         mail_logs,
         items,
         agent_workbench,
+        *agent_pages,
         gateway,
         gateway_providers,
         gateway_groups,

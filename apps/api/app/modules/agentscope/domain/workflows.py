@@ -71,5 +71,6 @@ Workflow = Annotated[
 ]
 
 RunStatus = Literal["queued", "running", "awaiting", "completed", "failed", "cancelled"]
+WorkflowKind = Literal["chat", "team", "goal", "sop"]
 FINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
 IDLE_STATUSES = FINAL_STATUSES | {"awaiting"}

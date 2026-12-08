@@ -22,7 +22,7 @@ export interface BuildManifest {
 export const buildManifest: BuildManifest = {
   "schema_version": 2,
   "edition": "items",
-  "source_revision": "e841c91f1987ab5aea95c82b4702bccd794a699a",
+  "source_revision": "agent-qa-local",
   "platform_contract_version": 1,
   "platform_version": "1.0.0",
   "modules": [
@@ -58,10 +58,10 @@ export const buildManifest: BuildManifest = {
       "version": "1.0.0",
       "migration_namespace": "agentscope",
       "migration_heads": [
-        "agentscope_workspace_runtime"
+        "agentscope_schedule_runtime"
       ],
-      "openapi_sha256": "sha256:3d9787dda6ec216293f37a6f8df7b645ed7676b39526cfaa79986a0fb83dfe9e"
+      "openapi_sha256": "sha256:0e950d8a084bc7f04278d11380237f3a89827b0a6dfd8ad5967f5ec5c7c4e021"
     }
   ],
-  "manifest_digest": "sha256:8430c21488bfa4d5d856805f32442a9d312aceeb95ea4dd9c52b7cd0735ba606"
+  "manifest_digest": "sha256:a8cc7ebb6365bf6848098dcefe111ab1c5e86819bacc6c5c6c51d0f521fd0912"
 } as const

@@ -4,6 +4,10 @@ import { CircleAlert, Loader2, Square } from 'lucide-react'
 import { ApiError } from '@/lib/api-client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  hasGatewayAuthorization,
+  type GatewayAuthorization,
+} from './api/credentials'
 import type { PendingConfirmation, RunView } from './api/generated'
 import {
   cancelRun,
@@ -223,14 +227,18 @@ export function RunPanel({
   workspaceId,
   runId,
   queryPrefix,
-  gatewayKey,
+  authorization,
   canExecute,
+  embedded = false,
+  onUpdated,
 }: {
   workspaceId: string
   runId: string
   queryPrefix: readonly unknown[]
-  gatewayKey: string
+  authorization: GatewayAuthorization
   canExecute: boolean
+  embedded?: boolean
+  onUpdated?: () => void
 }) {
   const queryClient = useQueryClient()
   const detailKey = [...queryPrefix, 'run', workspaceId, runId]
@@ -251,7 +259,7 @@ export function RunPanel({
   const state = run.isError ? undefined : run.data?.status
 
   useEffect(() => {
-    if (!state) return
+    if (!state || embedded) return
     const controller = new AbortController()
     async function connect() {
       while (!controller.signal.aborted) {
@@ -298,7 +306,7 @@ export function RunPanel({
     }
     void connect()
     return () => controller.abort()
-  }, [workspaceId, runId, state])
+  }, [workspaceId, runId, state, embedded])
 
   const action = useMutation({
     mutationFn: (
@@ -308,7 +316,7 @@ export function RunPanel({
         ? confirmRun(workspaceId, runId, {
             reply_id: input.replyId,
             decisions: input.decisions,
-            gateway_key: gatewayKey,
+            ...authorization,
           })
         : cancelRun(workspaceId, runId),
     onMutate: () => setActionError(null),
@@ -316,6 +324,7 @@ export function RunPanel({
       queryClient.setQueryData(detailKey, next)
       void queryClient.invalidateQueries({ queryKey: [...queryPrefix, 'runs'] })
       setCancellation(false)
+      onUpdated?.()
     },
     onError: (error) => {
       setActionError(
@@ -353,7 +362,11 @@ export function RunPanel({
     <article className='grid min-w-0 gap-4' aria-label='运行详情'>
       <header className='flex flex-wrap items-start justify-between gap-3 border-b pb-4'>
         <div className='grid gap-2'>
-          <h2 className='text-lg font-semibold text-balance'>{detail.title}</h2>
+          {!embedded && (
+            <h2 className='text-lg font-semibold text-balance'>
+              {detail.title}
+            </h2>
+          )}
           <span
             className='flex items-center gap-2 text-sm text-muted-foreground'
             role='status'
@@ -390,12 +403,14 @@ export function RunPanel({
             </Button>
           ))}
       </header>
-      <div className='grid gap-1 text-sm'>
-        <span className='font-medium'>任务输入</span>
-        <p className='break-words whitespace-pre-wrap text-muted-foreground'>
-          {detail.message}
-        </p>
-      </div>
+      {!embedded && (
+        <div className='grid gap-1 text-sm'>
+          <span className='font-medium'>任务输入</span>
+          <p className='break-words whitespace-pre-wrap text-muted-foreground'>
+            {detail.message}
+          </p>
+        </div>
+      )}
       {actionError && (
         <p role='alert' className='text-sm text-destructive'>
           {actionError}
@@ -409,9 +424,9 @@ export function RunPanel({
       )}
       {detail.status === 'awaiting' && (
         <>
-          {canExecute && !gatewayKey.trim() && (
+          {canExecute && !hasGatewayAuthorization(authorization) && (
             <p className='text-sm text-muted-foreground'>
-              填写网关密钥后可继续此运行。
+              选择凭据或填写网关密钥后可继续此运行。
             </p>
           )}
           {detail.pending.map((entry) => (
@@ -419,7 +434,7 @@ export function RunPanel({
               key={entry.reply_id}
               entry={entry}
               busy={action.isPending}
-              enabled={canExecute && Boolean(gatewayKey.trim())}
+              enabled={canExecute && hasGatewayAuthorization(authorization)}
               onConfirm={(decisions) =>
                 action.mutate({ replyId: entry.reply_id, decisions })
               }
@@ -427,34 +442,39 @@ export function RunPanel({
           ))}
         </>
       )}
-      {detail.result && <RunResult result={detail.result} />}
-      <section
-        className='grid gap-3 rounded-lg border p-4'
-        aria-label='运行事件'
-      >
-        <h3 className='font-semibold'>运行事件</h3>
-        {streamError && (
-          <p className='text-sm text-muted-foreground' role='status'>
-            {streamError}
-          </p>
-        )}
-        {lines.length === 0 ? (
-          <p className='text-sm text-muted-foreground'>暂无执行事件</p>
-        ) : (
-          <ol className='grid max-h-96 gap-3 overflow-y-auto pr-2'>
-            {lines.map((line) => (
-              <li key={line.id} className='grid gap-1 border-l-2 pl-3 text-sm'>
-                <span className='font-medium'>{line.title}</span>
-                {line.detail && (
-                  <p className='break-words whitespace-pre-wrap text-muted-foreground'>
-                    {line.detail}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      {!embedded && detail.result && <RunResult result={detail.result} />}
+      {!embedded && (
+        <section
+          className='grid gap-3 rounded-lg border p-4'
+          aria-label='运行事件'
+        >
+          <h3 className='font-semibold'>运行事件</h3>
+          {streamError && (
+            <p className='text-sm text-muted-foreground' role='status'>
+              {streamError}
+            </p>
+          )}
+          {lines.length === 0 ? (
+            <p className='text-sm text-muted-foreground'>暂无执行事件</p>
+          ) : (
+            <ol className='grid max-h-96 gap-3 overflow-y-auto pr-2'>
+              {lines.map((line) => (
+                <li
+                  key={line.id}
+                  className='grid gap-1 border-l-2 pl-3 text-sm'
+                >
+                  <span className='font-medium'>{line.title}</span>
+                  {line.detail && (
+                    <p className='break-words whitespace-pre-wrap text-muted-foreground'>
+                      {line.detail}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
     </article>
   )
 }

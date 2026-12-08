@@ -49,6 +49,22 @@ def complete(payload):
         else:
             value = {"passed": "SOP_OK" in context, "message": "Handover validated"}
         return "GenerateStructuredOutput", value
+    if any(
+        "Recall the marker" in json.dumps(message["content"])
+        for message in messages
+        if message["role"] == "user"
+    ):
+        return None, "CONTEXT_OK" if any(
+            "Remember marker ALPHA_42" in json.dumps(message["content"])
+            for message in messages
+            if message["role"] == "user"
+        ) and "CHAT_OK" in context else "CONTEXT_MISSING"
+    if "RESOURCE_LOOKUP" in context:
+        return None, (
+            "RESOURCE_CONTEXT_OK"
+            if "KNOWLEDGE_VALUE_17" in context and "SKILL_VALUE_23" in system
+            else "RESOURCE_CONTEXT_MISSING"
+        )
     return None, "MEMBER_FIVE" if "Analyst" in system else "CHAT_OK"
 
 

@@ -18,8 +18,12 @@ import { synapseQueryKey } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { AgentPagesNav } from './agent-pages-nav'
+import {
+  hasGatewayAuthorization,
+  type GatewayAuthorization,
+} from './api/credentials'
 import type { WorkflowView, WorkflowWrite } from './api/generated'
 import {
   deleteWorkflow,
@@ -28,8 +32,15 @@ import {
   saveWorkflow,
   startRun,
 } from './api/workbench'
+import { CredentialField } from './credential-field'
+import { newAgentRequestId } from './request-id'
 import { RunPanel, runStatusLabels } from './run-panel'
-import { kindHelp, kindLabels, WorkflowEditor } from './workflow-editor'
+import {
+  kindHelp,
+  kindLabels,
+  WorkflowEditor,
+  type WorkflowKind,
+} from './workflow-editor'
 
 export interface WorkbenchSearch {
   workflows?: number
@@ -37,15 +48,7 @@ export interface WorkbenchSearch {
   run?: string
 }
 
-function requestId() {
-  const bytes = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-  bytes[6] = (bytes[6] & 15) | 64
-  bytes[8] = (bytes[8] & 63) | 128
-  const hex = bytes.map((value) => value.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
-function errorMessage(error: Error, fallback: string) {
+function agentErrorMessage(error: Error, fallback: string) {
   if (error instanceof ApiError) {
     if (error.status === 403) return '当前角色没有这项操作的权限。'
     if (error.status === 422) return '请检查必填项、名称是否重复以及尝试次数。'
@@ -95,10 +98,12 @@ export function AgentWorkbench({
   workspaceId,
   search,
   onSearch,
+  kind,
 }: {
   workspaceId: string
   search: WorkbenchSearch
   onSearch: (search: WorkbenchSearch) => void
+  kind?: WorkflowKind
 }) {
   const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
@@ -120,7 +125,9 @@ export function AgentWorkbench({
   const [definitionId, setDefinitionId] = useState<string>()
   const [editor, setEditor] = useState<WorkflowView | 'new'>()
   const [message, setMessage] = useState('')
-  const [gatewayKey, setGatewayKey] = useState('')
+  const [authorization, setAuthorization] = useState<GatewayAuthorization>({
+    gateway_key: '',
+  })
   const [deletePending, setDeletePending] = useState(false)
   const idempotency = useRef<{
     key: string
@@ -135,13 +142,13 @@ export function AgentWorkbench({
   )
 
   const workflows = useQuery({
-    queryKey: [...queryPrefix, 'workflows', workspaceId, workflowPage],
-    queryFn: () => listWorkflows(workspaceId, workflowPage),
+    queryKey: [...queryPrefix, 'workflows', workspaceId, workflowPage, kind],
+    queryFn: () => listWorkflows(workspaceId, workflowPage, kind),
     enabled: canRead,
   })
   const runs = useQuery({
-    queryKey: [...queryPrefix, 'runs', workspaceId, historyPage],
-    queryFn: () => listRuns(workspaceId, historyPage),
+    queryKey: [...queryPrefix, 'runs', workspaceId, historyPage, kind],
+    queryFn: () => listRuns(workspaceId, historyPage, kind),
     enabled: canRead && tab === 'runs',
     refetchInterval: tab === 'runs' ? 5000 : false,
   })
@@ -191,7 +198,7 @@ export function AgentWorkbench({
         idempotency.current.definition !== definition.id
       ) {
         idempotency.current = {
-          key: requestId(),
+          key: newAgentRequestId(),
           message: task,
           definition: definition.id,
         }
@@ -200,7 +207,7 @@ export function AgentWorkbench({
         definition_id: definition.id,
         request_id: idempotency.current.key,
         message: task,
-        gateway_key: gatewayKey.trim(),
+        ...authorization,
       })
     },
     onSuccess: (snapshot) => {
@@ -208,7 +215,10 @@ export function AgentWorkbench({
       setMessage('')
       setTab('runs')
       onSearch({ ...search, run: snapshot.id, history: 1 })
-      queryClient.setQueryData([...queryPrefix, 'run', workspaceId, snapshot.id], snapshot)
+      queryClient.setQueryData(
+        [...queryPrefix, 'run', workspaceId, snapshot.id],
+        snapshot
+      )
       void queryClient.invalidateQueries({ queryKey: [...queryPrefix, 'runs'] })
     },
   })
@@ -220,7 +230,12 @@ export function AgentWorkbench({
 
   function launchCurrent(event: FormEvent) {
     event.preventDefault()
-    if (canExecute && currentDefinition && message.trim() && gatewayKey.trim())
+    if (
+      canExecute &&
+      currentDefinition &&
+      message.trim() &&
+      hasGatewayAuthorization(authorization)
+    )
       launch.mutate(currentDefinition)
   }
 
@@ -238,7 +253,7 @@ export function AgentWorkbench({
     return (
       <div className='grid gap-3 rounded-lg border p-5' role='alert'>
         <p className='text-sm'>
-          {errorMessage(workflows.error, '智能体模块未在此租户启用。')}
+          {agentErrorMessage(workflows.error, '智能体模块未在此租户启用。')}
         </p>
         <Button
           variant='outline'
@@ -252,21 +267,30 @@ export function AgentWorkbench({
   }
 
   const activeList = tab === 'workflows' ? workflows : runs
+  const title =
+    kind === 'chat'
+      ? '智能体'
+      : kind === 'sop'
+        ? '标准作业流程'
+        : '智能体工作台'
   return (
-    <section className='grid gap-5' aria-label='智能体工作台'>
+    <section className='grid gap-5' aria-label={title}>
+      <AgentPagesNav workspaceId={workspaceId} />
       <header className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-3'>
           <div className='grid size-9 place-items-center rounded-lg bg-primary/10 text-primary'>
             <Bot className='size-5' aria-hidden='true' />
           </div>
-          <h1 className='text-2xl font-semibold tracking-tight'>
-            智能体工作台
-          </h1>
+          <h1 className='text-2xl font-semibold tracking-tight'>{title}</h1>
         </div>
         {canConfigure && (
           <Button onClick={() => openEditor('new')}>
             <Plus aria-hidden='true' />
-            新建流程
+            {kind === 'chat'
+              ? '新建智能体'
+              : kind === 'sop'
+                ? '新建 SOP'
+                : '新建流程'}
           </Button>
         )}
       </header>
@@ -388,17 +412,12 @@ export function AgentWorkbench({
           {((tab === 'runs' && search.run) ||
             (tab === 'workflows' && currentDefinition)) &&
             canExecute && (
-              <label className='grid gap-2 border-b pb-4 text-sm'>
-                网关密钥
-                <Input
-                  type='password'
-                  autoComplete='off'
-                  maxLength={512}
-                  value={gatewayKey}
-                  onChange={(event) => setGatewayKey(event.target.value)}
-                  placeholder='当前租户的模型网关密钥'
-                />
-              </label>
+              <CredentialField
+                workspaceId={workspaceId}
+                queryPrefix={queryPrefix}
+                value={authorization}
+                onChange={setAuthorization}
+              />
             )}
           {tab === 'runs' && search.run ? (
             <RunPanel
@@ -406,7 +425,7 @@ export function AgentWorkbench({
               workspaceId={workspaceId}
               runId={search.run}
               queryPrefix={queryPrefix}
-              gatewayKey={gatewayKey.trim()}
+              authorization={authorization}
               canExecute={Boolean(canExecute)}
             />
           ) : tab === 'workflows' && currentDefinition && !workflows.isError ? (
@@ -465,13 +484,15 @@ export function AgentWorkbench({
                   </label>
                   {launch.error && (
                     <p role='alert' className='text-sm text-destructive'>
-                      {errorMessage(launch.error, '提交失败，可以重试。')}
+                      {agentErrorMessage(launch.error, '提交失败，可以重试。')}
                     </p>
                   )}
                   <Button
                     className='justify-self-start'
                     disabled={
-                      launch.isPending || !message.trim() || !gatewayKey.trim()
+                      launch.isPending ||
+                      !message.trim() ||
+                      !hasGatewayAuthorization(authorization)
                     }
                   >
                     <Play aria-hidden='true' />
@@ -515,7 +536,7 @@ export function AgentWorkbench({
                   )}
                   {remove.error && (
                     <p role='alert' className='text-sm text-destructive'>
-                      {errorMessage(remove.error, '删除失败，请重试。')}
+                      {agentErrorMessage(remove.error, '删除失败，请重试。')}
                     </p>
                   )}
                 </div>
@@ -533,10 +554,11 @@ export function AgentWorkbench({
       {editor && (
         <WorkflowEditor
           initial={editor === 'new' ? undefined : editor}
+          fixedKind={kind}
           busy={edit.isPending}
           error={
             edit.error
-              ? errorMessage(edit.error, '保存失败，请重试。')
+              ? agentErrorMessage(edit.error, '保存失败，请重试。')
               : undefined
           }
           onClose={() => setEditor(undefined)}

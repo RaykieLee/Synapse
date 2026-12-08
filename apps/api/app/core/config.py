@@ -9,6 +9,7 @@ from pydantic import (
     EmailStr,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     model_validator,
 )
@@ -155,6 +156,7 @@ class Settings(BaseSettings):
     # Model Gateway (DDD module supporting embedded & standalone microservice proxy modes)
     GATEWAY_MODE: Literal["proxy", "embedded"] = "proxy"
     GATEWAY_BASE_URL: str = "http://127.0.0.1:8010"
+    AGENTSCOPE_MCP_CATALOG: SecretStr = SecretStr("[]")
     GATEWAY_PUBLIC_URL: str | None = None
     GATEWAY_INTERNAL_SECRET: str = "dev-gateway-internal-secret"
     GATEWAY_MASTER_KEY: str | None = None

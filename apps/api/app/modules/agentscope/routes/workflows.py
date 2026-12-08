@@ -23,10 +23,13 @@ from app.modules.agentscope.application.schemas import (
     WorkflowView,
     WorkflowWrite,
 )
-from app.modules.agentscope.domain.workflows import FINAL_STATUSES, IDLE_STATUSES
-from app.modules.agentscope.infrastructure import repository
+from app.modules.agentscope.domain.workflows import (
+    FINAL_STATUSES,
+    IDLE_STATUSES,
+    WorkflowKind,
+)
+from app.modules.agentscope.infrastructure import credentials, repository, resources
 from app.modules.agentscope.infrastructure.models import AgentRun, WorkflowDefinition
-from app.modules.agentscope.infrastructure.secrets import encrypt_run_key
 from app.platform.web_api import (
     CurrentWorkspace,
     SessionDep,
@@ -108,11 +111,15 @@ def _require_definition_write(
 
 @router.get("/workflows", response_model=WorkflowPage)
 def list_workflows(
-    session: SessionDep, workspace: CurrentWorkspace, page: int = 1, page_size: int = 20
+    session: SessionDep,
+    workspace: CurrentWorkspace,
+    page: int = 1,
+    page_size: int = 20,
+    kind: WorkflowKind | None = None,
 ) -> WorkflowPage:
     page, page_size = normalize_pagination(page=page, page_size=page_size)
     with repository.scope(session, workspace.tenant_id, workspace.workspace_id):
-        rows, total = repository.list_definitions(session, page, page_size)
+        rows, total = repository.list_definitions(session, page, page_size, kind=kind)
         return WorkflowPage(items=[_view(row) for row in rows], total=total)
 
 
@@ -163,11 +170,17 @@ def delete_workflow(
 
 @router.get("/runs", response_model=RunPage)
 def list_runs(
-    session: SessionDep, workspace: CurrentWorkspace, page: int = 1, page_size: int = 20
+    session: SessionDep,
+    workspace: CurrentWorkspace,
+    page: int = 1,
+    page_size: int = 20,
+    kind: WorkflowKind | None = None,
 ) -> RunPage:
     page, page_size = normalize_pagination(page=page, page_size=page_size)
     with repository.scope(session, workspace.tenant_id, workspace.workspace_id):
-        rows, total = repository.list_runs(session, workspace.user_id, page, page_size)
+        rows, total = repository.list_runs(
+            session, workspace.user_id, page, page_size, kind=kind
+        )
         return RunPage(items=[RunView.model_validate(row) for row in rows], total=total)
 
 
@@ -180,8 +193,24 @@ def start_run(
         row = repository.find_request(session, workspace.user_id, payload.request_id)
         if row is None:
             definition = _definition_or_404(session, payload.definition_id)
-            row = repository.create_run(session, workspace, definition, payload)
-        if row.definition_id != payload.definition_id or row.message != payload.message:
+            key = credentials.encrypted_key(session, workspace.user_id, payload)
+            if key is None:
+                raise HTTPException(404, "Credential not found")
+            try:
+                row = repository.create_run(
+                    session,
+                    workspace.user_id,
+                    definition,
+                    payload,
+                    gateway_key_encrypted=key,
+                )
+            except resources.ResourceUnavailable:
+                raise HTTPException(404, "选中的资源不可用") from None
+        if (
+            row.conversation_id is not None
+            or row.definition_id != payload.definition_id
+            or row.message != payload.message
+        ):
             raise HTTPException(409, "Request ID is already bound to another run")
         view = RunView.model_validate(row)
         session.commit()
@@ -214,11 +243,14 @@ def confirm_run(
             raise HTTPException(409, "This confirmation is no longer pending")
         if set(payload.decisions) != {call["id"] for call in confirmation["calls"]}:
             raise HTTPException(422, "Answer each tool call in this confirmation")
+        key = credentials.encrypted_key(session, workspace.user_id, payload)
+        if key is None:
+            raise HTTPException(404, "Credential not found")
         run.status = "queued"
-        run.response = payload.model_dump(mode="json", exclude={"gateway_key"})
-        run.gateway_key_encrypted = encrypt_run_key(
-            payload.gateway_key.get_secret_value().strip()
+        run.response = payload.model_dump(
+            mode="json", include={"reply_id", "decisions"}
         )
+        run.gateway_key_encrypted = key
         run.updated_at = get_datetime_utc()
         repository.enqueue(session, run)
         view = RunView.model_validate(run)

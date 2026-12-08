@@ -3,15 +3,9 @@ import {
   lazyRouteComponent,
   notFound,
 } from '@tanstack/react-router'
-import type { WorkbenchSearch } from '@/modules/agentscope/workbench-page'
+import { workbenchSearch } from '@/modules/agentscope/route-search'
 import { isModuleEnabled } from '@/modules/registry'
 import { useAuthStore } from '@/stores/auth-store'
-
-function page(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
-    ? value
-    : undefined
-}
 
 const AgentWorkbench = lazyRouteComponent(
   () => import('@/modules/agentscope/workbench-page'),
@@ -22,14 +16,7 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceId/agents')({
   beforeLoad: () => {
     if (!isModuleEnabled('agentscope')) throw notFound()
   },
-  validateSearch: (search: Record<string, unknown>): WorkbenchSearch => ({
-    workflows: page(search.workflows),
-    history: page(search.history),
-    run:
-      typeof search.run === 'string' && /^[\da-f-]{36}$/i.test(search.run)
-        ? search.run
-        : undefined,
-  }),
+  validateSearch: workbenchSearch,
   component: AgentWorkbenchRoute,
 })
 

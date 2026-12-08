@@ -24,6 +24,17 @@ const MODULE_PERMISSION_PREFIX_MAP: Record<string, string> = {
 const MODULE_ROUTE_PREFIX_MAP: Record<string, string> = {
   '/w/:workspaceId/items': 'items',
   '/w/:workspaceId/agents': 'agentscope',
+  '/w/:workspaceId/agent-library': 'agentscope',
+  '/w/:workspaceId/chat': 'agentscope',
+  '/w/:workspaceId/sessions': 'agentscope',
+  '/w/:workspaceId/sop': 'agentscope',
+  '/w/:workspaceId/credential': 'agentscope',
+  '/w/:workspaceId/knowledge': 'agentscope',
+  '/w/:workspaceId/mcp': 'agentscope',
+  '/w/:workspaceId/skills': 'agentscope',
+  '/w/:workspaceId/schedule': 'agentscope',
+  '/w/:workspaceId/channel': 'agentscope',
+  '/w/:workspaceId/voice-profile': 'agentscope',
   '/items': 'items',
   '/gateway': 'gateway',
 }

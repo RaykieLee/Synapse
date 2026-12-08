@@ -142,12 +142,14 @@ function Attempts({
 
 export function WorkflowEditor({
   initial,
+  fixedKind,
   busy,
   error,
   onClose,
   onSave,
 }: {
   initial?: WorkflowView
+  fixedKind?: WorkflowKind
   busy: boolean
   error?: string
   onClose: () => void
@@ -156,7 +158,7 @@ export function WorkflowEditor({
   const [title, setTitle] = useState(initial?.title ?? '')
   const [modelRoute, setModelRoute] = useState(initial?.model_route ?? '')
   const [workflow, setWorkflow] = useState(
-    initial?.workflow ?? initialWorkflow('team')
+    initial?.workflow ?? initialWorkflow(fixedKind ?? 'team')
   )
 
   function submit(event: FormEvent) {
@@ -211,6 +213,7 @@ export function WorkflowEditor({
               <select
                 className='h-9 rounded-md border bg-background px-3'
                 value={workflow.kind}
+                disabled={Boolean(fixedKind)}
                 onChange={(event) =>
                   setWorkflow(
                     initialWorkflow(event.target.value as WorkflowKind)

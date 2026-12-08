@@ -7,15 +7,15 @@ from sqlmodel import Session, col, func, select
 from app.core.clock import get_datetime_utc
 from app.core.database import engine
 from app.modules.agentscope.application.run_state import RunOutcome
-from app.modules.agentscope.application.schemas import RunStart, WorkflowWrite
-from app.modules.agentscope.domain.workflows import FINAL_STATUSES
+from app.modules.agentscope.application.schemas import TurnStart, WorkflowWrite
+from app.modules.agentscope.domain.workflows import FINAL_STATUSES, WorkflowKind
+from app.modules.agentscope.infrastructure import connectors, resources
 from app.modules.agentscope.infrastructure.models import (
     AgentRun,
     AgentRunEvent,
     RunDispatch,
     WorkflowDefinition,
 )
-from app.modules.agentscope.infrastructure.secrets import encrypt_run_key
 from app.platform.web_api import (
     WorkspaceContext,
     WorkspaceUnitOfWork,
@@ -30,13 +30,26 @@ def scope(session: Session, tenant_id: UUID, workspace_id: UUID) -> WorkspaceUni
 
 
 def list_definitions(
-    session: Session, page: int, page_size: int
+    session: Session,
+    page: int,
+    page_size: int,
+    *,
+    kind: WorkflowKind | None = None,
 ) -> tuple[list[WorkflowDefinition], int]:
-    statement = select(WorkflowDefinition).order_by(
+    statement = select(WorkflowDefinition)
+    count = select(func.count()).select_from(WorkflowDefinition)
+    if kind:
+        condition = (
+            col(WorkflowDefinition.specification)["workflow"]["kind"].as_string()
+            == kind
+        )
+        statement = statement.where(condition)
+        count = count.where(condition)
+    statement = statement.order_by(
         col(WorkflowDefinition.updated_at).desc(), col(WorkflowDefinition.id).desc()
     )
     rows = session.exec(statement.offset((page - 1) * page_size).limit(page_size)).all()
-    total = session.exec(select(func.count()).select_from(WorkflowDefinition)).one()
+    total = session.exec(count).one()
     return list(rows), total
 
 
@@ -67,17 +80,27 @@ def save_definition(
 
 
 def list_runs(
-    session: Session, owner_id: UUID, page: int, page_size: int
+    session: Session,
+    owner_id: UUID,
+    page: int,
+    page_size: int,
+    *,
+    conversation_id: UUID | None = None,
+    kind: WorkflowKind | None = None,
 ) -> tuple[list[AgentRun], int]:
-    condition = AgentRun.owner_id == owner_id
+    conditions = [AgentRun.owner_id == owner_id]
+    if conversation_id is not None:
+        conditions.append(AgentRun.conversation_id == conversation_id)
+    if kind:
+        conditions.append(AgentRun.kind == kind)
     statement = (
         select(AgentRun)
-        .where(condition)
+        .where(*conditions)
         .order_by(col(AgentRun.created_at).desc(), col(AgentRun.id).desc())
     )
     rows = session.exec(statement.offset((page - 1) * page_size).limit(page_size)).all()
     total = session.exec(
-        select(func.count()).select_from(AgentRun).where(condition)
+        select(func.count()).select_from(AgentRun).where(*conditions)
     ).one()
     return list(rows), total
 
@@ -135,27 +158,57 @@ def find_request(session: Session, owner_id: UUID, request_id: UUID) -> AgentRun
 
 def create_run(
     session: Session,
-    context: WorkspaceContext,
+    owner_id: UUID,
     definition: WorkflowDefinition,
-    payload: RunStart,
+    payload: TurnStart,
+    *,
+    gateway_key_encrypted: str,
+    conversation_id: UUID | None = None,
+    history: list[dict[str, str]] | None = None,
 ) -> AgentRun:
-    existing = find_request(session, context.user_id, payload.request_id)
+    existing = find_request(session, owner_id, payload.request_id)
     if existing is not None:
         return existing
     specification = WorkflowWrite.model_validate(definition.specification)
+    resource_context = None
+    if payload.knowledge_ids or payload.skill_ids or payload.mcp_ids:
+        if specification.workflow.kind != "chat":
+            raise resources.ResourceUnavailable
+        mounts = resources.selected_resources(session, "mcp", owner_id, payload.mcp_ids)
+        skills = resources.selected_resources(
+            session, "skill", owner_id, payload.skill_ids
+        )
+        servers = connectors.servers_for_workspace(
+            definition.tenant_id, definition.workspace_id
+        )
+        if any(mount.data["server"] not in servers for mount in mounts):
+            raise resources.ResourceUnavailable
+        resource_context = {
+            "knowledge": resources.knowledge_context(
+                session,
+                owner_id,
+                list(dict.fromkeys(payload.knowledge_ids)),
+                payload.message,
+            ),
+            "skills": "\n\n".join(
+                f"{skill.title}\n{skill.data['instructions']}" for skill in skills
+            ),
+            "servers": list(dict.fromkeys(mount.data["server"] for mount in mounts)),
+        }
     row = AgentRun(
-        tenant_id=context.tenant_id,
-        workspace_id=context.workspace_id,
-        owner_id=context.user_id,
+        tenant_id=definition.tenant_id,
+        workspace_id=definition.workspace_id,
+        owner_id=owner_id,
         definition_id=definition.id,
+        conversation_id=conversation_id,
         request_id=payload.request_id,
         title=specification.title,
         kind=specification.workflow.kind,
         snapshot=definition.specification,
         message=payload.message,
-        gateway_key_encrypted=encrypt_run_key(
-            payload.gateway_key.get_secret_value().strip()
-        ),
+        history=history,
+        resource_context=resource_context,
+        gateway_key_encrypted=gateway_key_encrypted,
     )
     try:
         with session.begin_nested():
@@ -163,7 +216,7 @@ def create_run(
             session.flush()
             enqueue(session, row)
     except IntegrityError:
-        existing = find_request(session, context.user_id, payload.request_id)
+        existing = find_request(session, owner_id, payload.request_id)
         if existing is None:
             raise
         return existing
@@ -175,6 +228,9 @@ def settle(session: Session, run: AgentRun, outcome: RunOutcome) -> None:
     run.result = outcome.result
     run.pending = outcome.pending or []
     run.checkpoint = outcome.checkpoint
+    if outcome.status in FINAL_STATUSES:
+        run.history = None
+        run.resource_context = None
     run.response = None
     run.error_code = outcome.error_code
     run.gateway_key_encrypted = None

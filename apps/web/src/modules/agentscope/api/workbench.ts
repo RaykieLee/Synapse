@@ -22,10 +22,15 @@ export type RunEvent = {
   created_at: string
 }
 
-export const listWorkflows = (workspaceId: string, page: number) =>
+export const listWorkflows = (
+  workspaceId: string,
+  page: number,
+  kind?: WorkflowWrite['workflow']['kind'],
+  pageSize = 10
+) =>
   apiRequest<WorkflowPage>('/ai/workflows', {
     workspaceId,
-    query: { page, page_size: 10 },
+    query: { page, page_size: pageSize, kind },
   })
 
 export const saveWorkflow = (
@@ -42,10 +47,14 @@ export const saveWorkflow = (
 export const deleteWorkflow = (workspaceId: string, id: string) =>
   apiRequest<void>(`/ai/workflows/${id}`, { workspaceId, method: 'DELETE' })
 
-export const listRuns = (workspaceId: string, page: number) =>
+export const listRuns = (
+  workspaceId: string,
+  page: number,
+  kind?: WorkflowWrite['workflow']['kind']
+) =>
   apiRequest<RunPage>('/ai/runs', {
     workspaceId,
-    query: { page, page_size: 10 },
+    query: { page, page_size: 10, kind },
   })
 
 export const getRun = (workspaceId: string, id: string, signal?: AbortSignal) =>
