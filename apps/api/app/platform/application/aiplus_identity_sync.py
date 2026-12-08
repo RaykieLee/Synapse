@@ -173,6 +173,10 @@ def sync_aiplus_identities(
                 )
             if matched is None and email:
                 matched = _match_email(aiplus_client.search(email), email)
+            if matched is None and user.full_name:
+                matched = _match_name(
+                    aiplus_client.query(name=user.full_name), user.full_name
+                )
         except Exception as exc:  # noqa: BLE001 - 单用户失败不阻断整批
             report.failed += 1
             report.details.append(
@@ -244,6 +248,13 @@ def _match_email(rows, email: str) -> object | None:
         if (row.email or "").strip().lower() == normalized:
             return row
     return None
+
+
+def _match_name(rows, name: str) -> object | None:
+    """姓名兜底：仅当唯一命中且姓名完全一致时采用，避免同名人误绑。"""
+    normalized = name.strip()
+    hits = [row for row in rows if (row.name or "").strip() == normalized]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _upsert_binding(

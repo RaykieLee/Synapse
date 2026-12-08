@@ -39,6 +39,12 @@ class FakeAiplusClient:
 
     def query(self, *, username: str | None = None, **_: object) -> list[AiplusUser]:
         self.calls.append(username or "")
+        if not username and _.get("name"):
+            return [
+                user
+                for user in self.users.values()
+                if user.name == _["name"]
+            ]
         if username and username in self.users:
             return [self.users[username]]
         return []
@@ -305,3 +311,43 @@ def test_sync_retries_unlinked_and_replaces_placeholder(db: Session) -> None:
         assert len(rows) == 1
         assert rows[0].status == "linked"
         assert rows[0].external_id == "2069970981819052033"
+
+
+def test_sync_falls_back_to_unique_full_name(db: Session) -> None:
+    """username/email 都查不到时，用姓名唯一命中兜底（真实案例：username=d）。"""
+    assert db is not None
+    with identity_session() as session:
+        oa = oa_connection(session)
+        seed_oa_binding(session, oa, "d", "d@lgdg.cc")
+        ensure_aiplus_connection(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            base_url="http://aiplus.test",
+            agent_id="tester",
+            agent_secret="secret-value",
+            aiplus_tenant_id=1,
+        )
+        target = AiplusUser(
+            user_id="2069970982708244482",
+            name="D",
+            username="d",
+            email="d@lgdg.cc",
+            phone=None,
+            main_post_name=None,
+            main_dept_id=None,
+            dept_path=("测试公司", "测试部门"),
+        )
+        client = FakeAiplusClient({})
+        client.query = lambda **kw: (  # type: ignore[method-assign]
+            [target] if kw.get("name") else []
+        )
+        client.search = lambda keyword, **_: []  # type: ignore[method-assign]
+        report = sync_aiplus_identities(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            aiplus_client=client,
+            source_connection_code=oa.code,
+            commit=False,
+        )
+        assert report.linked == 1
+        assert report.not_found == 0
