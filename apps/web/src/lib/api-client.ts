@@ -1,8 +1,12 @@
 import { useAuthStore } from '@/stores/auth-store'
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || '/api/v1'
-).replace(/\/$/, '')
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+const resolvedApiBaseUrl =
+  configuredApiBaseUrl && !/^\/?[a-z]:[\\/]/i.test(configuredApiBaseUrl)
+    ? configuredApiBaseUrl
+    : '/api/v1'
+
+export const API_BASE_URL = resolvedApiBaseUrl.replace(/\/$/, '')
 
 export interface ErrorEnvelope {
   code?: unknown

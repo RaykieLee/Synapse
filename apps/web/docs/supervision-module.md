@@ -17,3 +17,5 @@ powershell -ExecutionPolicy Bypass -File apps/web/scripts/sync-supervision-modul
 ## 当前数据
 
 这个独立前端仍使用原项目的客户端替身及内存样例数据。此迁移提供统一登录、Synapse 工作空间路由和多用户访问入口；看板数据、跟进操作、附件、导出和人员搜索仍需之后连接其业务服务。本项目后续调整 API 时需把 `src/shims/aiplus_client.ts` 从内存路由替换为真实 transport，并把 `src/shims/actions_aiplus_auth.ts` 与 Mattermost 用户替身接到 Synapse 会话及既有业务身份映射。
+
+目标业务服务的 OpenAPI 盘点与接入限制见 [督办业务 API 盘点](../../../docs/verification/supervision-api-audit-2026-12-08.md)。
