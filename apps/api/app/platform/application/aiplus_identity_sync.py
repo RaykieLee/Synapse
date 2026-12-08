@@ -131,6 +131,7 @@ def sync_aiplus_identities(
                 ExternalObjectBinding.tenant_id == tenant_id,
                 ExternalObjectBinding.object_type == "user",
                 ExternalObjectBinding.internal_id.is_not(None),
+                ExternalObjectBinding.status == "linked",
             )
         ).all()
     }
@@ -210,6 +211,7 @@ def sync_aiplus_identities(
         if dry_run:
             report.linked += 1
             continue
+        _drop_unresolved_binding(session, aiplus_connection, user.id)
         _upsert_binding(
             session,
             connection=aiplus_connection,
@@ -285,6 +287,25 @@ def _upsert_binding(
     session.add(binding)
     session.flush()
     return binding
+
+
+def _drop_unresolved_binding(
+    session: Session, connection: SocialClient, user_id: uuid.UUID
+) -> None:
+    """重新匹配成功后，清掉此前占位的 unresolved 行，避免同一用户两条 binding。"""
+    stale = session.exec(
+        select(ExternalObjectBinding).where(
+            ExternalObjectBinding.connection_id == connection.id,
+            ExternalObjectBinding.object_type == "user",
+            ExternalObjectBinding.internal_id == user_id,
+            ExternalObjectBinding.status == "unlinked",
+            ExternalObjectBinding.reason_code == "AIPLUS_USER_NOT_FOUND",
+        )
+    ).all()
+    for row in stale:
+        session.delete(row)
+    if stale:
+        session.flush()
 
 
 def _oa_user_no(

@@ -256,3 +256,52 @@ def test_sync_picks_exact_username_when_query_returns_prefix_matches(
         )
         assert report.linked == 1
         assert report.not_found == 0
+
+
+def test_sync_retries_unlinked_and_replaces_placeholder(db: Session) -> None:
+    """首次未命中的用户再次同步时应被重试，且不留下两条 binding。"""
+    assert db is not None
+    with identity_session() as session:
+        oa = oa_connection(session)
+        email = f"retry-{uuid.uuid4().hex[:8]}@example.com"
+        seed_oa_binding(session, oa, "retryuser", email)
+        ensure_aiplus_connection(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            base_url="http://aiplus.test",
+            agent_id="tester",
+            agent_secret="{{SECRET_jh9j3x1v}}",
+            aiplus_tenant_id=1,
+        )
+        first = sync_aiplus_identities(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            aiplus_client=FakeAiplusClient({}),
+            source_connection_code=oa.code,
+            commit=False,
+        )
+        assert first.not_found == 1
+
+        second = sync_aiplus_identities(
+            session,
+            tenant_id=DEFAULT_TENANT_ID,
+            aiplus_client=FakeAiplusClient(
+                {"retryuser": aiplus_user("retryuser", email)}
+            ),
+            source_connection_code=oa.code,
+            commit=False,
+        )
+        assert second.linked == 1
+        assert second.already_linked == 0
+        connection = session.exec(
+            select(SocialClient).where(SocialClient.code == AIPLUS_CONNECTION_CODE)
+        ).one()
+        rows = session.exec(
+            select(ExternalObjectBinding).where(
+                ExternalObjectBinding.connection_id == connection.id,
+                ExternalObjectBinding.object_type == "user",
+            )
+        ).all()
+        assert len(rows) == 1
+        assert rows[0].status == "linked"
+        assert rows[0].external_id == "2069970981819052033"
