@@ -109,10 +109,17 @@ export function WorkspaceGuard({
 
   const workspace = workspaceQuery.data
   const isArchived = workspace.status === 'archived'
+  const isFullBleed =
+    typeof window !== 'undefined' &&
+    /^\/w\/[^/]+\/supervision\/?$/.test(window.location.pathname)
 
   return (
     <ActiveWorkspaceContext.Provider value={workspace}>
-      <div className='space-y-4'>
+      <div
+        className={
+          isFullBleed ? 'h-svh w-full overflow-hidden' : 'space-y-4'
+        }
+      >
         {isArchived && (
           <Alert role='status' className='border-amber-500/40 bg-amber-500/10'>
             <Archive className='size-4' aria-hidden='true' />

@@ -442,6 +442,15 @@ function AppShellInner() {
   const displayName =
     user?.full_name?.trim() || user?.email || t('shell.account')
 
+  // 督办页面要满屏铺满（与独立访问 ?embed=1 一致），
+  // 因此命中该路径时跳过外壳的侧边栏、头部与面包屑。
+  const isFullBleedSupervision = /^\/w\/[^/]+\/supervision\/?$/.test(
+    location.pathname,
+  )
+  if (isFullBleedSupervision) {
+    return <Outlet />
+  }
+
   return (
     <>
       <Sidebar collapsible={collapsible} variant={variant}>
