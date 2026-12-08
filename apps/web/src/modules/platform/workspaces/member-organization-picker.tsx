@@ -30,26 +30,26 @@ export function MemberOrganizationPicker({
     () => buildWorkspaceMemberTree(organization, unassignedName),
     [organization, unassignedName]
   )
-  if (tree.userIds.length === 0) {
-    return (
-      <p className='rounded-lg border px-4 py-3 text-sm text-muted-foreground'>
-        {t('workspaces.addMember.organizationEmpty')}
-      </p>
-    )
-  }
   return (
-    <ul
-      aria-label={t('workspaces.addMember.organization')}
-      className='max-h-72 overflow-y-auto rounded-lg border p-2'
-    >
-      <OrganizationBranch
-        branch={tree}
-        isRoot
-        selected={selected}
-        disabled={disabled}
-        onToggle={onToggle}
-      />
-    </ul>
+    <>
+      <ul
+        aria-label={t('workspaces.addMember.organization')}
+        className='max-h-72 overflow-y-auto rounded-lg border p-2'
+      >
+        <OrganizationBranch
+          branch={tree}
+          isRoot
+          selected={selected}
+          disabled={disabled}
+          onToggle={onToggle}
+        />
+      </ul>
+      {tree.userIds.length === 0 && (
+        <p className='text-sm text-muted-foreground' role='status'>
+          {t('workspaces.addMember.organizationEmpty')}
+        </p>
+      )}
+    </>
   )
 }
 
