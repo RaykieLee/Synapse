@@ -9,7 +9,7 @@
 页面使用真实数据完成验证：
 
 - 看板 29 个事项；
-- 台账 27 个批次、27 条跟进记录；
+- 台账 30 个批次、30 条跟进记录；
 - 责任单位、区级责任人、部门责任人、部门主管、督办人、经办人六类筛选候选均可加载；
 - Console 0 错误；
 - Network 中没有 `.70`、`8081`、`8082`、`8084`、`sherry` 请求。
@@ -161,10 +161,16 @@ Compose 目录：
 
 使用真实 Synapse 登录态请求 `172.16.198.71:8010`：
 
+2026-12-10 复验使用真实租户用户，经 Synapse 同源代理调用
+`batches`、`tasks`、`stats`、`task-stats`、`follow-details`、`task-detail`、
+`task-flow-details`、六类 `filter-options`、`follow-history`、
+`follow-actions`、`follow-draft/get` 和 `follow-polish`，全部返回
+`code="0"`；通讯录搜索返回 `total=331`。
+
 | 检查项 | 结果 |
 |---|---|
-| `batches` | 27 个批次、27 条记录 |
-| `stats` | 27 条我的跟进记录 |
+| `batches` | 30 个批次、30 条记录 |
+| `stats` | 30 条我的跟进记录 |
 | `tasks` | 29 个事项 |
 | `task-stats` | `total_tasks=29` |
 | `follow-details` | 可返回分页行 |
@@ -188,9 +194,9 @@ Compose 目录：
 | 页面 | 结果 |
 |---|---|
 | 独立看板 `/supervision/index.html?embed=1#board` | 29 个事项 |
-| 独立台账 `/supervision/index.html?embed=1&panelOnly=1` | 27 个批次 |
+| 独立台账 `/supervision/index.html?embed=1&panelOnly=1` | 30 个批次 |
 | Workspace 看板 `?view=board` | 29 个事项 |
-| Workspace 台账 `?view=panel` | 27 个批次 |
+| Workspace 台账 `?view=panel` | 30 个批次 |
 
 最终复验时 Console 错误为 0；Network 中的业务请求全部是
 `172.16.198.71:5173/api/v1/integrations/supervision/...`。
