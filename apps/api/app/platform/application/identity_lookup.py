@@ -280,30 +280,86 @@ def _search_user_ids(
 ) -> tuple[list[uuid.UUID], int]:
     now = get_datetime_utc()
     pattern = f"%{_escape_like(query.keyword)}%"
+    derived_aiplus_id = None
+    if (
+        re.fullmatch(r"ap_[1-9][0-9]{0,18}", query.keyword)
+        and _can_derive_wildfire(session, tenant_id)
+    ):
+        derived_aiplus_id = query.keyword[3:]
+
+    post_match = (
+        select(UserPost.user_id)
+        .join(
+            Post,
+            and_(
+                Post.id == UserPost.post_id,
+                Post.tenant_id == UserPost.tenant_id,
+            ),
+        )
+        .where(
+            UserPost.tenant_id == tenant_id,
+            Post.tenant_id == tenant_id,
+            Post.name.ilike(pattern, escape="\\"),
+        )
+    )
+    search_conditions = [
+        ExternalObjectBinding.external_username.ilike(pattern, escape="\\"),
+        ExternalObjectBinding.external_id.ilike(pattern, escape="\\"),
+        ExternalObjectBinding.email.ilike(pattern, escape="\\"),
+        ExternalObjectBinding.display_name.ilike(pattern, escape="\\"),
+        ExternalObjectBinding.user_no.ilike(pattern, escape="\\"),
+        User.full_name.ilike(pattern, escape="\\"),
+        User.email.ilike(pattern, escape="\\"),
+        User.mobile.ilike(pattern, escape="\\"),
+        Department.name.ilike(pattern, escape="\\"),
+        User.id.in_(post_match),
+    ]
+    if derived_aiplus_id is not None:
+        search_conditions.append(
+            and_(
+                SocialClient.code == "aiplus",
+                ExternalObjectBinding.external_id == derived_aiplus_id,
+            )
+        )
+
     matched = (
         select(
-            ExternalObjectBinding.internal_id.label("user_id"),
+            User.id.label("user_id"),
             func.min(func.lower(ExternalObjectBinding.external_username)).label(
                 "sort_username"
             ),
         )
         .join(
-            SocialClient,
-            SocialClient.id == ExternalObjectBinding.connection_id,
-        )
-        .join(
             TenantMembership,
             and_(
-                TenantMembership.user_id == ExternalObjectBinding.internal_id,
-                TenantMembership.tenant_id == ExternalObjectBinding.tenant_id,
+                TenantMembership.user_id == User.id,
+                TenantMembership.tenant_id == tenant_id,
             ),
         )
-        .join(User, User.id == ExternalObjectBinding.internal_id)
         .join(Tenant, Tenant.id == TenantMembership.tenant_id)
         .outerjoin(TenantProfile, TenantProfile.tenant_id == Tenant.id)
+        .outerjoin(
+            Department,
+            and_(
+                Department.id == TenantMembership.department_id,
+                Department.tenant_id == TenantMembership.tenant_id,
+            ),
+        )
+        .join(
+            ExternalObjectBinding,
+            and_(
+                ExternalObjectBinding.internal_id == User.id,
+                ExternalObjectBinding.tenant_id == tenant_id,
+            ),
+        )
+        .join(
+            SocialClient,
+            and_(
+                SocialClient.id == ExternalObjectBinding.connection_id,
+                SocialClient.tenant_id == tenant_id,
+            ),
+        )
         .where(
-            ExternalObjectBinding.tenant_id == tenant_id,
-            SocialClient.tenant_id == tenant_id,
             SocialClient.is_active,
             SocialClient.code.is_not(None),
             SocialClient.code != "",
@@ -313,7 +369,7 @@ def _search_user_ids(
             ExternalObjectBinding.internal_id.is_not(None),
             ExternalObjectBinding.external_username.is_not(None),
             ExternalObjectBinding.external_username != "",
-            ExternalObjectBinding.external_username.ilike(pattern, escape="\\"),
+            or_(*search_conditions),
             TenantMembership.is_active,
             Tenant.is_active,
             User.is_active,
@@ -333,7 +389,7 @@ def _search_user_ids(
                 TenantProfile.trial_ends_at > now,
             ),
         )
-        .group_by(ExternalObjectBinding.internal_id)
+        .group_by(User.id)
         .subquery()
     )
     total = session.exec(select(func.count()).select_from(matched)).one()

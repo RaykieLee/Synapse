@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | ID 转换 | `POST /integrations/identity/{tenant_id}/convert` | `system`、`id`、`target_system` |
 | 人员信息及全部可用 ID | `POST /integrations/identity/{tenant_id}/person` | `system`、`id` |
-| 用户名模糊查询人员列表 | `POST /integrations/identity/{tenant_id}/users/search` | `keyword`、`page`、`page_size` |
+| 人员模糊查询列表 | `POST /integrations/identity/{tenant_id}/users/search` | `keyword`、`page`、`page_size` |
 
 三个接口均无需 Authorization；必须由白名单 IP 直连后端端口。请求体禁止额外字段，所有 ID 必须传 JSON 字符串，19 位 AI+ ID 不得传数字。
 
@@ -78,9 +78,19 @@ curl -sS -X POST \
 
 转换接口只返回目标系统的 `identities`，不返回邮箱、手机号等资料。同一人员在目标系统存在多条有效绑定时返回全部，调用方不能无条件取第一项。一个输入映射到多个人员时返回 409，不自动选择。人员详情返回可用身份列表及白名单字段，不暴露密码、token、连接密钥或原始 metadata。
 
-## 用户名模糊查询
+## 人员模糊查询
 
-Synapse 本地没有独立 `username` 列；这里的用户名取自已启用、`linked` 且 `external_enabled` 的外部绑定 `external_username`。当前 Keycloak 同步会写入该字段，AI+ 对齐也复用同一用户名。查询为大小写不敏感的包含匹配，`%`、`_` 和反斜杠会按字面量转义，不会变成通配符。默认每页 20 条，`page` 从 1 开始，`page_size` 最大 100。
+Synapse 本地没有独立 `username` 列；返回的用户名取自已启用、`linked` 且 `external_enabled` 的外部绑定 `external_username`。当前 Keycloak 同步会写入该字段，AI+ 对齐也复用同一用户名。
+
+`keyword` 会同时匹配以下字段，均为大小写不敏感的包含匹配：
+
+- 外部绑定的用户名、外部 ID、邮箱、显示名、工号
+- 本地用户的姓名、邮箱、手机号
+- 当前租户主部门名称
+- 当前租户全部岗位名称
+- `ap_` + AI+ ID 形式的派生野火 ID
+
+`%`、`_` 和反斜杠会按字面量转义，不会变成通配符。默认每页 20 条，`page` 从 1 开始，`page_size` 最大 100。
 
 ```bash
 curl -sS -X POST \
@@ -117,7 +127,7 @@ curl -sS -X POST \
 }
 ```
 
-结果按用户名排序，只返回当前租户内账号启用、租户成员启用的已同步人员。`department` 是该成员的主部门；`posts` 是该成员当前租户的全部岗位，按岗位排序和创建时间稳定输出。`identities` 与人员详情接口使用同一规则，野火仍按实际绑定优先、无实际连接时才派生。查不到时返回 200、`total=0`、`items=[]`，不返回 404。没有 `external_username` 的人员不会被该接口命中；当前 329 名已同步人员均有用户名。
+结果按用户名排序，只返回当前租户内账号启用、租户成员启用、且至少有一条有效外部用户名绑定的已同步人员。`department` 是该成员的主部门；`posts` 是该成员当前租户的全部岗位，按岗位排序和创建时间稳定输出。`identities` 与人员详情接口使用同一规则，野火仍按实际绑定优先、无实际连接时才派生。查不到时返回 200、`total=0`、`items=[]`，不返回 404。没有 `external_username` 的人员不会被该接口命中；当前已同步人员均有用户名。
 
 ## IP 白名单配置
 

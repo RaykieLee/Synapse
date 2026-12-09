@@ -293,6 +293,16 @@ def test_search_query_applies_active_scope_and_escaped_pattern():
         "lower",
         "like",
         "ali\\%ce",
+        "user.full_name",
+        "user.email",
+        "user.mobile",
+        "department.name",
+        "post.name",
+        "userpost",
+        "externalobjectbinding.external_id",
+        "externalobjectbinding.email",
+        "externalobjectbinding.display_name",
+        "externalobjectbinding.user_no",
         "externalobjectbinding.status",
         "tenantmembership.is_active",
         "user.is_active",
@@ -300,6 +310,25 @@ def test_search_query_applies_active_scope_and_escaped_pattern():
         "tenantprofile.lifecycle_status",
     ):
         assert expected in sql_lower
+
+
+def test_search_query_supports_derived_wildfire_id(monkeypatch):
+    session = Mock()
+    session.exec.side_effect = [FakeResult([1]), FakeResult([USER_ID])]
+    monkeypatch.setattr(lookup, "_can_derive_wildfire", lambda *_: True)
+
+    ids, total = lookup._search_user_ids(
+        session,
+        TENANT_ID,
+        lookup.IdentityUserSearchQuery(keyword=f"ap_{AIPLUS_ID}"),
+    )
+
+    assert ids == [USER_ID] and total == 1
+    statement = session.exec.call_args_list[1].args[0]
+    sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+    sql_lower = sql.lower().replace('"', "")
+    assert f"externalobjectbinding.external_id = '{AIPLUS_ID}'" in sql_lower
+    assert "socialclient.code = 'aiplus'" in sql_lower
 
 
 def test_search_users_assembles_profile_department_posts_and_ids(monkeypatch):
