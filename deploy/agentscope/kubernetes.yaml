@@ -1,0 +1,73 @@
+# Apply the migration job first and wait for completion, then apply the
+# Deployment/Service. Replace the image and provision the referenced secret.
+# Workspace namespace, restricted RBAC, PVC storage class and NetworkPolicies
+# must be configured by the cluster operator before this is production ready.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agentscope-migrate-v2-0-12
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: synapse-agent-service:2.0.12
+          command: ["python", "migrate.py"]
+          envFrom:
+            - secretRef:
+                name: agentscope-runtime
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-service
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: agent-service
+  template:
+    metadata:
+      labels:
+        app: agent-service
+    spec:
+      serviceAccountName: agentscope-runtime
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: agent-service
+          image: synapse-agent-service:2.0.12
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: agentscope-runtime
+          env:
+            - name: AGENTSCOPE_WORKSPACE_BACKEND
+              value: k8s
+            - name: AGENTSCOPE_ENABLE_SCHEDULER
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /livez
+              port: 8080
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-service
+spec:
+  type: ClusterIP
+  selector:
+    app: agent-service
+  ports:
+    - port: 8080
+      targetPort: 8080

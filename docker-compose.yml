@@ -84,6 +84,9 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
       SOURCE_REVISION: ${SOURCE_REVISION:-}
+      AGENTSCOPE_SERVICE_URL: http://agent-service:8080
+      AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
+      AGENTSCOPE_MODEL_BASE_URL: http://model-gateway:8000/v1
       GATEWAY_MODE: proxy
       GATEWAY_BASE_URL: http://model-gateway:8000
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-http://localhost:8011}
@@ -205,31 +208,73 @@ services:
       timeout: 5s
       retries: 6
 
-  agent-worker:
+  agent-db:
+    profiles: ["agentscope"]
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentscope
+      POSTGRES_DB: agentscope
+      POSTGRES_PASSWORD: ${AGENTSCOPE_DB_PASSWORD:-}
+    volumes:
+      - agentscope-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agentscope", "-d", "agentscope"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  agent-redis:
+    profiles: ["agentscope"]
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - agentscope-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  agent-migrate:
     profiles: ["agentscope"]
     build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-      args:
-        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
-        AGENTSCOPE_RUNTIME: "1"
-    restart: unless-stopped
+      context: apps/agent-service
+    command: ["python", "migrate.py"]
+    environment:
+      AGENTSCOPE_DATABASE_URL: ${AGENTSCOPE_DATABASE_URL:-}
     depends_on:
-      prestart:
+      agent-db:
+        condition: service_healthy
+
+  agent-service:
+    profiles: ["agentscope"]
+    build:
+      context: apps/agent-service
+    restart: unless-stopped
+    environment:
+      AGENTSCOPE_DATABASE_URL: ${AGENTSCOPE_DATABASE_URL:-}
+      AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
+      AGENTSCOPE_REDIS_HOST: agent-redis
+      AGENTSCOPE_WORKSPACE_BACKEND: local
+      AGENTSCOPE_TRUSTED_LOCAL: ${AGENTSCOPE_TRUSTED_LOCAL:-false}
+      AGENTSCOPE_ENABLE_SCHEDULER: "false"
+    volumes:
+      - agentscope-workspace-data:/data/workspaces
+    depends_on:
+      agent-migrate:
         condition: service_completed_successfully
+      agent-redis:
+        condition: service_healthy
       model-gateway:
         condition: service_healthy
-    command: python -m app.modules.agentscope.worker
-    env_file:
-      - .env
-    environment:
-      POSTGRES_SERVER: db
-      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
-      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      APP_EDITION: ${APP_EDITION:-items}
-      SOURCE_REVISION: ${SOURCE_REVISION:-}
-      GATEWAY_BASE_URL: http://model-gateway:8000
+    # Internal only: no host port and no Docker socket.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   web:
     build:
@@ -263,3 +308,7 @@ volumes:
   synapse-redis-data:
   synapse-uploads:
   synapse-minio-data:
+
+  agentscope-db-data:
+  agentscope-redis-data:
+  agentscope-workspace-data:

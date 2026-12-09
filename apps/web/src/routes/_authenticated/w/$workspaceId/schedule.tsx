@@ -1,27 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router'
-import {
-  AgentScheduleRoute,
-  requireAgentModule,
-} from '@/modules/agentscope/managed-route'
-import { scheduleSearch } from '@/modules/agentscope/route-search'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { isModuleEnabled } from '@/modules/registry'
+import { NativeAgentPage } from '@/modules/agentscope/native-page'
+import { useAuthStore } from '@/stores/auth-store'
 
-export const Route = createFileRoute('/_authenticated/w/$workspaceId/schedule')(
-  {
-    beforeLoad: requireAgentModule,
-    validateSearch: scheduleSearch,
-    component: ScheduleRoute,
-  }
-)
+export const Route = createFileRoute('/_authenticated/w/$workspaceId/schedule')({
+  beforeLoad: () => {
+    if (!isModuleEnabled('agentscope')) throw notFound()
+  },
+  component: NativeRoute,
+})
 
-function ScheduleRoute() {
+function NativeRoute() {
   const { workspaceId } = Route.useParams()
-  const { page } = Route.useSearch()
-  const navigate = Route.useNavigate()
-  return (
-    <AgentScheduleRoute
-      workspaceId={workspaceId}
-      page={page ?? 1}
-      onPage={(nextPage) => void navigate({ search: { page: nextPage } })}
-    />
-  )
+  const userId = useAuthStore((state) => state.user?.id)
+  const tenantId = useAuthStore((state) => state.tenantId)
+  return <NativeAgentPage key={`${tenantId}/${workspaceId}/${userId}`} workspaceId={workspaceId} mode='unsupported' />
 }

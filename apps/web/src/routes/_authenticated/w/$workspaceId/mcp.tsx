@@ -1,26 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router'
-import {
-  AgentResourceRoute,
-  requireAgentModule,
-} from '@/modules/agentscope/managed-route'
-import { resourceSearch } from '@/modules/agentscope/route-search'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { isModuleEnabled } from '@/modules/registry'
+import { NativeAgentPage } from '@/modules/agentscope/native-page'
+import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/w/$workspaceId/mcp')({
-  beforeLoad: requireAgentModule,
-  validateSearch: resourceSearch,
-  component: McpRoute,
+  beforeLoad: () => {
+    if (!isModuleEnabled('agentscope')) throw notFound()
+  },
+  component: NativeRoute,
 })
 
-function McpRoute() {
+function NativeRoute() {
   const { workspaceId } = Route.useParams()
-  const search = Route.useSearch()
-  const navigate = Route.useNavigate()
-  return (
-    <AgentResourceRoute
-      workspaceId={workspaceId}
-      kind='mcp'
-      search={search}
-      onSearch={(next) => void navigate({ search: next })}
-    />
-  )
+  const userId = useAuthStore((state) => state.user?.id)
+  const tenantId = useAuthStore((state) => state.tenantId)
+  return <NativeAgentPage key={`${tenantId}/${workspaceId}/${userId}`} workspaceId={workspaceId} mode='unsupported' />
 }

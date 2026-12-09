@@ -1,0 +1,2 @@
+agentscope[service,storage-sql,storage-redis,workspace-k8s]==2.0.12
+asyncpg>=0.30,<1
