@@ -7,7 +7,7 @@
 - 新增 `POST /api/v1/integrations/identity/{tenant_id}/convert`，完成 Synapse、当前 Keycloak 连接、AI+、野火及其他已配置连接之间的 ID 转换。
 - 新增 `POST /api/v1/integrations/identity/{tenant_id}/person`，按上述任一 ID 返回本地姓名、邮箱、手机号、头像、主部门及全部可用 ID。
 - 新增 `POST /api/v1/integrations/identity/{tenant_id}/users/search`，按用户名、姓名、邮箱、手机号、外部 ID、部门或岗位做大小写不敏感模糊查询，返回用户名、邮箱、手机号、主部门、岗位及全部可用 ID。
-- 三个接口无 Bearer 鉴权，使用租户系统参数 `integration.identity.allowed_ips` 做 IP/CIDR 白名单；默认 `[]`，缺失、空值、非法值均拒绝。
+- 三个接口无 Bearer 鉴权。租户系统参数 `integration.identity.ip_allowlist_enabled` 控制白名单开关，默认 `true`；开启时使用 `integration.identity.allowed_ips` 做 IP/CIDR 白名单，默认 `[]`，缺失、空值、非法值均拒绝。关闭开关后允许任意来源 IP，但仍拒绝代理转发头。
 - 查询复用 `ExternalObjectBinding` 与本地 `User`/`TenantMembership`，无新表、无迁移。要求连接启用、对象 `linked` 且 `external_enabled`，人员及租户成员均启用。
 - 野火未配置实际连接时，按 `ap_` + AI+ 19 位 ID 派生并标记 `provenance=derived`；不推断 `apb_` 机器人、`n_` 登录名或旧 Mattermost ID。配置 `wildfire` 连接后只使用已落库绑定，不再派生。
 - 接口拒绝 `Forwarded`、`X-Forwarded-For`、`X-Real-IP`，防止伪造来源；成功响应 `Cache-Control: no-store`。操作审计按路径中的已核定租户记录，不记录请求体和人员响应。
@@ -17,10 +17,18 @@
 在基于最终镜像的临时容器内挂载独立测试文件执行，不触碰生产测试夹具。
 
 ```text
-41 passed, 4 warnings in 0.25s
+53 passed, 4 warnings in 0.31s
 ```
 
 覆盖：IPv4/IPv6/CIDR、IPv4-mapped IPv6、空/非法/全放行网段拒绝、四类 ID 查询、16 组转换、大整数保持字符串、未知/停用/跨租户/歧义处理、目标缺失、野火派生与实际绑定切换、用户名模糊查询、通配符转义、分页上限、部门/岗位装配、无 Bearer、代理头拒绝、租户 UoW 进入与清理、响应不含密码和原始 metadata。`ruff check` 与 `git diff --check` 通过；唯一提示是现有 anyio 插件对 pytest 10 的弃用警告。
+
+白名单开关测试覆盖：`true/1/yes/on` 视为开启，`false/0/no/off` 视为关闭，缺失或非法值按安全默认 `true` 处理；关闭后非白名单来源可访问，`X-Forwarded-For` 也放行。
+
+## 白名单临时关闭（2026-12-09）
+
+按业务要求，当前租户的 `integration.identity.ip_allowlist_enabled` 已设为 `false`，三个接口暂时允许任意来源 IP。`integration.identity.allowed_ips` 原配置保留，恢复时把开关改回 `true` 即可，无需重启。
+
+验证方式：从不在白名单内的开发机直接请求 `http://172.16.198.71:8010`，`users/search=200`、`person=200`、`convert=200`；携带 `X-Forwarded-For` 也返回 200。搜索 `张成凯` 仍返回完整邮箱、手机号、部门、岗位和四类 ID。恢复开关为 `true` 后，非白名单来源和代理转发头都会重新返回 403。
 
 ## 搜索字段扩展（2026-12-09 修复）
 
@@ -124,7 +132,7 @@ cross_tenant_negative_and_scope_cleanup = passed
 
 ## 部署与故障处理
 
-部署目录 `/opt/docker/dockercompose/Synapse`。搜索字段修复后的镜像为 `synapse/api:identity-search-fix-20261209`，Compose 备份 `docker-compose.yml.before-identity-search-fix-20261209`；修复前镜像为 `synapse/api:identity-search-20261209`。
+部署目录 `/opt/docker/dockercompose/Synapse`。白名单开关与搜索字段修复后的镜像为 `synapse/api:identity-allow-any-ip-20261209`，Compose 备份 `docker-compose.yml.before-identity-allow-any-ip-20261209`；修复前镜像为 `synapse/api:identity-search-fix-20261209`。
 
 首次增量镜像仅替换源码、沿用旧构建清单，启动校验发现 OpenAPI 哈希与清单不一致；立即回滚到 `synapse/api:directory-profile-20261209`，API 恢复 healthy。随后用最终代码提交重新生成 `/app/build/build-manifest.json`，在临时容器验证完整 `app.main` 导入、清单匹配及无鉴权路由，再构建并发布最终镜像。本次新增用户名查询后再次重新生成清单，最终入口校验确认三条路由、清单 source_revision 与 `b2c9e28` 一致。故障期间没有修改数据库结构或删除数据。
 
@@ -137,6 +145,10 @@ synapse-schedule-worker-1    running         restarts=0
 health_http=200
 openapi_http=200
 search_keyword_matrix_passed=True
+any_ip_users_search=200
+any_ip_person=200
+any_ip_convert=200
+forwarded_header_allowed_when_disabled=200
 ```
 
 仅重建并替换了 API 容器；directory-worker、schedule-worker 保持 `synapse/api:identity-search-20261209`，前端、PostgreSQL、Redis 和其他已有服务未重建。搜索修复镜像启动后健康检查与 OpenAPI 均返回 200，日志无异常。

@@ -255,6 +255,26 @@ def test_escape_like():
     assert lookup._escape_like("a%b_c\\d") == "a\\%b\\_c\\\\d"
 
 
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (None, True),
+        ("true", True),
+        ("1", True),
+        ("yes", True),
+        ("on", True),
+        ("false", False),
+        ("0", False),
+        ("no", False),
+        ("off", False),
+        (" FALSE ", False),
+        ("invalid", True),
+    ],
+)
+def test_ip_allowlist_enabled_parsing(value, expected):
+    assert lookup.ip_allowlist_enabled(value) is expected
+
+
 class FakeResult:
     def __init__(self, rows):
         self.rows = rows
@@ -538,4 +558,49 @@ def test_search_route_enforces_ip_without_bearer(monkeypatch):
     )
     with TestClient(app, client=("172.16.198.99", 1234)) as client:
         assert client.post(url, json=body).status_code == 403
+    assert scopes == []
+
+
+def test_search_route_allows_any_ip_when_allowlist_disabled(monkeypatch):
+    session = Mock()
+    session.exec.return_value.first.return_value = SimpleNamespace(value="false")
+    scopes = []
+
+    @contextmanager
+    def scope(_current_session, tenant_id):
+        scopes.append(tenant_id)
+        try:
+            yield
+        finally:
+            scopes.pop()
+
+    monkeypatch.setattr(routes, "PlatformTenantUnitOfWork", scope)
+    monkeypatch.setattr(
+        routes,
+        "search_users",
+        lambda *_: routes.IdentityUserSearchResult(
+            tenant_id=TENANT_ID,
+            keyword="ali",
+            items=[],
+            total=0,
+            page=1,
+            page_size=20,
+        ),
+    )
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[get_db] = lambda: session
+    url = f"/integrations/identity/{TENANT_ID}/users/search"
+    body = {"keyword": "ali"}
+
+    with TestClient(app, client=("203.0.113.9", 1234)) as client:
+        response = client.post(url, json=body)
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        forwarded = client.post(
+            url,
+            json=body,
+            headers={"X-Forwarded-For": "203.0.113.9"},
+        )
+        assert forwarded.status_code == 200, forwarded.text
     assert scopes == []

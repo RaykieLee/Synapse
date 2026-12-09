@@ -229,6 +229,18 @@ def seed_settings(*, session: Session, tenant: Tenant) -> None:
     ensure_setting(
         session=session,
         tenant=tenant,
+        key="integration.identity.ip_allowlist_enabled",
+        name="身份查询接口 IP 白名单开关",
+        value="true",
+        value_type="bool",
+        group="integration",
+        description="true 时按 allowed_ips 校验来源并拒绝代理转发头；false 时允许任意来源 IP",
+        is_public=False,
+        is_system=True,
+    )
+    ensure_setting(
+        session=session,
+        tenant=tenant,
         key="integration.identity.allowed_ips",
         name="身份查询接口 IP 白名单",
         value="[]",

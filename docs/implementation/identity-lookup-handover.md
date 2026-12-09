@@ -1,6 +1,6 @@
 # 跨系统身份查询接口交接
 
-日期：2026-12-09。此次仅本地 commit，不 push。复用现有本地用户、外部连接和绑定表，无新表、无数据库结构迁移。当前代码提交 `b2c9e28ebe567ad8d82457e96fdef303c782b8a0`。
+日期：2026-12-09。复用现有本地用户、外部连接和绑定表，无新表、无数据库结构迁移。基线提交 `b2c9e28ebe567ad8d82457e96fdef303c782b8a0`；搜索字段修复提交 `2bfe5fb`，白名单开关见本轮后续提交。
 
 ## 接口与调用范围
 
@@ -134,6 +134,14 @@ curl -sS -X POST \
 管理页：**系统管理 → 系统参数**，现有页面路由 `/infra/settings`。选择当前租户，搜索参数：
 
 ```text
+integration.identity.ip_allowlist_enabled
+```
+
+名称「身份查询接口 IP 白名单开关」，分组 `integration`，类型 `bool`，默认 `true`。设为 `false` 时三个身份接口允许任意来源 IP；设为 `true` 或删除该参数时恢复白名单校验。修改后每次请求实时读取，无需重启。当前环境按业务要求临时设为 `false`，恢复时改为 `true` 即可。
+
+需要限制来源时，再配置：
+
+```text
 integration.identity.allowed_ips
 ```
 
@@ -143,13 +151,13 @@ integration.identity.allowed_ips
 ["172.16.198.70", "172.16.198.71"]
 ```
 
-上线时仅为当前租户初始化上述两个已知服务主机；已有配置会保留。其他租户缺少参数即拒绝；新租户默认 `[]`，不复制当前租户的放行配置。保存后每次请求实时读取，无需重启。
+上线时仅为当前租户初始化已知服务主机；已有配置会保留。开关为 `true` 且其他租户缺少 `allowed_ips` 时拒绝；新租户默认 `[]`，不复制当前租户的放行配置。保存后每次请求实时读取，无需重启。
 
 支持单个 IPv4、IPv6、CIDR；IPv4-mapped IPv6 地址按 IPv4 处理。空数组、非法配置、非数组、任意非法条目、`0.0.0.0/0`、`::/0` 一律拒绝。不要放行整个 Docker 网段，需按应用实际来源配置。
 
-来源校验采用 TCP 对端地址。请求携带 `Forwarded`、`X-Forwarded-For` 或 `X-Real-IP` 任意一个头均拒绝，不能把任意代理头当作可信来源。因此不能通过当前前端 Nginx 入口调用这些接口。若业务部署在容器中，需确认出站 NAT 后源 IP；不命中时先核对网络路径，再由管理员更新所需的精确 IP。
+来源校验采用 TCP 对端地址。开关为 `true` 时，请求携带 `Forwarded`、`X-Forwarded-For` 或 `X-Real-IP` 任意一个头会拒绝，避免把任意代理头当作可信来源；开关为 `false` 时不做 IP 判断，也不再拦截这些头，允许经网关调用。若业务部署在容器中，需确认出站 NAT 后源 IP；不命中时先核对网络路径，再由管理员更新所需的精确 IP。
 
-租户 UUID 只是路由选择，不能授予访问权限：只有命中**该租户自己的**白名单后才能查询人员。之后必须同时满足 User 启用、租户生命周期有效、TenantMembership 启用。数据库查询在 PlatformTenantUnitOfWork 内执行，使用 ORM tenant 过滤及现有 PG RLS。成功响应设置 `Cache-Control: no-store`。访问记录复用现有操作审计，已放行请求按核定租户记录，不记录请求体与人员响应。
+租户 UUID 只是路由选择，不能授予访问权限：白名单开关为 `true` 时必须命中**该租户自己的**白名单；开关为 `false` 时允许任意来源 IP。之后必须同时满足 User 启用、租户生命周期有效、TenantMembership 启用。数据库查询在 PlatformTenantUnitOfWork 内执行，使用 ORM tenant 过滤及现有 PG RLS。成功响应设置 `Cache-Control: no-store`。访问记录复用现有操作审计，已放行请求按核定租户记录，不记录请求体与人员响应。
 
 ## 错误处理
 
@@ -157,7 +165,7 @@ integration.identity.allowed_ips
 
 | HTTP | code | 说明 |
 | --- | --- | --- |
-| 403 | `IDENTITY_IP_DENIED` | 非白名单来源、参数缺失/非法或存在代理转发头 |
+| 403 | `IDENTITY_IP_DENIED` | 白名单开启时的非放行来源、参数缺失/非法，或存在代理转发头 |
 | 404 | `IDENTITY_NOT_FOUND` | 输入未知、绑定/连接停用、账号/租户成员不可用或不属于该租户 |
 | 404 | `TARGET_IDENTITY_NOT_FOUND` | 人员有效，但没有目标系统的可用 ID |
 | 409 | `IDENTITY_AMBIGUOUS` | 输入对应多个本地用户 |
@@ -169,18 +177,18 @@ integration.identity.allowed_ips
 
 部署目录：`/opt/docker/dockercompose/Synapse`。
 
-本次后端镜像：`synapse/api:identity-search-20261209`。基于原 `synapse/api:identity-lookup-20261209`，增量复制用户名查询源码及重新生成的构建清单。前端及已有中间件复用，不重建。
+本次后端镜像：`synapse/api:identity-allow-any-ip-20261209`。基于 `synapse/api:identity-search-fix-20261209`，加入白名单开关；前端及已有中间件复用，不重建。
 
-代码提交：`b7ac8c77f668537435e31837e3afd7a6d2e596de`。镜像内构建清单的 source_revision 指向该本地代码提交；后续交接记录另作本地文档提交。
+搜索字段修复提交：`2bfe5fb`。白名单开关提交见本轮后续提交；镜像内构建清单沿用当前 edition，本轮路由契约未变化，启动校验通过。
 
 **新增接口必须重新生成构建清单。** 在已加载原部署环境的临时容器中，读取原 `/app/build/build-manifest.json` 的 edition，调用 `app.modules.manifest.build_manifest(edition=..., source_revision_override=代码提交完整 SHA)`，将新的 JSON 与源码一起复制进新镜像。不能直接沿用旧清单，也不能关闭启动校验。发布前用临时容器导入 `app.main` 并生成 OpenAPI，确认完整入口和清单匹配。本轮首次增量镜像因沿用旧清单未通过启动校验，已回滚后按此步骤修复并重新发布。
 
-仅更新 API、directory-worker、schedule-worker 的镜像，执行：
+仅更新 API 容器，执行：
 
 ```bash
-docker compose up -d --no-deps api directory-worker schedule-worker
+docker compose up -d --no-deps api
 ```
 
-原 Compose 备份：`docker-compose.yml.before-identity-search-20261209`；上一版备份 `docker-compose.yml.before-identity-lookup-20261209` 仍保留。回滚时将这三个服务的 image 改回 `synapse/api:identity-lookup-20261209`，再执行同一命令；保留当前前端及其他服务配置，不覆盖期间其他人已更新的配置。白名单参数可保留。此文档与代码只做本地 commit，没有推送远端。
+原 Compose 备份：`docker-compose.yml.before-identity-allow-any-ip-20261209`；上一版备份 `docker-compose.yml.before-identity-search-fix-20261209` 仍保留。回滚时将 API 的 image 改回 `synapse/api:identity-search-fix-20261209`，再执行同一命令；directory-worker、schedule-worker 保持 `identity-search-20261209` 不变。白名单参数可保留。
 
 验收结果、线上正反向调用证据及限制见 [验证记录](../verification/identity-lookup-2026-12-09.md)。

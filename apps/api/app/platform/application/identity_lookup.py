@@ -22,6 +22,7 @@ from app.platform.core.tenancy_models import (
 )
 
 ALLOWLIST_KEY = "integration.identity.allowed_ips"
+ALLOWLIST_ENABLED_KEY = "integration.identity.ip_allowlist_enabled"
 
 
 class IdentityLookupError(Exception):
@@ -125,6 +126,12 @@ def ip_is_allowed(peer: str | None, value: str) -> bool:
         )
     except (ValueError, TypeError):
         return False
+
+
+def ip_allowlist_enabled(value: str | None) -> bool:
+    if value is None:
+        return True
+    return value.strip().lower() not in {"false", "0", "no", "off"}
 
 
 def _bindings(

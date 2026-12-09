@@ -2,7 +2,7 @@
 
 ## 2026-12-09 跨系统 ID 转换、人员查询与用户名搜索
 
-新增三个服务间只读 POST 接口：`/integrations/identity/{tenant_id}/convert`、`/person` 与 `/users/search`，支持 Synapse UUID、当前 Keycloak 连接、AI+ ID、野火 ID及其他连接 code；人员搜索支持用户名、姓名、邮箱、手机号、外部 ID、部门名和岗位名的大小写不敏感模糊匹配，返回主部门、岗位、邮箱、手机号和全部可用 ID。通过每租户系统参数 `integration.identity.allowed_ips` 放行指定 IP，无需登录；拒绝代理转发头，配置缺失/非法默认拒绝。查询复用已落库绑定和本地人员资料，野火派生结果显式标记，保留实际绑定优先及停用保护。2026-12-09 修复了搜索只匹配外部用户名的问题，并发布 `synapse/api:identity-search-fix-20261209` 到 `172.16.198.71`。操作步骤见 [交接文档](implementation/identity-lookup-handover.md)，证据和边界见 [验证记录](verification/identity-lookup-2026-12-09.md)。
+新增三个服务间只读 POST 接口：`/integrations/identity/{tenant_id}/convert`、`/person` 与 `/users/search`，支持 Synapse UUID、当前 Keycloak 连接、AI+ ID、野火 ID及其他连接 code；人员搜索支持用户名、姓名、邮箱、手机号、外部 ID、部门名和岗位名的大小写不敏感模糊匹配，返回主部门、岗位、邮箱、手机号和全部可用 ID。通过每租户系统参数 `integration.identity.ip_allowlist_enabled` 控制白名单开关，开启时使用 `integration.identity.allowed_ips` 放行指定 IP，无需登录；拒绝代理转发头，配置缺失/非法默认拒绝。当前环境按业务要求临时关闭白名单，三个接口允许任意来源 IP；原放行配置保留，可随时恢复。查询复用已落库绑定和本地人员资料，野火派生结果显式标记，保留实际绑定优先及停用保护。2026-12-09 修复了搜索只匹配外部用户名的问题，并发布 `synapse/api:identity-allow-any-ip-20261209` 到 `172.16.198.71`。操作步骤见 [交接文档](implementation/identity-lookup-handover.md)，证据和边界见 [验证记录](verification/identity-lookup-2026-12-09.md)。
 
 ## 2026-12-09 MDM 目录字段补齐与同步进程恢复
 
