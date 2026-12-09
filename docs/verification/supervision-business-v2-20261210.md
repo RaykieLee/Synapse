@@ -121,9 +121,20 @@ GET /api/v1/integrations/supervision/file/download/{file_id}
 |---|---|---|
 | Synapse API | `synapse/api:supervision-v2-20261210-r4` | healthy |
 | Synapse Web | `synapse/web:supervision-v2-20261210-r1` | running |
-| 业务 API | `supervision-business:20261210-03` | healthy |
-| 业务 worker | `supervision-business:20261210-03` | running |
+| 业务 API | `supervision-business:20261210-05` | healthy |
+| 业务 worker | `supervision-business:20261210-05` | running |
 | 模型网关 | 现有镜像，未重建 | healthy |
+
+EAIC 旧客户端链路仍保留 AI+ Gateway 登录鉴权，但业务请求已切到新服务：
+
+```text
+EAIC -> AI+ Gateway 8080 -> aiplus-biz-service:supervision-v2
+     -> http://172.16.198.71:18013/agent/teable/my/*
+```
+
+`.70` 的 AI+ Biz 容器为 `aiplus-biz-service`，端口 `8084`；Gateway 未重建。
+Compose 回滚备份为
+`/home/aiplus-backend/docker-compose.yml.before-20261210-supervision-v2`。
 
 Compose 目录：
 
