@@ -4,6 +4,7 @@ from datetime import timedelta
 from app.core.clock import get_datetime_utc
 from app.platform.application.directory_sync import (
     DirectorySyncRequestError,
+    deserialize_snapshot,
     enqueue_directory_sync,
     persist_preview,
     serialize_snapshot,
@@ -31,6 +32,44 @@ class _Result:
 
     def all(self):
         return self.values
+
+
+def test_profile_snapshot_roundtrip_and_legacy_defaults() -> None:
+    person = ExternalPerson(
+        external_id="kc-1",
+        subject="kc-1",
+        email="alice@example.com",
+        display_name="Alice",
+        mobile="13800000001",
+        source_profile={"company_code": "company-1", "oa_user_id": "oa-1"},
+    )
+    snapshot = DirectorySnapshot(
+        people=(person,),
+        departments=(
+            ExternalDepartment(
+                external_id="d1",
+                remote_id="g1",
+                name="HQ",
+                sort=3800,
+                source_profile={"org_code": "HQ"},
+            ),
+        ),
+    )
+    assert deserialize_snapshot(serialize_snapshot(snapshot)) == snapshot
+    legacy = deserialize_snapshot(
+        {
+            "people": [
+                {
+                    "external_id": "kc-1",
+                    "subject": "kc-1",
+                    "email": None,
+                    "display_name": None,
+                }
+            ]
+        }
+    )
+    assert legacy.people[0].mobile is None
+    assert legacy.people[0].source_profile == {}
 
 
 class _Session:
@@ -165,6 +204,7 @@ def test_snapshot_serializer_uses_explicit_attribute_allowlist() -> None:
                 email=None,
                 display_name="No email",
                 issue_codes=("EMAIL_REQUIRED",),
+                source_profile={"oa_password_hash": "never-save", "sex": "1"},
             ),
         )
     )
@@ -185,4 +225,8 @@ def test_snapshot_serializer_uses_explicit_attribute_allowlist() -> None:
         "department_ids",
         "posts",
         "issue_codes",
+        "mobile",
+        "source_profile",
     }
+    assert serialized["people"][0]["source_profile"] == {"sex": "1"}
+    assert "never-save" not in repr(serialized)

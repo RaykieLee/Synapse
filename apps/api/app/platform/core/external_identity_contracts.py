@@ -1,4 +1,28 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+PERSON_PROFILE_FIELDS = frozenset(
+    {
+        "sex",
+        "company_code",
+        "employ_type",
+        "sort_order",
+        "oa_user_id",
+        "oa_main_id",
+        "oa_roster_id",
+        "locale",
+    }
+)
+DEPARTMENT_PROFILE_FIELDS = frozenset(
+    {
+        "org_code",
+        "org_type",
+        "oa_parent_id",
+        "oa_main_id",
+        "company_code",
+        "sync_source",
+        "oa_type",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -21,6 +45,8 @@ class ExternalPerson:
     department_ids: tuple[str, ...] = ()
     posts: tuple[ExternalPost, ...] = ()
     issue_codes: tuple[str, ...] = ()
+    mobile: str | None = None
+    source_profile: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -31,6 +57,7 @@ class ExternalDepartment:
     parent_external_id: str | None = None
     sort: int = 0
     enabled: bool = True
+    source_profile: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

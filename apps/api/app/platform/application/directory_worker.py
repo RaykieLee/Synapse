@@ -26,6 +26,7 @@ from app.platform.application.external_provisioning import (
 )
 from app.platform.core.authorization_models import Department, Post, UserPost
 from app.platform.core.external_identity_contracts import (
+    DEPARTMENT_PROFILE_FIELDS,
     DirectorySnapshot,
     ExternalDepartment,
     ExternalIdentityError,
@@ -528,8 +529,7 @@ def _apply_person_items(
                     person_item.status = "applied"
                     session.add(person_item)
                 full_person_apply = (
-                    not retry_targets
-                    or ("user", person.external_id) in retry_targets
+                    not retry_targets or ("user", person.external_id) in retry_targets
                 )
                 if full_person_apply and binding and binding.source_managed:
                     _apply_person_departments(
@@ -684,6 +684,14 @@ def _upsert_department(
         session.add(entity)
     binding.internal_id = entity.id
     binding.display_name = department.name[:255]
+    binding.metadata_json = {
+        **(binding.metadata_json or {}),
+        "source_profile": {
+            key: value
+            for key, value in department.source_profile.items()
+            if key in DEPARTMENT_PROFILE_FIELDS and isinstance(value, str)
+        },
+    }
     binding.external_enabled = department.enabled
     binding.status = "linked"
     binding.reason_code = None

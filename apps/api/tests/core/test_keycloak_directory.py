@@ -42,7 +42,12 @@ def test_collect_normalizes_full_tree_memberships_and_excludes_sensitive_attribu
                 json={
                     "id": "root",
                     "name": "总部",
-                    "attributes": {"oa_dept_id": ["D1"]},
+                    "attributes": {
+                        "oa_dept_id": ["D1"],
+                        "sort_order": ["3800"],
+                        "org_code": ["HQ"],
+                        "oa_status": ["0"],
+                    },
                 },
             )
         if path.endswith("/groups/child"):
@@ -62,10 +67,15 @@ def test_collect_normalizes_full_tree_memberships_and_excludes_sensitive_attribu
                         "id": "person-1",
                         "username": "alice",
                         "firstName": "Alice",
+                        "lastName": "-",
                         "email": "ALICE@example.com",
                         "enabled": True,
                         "attributes": {
                             "user_no": ["U-1"],
+                            "name": ["Alice Smith"],
+                            "phone": ["13800000001"],
+                            "company_code": ["COMPANY-1"],
+                            "oa_user_id": ["legacy-1"],
                             "oa_main_dept_id": ["D1"],
                             "sync_source": ["OA"],
                             "oa_post_ids": ["P1"],
@@ -101,6 +111,15 @@ def test_collect_normalizes_full_tree_memberships_and_excludes_sensitive_attribu
         ("D2", "D1"),
     ]
     person = snapshot.people[0]
+    assert person.display_name == "Alice Smith"
+    assert person.mobile == "13800000001"
+    assert person.source_profile == {
+        "company_code": "COMPANY-1",
+        "oa_user_id": "legacy-1",
+    }
+    assert snapshot.departments[0].sort == 3800
+    assert snapshot.departments[0].enabled is True
+    assert snapshot.departments[0].source_profile == {"org_code": "HQ"}
     assert person.email == "alice@example.com"
     assert person.department_ids == ("D1", "D2")
     assert person.primary_department_id == "D1"

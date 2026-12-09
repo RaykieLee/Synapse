@@ -332,6 +332,8 @@ async def _read_person(
     external_id = _claim_value(claims, connection, "external_id")
     enabled_claim = mapped_claim(claims, connection.claim_mapping or {}, "enabled")
     enabled = enabled_claim if isinstance(enabled_claim, bool) else True
+    mobile = _claim_value(claims, connection, "phone_number")
+    source_profile: dict[str, str] = {}
     if not email or (connection.required_source and not source):
         try:
             from app.platform.infra.keycloak_directory import KeycloakAdminClient
@@ -350,7 +352,9 @@ async def _read_person(
             ) from exc
         email = email or resolved.email
         username = username or resolved.username
-        display_name = display_name or resolved.display_name
+        display_name = resolved.display_name or display_name
+        mobile = resolved.mobile or mobile
+        source_profile = resolved.source_profile
         source = source or resolved.source
         external_id = external_id or resolved.external_id
         enabled = enabled and resolved.enabled
@@ -366,6 +370,8 @@ async def _read_person(
         user_no=user_no,
         enabled=enabled,
         source=source,
+        mobile=mobile,
+        source_profile=source_profile,
     )
 
 
@@ -406,8 +412,8 @@ async def _exchange_person(
                 external_id=binding.external_id,
                 subject=claims["sub"],
                 email=_claim_value(claims, connection, "email") or binding.email,
-                display_name=_claim_value(claims, connection, "name")
-                or binding.display_name,
+                display_name=binding.display_name
+                or _claim_value(claims, connection, "name"),
                 username=binding.external_username,
                 user_no=binding.user_no,
                 source=connection.required_source,

@@ -12,6 +12,7 @@ from app.core.security import get_password_hash
 from app.core.tenancy import get_active_tenant_membership
 from app.platform.core.authorization_models import Role, UserRole
 from app.platform.core.external_identity_contracts import (
+    PERSON_PROFILE_FIELDS,
     ExternalIdentityError,
     ExternalPerson,
 )
@@ -301,6 +302,24 @@ def _sync_managed_profile(
             )
     user.email = email
     user.full_name = (person.display_name or person.username or email).strip()[:255]
+    if person.mobile is not None:
+        mobile = person.mobile.strip() or None
+        if mobile and len(mobile) > 32:
+            raise ExternalIdentityError(
+                "MOBILE_INVALID", "Mobile exceeds 32 characters"
+            )
+        if (
+            mobile
+            and session.exec(
+                select(User.id).where(User.mobile == mobile, User.id != user.id)
+            ).first()
+        ):
+            raise ExternalIdentityError(
+                "MOBILE_CONFLICT",
+                "Mobile belongs to a different account",
+                status_code=409,
+            )
+        user.mobile = mobile
     session.add(user)
 
 
@@ -404,7 +423,19 @@ def _update_binding(
     binding.external_enabled = person.enabled
     binding.status = status
     binding.reason_code = reason_code
-    binding.metadata_json = {**(binding.metadata_json or {}), "subject": person.subject}
+    profile = {
+        key: value
+        for key, value in person.source_profile.items()
+        if key in PERSON_PROFILE_FIELDS and isinstance(value, str)
+    }
+    binding.metadata_json = {
+        **(binding.metadata_json or {}),
+        "subject": person.subject,
+        "source_profile": {
+            **(binding.metadata_json or {}).get("source_profile", {}),
+            **profile,
+        },
+    }
     binding.last_seen_at = get_datetime_utc()
     binding.updated_at = get_datetime_utc()
     session.add(binding)

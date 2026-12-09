@@ -442,8 +442,15 @@ class KeycloakAdminClient:
                         remote_id=group_id,
                         name=str(group.get("name") or external_id),
                         parent_external_id=parent_external_id,
-                        sort=int(group.get("sort", 0) or 0),
+                        sort=int(
+                            self._first(attributes.get("sort_order"))
+                            or group.get("sort", 0)
+                            or 0
+                        ),
                         enabled=True,
+                        source_profile=self._source_profile(
+                            attributes, department=True
+                        ),
                     )
                 )
             children = self._group_page(f"/groups/{quote(group_id, safe='')}/children")
@@ -513,10 +520,10 @@ class KeycloakAdminClient:
         if required_source and (source or "").casefold() != required_source.casefold():
             issue_codes.append("KEYCLOAK_SOURCE_MISMATCH")
         enabled = user.get("enabled") is not False
-        display_name = " ".join(
+        display_name = self._first(attributes.get("name")) or " ".join(
             str(value).strip()
             for value in (user.get("firstName"), user.get("lastName"))
-            if value and str(value).strip()
+            if value and str(value).strip() and str(value).strip() != "-"
         )
         email = str(user["email"]).strip() if user.get("email") else None
         if email:
@@ -544,7 +551,26 @@ class KeycloakAdminClient:
             department_ids=department_ids,
             posts=posts,
             issue_codes=tuple(issue_codes),
+            mobile=self._first(attributes.get("phone"))
+            or self._first(attributes.get("mobile")),
+            source_profile=self._source_profile(attributes),
         )
+
+    @classmethod
+    def _source_profile(
+        cls, attributes: dict[str, Any], *, department: bool = False
+    ) -> dict[str, str]:
+        from app.platform.core.external_identity_contracts import (
+            DEPARTMENT_PROFILE_FIELDS,
+            PERSON_PROFILE_FIELDS,
+        )
+
+        fields = DEPARTMENT_PROFILE_FIELDS if department else PERSON_PROFILE_FIELDS
+        return {
+            key: value
+            for key in fields
+            if (value := cls._first(attributes.get(key))) is not None
+        }
 
     @staticmethod
     def _first(value: Any) -> str | None:

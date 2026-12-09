@@ -90,4 +90,12 @@
 
 ## 7. 验收
 
+### 2026-12-09 来源资料补充
+
+- 人员姓名优先取 Keycloak `attributes.name`，回退拼接 firstName/lastName 时忽略单独的 `-` 占位值。已关联身份登录优先沿用目录绑定姓名，避免 token 中的占位姓名重新覆盖。
+- `attributes.phone`（回退 `mobile`）写入受来源托管的 `User.mobile`；手机号与其他账号冲突时该对象返回 `MOBILE_CONFLICT`，超过 32 字符返回 `MOBILE_INVALID`，由既有对象事务回滚。缺失手机号的旧快照和登录不会清空已有手机号；显式空字符串可清空。
+- 人员 `sex/company_code/employ_type/sort_order/oa_user_id/oa_main_id/oa_roster_id/locale` 仅保存于 `ExternalObjectBinding.metadata_json.source_profile`。字段为来源字符串，按 tenant + connection 归属；未返回的键保留已有值，不据此执行删除。密码、密码哈希和未登记自定义属性不采集、不落快照。
+- 部门排序优先取 `attributes.sort_order`；部门 `org_code/org_type/oa_parent_id/oa_main_id/company_code/sync_source/oa_type` 存入同一来源 binding 的 `source_profile`。不覆盖本地用于多来源唯一性的 code；暂不映射 `oa_status`，保持来源启用及既有人工禁用保护。
+- 快照序列化、反序列化、岗位局部重试均保留新增字段；旧快照新增字段使用默认值。复用既有 JSON 字段，无数据库迁移，也不新增 HTTP 接口。手机号继续通过既有本地用户资料接口返回，来源扩展资料不新增公开投影。
+
 逐批独立验证：两个连接和跨租户隔离；真实 JIT 及重复登录；无邮箱/非OA/停用/冲突；完整分页与兼职部门；岗位重名和数组异常；预览零业务写入；第二次同步幂等；双 worker 租约；部分失败不误停；人工数据不覆盖；受限 PG 角色；完整浏览器页面；最后离线镜像部署与真实 API 对账。

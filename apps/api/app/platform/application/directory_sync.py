@@ -11,6 +11,8 @@ from sqlmodel import Session, select
 
 from app.core.clock import get_datetime_utc
 from app.platform.core.external_identity_contracts import (
+    DEPARTMENT_PROFILE_FIELDS,
+    PERSON_PROFILE_FIELDS,
     DirectorySnapshot,
     ExternalPerson,
 )
@@ -381,6 +383,11 @@ def serialize_snapshot(snapshot: DirectorySnapshot) -> dict[str, Any]:
                 "parent_external_id": row.parent_external_id,
                 "sort": row.sort,
                 "enabled": row.enabled,
+                "source_profile": {
+                    key: value
+                    for key, value in row.source_profile.items()
+                    if key in DEPARTMENT_PROFILE_FIELDS and isinstance(value, str)
+                },
             }
             for row in snapshot.departments
         ],
@@ -415,6 +422,12 @@ def serialize_person(person: ExternalPerson) -> dict[str, Any]:
             for post in person.posts
         ],
         "issue_codes": list(person.issue_codes),
+        "mobile": person.mobile,
+        "source_profile": {
+            key: value
+            for key, value in person.source_profile.items()
+            if key in PERSON_PROFILE_FIELDS and isinstance(value, str)
+        },
     }
 
 
