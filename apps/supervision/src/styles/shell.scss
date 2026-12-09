@@ -165,6 +165,15 @@
     transform: none;
 }
 
+.sidebar--right--panel-only {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 100%;
+}
+
 // RHS 左缘拖拽分隔条（对应 Mattermost ResizableDivider 的 styled-components 样式）
 .StandaloneApp__rhsDivider {
     position: absolute;

@@ -21,6 +21,16 @@ function isEmbedded(): boolean {
 }
 
 /**
+ * 台账独占模式（?panelOnly=1）：宿主（如会话侧拉栏）只需要台账本身。
+ * 不渲染看板/面板切换、main-wrapper 三列 grid、聊天区占位和输入框占位。
+ */
+function isPanelOnly(): boolean {
+    const params = new URLSearchParams(window.location.search);
+    const embeddedPanel = isEmbedded() && window.location.hash.replace('#', '') === 'panel';
+    return params.get('panelOnly') === '1' || params.get('panelOnly') === 'true' || embeddedPanel;
+}
+
+/**
  * 独立应用外壳：提供「督办看板 / 督办面板」切换。
  * 两大业务组件本身零改动；壳层只负责提供它们原本所在的 Mattermost 容器 id 与 class。
  */
@@ -31,6 +41,7 @@ export default function App() {
     });
     const rhsWidthHolderRef = useRef<HTMLDivElement>(null);
     const embedded = isEmbedded();
+    const panelOnly = isPanelOnly();
 
     useEffect(() => {
         window.location.hash = page;
@@ -38,7 +49,7 @@ export default function App() {
 
     return (
         <div className='StandaloneApp app__body'>
-            {!embedded && (
+            {!embedded && !panelOnly && (
                 <header className='StandaloneApp__topbar'>
                     <div className='StandaloneApp__brand'>
                         <span className='StandaloneApp__logo'>督</span>
@@ -65,7 +76,14 @@ export default function App() {
             )}
 
             <main className='StandaloneApp__main'>
-                {page === 'board' ? (
+                {panelOnly ? (
+                    <div
+                        id='sidebar-right'
+                        className='sidebar--right move--left is-open sidebar--right--panel-only'
+                    >
+                        <LongxiaoduLedgerRhs/>
+                    </div>
+                ) : page === 'board' ? (
                     <div
                         id='channel_view'
                         className='channel-view StandaloneApp__boardHost'
