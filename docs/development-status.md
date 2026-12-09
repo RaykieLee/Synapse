@@ -1,5 +1,9 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-09 跨系统 ID 转换与人员查询
+
+新增两个服务间只读 POST 接口：`/integrations/identity/{tenant_id}/convert` 与 `/person`，支持 Synapse UUID、当前 Keycloak 连接、AI+ ID、野火 ID及其他连接 code。通过每租户系统参数 `integration.identity.allowed_ips` 放行指定 IP，无需登录；拒绝代理转发头，配置缺失/非法默认拒绝。查询复用已落库绑定和本地人员邮箱、手机等资料，野火派生结果显式标记，保留实际绑定优先及停用保护。按用户要求由当前智能体完成开发验证，无子智能体独立验收；本次只做本地 commit，不 push。操作步骤见 [交接文档](implementation/identity-lookup-handover.md)，证据和边界见 [验证记录](verification/identity-lookup-2026-12-09.md)。
+
 ## 2026-12-09 MDM 目录字段补齐与同步进程恢复
 
 已发布 `synapse/api:directory-profile-20261209` 至 `172.16.198.71`，恢复独立 directory-worker、schedule-worker，900 秒周期保持开启。329 名启用关联人员的手机号、邮箱、姓名及主/兼职部门和岗位均与实时 Keycloak 数据一致；89 个当前部门排序与来源资料已回填，部门保持启用。来源扩展资料存入带租户和连接归属的 binding 白名单，未增加数据库表或迁移。42 条停用人员引用上游缺失部门的告警保留，不表示人员账号同步失败；MDM 中 118 名无有效邮箱人员仍跳过。测试与部署局限见 [验收记录](verification/directory-profile-sync-2026-12-09.md)。
