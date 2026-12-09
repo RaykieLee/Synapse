@@ -1,6 +1,6 @@
 # 跨系统身份查询接口交接
 
-日期：2026-12-09。此次仅本地 commit，不 push。复用现有本地用户、外部连接和绑定表，无新表、无数据库结构迁移。
+日期：2026-12-09。此次仅本地 commit，不 push。复用现有本地用户、外部连接和绑定表，无新表、无数据库结构迁移。当前代码提交 `b2c9e28ebe567ad8d82457e96fdef303c782b8a0`。
 
 ## 接口与调用范围
 
@@ -12,8 +12,9 @@
 | --- | --- | --- |
 | ID 转换 | `POST /integrations/identity/{tenant_id}/convert` | `system`、`id`、`target_system` |
 | 人员信息及全部可用 ID | `POST /integrations/identity/{tenant_id}/person` | `system`、`id` |
+| 用户名模糊查询人员列表 | `POST /integrations/identity/{tenant_id}/users/search` | `keyword`、`page`、`page_size` |
 
-两个接口均无需 Authorization；必须由白名单 IP 直连后端端口。请求体禁止额外字段，所有 ID 必须传 JSON 字符串，19 位 AI+ ID 不得传数字。
+三个接口均无需 Authorization；必须由白名单 IP 直连后端端口。请求体禁止额外字段，所有 ID 必须传 JSON 字符串，19 位 AI+ ID 不得传数字。
 
 `system` / `target_system` 的含义：
 
@@ -77,6 +78,47 @@ curl -sS -X POST \
 
 转换接口只返回目标系统的 `identities`，不返回邮箱、手机号等资料。同一人员在目标系统存在多条有效绑定时返回全部，调用方不能无条件取第一项。一个输入映射到多个人员时返回 409，不自动选择。人员详情返回可用身份列表及白名单字段，不暴露密码、token、连接密钥或原始 metadata。
 
+## 用户名模糊查询
+
+Synapse 本地没有独立 `username` 列；这里的用户名取自已启用、`linked` 且 `external_enabled` 的外部绑定 `external_username`。当前 Keycloak 同步会写入该字段，AI+ 对齐也复用同一用户名。查询为大小写不敏感的包含匹配，`%`、`_` 和反斜杠会按字面量转义，不会变成通配符。默认每页 20 条，`page` 从 1 开始，`page_size` 最大 100。
+
+```bash
+curl -sS -X POST \
+  http://172.16.198.71:8010/api/v1/integrations/identity/00000000-0000-4000-8000-000000000001/users/search \
+  -H 'Content-Type: application/json' \
+  -d '{"keyword":"zhang","page":1,"page_size":20}'
+```
+
+```json
+{
+  "tenant_id": "00000000-0000-4000-8000-000000000001",
+  "keyword": "zhang",
+  "total": 1,
+  "page": 1,
+  "page_size": 20,
+  "items": [
+    {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "username": "zhangsan",
+      "full_name": "张三",
+      "email": "zhangsan@example.com",
+      "mobile": "13800000000",
+      "avatar_url": null,
+      "department": {"id": "22222222-2222-4222-8222-222222222222", "name": "研发部", "code": "RD"},
+      "posts": [{"id": "33333333-3333-4333-8333-333333333333", "name": "工程师", "code": "ENG"}],
+      "identities": [
+        {"system": "aiplus", "id": "2080000000000000001", "provenance": "binding"},
+        {"system": "enterprise-oa", "id": "example-keycloak-sub", "provenance": "binding"},
+        {"system": "synapse", "id": "11111111-1111-4111-8111-111111111111", "provenance": "local"},
+        {"system": "wildfire", "id": "ap_2080000000000000001", "provenance": "derived"}
+      ]
+    }
+  ]
+}
+```
+
+结果按用户名排序，只返回当前租户内账号启用、租户成员启用的已同步人员。`department` 是该成员的主部门；`posts` 是该成员当前租户的全部岗位，按岗位排序和创建时间稳定输出。`identities` 与人员详情接口使用同一规则，野火仍按实际绑定优先、无实际连接时才派生。查不到时返回 200、`total=0`、`items=[]`，不返回 404。没有 `external_username` 的人员不会被该接口命中；当前 329 名已同步人员均有用户名。
+
 ## IP 白名单配置
 
 管理页：**系统管理 → 系统参数**，现有页面路由 `/infra/settings`。选择当前租户，搜索参数：
@@ -95,7 +137,7 @@ integration.identity.allowed_ips
 
 支持单个 IPv4、IPv6、CIDR；IPv4-mapped IPv6 地址按 IPv4 处理。空数组、非法配置、非数组、任意非法条目、`0.0.0.0/0`、`::/0` 一律拒绝。不要放行整个 Docker 网段，需按应用实际来源配置。
 
-来源校验采用 TCP 对端地址。请求携带 `Forwarded`、`X-Forwarded-For` 或 `X-Real-IP` 任意一个头均拒绝，不能把任意代理头当作可信来源。因此不能通过当前前端 Nginx 入口调用这两个接口。若业务部署在容器中，需确认出站 NAT 后源 IP；不命中时先核对网络路径，再由管理员更新所需的精确 IP。
+来源校验采用 TCP 对端地址。请求携带 `Forwarded`、`X-Forwarded-For` 或 `X-Real-IP` 任意一个头均拒绝，不能把任意代理头当作可信来源。因此不能通过当前前端 Nginx 入口调用这些接口。若业务部署在容器中，需确认出站 NAT 后源 IP；不命中时先核对网络路径，再由管理员更新所需的精确 IP。
 
 租户 UUID 只是路由选择，不能授予访问权限：只有命中**该租户自己的**白名单后才能查询人员。之后必须同时满足 User 启用、租户生命周期有效、TenantMembership 启用。数据库查询在 PlatformTenantUnitOfWork 内执行，使用 ORM tenant 过滤及现有 PG RLS。成功响应设置 `Cache-Control: no-store`。访问记录复用现有操作审计，已放行请求按核定租户记录，不记录请求体与人员响应。
 
@@ -111,13 +153,13 @@ integration.identity.allowed_ips
 | 409 | `IDENTITY_AMBIGUOUS` | 输入对应多个本地用户 |
 | 422 | `VALIDATION_ERROR` | 缺少字段、ID 非字符串、非法租户 UUID 或多余字段 |
 
-接口为本地查询；上游数据缺失不会被编造。尚未同步的无有效邮箱人员继续跳过。同步调度和手机号字段补齐沿用前一轮实现，部门继续启用。
+用户名查询无结果属于正常空结果，返回 200；只有白名单、租户或参数错误才返回 403/422。接口为本地查询；上游数据缺失不会被编造。尚未同步的无有效邮箱人员继续跳过。同步调度和手机号字段补齐沿用前一轮实现，部门继续启用。
 
 ## 发布与回滚
 
 部署目录：`/opt/docker/dockercompose/Synapse`。
 
-本次后端镜像：`synapse/api:identity-lookup-20261209`。基于原 `synapse/api:directory-profile-20261209`，增量复制本次后端源码。前端及已有中间件复用，不重建。
+本次后端镜像：`synapse/api:identity-search-20261209`。基于原 `synapse/api:identity-lookup-20261209`，增量复制用户名查询源码及重新生成的构建清单。前端及已有中间件复用，不重建。
 
 代码提交：`b7ac8c77f668537435e31837e3afd7a6d2e596de`。镜像内构建清单的 source_revision 指向该本地代码提交；后续交接记录另作本地文档提交。
 
@@ -129,6 +171,6 @@ integration.identity.allowed_ips
 docker compose up -d --no-deps api directory-worker schedule-worker
 ```
 
-原 Compose 备份：`docker-compose.yml.before-identity-lookup-20261209`。回滚时将这三个服务的 image 改回 `synapse/api:directory-profile-20261209`，再执行同一命令；保留当前前端及其他服务配置，不覆盖期间其他人已更新的配置。白名单参数可保留，旧镜像不使用它。此文档与代码只做本地 commit，没有推送远端。
+原 Compose 备份：`docker-compose.yml.before-identity-search-20261209`；上一版备份 `docker-compose.yml.before-identity-lookup-20261209` 仍保留。回滚时将这三个服务的 image 改回 `synapse/api:identity-lookup-20261209`，再执行同一命令；保留当前前端及其他服务配置，不覆盖期间其他人已更新的配置。白名单参数可保留。此文档与代码只做本地 commit，没有推送远端。
 
 验收结果、线上正反向调用证据及限制见 [验证记录](../verification/identity-lookup-2026-12-09.md)。
