@@ -229,6 +229,18 @@ def seed_settings(*, session: Session, tenant: Tenant) -> None:
     ensure_setting(
         session=session,
         tenant=tenant,
+        key="integration.identity.allowed_ips",
+        name="身份查询接口 IP 白名单",
+        value="[]",
+        value_type="json",
+        group="integration",
+        description="直连身份查询/转换接口的来源 IP 或 CIDR JSON 数组；空值拒绝，拒绝代理转发头",
+        is_public=False,
+        is_system=True,
+    )
+    ensure_setting(
+        session=session,
+        tenant=tenant,
         key="system.name",
         name="系统名称",
         value="Fast Vben Admin",

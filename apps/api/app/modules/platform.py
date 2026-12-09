@@ -27,6 +27,7 @@ from app.platform.application.directory_sync import schedule_directory_sync
 from app.platform.infra import (
     directory_router,
     files_router,
+    identity_lookup_router,
     identity_router,
     logs_router,
     mail_router,
@@ -59,6 +60,7 @@ definition = ModuleDefinition(
         oauth2.router,
         social_router.router,
         identity_router.router,
+        identity_lookup_router.router,
         directory_router.router,
         tenants.router,
         workspaces.router,

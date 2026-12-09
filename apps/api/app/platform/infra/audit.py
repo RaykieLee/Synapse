@@ -138,6 +138,9 @@ async def audit_operation_middleware(
                 session=session,
                 request=request,
             )
+            lookup_tenant_id = getattr(request.state, "identity_lookup_tenant_id", None)
+            if lookup_tenant_id is not None:
+                email, user_id, tenant_id = None, None, lookup_tenant_id
             activate_platform_tenant_scope(session, tenant_id)
             session.add(
                 OperationLog(
