@@ -165,11 +165,14 @@ class Settings(BaseSettings):
     GATEWAY_PROXY_TIMEOUT_SECONDS: float = 120.0
 
     # Longxiaodu supervision workbench upstream services.
-    SUPERVISION_BIZ_BASE_URL: str = "http://172.16.198.70:8084"
-    SUPERVISION_USER_BASE_URL: str = "http://172.16.198.70:8081"
-    SUPERVISION_FILE_BASE_URL: str = "http://172.16.198.70:8082"
+    SUPERVISION_BIZ_BASE_URL: str = "http://supervision-business-v2:8020"
+    SUPERVISION_USER_BASE_URL: str = ""
+    SUPERVISION_FILE_BASE_URL: str = ""
     SUPERVISION_HTTP_TIMEOUT_SECONDS: float = 120.0
     SUPERVISION_MAX_UPLOAD_BYTES: int = 50 * 1024 * 1024
+    SUPERVISION_SIGNED_URL_SECRET: str = ""
+    SUPERVISION_SIGNED_URL_TTL_SECONDS: int = 900
+    SUPERVISION_PUBLIC_BASE_URL: str = ""
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

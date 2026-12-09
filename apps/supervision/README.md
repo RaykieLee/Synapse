@@ -41,7 +41,17 @@ npm run typecheck  # tsc --noEmit
 
 ## 数据来源
 
-看板、台账、导出、人员搜索和附件上传均调用 `172.16.198.70` 上的既有服务：督办业务 `8084`、
-通讯录 `8081`、文件 `8082`。Synapse API 通过 `/api/v1/integrations/supervision/*` 做同源代理、
-登录校验和 AI+ 身份注入。上游 `task-stats` 缺少统计字段时，代理会用真实任务和批次数据派生指标，
-并通过 `X-Supervision-Stats-Source: derived` 标明来源。
+看板和台账统一调用 Synapse 同源接口
+`/api/v1/integrations/supervision/*`：
+
+- 业务查询和写操作转发到 `supervision-business-v2:8020`；
+- 人员搜索使用 Synapse 当前租户成员目录；
+- 附件上传、签名下载和草稿文件校验由 Synapse 本地完成；
+- 浏览器不再访问 `172.16.198.70`、Sherry、AI+ Gateway 或 Teable。
+
+Synapse 会删除前端提交的 `user_id`、`user_email`、`tenant_id`，并注入当前登录用户的
+本地 UUID。业务服务通过统一身份服务把本地 UUID 解析为姓名、邮箱、手机号和部门，
+再映射到 Teable 协作人；页面链路不再依赖 19 位 AI+ 用户 ID。
+
+完整接口矩阵、部署版本和验收证据见
+[督办看板与台账迁移交接](../../docs/verification/supervision-business-v2-20261210.md)。

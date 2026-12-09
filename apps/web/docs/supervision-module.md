@@ -20,16 +20,24 @@ npm run build
 
 ## 数据链路
 
-看板与台账不再使用内存模拟数据，统一通过 Synapse 同源代理访问 `172.16.198.70` 上已有的业务服务：
+看板与台账不再使用内存模拟数据，统一通过 Synapse 同源代理访问新业务服务：
 
 | 页面能力 | 代理路径 | 上游服务 |
 |---|---|---|
-| 督办任务、批次、统计、导出 | `/api/v1/integrations/supervision/biz/agent/teable/my/*` | `http://172.16.198.70:8084` |
-| 通讯录人员搜索 | `/api/v1/integrations/supervision/user/contacts/*` | `http://172.16.198.70:8081` |
-| 附件上传 | `/api/v1/integrations/supervision/file/*` | `http://172.16.198.70:8082` |
+| 督办任务、批次、统计、导出 | `/api/v1/integrations/supervision/biz/agent/teable/my/*` | `http://supervision-business-v2:8020` |
+| 通讯录人员搜索 | `/api/v1/integrations/supervision/user/contacts/entries` | Synapse 本地人员目录 |
+| 附件上传与签名下载 | `/api/v1/integrations/supervision/file/*` | Synapse 本地文件服务 |
 
-代理只放行上述路径前缀，并要求 Synapse 登录态。服务端优先按当前用户的 `aiplus` 外部身份绑定解析 AI+ 用户 ID，缺失时再用邮箱在 `.70` 通讯录反查；随后注入可信的 `X-User-Id` 和 `X-Tenant-Id`，并移除前端请求体中的 `user_id`，避免前端伪造经办人。上游地址、超时和上传上限通过 `SUPERVISION_BIZ_BASE_URL`、`SUPERVISION_USER_BASE_URL`、`SUPERVISION_FILE_BASE_URL`、`SUPERVISION_HTTP_TIMEOUT_SECONDS`、`SUPERVISION_MAX_UPLOAD_BYTES` 配置。
+代理只放行上述路径前缀，并要求 Synapse 登录态。服务端移除请求体中的 `user_id`、
+`user_email` 和 `tenant_id`，统一注入当前 Synapse 用户 UUID；业务服务再通过统一身份服务
+解析人员资料。浏览器和业务服务都不需要 AI+ 数字 ID。
 
-上游 `task-stats` 缺少「事项状态」统计字段时，代理会用真实的 `tasks` 和 `batches` 数据派生指标，并返回 `X-Supervision-Stats-Source: derived`；上游恢复后自动使用原始统计。事项状态按截止时间推导为正常、风险（7 天内）或逾期，行级 `item_status`、`progress` 仍以上游返回为准，不伪造前端数据。
+上游地址、超时和上传上限通过 `SUPERVISION_BIZ_BASE_URL`、
+`SUPERVISION_HTTP_TIMEOUT_SECONDS`、`SUPERVISION_MAX_UPLOAD_BYTES` 配置。
+`SUPERVISION_USER_BASE_URL`、`SUPERVISION_FILE_BASE_URL` 仅在需要临时切回外部服务时使用，
+当前环境留空。签名下载默认有效期由 `SUPERVISION_SIGNED_URL_TTL_SECONDS` 控制，
+外部公开地址可由 `SUPERVISION_PUBLIC_BASE_URL` 固定。
 
-未在 `.70` 通讯录建立 AI+ 身份的用户会收到 `409 AIPLUS_IDENTITY_NOT_LINKED`，需要先补齐通讯录或 `aiplus` 外部身份绑定。上游接口盘点见 [督办业务 API 盘点](../../../docs/verification/supervision-api-audit-2026-12-08.md)，真实接入与部署证据见 [督办真实接口接入验收](../../../docs/verification/supervision-real-integration-2026-12-09.md)。
+`task-stats` 当前 `total_tasks=29`，但事项状态和进度评价来源字段为空，因此各状态卡为 0；
+这是 Teable 数据待补齐，不是接口未接通。完整接口矩阵、部署和验证证据见
+[督办看板与台账迁移交接](../../../docs/verification/supervision-business-v2-20261210.md)。

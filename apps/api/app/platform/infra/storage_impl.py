@@ -172,9 +172,11 @@ def validate_upload(
     file: UploadFile,
     session: Session | None = None,
     tenant_id: uuid.UUID = DEFAULT_TENANT_ID,
+    allowed_extensions: set[str] | None = None,
 ) -> str | None:
     extension = get_extension(file.filename or "")
-    allowed_extensions = get_allowed_extensions(session, tenant_id)
+    if allowed_extensions is None:
+        allowed_extensions = get_allowed_extensions(session, tenant_id)
     if allowed_extensions and (not extension or extension not in allowed_extensions):
         raise HTTPException(status_code=400, detail="File extension is not allowed")
     return extension
@@ -204,8 +206,13 @@ def _save_to_temporary_file(
     file: UploadFile,
     session: Session | None = None,
     tenant_id: uuid.UUID = DEFAULT_TENANT_ID,
+    max_size_bytes: int | None = None,
 ) -> tuple[Path, int, str]:
-    max_size = get_upload_max_size_mb(session, tenant_id) * 1024 * 1024
+    max_size = (
+        max_size_bytes
+        if max_size_bytes is not None
+        else get_upload_max_size_mb(session, tenant_id) * 1024 * 1024
+    )
     digest = hashlib.sha256()
     size = 0
     temporary_file = NamedTemporaryFile(delete=False)
@@ -267,15 +274,24 @@ def save_upload_file(
     file: UploadFile,
     session: Session | None = None,
     tenant_id: uuid.UUID = DEFAULT_TENANT_ID,
+    *,
+    max_size_bytes: int | None = None,
+    allowed_extensions: set[str] | None = None,
 ) -> StoredFile:
     channel = get_default_storage_channel(session, tenant_id)
-    extension = validate_upload(file, session, tenant_id)
+    extension = validate_upload(
+        file,
+        session,
+        tenant_id,
+        allowed_extensions=allowed_extensions,
+    )
     stored_name = f"{uuid.uuid4().hex}{f'.{extension}' if extension else ''}"
     storage_path = _build_storage_path(stored_name, channel, tenant_id)
     temporary_path, size, sha256 = _save_to_temporary_file(
         file,
         session,
         tenant_id,
+        max_size_bytes=max_size_bytes,
     )
 
     try:
