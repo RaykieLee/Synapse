@@ -28,17 +28,20 @@ npm run typecheck  # tsc --noEmit
 
 业务 TSX/SCSS 按原样复制，Mattermost 宿主依赖通过 `src/shims/` 替身与 `vite.config.ts` 别名接入：
 
-- `client/aiplus_client` → `src/shims/aiplus_client.ts`：按 path 路由到 `src/mock/server.ts` 的内存 mock，
-  返回与 AI+ 网关一致的 `{code, message, data}` 信封；`export-excel` 返回 xlsx 占位 blob。
-- `actions/aiplus_auth`、`actions/views/*`、`utils/constants`、`utils/utils`、`mattermost-redux/*` 等均为无后端的静态替身。
+- `client/aiplus_client` → `src/shims/aiplus_client.ts`：携带 Synapse 访问令牌请求同源代理
+  `/api/v1/integrations/supervision/*`，由后端解析 AI+ 身份并转发到 `.70` 的真实业务服务。
+- `actions/aiplus_auth`、`actions/views/*`、`utils/constants`、`utils/utils`、`mattermost-redux/*` 等替身读取 Synapse 会话，
+  不再返回固定的演示身份。
 - `components/resizable_sidebar/resizable_rhs` → `src/shims/resizable_rhs.tsx`：保留原版
   `--overrideRhsWidth` 推挤聊天区、`coverChat` 一键盖满、左缘拖拽分隔条逻辑，去掉 redux 依赖。
 - `src/App.tsx` 还原 Mattermost 的 `.main-wrapper` 三列 grid + `.sidebar--right--width-holder` 占位
   + `#sidebar-right` 绝对定位布局，使台账面板的宽度/对半分/展开逻辑成立。
-- `src/main.tsx` 提供 `IntlProvider(zh-CN)`、Redux Provider、font-awesome/bootstrap CSS，
-  并拦截附件上传 XHR 返回 mock 信封。
+- `src/main.tsx` 提供 `IntlProvider(zh-CN)`、Redux Provider、font-awesome/bootstrap CSS；
+  附件上传直接走同源代理，不再拦截 XHR。
 
-## Mock 数据
+## 数据来源
 
-`src/mock/data.ts` 提供 2 个批次共 8 条台账记录（覆盖全部状态）、10 行看板数据、跟进记录、流转记录、
-人员列表等；`src/mock/server.ts` 路由 `/biz/agent/teable/my/*`、`/user/contacts/entries` 等接口。
+看板、台账、导出、人员搜索和附件上传均调用 `172.16.198.70` 上的既有服务：督办业务 `8084`、
+通讯录 `8081`、文件 `8082`。Synapse API 通过 `/api/v1/integrations/supervision/*` 做同源代理、
+登录校验和 AI+ 身份注入。上游 `task-stats` 缺少统计字段时，代理会用真实任务和批次数据派生指标，
+并通过 `X-Supervision-Stats-Source: derived` 标明来源。

@@ -61,7 +61,7 @@ async function postJson<T>(path: string, body: unknown = {}, fallbackMessage = L
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({...requestBody, user_id: getBoundAiplusUserId()}),
+            body: JSON.stringify(requestBody),
         });
     } catch (error) {
         console.error('[SupervisionTeable] request failed:', path, error);
@@ -420,7 +420,10 @@ export async function uploadLedgerAttachment(
         form.append('bizType', 'SUPERVISION_LEDGER_ATTACHMENT');
 
         xhr.open('POST', getAiplusUrl('/file/upload'));
-        xhr.setRequestHeader('Authorization', `Bearer ${getAiplusAccessToken()}`);
+        const token = getAiplusAccessToken();
+        if (token) {
+            xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        }
         xhr.upload.onprogress = (event) => {
             if (event.lengthComputable && onProgress) {
                 onProgress(Math.round((event.loaded / event.total) * 100));
@@ -521,7 +524,7 @@ export async function exportBatchExcel(
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({batch_nos: normalizedBatchNos, user_id: getBoundAiplusUserId()}),
+            body: JSON.stringify({batch_nos: normalizedBatchNos}),
         });
     } catch (error) {
         console.error('[SupervisionTeable] export failed:', error);

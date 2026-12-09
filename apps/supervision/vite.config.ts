@@ -41,7 +41,6 @@ export default defineConfig({
             sass: path.resolve(__dirname, 'src/sass'),
             images: path.resolve(__dirname, 'src/images'),
             store: path.resolve(__dirname, 'src/store'),
-            mock: path.resolve(__dirname, 'src/mock'),
             shims: path.resolve(__dirname, 'src/shims'),
         },
     },
@@ -60,5 +59,11 @@ export default defineConfig({
     server: {
         port: 5180,
         strictPort: true,
+        proxy: {
+            '/api': {
+                target: 'http://172.16.198.71:8010',
+                changeOrigin: true,
+            },
+        },
     },
 });

@@ -1,12 +1,5 @@
-/**
- * `client/aiplus_client` 的独立应用替身。
- *
- * 原实现把请求转发到 AI+ 网关并附加 Bearer Token、401 自动续期。
- * 独立应用没有后端，这里改为：按 path 路由到 `mock/` 中的内存数据，
- * 并返回与网关一致的 `{code, message, data}` 信封，保证 client 层零改动。
- */
 import {getAiplusUrl} from 'shims/utils_aiplus';
-import {routeMockRequest} from 'mock/server';
+import {getSynapseAccessToken} from 'shims/actions_aiplus_auth';
 
 export const AIPLUS_AUTH_EXPIRED_MESSAGE = 'AI+ 登录已失效，请重新进入团队页面后重试';
 
@@ -17,40 +10,29 @@ function buildUrl(input: RequestInfo | URL): string {
     return String(input);
 }
 
+function notifyAuthExpired() {
+    try {
+        window.parent?.postMessage({type: 'synapse:auth-expired'}, window.location.origin);
+    } catch {
+        // Ignore cross-window messaging failures; the caller still gets the 401 response.
+    }
+}
+
 export async function aiplusFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
     const url = buildUrl(input);
-    const method = (init.method || 'GET').toUpperCase();
-
-    // 导出 Excel：网关返回二进制流 + Content-Disposition，这里生成一个最小可打开的 xlsx 占位文件。
-    if (url.includes('/export-excel')) {
-        const encoder = new TextEncoder();
-        const blob = new Blob([encoder.encode('PK\u0003\u0004mock-excel-placeholder')], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        });
-        return new Response(blob, {
-            status: 200,
-            headers: {
-                'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'Content-Disposition': 'attachment; filename="督办事项导出.xlsx"',
-            },
-        });
+    const headers = new Headers(init.headers);
+    const token = getSynapseAccessToken();
+    if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
     }
 
-    let body: unknown;
-    if (typeof init.body === 'string' && init.body) {
-        try {
-            body = JSON.parse(init.body);
-        } catch {
-            body = init.body;
-        }
-    }
-
-    const payload = await routeMockRequest({url, method, body});
-
-    return new Response(JSON.stringify(payload), {
-        status: 200,
-        headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-        },
+    const response = await fetch(url, {
+        ...init,
+        headers,
+        credentials: 'same-origin',
     });
+    if (response.status === 401) {
+        notifyAuthExpired();
+    }
+    return response;
 }

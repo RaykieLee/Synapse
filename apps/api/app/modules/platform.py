@@ -33,6 +33,7 @@ from app.platform.infra import (
     mail_router,
     sms_router,
     social_router,
+    supervision_router,
 )
 
 definition = ModuleDefinition(
@@ -61,6 +62,7 @@ definition = ModuleDefinition(
         social_router.router,
         identity_router.router,
         identity_lookup_router.router,
+        supervision_router.router,
         directory_router.router,
         tenants.router,
         workspaces.router,

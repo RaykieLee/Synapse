@@ -18,8 +18,18 @@ npm run build
 
 业务组件原本依赖 `@mattermost/components`、`@mattermost/shared`、`@mattermost/compass-icons`。这三个包通过 `file:` 指向另一台机器的 Mattermost 构建产物，不可移植，已由 `apps/supervision/src/shims/mattermost_*` 下的轻量替身取代，覆盖业务实际用到的 `Button`、`WithTooltip`、`GenericModal` 和 5 个图标。业务源码的 import 路径保持不变，别名在 `vite.config.ts` 和 `tsconfig.json` 中配置。
 
-## 当前数据
+## 数据链路
 
-这个独立前端仍使用原项目的客户端替身及内存样例数据。此迁移提供统一登录、Synapse 工作空间路由和多用户访问入口；看板数据、跟进操作、附件、导出和人员搜索仍需之后连接其业务服务。本项目后续调整 API 时需把 `src/shims/aiplus_client.ts` 从内存路由替换为真实 transport，并把 `src/shims/actions_aiplus_auth.ts` 与 Mattermost 用户替身接到 Synapse 会话及既有业务身份映射。
+看板与台账不再使用内存模拟数据，统一通过 Synapse 同源代理访问 `172.16.198.70` 上已有的业务服务：
 
-目标业务服务的 OpenAPI 盘点与接入限制见 [督办业务 API 盘点](../../../docs/verification/supervision-api-audit-2026-12-08.md)。
+| 页面能力 | 代理路径 | 上游服务 |
+|---|---|---|
+| 督办任务、批次、统计、导出 | `/api/v1/integrations/supervision/biz/agent/teable/my/*` | `http://172.16.198.70:8084` |
+| 通讯录人员搜索 | `/api/v1/integrations/supervision/user/contacts/*` | `http://172.16.198.70:8081` |
+| 附件上传 | `/api/v1/integrations/supervision/file/*` | `http://172.16.198.70:8082` |
+
+代理只放行上述路径前缀，并要求 Synapse 登录态。服务端优先按当前用户的 `aiplus` 外部身份绑定解析 AI+ 用户 ID，缺失时再用邮箱在 `.70` 通讯录反查；随后注入可信的 `X-User-Id` 和 `X-Tenant-Id`，并移除前端请求体中的 `user_id`，避免前端伪造经办人。上游地址、超时和上传上限通过 `SUPERVISION_BIZ_BASE_URL`、`SUPERVISION_USER_BASE_URL`、`SUPERVISION_FILE_BASE_URL`、`SUPERVISION_HTTP_TIMEOUT_SECONDS`、`SUPERVISION_MAX_UPLOAD_BYTES` 配置。
+
+上游 `task-stats` 缺少「事项状态」统计字段时，代理会用真实的 `tasks` 和 `batches` 数据派生指标，并返回 `X-Supervision-Stats-Source: derived`；上游恢复后自动使用原始统计。事项状态按截止时间推导为正常、风险（7 天内）或逾期，行级 `item_status`、`progress` 仍以上游返回为准，不伪造前端数据。
+
+未在 `.70` 通讯录建立 AI+ 身份的用户会收到 `409 AIPLUS_IDENTITY_NOT_LINKED`，需要先补齐通讯录或 `aiplus` 外部身份绑定。上游接口盘点见 [督办业务 API 盘点](../../../docs/verification/supervision-api-audit-2026-12-08.md)，真实接入与部署证据见 [督办真实接口接入验收](../../../docs/verification/supervision-real-integration-2026-12-09.md)。

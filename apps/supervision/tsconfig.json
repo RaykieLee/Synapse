@@ -38,7 +38,6 @@
       "sass/*": ["sass/*"],
       "images/*": ["images/*"],
       "store/*": ["store/*"],
-      "mock/*": ["mock/*"],
       "shims/*": ["shims/*"],
       "types/store/lhs": ["shims/types_store_lhs"],
       "mattermost-redux/selectors/entities/users": ["shims/mattermost_redux_users"],
