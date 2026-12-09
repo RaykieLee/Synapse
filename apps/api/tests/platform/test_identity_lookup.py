@@ -11,8 +11,10 @@ from pydantic import ValidationError
 
 from app.api.deps import get_db
 from app.platform.application import identity_lookup as lookup
+from app.platform.core.authorization_models import Department, Post
 from app.platform.core.external_identity_models import ExternalObjectBinding
 from app.platform.core.identity_models import User
+from app.platform.core.tenancy_models import TenantMembership
 from app.platform.infra import identity_lookup_router as routes
 
 TENANT_ID = uuid.uuid4()
@@ -249,6 +251,150 @@ def test_ids_require_strings():
         lookup.IdentityQuery(system="aiplus", id=2088466038553374722)
 
 
+def test_escape_like():
+    assert lookup._escape_like("a%b_c\\d") == "a\\%b\\_c\\\\d"
+
+
+class FakeResult:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+    def one(self):
+        return self.rows[0]
+
+    def first(self):
+        return self.rows[0] if self.rows else None
+
+
+class FakeSession:
+    def __init__(self, results):
+        self.results = iter(results)
+
+    def exec(self, _statement):
+        return next(self.results)
+
+
+def test_search_query_applies_active_scope_and_escaped_pattern():
+    session = Mock()
+    session.exec.side_effect = [FakeResult([2]), FakeResult([USER_ID])]
+    ids, total = lookup._search_user_ids(
+        session,
+        TENANT_ID,
+        lookup.IdentityUserSearchQuery(keyword="ali%ce"),
+    )
+    assert ids == [USER_ID] and total == 2
+    statement = session.exec.call_args_list[1].args[0]
+    sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+    sql_lower = sql.lower().replace('"', "")
+    for expected in (
+        "lower",
+        "like",
+        "ali\\%ce",
+        "externalobjectbinding.status",
+        "tenantmembership.is_active",
+        "user.is_active",
+        "tenant.is_active",
+        "tenantprofile.lifecycle_status",
+    ):
+        assert expected in sql_lower
+
+
+def test_search_users_assembles_profile_department_posts_and_ids(monkeypatch):
+    department_id = uuid.uuid4()
+    post_id = uuid.uuid4()
+    user = User(
+        id=USER_ID,
+        email="person@example.com",
+        mobile="13800000000",
+        full_name="测试用户",
+        hashed_password="secret",
+    )
+    membership = TenantMembership(
+        user_id=USER_ID,
+        tenant_id=TENANT_ID,
+        department_id=department_id,
+        is_active=True,
+    )
+    department = Department(
+        id=department_id, tenant_id=TENANT_ID, name="研发部", code="RD"
+    )
+    post = Post(id=post_id, tenant_id=TENANT_ID, name="工程师", code="ENG")
+    bindings = [
+        (
+            ExternalObjectBinding(
+                tenant_id=TENANT_ID,
+                connection_id=uuid.uuid4(),
+                object_type="user",
+                external_id="kc-sub",
+                internal_id=USER_ID,
+                external_username="alice",
+            ),
+            "enterprise-oa",
+        ),
+        (
+            ExternalObjectBinding(
+                tenant_id=TENANT_ID,
+                connection_id=uuid.uuid4(),
+                object_type="user",
+                external_id=AIPLUS_ID,
+                internal_id=USER_ID,
+                external_username="alice-ai",
+            ),
+            "aiplus",
+        ),
+    ]
+    monkeypatch.setattr(lookup, "_search_user_ids", lambda *_: ([USER_ID], 1))
+    monkeypatch.setattr(lookup, "_bindings", lambda *_args, **_kwargs: bindings)
+    monkeypatch.setattr(lookup, "_can_derive_wildfire", lambda *_: True)
+    session = FakeSession(
+        [
+            FakeResult([user]),
+            FakeResult([membership]),
+            FakeResult([department]),
+            FakeResult([(post, USER_ID)]),
+        ]
+    )
+    result = lookup.search_users(
+        session, TENANT_ID, lookup.IdentityUserSearchQuery(keyword="ali")
+    )
+    item = result.items[0]
+    assert result.total == 1
+    assert item.user_id == USER_ID
+    assert item.username == "alice"
+    assert item.email == "person@example.com"
+    assert item.mobile == "13800000000"
+    assert item.department is not None
+    assert (item.department.name, item.department.code) == ("研发部", "RD")
+    assert [(post.name, post.code) for post in item.posts] == [("工程师", "ENG")]
+    assert {identity.system for identity in item.identities} == {
+        "synapse",
+        "enterprise-oa",
+        "aiplus",
+        "wildfire",
+    }
+    assert "hashed_password" not in item.model_dump()
+
+
+def test_search_users_empty_page_does_not_load_relations():
+    session = Mock()
+    session.exec.side_effect = [FakeResult([0]), FakeResult([])]
+    result = lookup.search_users(
+        session, TENANT_ID, lookup.IdentityUserSearchQuery(keyword="nobody")
+    )
+    assert result.total == 0
+    assert result.items == []
+
+
+def test_search_query_pagination_limits():
+    with pytest.raises(ValidationError):
+        lookup.IdentityUserSearchQuery(keyword="ali", page_size=101)
+    with pytest.raises(ValidationError):
+        lookup.IdentityUserSearchQuery(keyword="")
+
+
 def test_binding_query_filters():
     session = Mock()
     session.exec.return_value.all.return_value = []
@@ -291,6 +437,60 @@ def test_routes_enforce_ip_without_bearer(directory, monkeypatch, endpoint):
     if endpoint == "convert":
         body["target_system"] = "synapse"
     url = f"/integrations/identity/{TENANT_ID}/{endpoint}"
+    with TestClient(app, client=("172.16.198.70", 1234)) as client:
+        response = client.post(url, json=body)
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        for header in ("X-Forwarded-For", "X-Real-IP", "Forwarded"):
+            assert (
+                client.post(
+                    url, json=body, headers={header: "172.16.198.70"}
+                ).status_code
+                == 403
+            )
+        session.exec.return_value.first.return_value = None
+        assert client.post(url, json=body).status_code == 403
+    session.exec.return_value.first.return_value = SimpleNamespace(
+        value='["172.16.198.70"]'
+    )
+    with TestClient(app, client=("172.16.198.99", 1234)) as client:
+        assert client.post(url, json=body).status_code == 403
+    assert scopes == []
+
+
+def test_search_route_enforces_ip_without_bearer(monkeypatch):
+    session = Mock()
+    session.exec.return_value.first.return_value = SimpleNamespace(
+        value=json.dumps(["172.16.198.70"])
+    )
+    scopes = []
+
+    @contextmanager
+    def scope(_current_session, tenant_id):
+        scopes.append(tenant_id)
+        try:
+            yield
+        finally:
+            scopes.pop()
+
+    monkeypatch.setattr(routes, "PlatformTenantUnitOfWork", scope)
+    monkeypatch.setattr(
+        routes,
+        "search_users",
+        lambda *_: routes.IdentityUserSearchResult(
+            tenant_id=TENANT_ID,
+            keyword="ali",
+            items=[],
+            total=0,
+            page=1,
+            page_size=20,
+        ),
+    )
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[get_db] = lambda: session
+    url = f"/integrations/identity/{TENANT_ID}/users/search"
+    body = {"keyword": "ali"}
     with TestClient(app, client=("172.16.198.70", 1234)) as client:
         response = client.post(url, json=body)
         assert response.status_code == 200, response.text

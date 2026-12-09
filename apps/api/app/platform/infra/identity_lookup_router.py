@@ -12,10 +12,13 @@ from app.platform.application.identity_lookup import (
     IdentityConversionResult,
     IdentityLookupError,
     IdentityQuery,
+    IdentityUserSearchQuery,
+    IdentityUserSearchResult,
     PersonLookupResult,
     convert_identity,
     ip_is_allowed,
     lookup_person,
+    search_users,
 )
 from app.platform.core.configuration_models import SystemSetting
 from app.platform.tenant_uow import PlatformTenantUnitOfWork
@@ -85,3 +88,10 @@ def person(
     tenant_id: uuid.UUID, body: IdentityQuery, session: AllowedSession
 ) -> PersonLookupResult:
     return lookup_person(session, tenant_id, body)
+
+
+@router.post("/users/search", response_model=IdentityUserSearchResult)
+def search(
+    tenant_id: uuid.UUID, body: IdentityUserSearchQuery, session: AllowedSession
+) -> IdentityUserSearchResult:
+    return search_users(session, tenant_id, body)
