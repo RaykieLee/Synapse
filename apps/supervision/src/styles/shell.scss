@@ -165,7 +165,10 @@
     transform: none;
 }
 
-.sidebar--right--panel-only {
+// 面板独占模式：宿主已提供唯一宽度。
+// 这里必须带上 id 提高优先级，否则会被 .sidebar--right:not(...) 的
+// 媒体查询 max-width（1201px 以上 464px、1681px 以上 776px）截断。
+#sidebar-right.sidebar--right--panel-only {
     position: static;
     transform: none;
     width: 100%;

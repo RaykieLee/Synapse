@@ -37,7 +37,7 @@ import {ModalIdentifiers} from 'utils/constants';
 
 import LongxiaoduBatchSelect from './batch_select';
 import FollowHistory from './follow_history';
-import LongxiaoduLedgerHeader from './header';
+import LongxiaoduLedgerHeader, {isHostControlledPanel} from './header';
 import LongxiaoduLedgerItemDetail from './item_detail';
 import LedgerComposerFullbleed from './ledger_composer_fullbleed';
 import {
@@ -169,8 +169,9 @@ function LongxiaoduLedgerRhs() {
     const loadBatches = useCallback(async (
         preferBatchIds?: string[],
         preferRecordId?: string,
-        options?: {silent?: boolean; throwOnError?: boolean; initial?: boolean},
+        options?: {silent?: boolean; throwOnError?: boolean; initial?: boolean; minDurationMs?: number},
     ) => {
+        const startedAt = Date.now();
         const requestGeneration = ++batchRequestGenerationRef.current;
         const selectionRevision = selectionRevisionRef.current;
         const recordBeforeRequest = currentRecordIdRef.current;
@@ -283,7 +284,13 @@ function LongxiaoduLedgerRhs() {
             setLoadState('error');
         } finally {
             if (mountedRef.current && requestGeneration === batchRequestGenerationRef.current) {
-                setRefreshing(false);
+                const remaining = Math.max(0, (options?.minDurationMs || 0) - (Date.now() - startedAt));
+                if (remaining > 0) {
+                    await new Promise((resolve) => setTimeout(resolve, remaining));
+                }
+                if (mountedRef.current && requestGeneration === batchRequestGenerationRef.current) {
+                    setRefreshing(false);
+                }
             }
         }
     }, [persistViewCache, showToast]);
@@ -510,7 +517,7 @@ function LongxiaoduLedgerRhs() {
         setRefreshing(true);
 
         // Loading completion is owned by the latest batch request.
-        await loadBatches(selectedBatchIdsRef.current, undefined, {silent: true});
+        await loadBatches(selectedBatchIdsRef.current, undefined, {silent: true, minDurationMs: 450});
     }, [loadBatches, loadState, refreshing]);
 
     const visibleCards = useMemo(() => flatItems.map((entry, index) => ({
@@ -549,6 +556,7 @@ function LongxiaoduLedgerRhs() {
         >
             <LedgerComposerFullbleed/>
             <LongxiaoduLedgerHeader
+                hostControlled={isHostControlledPanel()}
                 onRefresh={handleRefresh}
                 refreshing={refreshing}
                 refreshDisabled={loadState === 'loading'}

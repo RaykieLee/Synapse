@@ -23,18 +23,28 @@ type Props = {
     onRefresh?: () => void;
     refreshing?: boolean;
     refreshDisabled?: boolean;
+    hostControlled?: boolean;
 };
+
+export function isHostControlledPanel(): boolean {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('panelOnly') === '1' || params.get('panelOnly') === 'true';
+}
 
 function LongxiaoduLedgerHeader({
     onRefresh,
     refreshing = false,
     refreshDisabled = false,
+    hostControlled = isHostControlledPanel(),
 }: Props) {
     const {formatMessage} = useIntl();
     const [isCoverExpanded, setIsCoverExpanded] = useState(false);
     const restoreWidthRef = useRef(RHS_MIN_MAX_WIDTH[SidebarSize.LARGE].default);
 
     const syncExpandedState = useCallback(() => {
+        if (hostControlled) {
+            return;
+        }
         const rhs = document.getElementById('sidebar-right');
         if (!rhs) {
             setIsCoverExpanded(false);
@@ -42,9 +52,12 @@ function LongxiaoduLedgerHeader({
         }
         // 以 ResizableRhs 的 cover 类为准，避免宽度尚未落地时把箭头状态冲掉
         setIsCoverExpanded(rhs.classList.contains('sidebar--right--cover-expanded'));
-    }, []);
+    }, [hostControlled]);
 
     useEffect(() => {
+        if (hostControlled) {
+            return undefined;
+        }
         const rhs = document.getElementById('sidebar-right');
         if (rhs) {
             restoreWidthRef.current = getHalfChatSplitWidth(rhs, RHS_MIN_MAX_WIDTH[SidebarSize.LARGE].min);
@@ -52,9 +65,12 @@ function LongxiaoduLedgerHeader({
         syncExpandedState();
         window.addEventListener('resize', syncExpandedState);
         return () => window.removeEventListener('resize', syncExpandedState);
-    }, [syncExpandedState]);
+    }, [hostControlled, syncExpandedState]);
 
     useEffect(() => {
+        if (hostControlled) {
+            return undefined;
+        }
         const rhs = document.getElementById('sidebar-right');
         if (!rhs || typeof MutationObserver === 'undefined') {
             return undefined;
@@ -62,10 +78,52 @@ function LongxiaoduLedgerHeader({
         const observer = new MutationObserver(syncExpandedState);
         observer.observe(rhs, {attributes: true, attributeFilter: ['class', 'style']});
         return () => observer.disconnect();
-    }, [syncExpandedState]);
+    }, [hostControlled, syncExpandedState]);
+
+    useEffect(() => {
+        if (!hostControlled) {
+            return undefined;
+        }
+        const bridge = (window as typeof window & {
+            __WILDFIRE_SUPERVISION__?: {
+                onExpandedChanged: (callback: (expanded: boolean) => void) => () => void;
+            };
+        }).__WILDFIRE_SUPERVISION__;
+        if (!bridge) {
+            const handleHostMessage = (event: MessageEvent) => {
+                if (event.source !== window.parent
+                    || event.data?.source !== 'wildfire-supervision-host'
+                    || event.data?.type !== 'expanded-changed') {
+                    return;
+                }
+                setIsCoverExpanded(event.data.expanded === true);
+            };
+            window.addEventListener('message', handleHostMessage);
+            return () => window.removeEventListener('message', handleHostMessage);
+        }
+        return bridge.onExpandedChanged(setIsCoverExpanded);
+    }, [hostControlled]);
 
     const handleToggleCoverExpand = useCallback(() => {
         const rhs = document.getElementById('sidebar-right');
+        if (hostControlled) {
+            const nextExpanded = !isCoverExpanded;
+            setIsCoverExpanded(nextExpanded);
+            const bridge = (window as typeof window & {
+                __WILDFIRE_SUPERVISION__?: {setExpanded: (expanded: boolean) => void};
+            }).__WILDFIRE_SUPERVISION__;
+            if (bridge) {
+                bridge.setExpanded(nextExpanded);
+            } else if (window.parent !== window) {
+                window.parent.postMessage({
+                    source: 'synapse-supervision',
+                    type: 'set-expanded',
+                    expanded: nextExpanded,
+                }, '*');
+            }
+            return;
+        }
+
         if (!rhs) {
             return;
         }
@@ -83,7 +141,7 @@ function LongxiaoduLedgerHeader({
         restoreWidthRef.current = currentWidth;
         setResizableSidebarWidth(RHS_RESIZE_HANDLE_NAME, maxWidth, {coverChat: true});
         setIsCoverExpanded(true);
-    }, []);
+    }, [hostControlled, isCoverExpanded]);
 
     const toggleTooltip = isCoverExpanded ?
         formatMessage({
