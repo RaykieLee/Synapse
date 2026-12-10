@@ -57,6 +57,16 @@ function isSubmissionAction(action: BoardTaskFlowDetailAction): boolean {
     return action.action_type === '节点提交' || action.action_type === 'submit';
 }
 
+function hasSnapshotContent(action: BoardTaskFlowDetailAction): boolean {
+    return [
+        action.estimated_completion_time,
+        action.overall_situation,
+        action.problem_and_difficulty,
+        action.next_step_work_plan,
+        action.lag_reason,
+    ].some((value) => textOf(value) !== '');
+}
+
 function businessTime(value: string | null | undefined, format: string) {
     const time = moment.tz(
         textOf(value),
@@ -307,6 +317,7 @@ function FlowActionCard({action, group}: {
     const displayAction = actionName(action, formatMessage);
     const recipients = (action.recipient_names || []).map((name) => textOf(name)).filter(Boolean);
     const submission = isSubmissionAction(action);
+    const hasSnapshot = submission || hasSnapshotContent(action);
     const attachmentsVisible = group.attachments_visible === true;
     const snapshotFields: SnapshotField[] = [
         {
@@ -412,7 +423,7 @@ function FlowActionCard({action, group}: {
                 >
                     {expanded && (
                         <>
-                            {submission && (
+                            {hasSnapshot && (
                                 <dl className='FollowHistory__snapshot'>
                                     {snapshotFields.map((field) => (
                                         <FlowSnapshotField
