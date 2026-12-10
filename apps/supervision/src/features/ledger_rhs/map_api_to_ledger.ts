@@ -564,6 +564,10 @@ export function flattenLedgerBatches(batches: LedgerBatch[]): LedgerFlatItem[] {
                 deadline: item.reportingDeadline || batch.deadline,
             }));
     }).sort((left, right) => {
+        const pendingDiff = Number(Boolean(right.item.isMyPending)) - Number(Boolean(left.item.isMyPending));
+        if (pendingDiff !== 0) {
+            return pendingDiff;
+        }
         const statusDiff = ledgerFollowStatusPriority[getLedgerFollowStatusKey(left.item)] -
             ledgerFollowStatusPriority[getLedgerFollowStatusKey(right.item)];
         if (statusDiff !== 0) {
