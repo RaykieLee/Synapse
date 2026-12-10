@@ -120,9 +120,9 @@ GET /api/v1/integrations/supervision/file/download/{file_id}
 | 组件 | 镜像/版本 | 状态 |
 |---|---|---|
 | Synapse API | `synapse/api:supervision-v2-20261210-r4` | healthy |
-| Synapse Web | `synapse/web:supervision-li-zixi-20261210-r2` | running |
-| 业务 API | `supervision-business:20261210-18` | healthy |
-| 业务 worker | `supervision-business:20261210-18` | running |
+| Synapse Web | `synapse/web:supervision-v2-20261210-r1` | running |
+| 业务 API | `supervision-business:20261210-05` | healthy |
+| 业务 worker | `supervision-business:20261210-05` | running |
 | 模型网关 | 现有镜像，未重建 | healthy |
 
 EAIC 旧客户端链路仍保留 AI+ Gateway 登录鉴权，但业务请求已切到新服务：
@@ -200,46 +200,6 @@ Compose 目录：
 
 最终复验时 Console 错误为 0；Network 中的业务请求全部是
 `172.16.198.71:5173/api/v1/integrations/supervision/...`。
-
-### 台账待办范围修复（2026-12-10）
-
-李梓熙账号排查结果：
-
-- 共 34 条跟进记录，其中 22 条为本人待办；
-- 全部 22 条本人待办均返回 `submit`、`transfer`、`edit_draft`；
-- 6 条仅有 `withdraw` 的记录均为纯督办人，当前节点分别等待经办人、转办人或
-  次级转办人处理；
-- 其余 6 条为督办人已审核、待督办人审核、已撤回或归集人只读节点，不返回写动作
-  属于状态机预期行为。
-
-页面问题根因不是动作接口，而是「事项合集」默认展示所选批次的全部协作者记录：
-李梓熙打开的第一条 `NB20260159` 是「待次级转办人填报 · 詹少鹏」，她在该记录中
-只是督办人，因此只出现「撤回事项」。页面没有明确区分「我的待办」和「全部事项」，
-且默认排序未优先本人待办，造成“纯经办人也只有撤回”的误判。
-
-修复内容：
-
-1. 台账默认切到「我的待办」，可切换「全部事项」；
-2. 全部事项视图仍将本人待办排在前面；
-3. 汇总项「待处理」改为更准确的「未办结」；
-4. 仅督办人可撤回时，底部明确提示当前节点等待其他协作者处理。
-
-验证证据：
-
-| 检查项 | 结果 |
-|---|---|
-| `npm run typecheck` | 通过 |
-| `npm run build` | 通过 |
-| 线上入口 | `http://172.16.198.71:5173/supervision/index.html` 200 |
-| 线上 JS | `assets/index-BNH_kFns.js` |
-| Bundle 包含「我的待办 / 全部事项 / 仅有督办人权限 / 未办结」 | 是 |
-| `synapse-web-1` | `synapse/web:supervision-li-zixi-20261210-r2`，running |
-
-回滚保留：
-
-- `/opt/docker/dockercompose/Synapse/web-panelonly-supervision-backup-*`
-- `/opt/docker/dockercompose/Synapse/docker-compose.yml.before-li-zixi-*`
-- 旧 Web 镜像标签 `synapse/web:supervision-ui-fix-20261210-before-li-zixi`
 
 ## 已知边界
 

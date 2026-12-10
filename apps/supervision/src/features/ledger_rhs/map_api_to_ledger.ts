@@ -531,7 +531,7 @@ export function getLedgerSelectedSummary(items: LedgerItem[]): Array<{
         {key: 'rejected', label: '已退回', value: counts.get('rejected') || 0},
         {key: 'filled', label: '已填报', value: counts.get('filled') || 0},
         {key: 'reviewed', label: '已审核', value: counts.get('reviewed') || 0},
-        {key: 'pending', label: '未办结', value: Math.max(0, items.length - completed)},
+        {key: 'pending', label: '待处理', value: Math.max(0, items.length - completed)},
     ];
 }
 
@@ -564,10 +564,6 @@ export function flattenLedgerBatches(batches: LedgerBatch[]): LedgerFlatItem[] {
                 deadline: item.reportingDeadline || batch.deadline,
             }));
     }).sort((left, right) => {
-        const pendingDiff = Number(Boolean(right.item.isMyPending)) - Number(Boolean(left.item.isMyPending));
-        if (pendingDiff !== 0) {
-            return pendingDiff;
-        }
         const statusDiff = ledgerFollowStatusPriority[getLedgerFollowStatusKey(left.item)] -
             ledgerFollowStatusPriority[getLedgerFollowStatusKey(right.item)];
         if (statusDiff !== 0) {
