@@ -413,6 +413,15 @@ function HistoryDetail({recordId, record, expanded, onToggle}: {
         [formatMessage({id: 'ledger.history.problem', defaultMessage: '困难问题'}), record.problem_and_difficulty],
         [formatMessage({id: 'ledger.history.plan', defaultMessage: '下一步计划'}), record.next_step_work_plan],
     ];
+    const hasSnapshotContent = [
+        record.estimated_completion_time,
+        record.overall_situation,
+        record.problem_and_difficulty,
+        record.next_step_work_plan,
+        record.lag_reason,
+    ].some((value) => String(value || '').trim() !== '');
+    const showSnapshot = record.action_type === '节点提交' || hasSnapshotContent;
+    const showReason = record.action_type !== '节点提交' && Boolean(reason);
 
     return (
         <article aria-label={formatMessage({id: 'ledger.history.detail', defaultMessage: '节点详情'})}>
@@ -459,7 +468,7 @@ function HistoryDetail({recordId, record, expanded, onToggle}: {
             </div>
             {expanded && (
                 <div className='FollowHistory__detailBody'>
-                    {record.action_type === '节点提交' && (
+                    {showSnapshot && (
                         <div className='FollowHistory__detailGrid'>
                             <dl className='FollowHistory__snapshot'>
                                 {snapshot.map(([label, value], index) => (
@@ -478,7 +487,7 @@ function HistoryDetail({recordId, record, expanded, onToggle}: {
                             />
                         </div>
                     )}
-                    {record.action_type !== '节点提交' && reason && (
+                    {showReason && reason && (
                         <dl className='FollowHistory__snapshot'>
                             <div>
                                 <dt>{reason.label}</dt>
@@ -486,7 +495,7 @@ function HistoryDetail({recordId, record, expanded, onToggle}: {
                             </div>
                         </dl>
                     )}
-                    {record.action_type !== '节点提交' && !reason && (
+                    {!showSnapshot && !showReason && (
                         <p className='FollowHistory__emptyNote'>
                             <FormattedMessage
                                 id='ledger.history.empty_note'
