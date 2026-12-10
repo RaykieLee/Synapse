@@ -1048,6 +1048,17 @@
         transform: translateY(1px);
     }
 
+    &__fillHeader .LongxiaoduLedgerRhs__fieldsHint {
+        display: inline-flex;
+        width: fit-content;
+        min-height: 22px;
+        box-sizing: border-box;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background: rgba(255, 115, 5, 0.08);
+    }
+
     &__fieldHeader {
         display: flex;
         align-items: center;

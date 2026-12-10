@@ -161,6 +161,7 @@ function HistorySession({recordId, refreshVersion}: Omit<Props, 'userId'>) {
         pending.current = false;
         setRecords([]);
         setSelectedId('');
+        setExpanded(false);
         setNextSkip(0);
         setTotal(0);
         load(0, requestGeneration);
@@ -168,6 +169,10 @@ function HistorySession({recordId, refreshVersion}: Omit<Props, 'userId'>) {
             generation.current = requestGeneration + 1;
         };
     }, [load, refreshVersion]);
+
+    useEffect(() => {
+        setExpanded(false);
+    }, [selectedId]);
 
     const loadMore = useCallback(() => {
         if (!pending.current) {
