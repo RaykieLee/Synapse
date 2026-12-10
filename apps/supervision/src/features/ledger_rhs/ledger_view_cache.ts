@@ -5,11 +5,13 @@ import type {LedgerBatch} from './mock_data';
 
 export type LedgerLoadState = 'loading' | 'ready' | 'error';
 export type LedgerViewMode = 'batch' | 'flat';
+export type LedgerItemScope = 'mine' | 'all';
 
 export type LedgerViewSnapshot = {
     batches: LedgerBatch[];
     selectedBatchIds: string[];
     viewMode: LedgerViewMode;
+    itemScope: LedgerItemScope;
     selectedRecordId: string;
     itemCursor: number;
     loadState: LedgerLoadState;
@@ -22,6 +24,7 @@ type LedgerViewCache = LedgerViewSnapshot & {
     batchId?: string;
     selectedBatchIds?: string[];
     viewMode?: LedgerViewMode;
+    itemScope?: LedgerItemScope;
     selectedRecordId?: string;
 };
 
@@ -41,6 +44,7 @@ export function getLedgerViewCache(userId: string | undefined | null): LedgerVie
         batches: cache.batches,
         selectedBatchIds,
         viewMode: 'flat',
+        itemScope: cache.itemScope || 'mine',
         selectedRecordId: cache.selectedRecordId || '',
         itemCursor: cache.itemCursor,
         loadState: cache.loadState,

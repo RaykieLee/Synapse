@@ -45,7 +45,7 @@ import {
     hasReadyLedgerViewCache,
     setLedgerViewCache,
 } from './ledger_view_cache';
-import type {LedgerLoadState} from './ledger_view_cache';
+import type {LedgerItemScope, LedgerLoadState} from './ledger_view_cache';
 import {
     canExportLedgerBatches,
     flattenLedgerBatches,
@@ -99,6 +99,14 @@ function getDefaultSelectedBatchIds(batches: LedgerBatch[]) {
         map((batch) => batch.id);
 }
 
+function getScopedFlatItems(batches: LedgerBatch[], scope: LedgerItemScope) {
+    const items = flattenLedgerBatches(batches);
+    if (scope === 'mine') {
+        return items.filter((entry) => entry.item.isMyPending);
+    }
+    return items;
+}
+
 function LongxiaoduLedgerRhs() {
     const {formatMessage} = useIntl();
     const dispatch = useDispatch();
@@ -110,6 +118,9 @@ function LongxiaoduLedgerRhs() {
     );
     const [selectedRecordId, setSelectedRecordId] = useState(
         () => initialCache?.selectedRecordId ?? '',
+    );
+    const [itemScope, setItemScope] = useState<LedgerItemScope>(
+        () => initialCache?.itemScope ?? 'mine',
     );
     const [itemCursor, setItemCursor] = useState(() => initialCache?.itemCursor ?? 0);
     const [footerContainer, setFooterContainer] = useState<HTMLDivElement | null>(null);
@@ -158,6 +169,7 @@ function LongxiaoduLedgerRhs() {
         batches: LedgerBatch[];
         selectedBatchIds: string[];
         viewMode: 'flat';
+        itemScope: LedgerItemScope;
         selectedRecordId: string;
         itemCursor: number;
         loadState: LoadState;
@@ -192,6 +204,7 @@ function LongxiaoduLedgerRhs() {
                     batches: nextBatches,
                     selectedBatchIds: [],
                     viewMode: 'flat' as const,
+                    itemScope,
                     selectedRecordId: '',
                     itemCursor: 0,
                     loadState: 'ready' as const,
@@ -223,7 +236,7 @@ function LongxiaoduLedgerRhs() {
             const selectedBatches = nextSelectedBatchIds.
                 map((id) => selectedBatchesById.get(id)).
                 filter((item): item is LedgerBatch => Boolean(item));
-            const visibleItems = flattenLedgerBatches(selectedBatches).map((entry) => entry.item);
+            const visibleItems = getScopedFlatItems(selectedBatches, itemScope).map((entry) => entry.item);
             const preferredRecord = recordBeforeRequest === currentRecordIdRef.current ? preferRecordId : currentRecordIdRef.current;
             const preferredIndex = preferredRecord ? visibleItems.findIndex((item) => item.recordId === preferredRecord || item.id === preferredRecord) : -1;
             const nextItemCursor = preferredIndex >= 0 ? preferredIndex : Math.max(0, Math.min(itemCursorRef.current, visibleItems.length - 1));
@@ -233,6 +246,7 @@ function LongxiaoduLedgerRhs() {
                 batches: nextBatches,
                 selectedBatchIds: nextSelectedBatchIds,
                 viewMode: 'flat' as const,
+                itemScope,
                 selectedRecordId: nextRecord,
                 itemCursor: nextItemCursor,
                 loadState: 'ready' as const,
@@ -268,6 +282,7 @@ function LongxiaoduLedgerRhs() {
                 batches: [],
                 selectedBatchIds: [],
                 viewMode: 'flat' as const,
+                itemScope,
                 selectedRecordId: '',
                 itemCursor: 0,
                 loadState: 'error',
@@ -293,7 +308,7 @@ function LongxiaoduLedgerRhs() {
                 }
             }
         }
-    }, [persistViewCache, showToast]);
+    }, [itemScope, persistViewCache, showToast]);
 
     useEffect(() => {
         // 有可用缓存时立刻展示上次内容，并静默刷新；首次进入才走全屏 loading
@@ -310,6 +325,7 @@ function LongxiaoduLedgerRhs() {
             batches,
             selectedBatchIds,
             viewMode: 'flat',
+            itemScope,
             selectedRecordId,
             itemCursor,
             loadState,
@@ -320,6 +336,7 @@ function LongxiaoduLedgerRhs() {
         itemCursor,
         loadError,
         loadState,
+        itemScope,
         persistViewCache,
         selectedBatchIds,
         selectedRecordId,
@@ -331,11 +348,22 @@ function LongxiaoduLedgerRhs() {
             filter((item): item is LedgerBatch => Boolean(item)),
         [batches, selectedBatchIds],
     );
-    const flatItems = useMemo(
+    const allFlatItems = useMemo(
         () => flattenLedgerBatches(selectedBatches),
         [selectedBatches],
     );
-    const visibleItems = useMemo(() => flatItems.map((entry) => entry.item), [flatItems]);
+    const visibleFlatItems = useMemo(
+        () => (itemScope === 'mine' ? allFlatItems.filter((entry) => entry.item.isMyPending) : allFlatItems),
+        [allFlatItems, itemScope],
+    );
+    const visibleItems = useMemo(
+        () => visibleFlatItems.map((entry) => entry.item),
+        [visibleFlatItems],
+    );
+    const myPendingCount = useMemo(
+        () => allFlatItems.filter((entry) => entry.item.isMyPending).length,
+        [allFlatItems],
+    );
     const currentItem = visibleItems[itemCursor];
     const currentRecordIdRef = useRef(currentItem?.recordId);
     currentRecordIdRef.current = currentItem?.recordId;
@@ -347,8 +375,8 @@ function LongxiaoduLedgerRhs() {
         [selectedBatches],
     );
     const selectedSummary = useMemo(
-        () => getLedgerSelectedSummary(visibleItems),
-        [visibleItems],
+        () => getLedgerSelectedSummary(allFlatItems.map((entry) => entry.item)),
+        [allFlatItems],
     );
 
     useEffect(() => {
@@ -376,6 +404,12 @@ function LongxiaoduLedgerRhs() {
         defaultSelectionOnFirstLoadRef.current = false;
         selectedBatchIdsRef.current = nextBatchIds;
         setSelectedBatchIds(nextBatchIds);
+        setItemCursor(0);
+        setSelectedRecordId('');
+    }, []);
+
+    const handleScopeChange = useCallback((scope: LedgerItemScope) => {
+        setItemScope(scope);
         setItemCursor(0);
         setSelectedRecordId('');
     }, []);
@@ -520,10 +554,10 @@ function LongxiaoduLedgerRhs() {
         await loadBatches(selectedBatchIdsRef.current, undefined, {silent: true, minDurationMs: 450});
     }, [loadBatches, loadState, refreshing]);
 
-    const visibleCards = useMemo(() => flatItems.map((entry, index) => ({
+    const visibleCards = useMemo(() => visibleFlatItems.map((entry, index) => ({
         item: entry.item,
         index,
-    })), [flatItems]);
+    })), [visibleFlatItems]);
 
     const exportDisabled = exporting || !canExportExcel;
     const exportBlockedTip = !canExportExcel ? formatMessage({
@@ -676,12 +710,51 @@ function LongxiaoduLedgerRhs() {
 
                             <div className='LongxiaoduLedgerRhs__itemsBlock'>
                                 <div className='LongxiaoduLedgerRhs__itemsHeader'>
-                                    <h3 className='LongxiaoduLedgerRhs__itemsTitle'>
-                                        <FormattedMessage
-                                            id='longxiaodu_ledger_rhs.items.all_title'
-                                            defaultMessage='事项合集'
-                                        />
-                                    </h3>
+                                    <div className='LongxiaoduLedgerRhs__itemsHeaderLead'>
+                                        <h3 className='LongxiaoduLedgerRhs__itemsTitle'>
+                                            <FormattedMessage
+                                                id='longxiaodu_ledger_rhs.items.all_title'
+                                                defaultMessage='事项合集'
+                                            />
+                                        </h3>
+                                        <div
+                                            className='LongxiaoduLedgerRhs__scopeToggle'
+                                            role='group'
+                                            aria-label={formatMessage({
+                                                id: 'longxiaodu_ledger_rhs.items.scope',
+                                                defaultMessage: '事项范围',
+                                            })}
+                                        >
+                                            <button
+                                                type='button'
+                                                className={classNames('LongxiaoduLedgerRhs__scopeButton', {
+                                                    'LongxiaoduLedgerRhs__scopeButton--active': itemScope === 'mine',
+                                                })}
+                                                aria-pressed={itemScope === 'mine'}
+                                                onClick={() => handleScopeChange('mine')}
+                                            >
+                                                <FormattedMessage
+                                                    id='longxiaodu_ledger_rhs.items.scope.mine'
+                                                    defaultMessage='我的待办 {count}'
+                                                    values={{count: myPendingCount}}
+                                                />
+                                            </button>
+                                            <button
+                                                type='button'
+                                                className={classNames('LongxiaoduLedgerRhs__scopeButton', {
+                                                    'LongxiaoduLedgerRhs__scopeButton--active': itemScope === 'all',
+                                                })}
+                                                aria-pressed={itemScope === 'all'}
+                                                onClick={() => handleScopeChange('all')}
+                                            >
+                                                <FormattedMessage
+                                                    id='longxiaodu_ledger_rhs.items.scope.all'
+                                                    defaultMessage='全部事项 {count}'
+                                                    values={{count: allFlatItems.length}}
+                                                />
+                                            </button>
+                                        </div>
+                                    </div>
                                     <div className='LongxiaoduLedgerRhs__pager'>
                                         <button
                                             type='button'
@@ -750,8 +823,8 @@ function LongxiaoduLedgerRhs() {
                                                 />
                                             ) : (
                                                 <FormattedMessage
-                                                    id='longxiaodu_ledger_rhs.items.all_empty'
-                                                    defaultMessage='暂无事项'
+                                                    id={itemScope === 'mine' ? 'longxiaodu_ledger_rhs.items.mine_empty' : 'longxiaodu_ledger_rhs.items.all_empty'}
+                                                    defaultMessage={itemScope === 'mine' ? '暂无我的待办，可切换到“全部事项”查看督办或协办记录' : '暂无事项'}
                                                 />
                                             )}
                                         </div>

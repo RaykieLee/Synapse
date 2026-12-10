@@ -615,6 +615,11 @@ function LongxiaoduLedgerItemDetail({
     const hideFooter = capabilities.data && !capabilities.data.allowed_actions.some((action) => (
         action !== 'reject' || !rejectWithoutTarget
     ));
+    const supervisorOnlyWithdraw = Boolean(
+        capabilities.data &&
+        capabilities.data.allowed_actions.length === 1 &&
+        capabilities.data.allowed_actions[0] === 'withdraw',
+    );
     const footer = hideFooter ? null : (
         <div className='LongxiaoduLedgerRhs__footer'>
             <span
@@ -622,6 +627,12 @@ function LongxiaoduLedgerItemDetail({
                 role='status'
                 aria-live='polite'
             >
+                {supervisorOnlyWithdraw && (
+                    <FormattedMessage
+                        id='longxiaodu_ledger_rhs.footer.supervisor_only'
+                        defaultMessage='当前节点待其他协作者处理，您在该事项中仅有督办人权限，可查看或撤回。'
+                    />
+                )}
                 {showFormHint && canSubmitForm && (
                     <FormattedMessage
                         id='longxiaodu_ledger_rhs.footer.complete'
