@@ -43,7 +43,7 @@ describe('tenancy query keys', () => {
 })
 
 describe('api-client error parsing, safe redirects & single-flight 401', () => {
-  it('parses Fast-Vben-Admin error envelope cleanly', () => {
+  it('parses the Synapse API error envelope cleanly', () => {
     const err = parseErrorEnvelope(400, {
       code: 'AUTH_MFA_REQUIRED',
       message: 'MFA verification required.',

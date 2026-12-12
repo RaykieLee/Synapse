@@ -1,6 +1,6 @@
 # Third-Party Notices and Licenses
 
-Synapse (`feat/fast-vben-platform`) incorporates and adapts modular backend architecture, edition assembly, and multi-tenant platform capabilities from open-source software under permissive licenses. All original copyright and license notices are preserved below.
+Synapse incorporates and adapts modular backend architecture, edition assembly, and multi-tenant platform capabilities from open-source software under permissive licenses. All original copyright and license notices are preserved below. Additional module source records are maintained in `docs/source-provenance.md`.
 
 ---
 

@@ -78,6 +78,7 @@ def init_db(session: Session) -> None:
     # Subsequent logins must not receive a stale RBAC snapshot.
     redis_cache.bump_namespace(CacheNamespace.RBAC)
     redis_cache.bump_namespace(CacheNamespace.MODULE_ACCESS)
+    redis_cache.bump_namespace(CacheNamespace.PUBLIC_SETTINGS)
 
 
 def ensure_default_tenant_plan(*, session: Session) -> TenantPlan:

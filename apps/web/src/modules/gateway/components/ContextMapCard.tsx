@@ -9,6 +9,7 @@ import {
   type PromptPartKind,
 } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
+import { readContextLook, saveContextLook } from "@/modules/gateway/lib/preferences";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
@@ -368,14 +369,10 @@ export function ContextMapCard({
   vendorLookup,
 }: ContextMapCardProps) {
   const { locale, formatRelativeTime } = useI18n();
-  const [look, setLook] = useState<"map" | "grid">(() => {
-    try {
-      const saved = localStorage.getItem("magpie.ctxLook");
-      return saved === "grid" ? "grid" : "map";
-    } catch {
-      return "map";
-    }
-  });
+  const [look, setLook] = useState(readContextLook);
+  useEffect(() => {
+    saveContextLook(look);
+  }, [look]);
   const [hoverKind, setHoverKind] = useState<PromptPartKind | "free" | null>(null);
   const [hoverTile, setHoverTile] = useState<TreemapTile | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | PromptPartKind>("all");
@@ -400,11 +397,6 @@ export function ContextMapCard({
 
   function handleSetLook(next: "map" | "grid") {
     setLook(next);
-    try {
-      localStorage.setItem("magpie.ctxLook", next);
-    } catch {
-      // ignore
-    }
   }
 
   // Pick the active turn point (defaults to latest turn in session)

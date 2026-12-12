@@ -131,7 +131,7 @@ export function GatewayPage({
   }
 
   const curlSnippet = `curl ${gatewayBaseUrl}/chat/completions \\
-  -H "Authorization: Bearer mp_demo_synapse_local_dev_key_2026" \\
+  -H "Authorization: Bearer <SYNAPSE_API_KEY>" \\
   -H "Content-Type: application/json" \\
   -H "X-Session-Id: dev-session-1" \\
   -d '{

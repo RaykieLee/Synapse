@@ -34,6 +34,9 @@ def test_metrics_exposes_application_http_metrics(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "text/plain" in response.headers["content-type"]
+    assert "synapse_http_requests_total" in response.text
+    assert "synapse_http_request_duration_seconds" in response.text
+    # Existing monitoring dashboards retain their metric aliases.
     assert "fast_vben_http_requests_total" in response.text
     assert "fast_vben_http_request_duration_seconds" in response.text
 

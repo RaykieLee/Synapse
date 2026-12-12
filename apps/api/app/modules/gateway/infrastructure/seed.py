@@ -19,7 +19,7 @@ from app.modules.gateway.infrastructure.models import (
     RouteGroupMember,
 )
 
-DEMO_API_KEY = "mp_demo_synapse_local_dev_key_2026"
+DEMO_API_KEY = "synapse_demo_local_dev_key_2026"
 
 # Ported & adapted from yetone/magpie & RaykieLee/magpie-python-gateway
 BUILTIN_RULES: list[dict[str, object]] = [
@@ -448,7 +448,7 @@ def ensure_tenant_gateway_defaults(
                     tenant_id=tenant_id,
                     workspace_id=None,
                     name="Local Dev Demo Key",
-                    key_prefix=demo_raw[:11],
+                    key_prefix=demo_raw[:16],
                     key_hash=demo_hash,
                     enabled=True,
                     allowed_groups=[],

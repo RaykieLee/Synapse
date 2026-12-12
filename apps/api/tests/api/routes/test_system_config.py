@@ -181,10 +181,10 @@ def test_superuser_can_read_and_update_settings(
     update_response = client.patch(
         f"{settings.API_V1_STR}/settings/system.name",
         headers=superuser_token_headers,
-        json={"value": "Fast Vben Admin Test"},
+        json={"value": "Synapse Test"},
     )
     assert update_response.status_code == 200
-    assert update_response.json()["value"] == "Fast Vben Admin Test"
+    assert update_response.json()["value"] == "Synapse Test"
 
 
 def test_public_settings_are_readable(client: TestClient) -> None:
@@ -241,7 +241,7 @@ def test_updating_setting_bumps_public_settings_cache_namespace(
     response = client.patch(
         f"{settings.API_V1_STR}/settings/system.name",
         headers=superuser_token_headers,
-        json={"value": "Fast Vben Admin Cache Test"},
+        json={"value": "Synapse Cache Test"},
     )
 
     assert response.status_code == 200

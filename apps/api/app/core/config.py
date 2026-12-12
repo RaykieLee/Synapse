@@ -51,7 +51,7 @@ class Settings(BaseSettings):
             self.FRONTEND_HOST
         ]
 
-    PROJECT_NAME: str
+    PROJECT_NAME: str = "Synapse"
     SENTRY_DSN: HttpUrl | None = None
     POSTGRES_SERVER: str
     POSTGRES_PORT: int = 5432
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     EMAILS_FROM_EMAIL: EmailStr | None = None
     EMAILS_FROM_NAME: str | None = None
     REDIS_URL: str | None = None
-    REDIS_KEY_PREFIX: str = "fast-vben-admin"
+    REDIS_KEY_PREFIX: str = "synapse"
     REDIS_CACHE_TTL_SECONDS: int = 300
     REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0
     REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
@@ -99,7 +99,7 @@ class Settings(BaseSettings):
     SMS_CODE_SEND_MAX_PER_IP: int = 10
     QR_CODE_LOGIN_TTL_SECONDS: int = 180
     MFA_TOTP_ENABLED: bool = True
-    MFA_TOTP_ISSUER: str = "Fast Vben Admin"
+    MFA_TOTP_ISSUER: str = "Synapse"
     MFA_TOTP_VALID_WINDOW: int = 1
     ENTERPRISE_OIDC_ENABLED: bool = False
     ENTERPRISE_OIDC_ISSUER: str | None = None

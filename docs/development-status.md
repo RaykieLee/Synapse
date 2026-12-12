@@ -1,5 +1,11 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-12 Synapse 品牌统一（fast-vben UI 分支）
+
+在 `feat/fast-vben-on-synapse-ui` 的 `6f1d9a6` 基线上适配 Synapse 品牌整理：统一 API/邮件默认名称、MFA issuer、Redis 默认前缀、内置系统名称、HTTP 主指标、网关新 Key/脱敏 token、浏览器偏好命名及贡献模板。保留旧指标别名、旧 Key 哈希鉴权、新旧脱敏 token 还原和旧浏览器偏好读取；新增迁移只更新旧内置系统名称，保留租户自定义名称。
+
+按用户本轮已确认的要求，由主线程实施与验证。后端定向测试 **27/27**、前端定向测试 **30/30**、TypeScript 与 Ruff 通过，定向 ESLint 为 **0 errors / 4 条既有警告**。Alembic 已核对新增唯一 head。AgentScope 原生服务、认证代理、前端与部署文件保持原分支实现；本分支没有龙小督督办模块。本轮未运行真实 PostgreSQL/RLS/Redis、浏览器或模型联调，未发布。改动文件、兼容契约、复现方式和待验收项见 [分支验证记录](verification/synapse-branding-fast-vben-ui-2026-12-12.md)。
+
 ## 2026-12-08 空间成员组织树批量添加
 
 空间所有者和管理员可在「添加空间成员」中按组织、公司、部门及人员勾选并批量分配空间角色。已通过 653 人接口测试及 `app_runtime` 浏览器验收。`2e5b18d4` 已发布到 `172.16.198.71`，线上验证零候选时仍能展开组织树和切换单人搜索。[验收记录](verification/workspace-member-organization.md)

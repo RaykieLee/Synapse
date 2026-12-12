@@ -46,7 +46,7 @@ const themeOptions = [
 export function AppearanceTab() {
   const { t } = useI18n()
   const { font, stageFont, applyFont } = useFont()
-  const { theme, stageTheme, applyTheme } = useTheme()
+  const { theme, storageKey, stageTheme, applyTheme } = useTheme()
   const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle')
   const [failureDetails, setFailureDetails] = useState<string | null>(null)
 
@@ -68,7 +68,7 @@ export function AppearanceTab() {
       failedPreference = 'font'
       rollbackFontCookie = stageFont(data.font).rollback
       failedPreference = 'verification'
-      const persistedTheme = getCookie('vite-ui-theme')
+      const persistedTheme = getCookie(storageKey)
       const persistedFont = getCookie('font')
       if (persistedTheme !== data.theme || persistedFont !== data.font) {
         throw new Error(

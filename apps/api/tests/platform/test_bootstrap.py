@@ -50,3 +50,4 @@ def test_init_db_invalidates_access_caches(db, monkeypatch) -> None:
 
     assert CacheNamespace.RBAC in invalidated
     assert CacheNamespace.MODULE_ACCESS in invalidated
+    assert CacheNamespace.PUBLIC_SETTINGS in invalidated

@@ -1,65 +1,16 @@
 import { createContext, useContext, useEffect, useState, useMemo } from 'react'
-import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
+import {
+  DEFAULT_THEME,
+  THEME_COOKIE_NAME,
+  type Theme,
+  type ThemeCookieStage,
+  readThemeCookie,
+  stageThemeCookie,
+  migrateLegacyThemeCookie,
+  resetThemeCookie,
+} from '@/lib/theme-preference'
 
-type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
-
-const DEFAULT_THEME = 'system'
-const THEME_COOKIE_NAME = 'vite-ui-theme'
-const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 // 1 year
-
-type ThemeCookieStage = { rollback: () => boolean }
-type ThemeCookieFailure = Error & {
-  cause?: unknown
-  rollbackConfirmed: boolean
-  writeAttempted: boolean
-}
-
-function readThemeCookie(storageKey: string): Theme | undefined {
-  try {
-    const savedTheme = getCookie(storageKey)
-    return savedTheme === 'system' || savedTheme === 'light' || savedTheme === 'dark'
-      ? savedTheme
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function restoreThemeCookie(storageKey: string, theme: string | undefined) {
-  try {
-    if (theme === undefined) removeCookie(storageKey)
-    else setCookie(storageKey, theme, THEME_COOKIE_MAX_AGE)
-    return getCookie(storageKey) === theme
-  } catch {
-    return false
-  }
-}
-
-function stageThemeCookie(storageKey: string, theme: Theme): ThemeCookieStage {
-  let previousTheme: string | undefined
-  let writeAttempted = false
-
-  try {
-    previousTheme = getCookie(storageKey)
-    writeAttempted = true
-    setCookie(storageKey, theme, THEME_COOKIE_MAX_AGE)
-    if (getCookie(storageKey) !== theme) {
-      throw new Error('Theme cookie write was not confirmed.')
-    }
-  } catch (cause) {
-    const rollbackConfirmed = writeAttempted
-      ? restoreThemeCookie(storageKey, previousTheme)
-      : false
-    const failure = new Error(
-      'Theme cookie write could not be confirmed.'
-    ) as ThemeCookieFailure
-    Object.assign(failure, { cause, rollbackConfirmed, writeAttempted })
-    throw failure
-  }
-
-  return { rollback: () => restoreThemeCookie(storageKey, previousTheme) }
-}
 
 type ThemeProviderProps = {
   children: React.ReactNode
@@ -69,6 +20,7 @@ type ThemeProviderProps = {
 
 type ThemeProviderState = {
   defaultTheme: Theme
+  storageKey: string
   resolvedTheme: ResolvedTheme
   theme: Theme
   setTheme: (theme: Theme) => void
@@ -79,6 +31,7 @@ type ThemeProviderState = {
 
 const initialState: ThemeProviderState = {
   defaultTheme: DEFAULT_THEME,
+  storageKey: THEME_COOKIE_NAME,
   resolvedTheme: 'light',
   theme: DEFAULT_THEME,
   setTheme: () => null,
@@ -98,6 +51,10 @@ export function ThemeProvider({
   const [theme, _setTheme] = useState<Theme>(
     () => readThemeCookie(storageKey) || defaultTheme
   )
+
+  useEffect(() => {
+    migrateLegacyThemeCookie(storageKey)
+  }, [storageKey])
 
   // Optimized: Memoize the resolved theme calculation to prevent unnecessary re-computations
   const resolvedTheme = useMemo((): ResolvedTheme => {
@@ -142,12 +99,13 @@ export function ThemeProvider({
   }
 
   const resetTheme = () => {
-    removeCookie(storageKey)
+    resetThemeCookie(storageKey)
     _setTheme(DEFAULT_THEME)
   }
 
   const contextValue = {
     defaultTheme,
+    storageKey,
     resolvedTheme,
     resetTheme,
     stageTheme,

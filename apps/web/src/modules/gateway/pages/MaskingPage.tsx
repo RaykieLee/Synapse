@@ -366,7 +366,7 @@ export function MaskingPage({ config, rules, onRefresh }: MaskingPageProps) {
                   <span className="text-[13.5px] font-semibold">{r.name}</span>
                   <Badge variant="outline">{r.category}</Badge>
                   <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                    __MP_{r.placeholder_prefix}_&lt;hmac&gt;__
+                    __SYNAPSE_{r.placeholder_prefix}_&lt;hmac&gt;__
                   </code>
                   {r.validator && (
                     <Badge variant="success" className="text-[10.5px]">

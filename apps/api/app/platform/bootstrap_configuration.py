@@ -231,7 +231,7 @@ def seed_settings(*, session: Session, tenant: Tenant) -> None:
         tenant=tenant,
         key="system.name",
         name="系统名称",
-        value="Fast Vben Admin",
+        value="Synapse",
         value_type="string",
         group="system",
         description="显示在后台中的系统名称",

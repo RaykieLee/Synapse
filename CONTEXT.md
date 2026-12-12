@@ -1,11 +1,12 @@
-# Synapse 工程上下文（`feat/fast-vben-platform`）
+# Synapse 工程上下文
 
-本文记录 `feat/fast-vben-platform` 分支的代码组织与架构约定。旧后端框架与 AgentScope 代码保留在 `main` 分支，本分支基于 `Fast-Vben-Admin`（MIT）模块化单体底座重构，并保留 `Workspace` 聚合根与双层隔离能力。
+本文记录 Synapse 的代码组织与架构约定，当前对应 `feat/fast-vben-on-synapse-ui`。产品默认名称使用 Synapse；后端模块化底座来源于 `Fast-Vben-Admin`（MIT），保留 `Workspace` 聚合根与双层隔离能力。上游来源、版权和历史记录见 `THIRD_PARTY_NOTICES.md` 与 `docs/source-provenance.md`。
 
 ## 后端架构（`apps/api`）
 
 - **运行基线**：Python 3.14（`uv` 维护 `apps/api/.venv`）、FastAPI、SQLModel、Alembic（模块编排迁移）、PostgreSQL 17（RLS + 受限运行角色 `app_runtime`）、Redis 8、`outbox-worker`、`schedule-worker`。
-- **Edition 模块组合**：`editions/base.yaml`（`platform`）、`editions/items.yaml`（`platform` + `items`，默认开发版）。Build Manifest 由构建脚本生成，驱动后端模块注册、迁移编排、OpenAPI 导出与前端模块装配。
+- **Edition 模块组合**：`editions/base.yaml`（`platform`）、`editions/items.yaml`（`platform` + `items` + `gateway` + `agentscope`，默认开发版）。Build Manifest 由构建脚本生成，驱动后端模块注册、迁移编排、OpenAPI 导出与前端模块装配。
+- **AgentScope 当前实现**：`apps/api/app/modules/agentscope/proxy.py` 提供 `/api/v1/ai/native/` 认证代理；`apps/agent-service` 使用 AgentScope 2.0.12 原生服务。资源归属由可信租户、Workspace、账号共同派生，当前开放范围与待验收项见 `docs/architecture/agentscope-native-service.md`。本次品牌调整沿用该分支已有实现。
 - **双层隔离边界**：
   - **租户级 Platform 运营数据**：`PlatformTenantUnitOfWork` + ORM `with_loader_criteria` + PostgreSQL RLS (`app.tenant_id`)。
   - **空间级业务数据（`items` 及后续业务模块）**：`WorkspaceUnitOfWork` + ORM 自动过滤 + PostgreSQL 双层 RLS (`app.tenant_id` + `app.workspace_id`) + `(workspace_id, tenant_id)` 复合外键。
@@ -20,6 +21,7 @@
   3. 业务与平台模块按 `src/modules/platform/` 与 `src/modules/items/` 自包含组织；
   4. 侧边栏导航和按钮权限由后端动态菜单 + 权限码驱动，顶栏/侧边栏提供「租户 + Workspace」双切换器。
 - **路由与缓存**：租户级系统页走 `/system/*`、`/tenants/*`、`/workspaces/*`；空间级业务页走 `/w/$workspaceId/<module>`。TanStack Query 缓存键必须包含 `actorUserId`、`tenantId` 与 `workspaceId`，切换租户或空间时清理旧上下文缓存。
+- **浏览器偏好兼容**：主题默认 Cookie 为 `synapse-theme`，回退读取历史 `vite-ui-theme`，确认新值写入后再删除旧值；网关上下文视图写入 `synapse.gateway.contextLook`，回退读取历史 `magpie.ctxLook`。自定义主题存储键保持隔离，保存失败沿用回滚与错误反馈。
 
 ## 开发与验收约定
 

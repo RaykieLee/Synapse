@@ -15,8 +15,8 @@ from app.modules.gateway.domain.crypto import hmac_placeholder_token
 from app.modules.gateway.domain.errors import RedactionFailedError
 from app.modules.gateway.domain.ports import RedactionVaultPort
 
-PLACEHOLDER_RE = re.compile(r"__MP_[A-Z0-9_]+_[0-9a-f]{10}__")
-PLACEHOLDER_PREFIX = "__MP_"
+PLACEHOLDER_RE = re.compile(r"__(?:SYNAPSE|MP)_[A-Z0-9_]+_[0-9a-f]{10}__")
+PLACEHOLDER_PREFIXES = ("__SYNAPSE_", "__MP_")
 MAX_PLACEHOLDER_LEN = 64
 
 _CN_ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
@@ -564,7 +564,7 @@ class RedactionEngine:
         )
 
     def unredact_text(self, text: str, scope: str) -> str:
-        if not text or PLACEHOLDER_PREFIX not in text:
+        if not text or not any(prefix in text for prefix in PLACEHOLDER_PREFIXES):
             return text
 
         def _restore(m: re.Match[str]) -> str:
@@ -632,13 +632,16 @@ class StreamUnredactor:
 
     @staticmethod
     def _find_partial_prefix_start(text: str) -> int | None:
-        idx = text.rfind(PLACEHOLDER_PREFIX)
-        if idx != -1:
-            tail = text[idx:]
-            if len(tail) <= MAX_PLACEHOLDER_LEN and not PLACEHOLDER_RE.search(tail):
-                return idx
+        candidates: list[int] = []
+        for prefix in PLACEHOLDER_PREFIXES:
+            idx = text.rfind(prefix)
+            if idx != -1:
+                tail = text[idx:]
+                if len(tail) <= MAX_PLACEHOLDER_LEN and not PLACEHOLDER_RE.search(tail):
+                    candidates.append(idx)
 
-        for prefix_len in range(len(PLACEHOLDER_PREFIX) - 1, 0, -1):
-            if text.endswith(PLACEHOLDER_PREFIX[:prefix_len]):
-                return len(text) - prefix_len
-        return None
+            for prefix_len in range(len(prefix) - 1, 0, -1):
+                if text.endswith(prefix[:prefix_len]):
+                    candidates.append(len(text) - prefix_len)
+                    break
+        return min(candidates) if candidates else None

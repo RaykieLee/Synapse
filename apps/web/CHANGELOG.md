@@ -1,3 +1,8 @@
+# Upstream UI template changelog
+
+This file preserves the historical shadcn-admin release notes. Synapse changes and
+verification status are recorded in [the development log](../../docs/development-status.md).
+
 ## v2.2.1 (2025-11-06)
 
 ### Fix
