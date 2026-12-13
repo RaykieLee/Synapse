@@ -284,3 +284,7 @@ uv run --extra dev pytest -q -m integration
 | 来源与许可证 | [来源记录](docs/source-provenance.md)、[Web 上游 MIT 许可证](apps/web/LICENSE) |
 
 前端基于 shadcn-admin，组织管理迁移参考 Synapt，AI 能力基于 AgentScope。上游来源和许可证应随相关代码保留，具体来源记录见对应文档。
+
+## 许可证
+
+Synapse 项目自有并有权授权的代码按 [Apache License 2.0](LICENSE) 发布。随仓库分发的第三方代码和其他材料仍按各自的许可或声明提供；仓库根目录的许可证不替代这些许可。shadcn-admin 前端模板的原始 [MIT 许可证及版权声明](apps/web/LICENSE) 保留，其他来源和依赖见[源码来源记录](docs/source-provenance.md)。
