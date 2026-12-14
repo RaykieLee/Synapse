@@ -46,6 +46,77 @@ export interface Provider {
   updated_at: string
 }
 
+export interface VendorCatalogModel {
+  id: string
+  context_window?: number | null
+  max_output_tokens?: number | null
+  recommended: boolean
+}
+
+export interface VendorCatalogItem {
+  id: string
+  label: string
+  label_zh: string
+  category: 'international' | 'china' | 'cloud_local'
+  icon: string
+  monochrome?: boolean
+  protocol: Provider['protocol']
+  base_url: string
+  models: string[]
+  model_details: VendorCatalogModel[]
+  supports_model_discovery: boolean
+  requires_api_key_for_discovery: boolean
+  description: string
+  description_zh: string
+}
+
+export interface VendorCatalogResponse {
+  version: string
+  litellm_version: string | null
+  vendors: VendorCatalogItem[]
+}
+
+export interface DiscoveredModel {
+  id: string
+  display_name?: string | null
+  owned_by?: string | null
+  context_window?: number | null
+  max_output_tokens?: number | null
+  source: 'upstream' | 'catalog' | 'litellm' | 'mock'
+  recommended: boolean
+}
+
+export type DiscoverModelsWarningCode =
+  | 'UPSTREAM_AUTH_FAILED'
+  | 'UPSTREAM_TIMEOUT'
+  | 'UPSTREAM_UNSUPPORTED'
+  | 'NO_API_KEY'
+  | 'EMPTY_UPSTREAM_LIST'
+  | 'UPSTREAM_ERROR'
+
+export interface DiscoverModelsResponse {
+  source: 'upstream' | 'catalog_fallback' | 'mock'
+  discovery_protocol: string
+  endpoint_url: string | null
+  credential_source: 'draft_key' | 'stored_key' | 'none'
+  credential_masked: string | null
+  models: DiscoveredModel[]
+  total: number
+  latency_ms: number
+  warning: string | null
+  warning_code: DiscoverModelsWarningCode | null
+  upstream_error: string | null
+}
+
+export interface DiscoverModelsDraftPayload {
+  protocol: Provider['protocol']
+  vendor?: string
+  base_url?: string
+  api_key?: string
+  provider_id?: string
+  timeout_seconds?: number
+}
+
 export interface RouteGroupMember {
   id?: string
   provider_id: string
@@ -431,6 +502,19 @@ function buildUsageSearchParams(q: UsageRequestsQuery): URLSearchParams {
 
 export const gatewayApi = {
   getOverview: () => apiRequest<OverviewStats>('/gateway/overview'),
+
+  getVendorCatalog: () => apiRequest<VendorCatalogResponse>('/gateway/vendor-catalog'),
+  discoverModelsDraft: (data: DiscoverModelsDraftPayload, signal?: AbortSignal) =>
+    apiRequest<DiscoverModelsResponse>('/gateway/providers/discover-models', {
+      method: 'POST',
+      body: data,
+      signal,
+    }),
+  discoverProviderModels: (providerId: string, signal?: AbortSignal) =>
+    apiRequest<DiscoverModelsResponse>(`/gateway/providers/${providerId}/models/discover`, {
+      method: 'POST',
+      signal,
+    }),
 
   listProviders: () => apiRequest<Provider[]>('/gateway/providers'),
   createProvider: (data: Record<string, unknown>) =>

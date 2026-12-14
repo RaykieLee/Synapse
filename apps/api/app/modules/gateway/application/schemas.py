@@ -125,6 +125,93 @@ class ProviderOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# --- Vendor Catalog & Dynamic Model Discovery ---
+
+
+class VendorCatalogModelOut(BaseModel):
+    id: str
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    recommended: bool = True
+
+
+class VendorCatalogItemOut(BaseModel):
+    id: str
+    label: str
+    label_zh: str
+    category: Literal["international", "china", "cloud_local"]
+    icon: str
+    monochrome: bool = False
+    protocol: Literal[
+        "openai_compatible", "anthropic", "gemini", "litellm_native", "mock"
+    ]
+    base_url: str
+    models: list[str]
+    model_details: list[VendorCatalogModelOut]
+    supports_model_discovery: bool
+    requires_api_key_for_discovery: bool
+    description: str
+    description_zh: str
+
+
+class VendorCatalogOut(BaseModel):
+    version: str
+    litellm_version: str
+    vendors: list[VendorCatalogItemOut]
+
+
+class ProviderModelDiscoverRequest(BaseModel):
+    protocol: Literal[
+        "openai_compatible", "anthropic", "gemini", "litellm_native", "mock"
+    ] = "openai_compatible"
+    vendor: str = ""
+    base_url: str = ""
+    api_key: str | None = None
+    provider_id: uuid.UUID | None = None
+    timeout_seconds: float = Field(default=10.0, ge=2.0, le=30.0)
+
+
+class DiscoveredModelOut(BaseModel):
+    id: str
+    display_name: str | None = None
+    owned_by: str | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    source: Literal["upstream", "catalog", "litellm", "mock"]
+    recommended: bool = False
+
+
+class ProviderModelDiscoverOut(BaseModel):
+    source: Literal["upstream", "catalog_fallback", "mock"]
+    discovery_protocol: Literal[
+        "openai_models",
+        "anthropic_models",
+        "gemini_models",
+        "ollama_tags",
+        "mock",
+        "catalog",
+    ]
+    endpoint_url: str
+    credential_source: Literal["draft_key", "stored_key", "none"]
+    credential_masked: str = ""
+    models: list[DiscoveredModelOut]
+    total: int
+    latency_ms: int
+    warning: str | None = None
+    warning_code: (
+        Literal[
+            "UPSTREAM_AUTH_FAILED",
+            "UPSTREAM_TIMEOUT",
+            "UPSTREAM_UNSUPPORTED",
+            "NO_API_KEY",
+            "EMPTY_UPSTREAM_LIST",
+            "UPSTREAM_ERROR",
+        ]
+        | None
+    ) = None
+    upstream_error: str | None = None
+
+
 # --- Route Groups ---
 
 

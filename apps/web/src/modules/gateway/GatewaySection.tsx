@@ -44,6 +44,14 @@ export function GatewaySection({ section }: { section: GatewaySectionKind }) {
     retry: 1,
   })
 
+  const vendorCatalogQuery = useQuery({
+    queryKey: [...keyPrefix, 'vendor-catalog'],
+    queryFn: () => gatewayApi.getVendorCatalog(),
+    enabled: section === 'providers',
+    retry: 1,
+    staleTime: 5 * 60 * 1000,
+  })
+
   const groupsQuery = useQuery({
     queryKey: [...keyPrefix, 'groups'],
     queryFn: () => gatewayApi.listGroups(),
@@ -201,6 +209,8 @@ export function GatewaySection({ section }: { section: GatewaySectionKind }) {
           {section === 'providers' && (
             <ProvidersPage
               providers={providersQuery.data ?? []}
+              vendorCatalog={vendorCatalogQuery.data}
+              catalogFallbackActive={vendorCatalogQuery.isError}
               onRefresh={refreshAll}
             />
           )}

@@ -1,5 +1,12 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-14 模型网关厂商目录统一与上游模型动态拉取（`feat/fast-vben-on-synapse-ui`）
+
+解决模型网关各厂商预设模型列表陈旧且依赖前端硬编码的问题：经独立 UX 子智能体审定交互与契约后，分别由后端与前端开发子智能体落地：
+- **后端**：新增统一厂商目录 `GET /api/v1/gateway/vendor-catalog`（29 家厂商 2026 主力预设 + `litellm 1.112.2` `model_cost` 元数据增强）、上游动态模型发现 `POST /api/v1/gateway/providers/discover-models`（草稿/改端点探测，不回显临时密钥）与 `POST /api/v1/gateway/providers/{provider_id}/models/discover`（复用已保存加密密钥池），双模式（`embedded` / `proxy`）对齐 `/internal/admin/*`；支持 OpenAI 兼容、Anthropic、Gemini（`x-goog-api-key` 请求头）、Ollama `/api/tags` 及 Mock 协议，带 SSRF/元数据地址拦截、禁止重定向、2 MiB 响应上限、密钥脱敏与优雅回退（`catalog_fallback`）；`context_analyzer.lookup_context_window` 优先读取 LiteLLM 窗口数据并保留静态回退。
+- **前端**：供应商页通过租户作用域 TanStack Query 拉取后端目录（失败平滑回退至同步更新后的本地 `VENDOR_CATALOG`），模型配置升级为多行输入 + 内联模型拉取面板（搜索过滤、勾选合并保留手填模型 / 替换提示移除数、陈旧端点提示、只读权限收口、390px 窄屏与 `aria-live` 可访问性适配）。
+- **独立验收与复验**：首轮独立验证发现 2 项中危缺陷（**DEF-01** `_raise_http` 丢失错误码、`BAD_REQUEST` 未透传 `INVALID_UPSTREAM_URL`/`UPSTREAM_URL_BLOCKED`；**DEF-02** Chromium 中搜索框 `Escape` 关闭 Radix Dialog），退回开发修复后独立复验通过：后端 `ruff` 通过、`test_gateway_model_discovery.py` **33/33**、既有非 PG 单元测试 **2/2**；前端 `tsc -b` 与定向 `eslint` **0 errors**、Node `pnpm test` **23/23（116 passed）**、真实无头 Chromium 浏览器套件 `ProvidersPage.test.tsx` **10/10**（含 390px 移动端与 `Escape` 行为）。真实外部厂商凭据联调与真实 PostgreSQL RLS / 独立网关实机代理联调显式保留为**待实机验收**。详见 [验证报告](verification/gateway-vendor-catalog-model-discovery-2026-12-14.md)。
+
 ## 2026-12-12 Synapse 品牌统一（fast-vben UI 分支）
 
 在 `feat/fast-vben-on-synapse-ui` 的 `6f1d9a6` 基线上适配 Synapse 品牌整理：统一 API/邮件默认名称、MFA issuer、Redis 默认前缀、内置系统名称、HTTP 主指标、网关新 Key/脱敏 token、浏览器偏好命名及贡献模板。保留旧指标别名、旧 Key 哈希鉴权、新旧脱敏 token 还原和旧浏览器偏好读取；新增迁移只更新旧内置系统名称，保留租户自定义名称。

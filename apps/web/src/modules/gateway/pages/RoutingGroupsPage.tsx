@@ -58,7 +58,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
     const firstP = providers[0];
     setMembers(
       firstP
-        ? [{ provider_id: firstP.id, model_id: firstP.models[0] || "gpt-4o", weight: 100, position: 0, enabled: true }]
+        ? [{ provider_id: firstP.id, model_id: firstP.models[0] || "gpt-6-luna", weight: 100, position: 0, enabled: true }]
         : []
     );
     setFormError(null);
@@ -90,7 +90,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
     if (!p) return;
     setMembers((prev) => [
       ...prev,
-      { provider_id: p.id, model_id: p.models[0] || "gpt-4o", weight: 100, position: prev.length, enabled: true },
+      { provider_id: p.id, model_id: p.models[0] || "gpt-6-luna", weight: 100, position: prev.length, enabled: true },
     ]);
   }
 

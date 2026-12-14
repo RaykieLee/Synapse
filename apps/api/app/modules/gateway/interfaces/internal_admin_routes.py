@@ -20,6 +20,8 @@ from app.modules.gateway.application.schemas import (
     ProviderKeyCreate,
     ProviderKeyOut,
     ProviderKeyUpdate,
+    ProviderModelDiscoverOut,
+    ProviderModelDiscoverRequest,
     ProviderOut,
     ProviderUpdate,
     RedactionConfigOut,
@@ -34,6 +36,7 @@ from app.modules.gateway.application.schemas import (
     RouteGroupUpdate,
     UsageContextOut,
     UsageRequestsPageOut,
+    VendorCatalogOut,
 )
 from app.modules.gateway.domain.errors import GatewayHttpError
 from app.modules.gateway.infrastructure.database import gateway_tenant_session
@@ -46,7 +49,12 @@ router = APIRouter(prefix="/internal/admin", tags=["gateway-internal-admin"])
 
 
 def _raise_http(exc: GatewayHttpError) -> None:
-    raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    detail: Any = (
+        {"code": exc.error_type.upper(), "message": exc.message}
+        if exc.error_type
+        else exc.message
+    )
+    raise HTTPException(status_code=exc.status_code, detail=detail) from exc
 
 
 @router.get("/overview", response_model=OverviewStatsOut)
@@ -55,6 +63,13 @@ def internal_overview(
 ) -> OverviewStatsOut:
     with gateway_tenant_session(ctx.tenant_id) as db:
         return admin_service.get_overview(db, ctx.tenant_id)
+
+
+@router.get("/vendor-catalog", response_model=VendorCatalogOut)
+def internal_get_vendor_catalog(
+    _ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> VendorCatalogOut:
+    return admin_service.get_vendor_catalog()
 
 
 @router.get("/providers", response_model=list[ProviderOut])
@@ -73,6 +88,20 @@ def internal_create_provider(
     with gateway_tenant_session(ctx.tenant_id) as db:
         try:
             return admin_service.create_provider(db, ctx.tenant_id, body)
+        except GatewayHttpError as exc:
+            _raise_http(exc)
+
+
+@router.post("/providers/discover-models", response_model=ProviderModelDiscoverOut)
+async def internal_discover_provider_models_draft(
+    body: ProviderModelDiscoverRequest,
+    ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> ProviderModelDiscoverOut:
+    with gateway_tenant_session(ctx.tenant_id) as db:
+        try:
+            return await admin_service.discover_models_for_draft(
+                db, ctx.tenant_id, body
+            )
         except GatewayHttpError as exc:
             _raise_http(exc)
 
@@ -183,6 +212,23 @@ async def internal_test_provider(
     with gateway_tenant_session(ctx.tenant_id) as db:
         try:
             return await admin_service.test_provider(db, ctx.tenant_id, provider_id)
+        except GatewayHttpError as exc:
+            _raise_http(exc)
+
+
+@router.post(
+    "/providers/{provider_id}/models/discover",
+    response_model=ProviderModelDiscoverOut,
+)
+async def internal_discover_provider_models(
+    provider_id: uuid.UUID,
+    ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> ProviderModelDiscoverOut:
+    with gateway_tenant_session(ctx.tenant_id) as db:
+        try:
+            return await admin_service.discover_models_for_provider(
+                db, ctx.tenant_id, provider_id
+            )
         except GatewayHttpError as exc:
             _raise_http(exc)
 

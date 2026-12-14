@@ -38,6 +38,8 @@ from app.modules.gateway.application.schemas import (
     ProviderKeyCreate,
     ProviderKeyOut,
     ProviderKeyUpdate,
+    ProviderModelDiscoverOut,
+    ProviderModelDiscoverRequest,
     ProviderOut,
     ProviderUpdate,
     RedactionConfigOut,
@@ -57,6 +59,7 @@ from app.modules.gateway.application.schemas import (
     UsageRequestsPageOut,
     UsageRequestsSummaryOut,
     UsageSeriesPointOut,
+    VendorCatalogOut,
 )
 from app.modules.gateway.domain.balance import probe_provider_key_balance
 from app.modules.gateway.domain.context_analyzer import (
@@ -65,12 +68,17 @@ from app.modules.gateway.domain.context_analyzer import (
     lookup_context_window,
 )
 from app.modules.gateway.domain.crypto import (
+    decrypt_secret,
     encrypt_secret,
     generate_api_key,
     hash_api_key,
     mask_secret,
 )
 from app.modules.gateway.domain.errors import GatewayHttpError
+from app.modules.gateway.domain.model_catalog import (
+    build_vendor_catalog,
+    discover_upstream_models,
+)
 from app.modules.gateway.domain.redaction import (
     RedactionEngine,
     compute_rules_version,
@@ -725,6 +733,121 @@ async def test_provider(
             "model": model_id,
             "error": str(exc)[:300],
         }
+
+
+def get_vendor_catalog() -> VendorCatalogOut:
+    return VendorCatalogOut.model_validate(build_vendor_catalog())
+
+
+def _select_provider_discovery_key(p: Provider) -> tuple[str, str]:
+    """Return (decrypted_api_key, masked_api_key) choosing first enabled non-cooldown key."""
+    enabled_keys = [
+        k
+        for k in sorted(p.keys or [], key=lambda x: (x.position, str(x.id)))
+        if k.enabled and k.api_key_encrypted
+    ]
+    chosen_enc = ""
+    chosen_masked = ""
+    if enabled_keys:
+        healthy = [
+            k
+            for k in enabled_keys
+            if not gateway_runtime_state.key_has_cooldown(str(p.id), str(k.id))
+        ]
+        chosen = healthy[0] if healthy else enabled_keys[0]
+        chosen_enc = chosen.api_key_encrypted
+        chosen_masked = chosen.api_key_masked or ""
+    elif p.api_key_encrypted:
+        chosen_enc = p.api_key_encrypted
+        chosen_masked = p.api_key_masked or ""
+
+    if not chosen_enc:
+        return "", ""
+    decrypted = decrypt_secret(chosen_enc).strip()
+    if not decrypted:
+        return "", ""
+    return decrypted, chosen_masked or mask_secret(decrypted)
+
+
+async def discover_models_for_draft(
+    db: Session,
+    tenant_id: uuid.UUID,
+    body: ProviderModelDiscoverRequest,
+) -> ProviderModelDiscoverOut:
+    draft_key = (body.api_key or "").strip()
+    api_key = ""
+    credential_source = "none"
+    credential_masked = ""
+
+    if draft_key:
+        api_key = draft_key
+        credential_source = "draft_key"
+        credential_masked = ""
+    elif body.provider_id is not None:
+        p = (
+            db.query(Provider)
+            .options(selectinload(Provider.keys))
+            .filter(Provider.tenant_id == tenant_id, Provider.id == body.provider_id)
+            .first()
+        )
+        if not p:
+            raise GatewayHttpError(404, "Provider not found", "not_found")
+        api_key, masked = _select_provider_discovery_key(p)
+        if api_key:
+            credential_source = "stored_key"
+            credential_masked = masked
+        if db.in_transaction():
+            db.rollback()
+
+    payload = await discover_upstream_models(
+        protocol=body.protocol,
+        vendor=body.vendor,
+        base_url=body.base_url,
+        api_key=api_key,
+        credential_source=credential_source,
+        credential_masked=credential_masked,
+        timeout_seconds=body.timeout_seconds,
+        allow_private=settings.GATEWAY_ALLOW_PRIVATE_UPSTREAM_DISCOVERY,
+    )
+    return ProviderModelDiscoverOut.model_validate(payload)
+
+
+async def discover_models_for_provider(
+    db: Session,
+    tenant_id: uuid.UUID,
+    provider_id: uuid.UUID,
+) -> ProviderModelDiscoverOut:
+    p = (
+        db.query(Provider)
+        .options(selectinload(Provider.keys))
+        .filter(Provider.tenant_id == tenant_id, Provider.id == provider_id)
+        .first()
+    )
+    if not p:
+        raise GatewayHttpError(404, "Provider not found", "not_found")
+
+    protocol = p.protocol
+    vendor = p.vendor or ""
+    base_url = p.base_url or ""
+    timeout_seconds = min(15.0, max(2.0, float(p.timeout_seconds or 10.0)))
+    api_key, masked = _select_provider_discovery_key(p)
+    credential_source = "stored_key" if api_key else "none"
+    credential_masked = masked if api_key else ""
+
+    if db.in_transaction():
+        db.rollback()
+
+    payload = await discover_upstream_models(
+        protocol=protocol,
+        vendor=vendor,
+        base_url=base_url,
+        api_key=api_key,
+        credential_source=credential_source,
+        credential_masked=credential_masked,
+        timeout_seconds=timeout_seconds,
+        allow_private=settings.GATEWAY_ALLOW_PRIVATE_UPSTREAM_DISCOVERY,
+    )
+    return ProviderModelDiscoverOut.model_validate(payload)
 
 
 # --- Route Groups ---

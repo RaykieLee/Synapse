@@ -9,12 +9,16 @@ from typing import Any
 PART_KINDS = ("system", "tools", "skills", "memory", "files", "results", "chat")
 
 _MODEL_WINDOWS: list[tuple[str, int]] = [
+    ("mock-", 32_768),
+    ("gemini-4", 1_048_576),
+    ("gemini-3", 1_048_576),
     ("gemini-2.5", 1_048_576),
     ("gemini-2.0", 1_048_576),
     ("gemini-1.5-pro", 2_097_152),
     ("gemini-1.5", 1_048_576),
-    ("gpt-4.1", 1_047_576),
+    ("gpt-6", 922_000),
     ("gpt-5", 400_000),
+    ("gpt-4.1", 1_047_576),
     ("o3", 200_000),
     ("o4-mini", 200_000),
     ("o1", 200_000),
@@ -22,30 +26,38 @@ _MODEL_WINDOWS: list[tuple[str, int]] = [
     ("gpt-4-turbo", 128_000),
     ("gpt-4", 8_192),
     ("gpt-3.5", 16_385),
+    ("claude-opus-5", 1_000_000),
+    ("claude-sonnet-5", 1_000_000),
     ("claude-opus-4", 200_000),
     ("claude-sonnet-4", 200_000),
     ("claude-haiku-4", 200_000),
     ("claude-3-7", 200_000),
     ("claude-3-5", 200_000),
     ("claude-3", 200_000),
+    ("deepseek-v4", 1_000_000),
     ("deepseek-reasoner", 128_000),
     ("deepseek-chat", 128_000),
     ("deepseek-r1", 128_000),
     ("deepseek-v3", 128_000),
     ("deepseek", 64_000),
+    ("qwen4", 1_000_000),
     ("qwen3", 131_072),
     ("qwen-max", 131_072),
     ("qwen-plus", 131_072),
     ("qwen-turbo", 1_000_000),
     ("qwen2.5", 131_072),
     ("qwen", 131_072),
+    ("kimi-k3", 1_048_576),
     ("kimi-k2", 256_000),
     ("moonshot-v1-128k", 128_000),
     ("moonshot-v1-32k", 32_768),
     ("moonshot-v1-8k", 8_192),
+    ("glm-5", 1_000_000),
     ("glm-4.5", 128_000),
     ("glm-4", 128_000),
+    ("doubao-seed-2", 1_024_000),
     ("doubao", 128_000),
+    ("minimax-m3", 1_000_000),
     ("minimax", 200_000),
     ("longcat", 1_048_576),
     ("mimo", 131_072),
@@ -57,7 +69,6 @@ _MODEL_WINDOWS: list[tuple[str, int]] = [
     ("llama-3.1", 131_072),
     ("mistral-large", 128_000),
     ("codestral", 256_000),
-    ("mock-", 32_768),
 ]
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
@@ -79,6 +90,13 @@ def lookup_context_window(model_id: str | None) -> int:
     if not model_id:
         return 128_000
     low = model_id.lower()
+    if low.startswith("mock-"):
+        return 32_768
+    from app.modules.gateway.domain.model_catalog import lookup_litellm_model_limits
+
+    ll_ctx, _ = lookup_litellm_model_limits(model_id)
+    if ll_ctx is not None and ll_ctx > 0:
+        return ll_ctx
     if "/" in low:
         low = low.split("/", 1)[1]
     for prefix, win in _MODEL_WINDOWS:

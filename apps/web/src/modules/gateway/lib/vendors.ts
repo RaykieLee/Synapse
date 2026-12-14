@@ -1,3 +1,5 @@
+import type { VendorCatalogItem } from "@/modules/gateway/api/gateway";
+
 export type VendorCategory = "international" | "china" | "cloud_local";
 
 export interface VendorPreset {
@@ -10,8 +12,35 @@ export interface VendorPreset {
   protocol: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock";
   base_url: string;
   models: string[];
+  modelDetails?: Array<{
+    id: string;
+    context_window?: number | null;
+    max_output_tokens?: number | null;
+    recommended?: boolean;
+  }>;
+  supportsModelDiscovery?: boolean;
+  requiresApiKeyForDiscovery?: boolean;
   description: string;
   descriptionZh: string;
+}
+
+export function normalizeVendorCatalogItem(item: VendorCatalogItem): VendorPreset {
+  return {
+    id: item.id,
+    label: item.label,
+    labelZh: item.label_zh,
+    category: item.category,
+    icon: item.icon,
+    monochrome: item.monochrome,
+    protocol: item.protocol,
+    base_url: item.base_url,
+    models: item.models,
+    modelDetails: item.model_details,
+    supportsModelDiscovery: item.supports_model_discovery,
+    requiresApiKeyForDiscovery: item.requires_api_key_for_discovery,
+    description: item.description,
+    descriptionZh: item.description_zh,
+  };
 }
 
 export const VENDOR_CATALOG: VendorPreset[] = [
@@ -25,9 +54,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     monochrome: true,
     protocol: "openai_compatible",
     base_url: "https://api.openai.com/v1",
-    models: ["gpt-4o", "gpt-4o-mini", "o3-mini", "o1"],
-    description: "GPT-4o & o-series reasoning models",
-    descriptionZh: "GPT-4o 与 o 系列推理模型",
+    models: ["gpt-6.2-sol", "gpt-6-luna", "gpt-4.1", "o4-mini", "gpt-4o-mini"],
+    description: "GPT-6 & o-series reasoning models",
+    descriptionZh: "GPT-6 与 o 系列推理模型",
   },
   {
     id: "anthropic",
@@ -37,7 +66,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/claude-color.svg",
     protocol: "anthropic",
     base_url: "https://api.anthropic.com",
-    models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"],
+    models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5"],
     description: "Claude native Messages API via LiteLLM",
     descriptionZh: "Claude 原生 Messages 协议（LiteLLM 适配）",
   },
@@ -49,7 +78,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/gemini-color.svg",
     protocol: "gemini",
     base_url: "",
-    models: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    models: ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-pro", "gemini-2.5-flash"],
     description: "Gemini AI Studio native adapter via LiteLLM",
     descriptionZh: "Google Gemini 原生协议（LiteLLM 适配）",
   },
@@ -62,7 +91,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     monochrome: true,
     protocol: "litellm_native",
     base_url: "https://api.x.ai/v1",
-    models: ["grok-3", "grok-3-mini"],
+    models: ["grok-4.7", "grok-4.6", "grok-code-fast"],
     description: "xAI Grok models via LiteLLM",
     descriptionZh: "xAI Grok 系列模型",
   },
@@ -74,7 +103,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/mistral-color.svg",
     protocol: "litellm_native",
     base_url: "https://api.mistral.ai/v1",
-    models: ["mistral-large-latest", "codestral-latest", "ministral-8b-latest"],
+    models: ["mistral-large-latest", "mistral-large-4", "codestral-latest", "mistral-small-latest"],
     description: "Mistral & Codestral via LiteLLM",
     descriptionZh: "Mistral 与 Codestral 代码模型",
   },
@@ -87,7 +116,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     monochrome: true,
     protocol: "litellm_native",
     base_url: "https://api.groq.com/openai/v1",
-    models: ["llama-3.3-70b-versatile", "deepseek-r1-distill-llama-70b"],
+    models: ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
     description: "Ultra-fast LPU inference via LiteLLM",
     descriptionZh: "超低延迟 LPU 推理引擎",
   },
@@ -99,9 +128,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/cohere-color.svg",
     protocol: "litellm_native",
     base_url: "",
-    models: ["command-r-plus", "command-r"],
-    description: "Command R enterprise RAG models",
-    descriptionZh: "Command R 企业级检索增强模型",
+    models: ["command-a-plus-05-2026", "command-a-reasoning-08-2025", "command-a-03-2025"],
+    description: "Command A enterprise RAG & reasoning models",
+    descriptionZh: "Command A 企业级检索增强与推理模型",
   },
   {
     id: "perplexity",
@@ -111,7 +140,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/perplexity-color.svg",
     protocol: "litellm_native",
     base_url: "https://api.perplexity.ai",
-    models: ["sonar-pro", "sonar"],
+    models: ["sonar-reasoning-pro", "sonar-pro", "sonar"],
     description: "Online search-augmented Sonar models",
     descriptionZh: "自带联网搜索的 Sonar 模型",
   },
@@ -125,9 +154,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/deepseek-color.svg",
     protocol: "openai_compatible",
     base_url: "https://api.deepseek.com/v1",
-    models: ["deepseek-chat", "deepseek-reasoner"],
-    description: "DeepSeek V3 / R1 official API",
-    descriptionZh: "DeepSeek V3 / R1 官方接口",
+    models: ["deepseek-v4-pro", "deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"],
+    description: "DeepSeek V4 / V3 / R1 official API",
+    descriptionZh: "DeepSeek V4 / V3 / R1 官方接口",
   },
   {
     id: "qwen",
@@ -137,7 +166,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/qwen-color.svg",
     protocol: "openai_compatible",
     base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    models: ["qwen-max", "qwen-plus", "qwen-coder-plus", "qwq-plus"],
+    models: ["qwen4-max", "qwen3.8-max", "qwen3.8-flash", "qwen-max", "qwen-plus", "qwq-plus"],
     description: "DashScope OpenAI-compatible endpoint",
     descriptionZh: "阿里云 DashScope 兼容端点",
   },
@@ -149,9 +178,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/zhipu-color.svg",
     protocol: "openai_compatible",
     base_url: "https://open.bigmodel.cn/api/paas/v4",
-    models: ["glm-4-plus", "glm-4-air", "glm-z1-air"],
-    description: "Zhipu Open Platform GLM-4 / Z1",
-    descriptionZh: "智谱开放平台 GLM-4 / Z1 系列",
+    models: ["glm-5.4", "glm-5.3-flash", "glm-5", "glm-4.7"],
+    description: "Zhipu Open Platform GLM-5 / GLM-4",
+    descriptionZh: "智谱开放平台 GLM-5 / GLM-4 系列",
   },
   {
     id: "moonshot",
@@ -161,9 +190,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/kimi-color.svg",
     protocol: "openai_compatible",
     base_url: "https://api.moonshot.cn/v1",
-    models: ["kimi-k2-0711-preview", "moonshot-v1-128k"],
-    description: "Kimi long-context & K2 coding models",
-    descriptionZh: "Kimi 长上下文与 K2 编程模型",
+    models: ["kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code", "kimi-latest"],
+    description: "Kimi long-context & K3 / K2 coding models",
+    descriptionZh: "Kimi 长上下文与 K3 / K2 编程模型",
   },
   {
     id: "doubao",
@@ -173,7 +202,12 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/doubao-color.svg",
     protocol: "openai_compatible",
     base_url: "https://ark.cn-beijing.volces.com/api/v3",
-    models: ["doubao-1-5-pro-32k", "deepseek-r1-250120"],
+    models: [
+      "doubao-seed-2-1-pro-260915",
+      "doubao-seed-2-1-lite-260915",
+      "doubao-seed-2-0-code-preview-260215",
+      "deepseek-v3-2-251201",
+    ],
     description: "Volcengine Ark endpoints",
     descriptionZh: "火山方舟豆包与满血托管接入点",
   },
@@ -185,9 +219,9 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/minimax-color.svg",
     protocol: "openai_compatible",
     base_url: "https://api.minimax.chat/v1",
-    models: ["MiniMax-Text-01", "abab6.5s-chat"],
-    description: "MiniMax Text-01 million-context API",
-    descriptionZh: "MiniMax 百万上下文模型接口",
+    models: ["MiniMax-M3.1-Flash", "MiniMax-M3", "MiniMax-M2.5"],
+    description: "MiniMax M3 / M2.5 long-context API",
+    descriptionZh: "MiniMax M3 / M2.5 长上下文模型接口",
   },
   {
     id: "siliconflow",
@@ -197,7 +231,11 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/siliconcloud-color.svg",
     protocol: "openai_compatible",
     base_url: "https://api.siliconflow.cn/v1",
-    models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-Coder-32B-Instruct"],
+    models: [
+      "deepseek-ai/DeepSeek-V3.2",
+      "deepseek-ai/DeepSeek-R1",
+      "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+    ],
     description: "Hosted open-weights inference cloud",
     descriptionZh: "高性价比开源模型托管推理云",
   },
@@ -245,7 +283,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "",
     protocol: "openai_compatible",
     base_url: "https://api.xiaomimimo.com/v1",
-    models: ["mimo-v2-flash", "mimo-v2.6-pro"],
+    models: ["mimo-v2.6-pro", "mimo-v2-flash"],
     description: "Xiaomi MiMo lightweight reasoning models",
     descriptionZh: "小米 MiMo 高效推理模型",
   },
@@ -257,7 +295,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "",
     protocol: "openai_compatible",
     base_url: "https://api.stepfun.com/v1",
-    models: ["step-2-16k", "step-3.7-flash"],
+    models: ["step-3.7-flash", "step-2-16k"],
     description: "StepFun multimodal & reasoning models",
     descriptionZh: "阶跃星辰多模态与推理模型",
   },
@@ -272,7 +310,12 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     monochrome: true,
     protocol: "litellm_native",
     base_url: "https://openrouter.ai/api/v1",
-    models: ["openai/gpt-4o", "anthropic/claude-sonnet-4.5", "google/gemini-2.5-pro"],
+    models: [
+      "openai/gpt-6.2-sol",
+      "anthropic/claude-fable-5.2",
+      "google/gemini-4-hydrogen",
+      "deepseek/deepseek-v4-pro",
+    ],
     description: "Unified multi-model router via LiteLLM",
     descriptionZh: "全球多模型聚合路由",
   },
@@ -284,7 +327,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/azure-color.svg",
     protocol: "litellm_native",
     base_url: "https://YOUR-RESOURCE.openai.azure.com",
-    models: ["gpt-4o", "gpt-4o-mini"],
+    models: ["gpt-6.2-sol", "gpt-6-luna", "gpt-4.1", "gpt-4o-mini"],
     description: "Enterprise Azure OpenAI deployment",
     descriptionZh: "企业级 Azure OpenAI 部署",
   },
@@ -296,7 +339,11 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/bedrock-color.svg",
     protocol: "litellm_native",
     base_url: "",
-    models: ["anthropic.claude-3-5-sonnet-20241022-v2:0"],
+    models: [
+      "us.anthropic.claude-sonnet-4-6",
+      "us.anthropic.claude-opus-4-6-v1",
+      "us.openai.gpt-6-luna",
+    ],
     description: "AWS Bedrock native adapter via LiteLLM",
     descriptionZh: "AWS Bedrock 原生适配（LiteLLM）",
   },
@@ -308,7 +355,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/vertexai-color.svg",
     protocol: "litellm_native",
     base_url: "",
-    models: ["gemini-2.5-pro", "claude-sonnet-4-5@20250514"],
+    models: ["gemini-4-neon", "gemini-3.8-flash", "claude-sonnet-5-5", "claude-opus-5-5"],
     description: "Google Cloud Vertex AI via LiteLLM",
     descriptionZh: "GCP Vertex AI 原生适配",
   },
@@ -320,7 +367,11 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/together-color.svg",
     protocol: "litellm_native",
     base_url: "https://api.together.xyz/v1",
-    models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo"],
+    models: [
+      "zai-org/GLM-5.3",
+      "MiniMaxAI/MiniMax-M3",
+      "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    ],
     description: "Fast open-weights inference cloud",
     descriptionZh: "开源模型云推理平台",
   },
@@ -332,7 +383,12 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/fireworks-color.svg",
     protocol: "litellm_native",
     base_url: "https://api.fireworks.ai/inference/v1",
-    models: ["accounts/fireworks/models/deepseek-v3"],
+    models: [
+      "accounts/fireworks/models/deepseek-v4-pro",
+      "accounts/fireworks/models/deepseek-v4-flash",
+      "accounts/fireworks/models/kimi-k3",
+      "accounts/fireworks/models/qwen4-max",
+    ],
     description: "Low-latency serverless inference",
     descriptionZh: "低延迟 Serverless 模型推理",
   },
@@ -345,7 +401,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     monochrome: true,
     protocol: "openai_compatible",
     base_url: "http://127.0.0.1:11434/v1",
-    models: ["qwen2.5-coder:14b", "llama3.3", "deepseek-r1:14b"],
+    models: ["qwen3:14b", "deepseek-r1:14b", "llama3.3"],
     description: "Local Ollama OpenAI-compatible server",
     descriptionZh: "本机 Ollama 服务（无需 API Key）",
   },
@@ -357,7 +413,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "/vendor-icons/vllm-color.svg",
     protocol: "openai_compatible",
     base_url: "http://127.0.0.1:8001/v1",
-    models: ["Qwen/Qwen2.5-72B-Instruct"],
+    models: ["Qwen/Qwen3-32B", "deepseek-ai/DeepSeek-V3.2"],
     description: "Self-hosted vLLM or custom OpenAI relay",
     descriptionZh: "自建 vLLM 或任意 OpenAI 兼容中转站",
   },
@@ -369,7 +425,7 @@ export const VENDOR_CATALOG: VendorPreset[] = [
     icon: "",
     protocol: "mock",
     base_url: "mock://custom.local/v1",
-    models: ["gpt-4o-mini"],
+    models: ["gpt-6-luna", "gpt-4o-mini"],
     description: "Local simulator for failover & PII testing",
     descriptionZh: "本地故障转移与脱敏测试模拟器",
   },

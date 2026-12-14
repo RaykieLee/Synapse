@@ -163,6 +163,7 @@ class Settings(BaseSettings):
     GATEWAY_DATABASE_URL: str | None = None
     GATEWAY_SYNAPSE_INTERNAL_URL: str = "http://127.0.0.1:8000"
     GATEWAY_PROXY_TIMEOUT_SECONDS: float = 120.0
+    GATEWAY_ALLOW_PRIVATE_UPSTREAM_DISCOVERY: bool = True
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

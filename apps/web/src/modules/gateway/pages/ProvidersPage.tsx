@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -13,18 +13,37 @@ import {
   RefreshCw,
   Lock,
   RotateCw,
+  Search,
 } from "lucide-react";
-import { api, type Provider, type ProviderKeyItem } from "@/modules/gateway/api/gateway";
-import { useI18n } from "@/modules/gateway/lib/i18n";
-import { VENDOR_CATALOG, type VendorCategory, type VendorPreset } from "@/modules/gateway/lib/vendors";
+import { ApiError } from "@/lib/api-client";
+import {
+  api,
+  type DiscoverModelsResponse,
+  type DiscoverModelsWarningCode,
+  type Provider,
+  type ProviderKeyItem,
+  type VendorCatalogResponse,
+} from "@/modules/gateway/api/gateway";
+import { useI18n, type TranslationKey } from "@/modules/gateway/lib/i18n";
+import {
+  normalizeVendorCatalogItem,
+  VENDOR_CATALOG,
+  type VendorCategory,
+  type VendorPreset,
+} from "@/modules/gateway/lib/vendors";
 import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
 import { PageHeader } from "@/modules/gateway/components/PageHeader";
+import { useAuthStore } from "@/stores/auth-store";
+import { hasPermission, useContextStore } from "@/stores/context-store";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +56,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 interface ProvidersPageProps {
   providers: Provider[];
+  vendorCatalog?: VendorCatalogResponse;
+  catalogFallbackActive?: boolean;
   onRefresh: () => Promise<void>;
 }
 
@@ -47,9 +68,56 @@ const KEY_ROUTING_MODES = [
   { id: "least_used", en: "Least used", zh: "最少使用", descEn: "Pick the key with fewest calls", descZh: "优先选择调用次数最少的 Key" },
 ] as const;
 
-export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
+function parseModelList(text: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of text.split(/[,\n]/)) {
+    const trimmed = raw.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+function formatContextWindow(tokens?: number | null): string | null {
+  if (!tokens || tokens <= 0) return null;
+  if (tokens >= 1_000_000) {
+    const millions = tokens / 1_000_000;
+    return Math.abs(millions - Math.round(millions)) < 0.06
+      ? `${Math.round(millions)}M`
+      : `${millions.toFixed(1)}M`;
+  }
+  if (tokens >= 1_000) {
+    return `${Math.round(tokens / 1_000)}K`;
+  }
+  return String(tokens);
+}
+
+export function ProvidersPage({
+  providers,
+  vendorCatalog,
+  catalogFallbackActive = false,
+  onRefresh,
+}: ProvidersPageProps) {
   const { locale, t } = useI18n();
   const zh = locale === "zh";
+  const user = useAuthStore((s) => s.user);
+  const permissions = useContextStore((s) => s.permissions);
+  const canManage = hasPermission(
+    permissions,
+    "gateway:provider:manage",
+    Boolean(user?.is_superuser)
+  );
+
+  const activeCatalog = useMemo<VendorPreset[]>(
+    () =>
+      vendorCatalog?.vendors?.length
+        ? vendorCatalog.vendors.map(normalizeVendorCatalogItem)
+        : VENDOR_CATALOG,
+    [vendorCatalog]
+  );
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -86,6 +154,22 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
   const [balanceToken, setBalanceToken] = useState("");
   const [lowBalanceThreshold, setLowBalanceThreshold] = useState("");
 
+  // Dynamic model discovery state
+  const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverResult, setDiscoverResult] = useState<DiscoverModelsResponse | null>(null);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [discoverSearch, setDiscoverSearch] = useState("");
+  const [selectedDiscovered, setSelectedDiscovered] = useState<Set<string>>(() => new Set());
+  const [discoveredSnapshot, setDiscoveredSnapshot] = useState<{
+    baseUrl: string;
+    protocol: Provider["protocol"];
+    vendor: string;
+  } | null>(null);
+  const [discoverAnnouncement, setDiscoverAnnouncement] = useState("");
+  const discoverAbortRef = useRef<AbortController | null>(null);
+  const discoverSearchInputRef = useRef<HTMLInputElement | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<
@@ -93,15 +177,94 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
   >({});
   const [balanceLoading, setBalanceLoading] = useState<Record<string, boolean>>({});
 
+  function abortDiscovery() {
+    if (discoverAbortRef.current) {
+      discoverAbortRef.current.abort();
+      discoverAbortRef.current = null;
+    }
+  }
+
+  function resetDiscoveryState() {
+    abortDiscovery();
+    setDiscoverOpen(false);
+    setDiscoverLoading(false);
+    setDiscoverResult(null);
+    setDiscoverError(null);
+    setDiscoverSearch("");
+    setSelectedDiscovered(new Set());
+    setDiscoveredSnapshot(null);
+    setDiscoverAnnouncement("");
+  }
+
+  useEffect(() => {
+    return () => {
+      abortDiscovery();
+    };
+  }, []);
+
+  function handleDialogOpenChange(open: boolean) {
+    if (!open) {
+      abortDiscovery();
+      setDiscoverLoading(false);
+    }
+    setDialogOpen(open);
+  }
+
+  const parsedModels = useMemo(() => parseModelList(modelsText), [modelsText]);
+  const parsedModelSet = useMemo(() => new Set(parsedModels), [parsedModels]);
+
+  const isDiscoverStale = Boolean(
+    discoverResult &&
+      discoveredSnapshot &&
+      (discoveredSnapshot.baseUrl !== baseUrl ||
+        discoveredSnapshot.protocol !== protocol ||
+        discoveredSnapshot.vendor !== vendor)
+  );
+
+  const filteredDiscovered = useMemo(() => {
+    if (!discoverResult) return [];
+    const q = discoverSearch.trim().toLowerCase();
+    if (!q) return discoverResult.models;
+    return discoverResult.models.filter((m) => {
+      const hay = `${m.id} ${m.display_name || ""} ${m.owned_by || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [discoverResult, discoverSearch]);
+
+  const selectedIdsOrdered = useMemo(() => {
+    if (!discoverResult) return [];
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const m of discoverResult.models) {
+      if (selectedDiscovered.has(m.id) && !seen.has(m.id)) {
+        seen.add(m.id);
+        ordered.push(m.id);
+      }
+    }
+    return ordered;
+  }, [discoverResult, selectedDiscovered]);
+
+  const newToMerge = useMemo(
+    () => selectedIdsOrdered.filter((id) => !parsedModelSet.has(id)),
+    [selectedIdsOrdered, parsedModelSet]
+  );
+
+  const removedOnReplaceCount = useMemo(
+    () => parsedModels.filter((id) => !selectedDiscovered.has(id)).length,
+    [parsedModels, selectedDiscovered]
+  );
+
   function openCreate() {
+    const defaultPreset = activeCatalog[0] ?? VENDOR_CATALOG[0];
+    resetDiscoveryState();
     setEditingId(null);
-    setVendorTab("international");
-    setVendor("openai");
-    setName("OpenAI");
-    setSlug("openai");
-    setProtocol("openai_compatible");
-    setBaseUrl("https://api.openai.com/v1");
-    setModelsText("gpt-4o, gpt-4o-mini, o3-mini");
+    setVendorTab(defaultPreset.category);
+    setVendor(defaultPreset.id);
+    setName(zh ? defaultPreset.labelZh : defaultPreset.label);
+    setSlug(defaultPreset.id);
+    setProtocol(defaultPreset.protocol);
+    setBaseUrl(defaultPreset.base_url);
+    setModelsText(defaultPreset.models.join(", "));
     setKeyRouting("order");
     setSinkOn429(false);
     setDraftKeys([{ label: zh ? "主力 Key" : "Primary", api_key: "", weight: 1 }]);
@@ -115,6 +278,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
   }
 
   function openEdit(p: Provider) {
+    resetDiscoveryState();
     setEditingId(p.id);
     setVendor(p.vendor || "");
     setName(p.name);
@@ -150,14 +314,152 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
     setModelsText(preset.models.join(", "));
   }
 
+  async function handleDiscoverModels() {
+    abortDiscovery();
+    const controller = new AbortController();
+    discoverAbortRef.current = controller;
+
+    setDiscoverOpen(true);
+    setDiscoverLoading(true);
+    setDiscoverError(null);
+    setDiscoverAnnouncement("");
+
+    const snapshot = { baseUrl, protocol, vendor };
+    const pendingDraftKey = editing
+      ? replaceKeyValue.trim() || newKeySecret.trim()
+      : draftKeys.find((k) => k.api_key.trim())?.api_key.trim() || "";
+
+    try {
+      let res: DiscoverModelsResponse;
+      if (
+        editing &&
+        baseUrl === editing.base_url &&
+        protocol === editing.protocol &&
+        !pendingDraftKey
+      ) {
+        res = await api.discoverProviderModels(editing.id, controller.signal);
+      } else {
+        res = await api.discoverModelsDraft(
+          {
+            protocol,
+            vendor: vendor || undefined,
+            base_url: baseUrl || undefined,
+            api_key: pendingDraftKey || undefined,
+            provider_id: editing ? editing.id : undefined,
+          },
+          controller.signal
+        );
+      }
+
+      if (controller.signal.aborted) return;
+
+      setDiscoverResult(res);
+      setDiscoveredSnapshot(snapshot);
+      const currentSet = new Set(parseModelList(modelsText));
+      const prechecked = new Set<string>();
+      for (const m of res.models) {
+        if (currentSet.has(m.id)) {
+          prechecked.add(m.id);
+        }
+      }
+      setSelectedDiscovered(prechecked);
+      setDiscoverSearch("");
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      let msg: string;
+      if (err instanceof ApiError) {
+        if (err.status === 403) {
+          msg = t("discoverPermissionDenied");
+        } else if (err.code === "INVALID_UPSTREAM_URL") {
+          msg = t("invalidUpstreamUrlMsg");
+        } else if (err.code === "UPSTREAM_URL_BLOCKED") {
+          msg = t("upstreamUrlBlockedMsg");
+        } else {
+          msg = err.message;
+        }
+      } else if (err instanceof Error) {
+        msg = err.message;
+      } else {
+        msg = "Failed to discover models";
+      }
+      setDiscoverError(msg);
+    } finally {
+      if (discoverAbortRef.current === controller) {
+        discoverAbortRef.current = null;
+        setDiscoverLoading(false);
+      }
+    }
+  }
+
+  function toggleDiscoveredModel(modelId: string) {
+    setSelectedDiscovered((prev) => {
+      const next = new Set(prev);
+      if (next.has(modelId)) {
+        next.delete(modelId);
+      } else {
+        next.add(modelId);
+      }
+      return next;
+    });
+  }
+
+  function handleSelectVisibleDiscovered() {
+    setSelectedDiscovered((prev) => {
+      const next = new Set(prev);
+      for (const m of filteredDiscovered) {
+        next.add(m.id);
+      }
+      return next;
+    });
+  }
+
+  function handleClearDiscoveredSelection() {
+    setSelectedDiscovered(new Set());
+  }
+
+  function handleMergeSelectedModels() {
+    if (newToMerge.length === 0) return;
+    const merged = [...parsedModels, ...newToMerge];
+    setModelsText(merged.join(", "));
+    setDiscoverAnnouncement(
+      t("discoverAppliedMerged", { added: newToMerge.length, total: merged.length })
+    );
+  }
+
+  function handleReplaceSelectedModels() {
+    if (selectedIdsOrdered.length === 0) return;
+    setModelsText(selectedIdsOrdered.join(", "));
+    setDiscoverAnnouncement(
+      t("discoverAppliedReplaced", { total: selectedIdsOrdered.length })
+    );
+  }
+
+  function warningCodeLabel(
+    code: DiscoverModelsWarningCode | null | undefined,
+    fallbackWarning?: string | null
+  ): string {
+    if (code) {
+      const key = `discoverWarn_${code}` as TranslationKey;
+      return t(key);
+    }
+    return fallbackWarning || t("discoverWarn_UPSTREAM_ERROR");
+  }
+
+  function credentialBadgeLabel(res: DiscoverModelsResponse): string {
+    if (res.credential_source === "stored_key") {
+      return t("discoverCredStored", { masked: res.credential_masked || "***" });
+    }
+    if (res.credential_source === "draft_key") {
+      return t("discoverCredDraft");
+    }
+    return t("discoverCredNone");
+  }
+
   async function handleSave() {
     setSaving(true);
     setFormError(null);
     try {
-      const models = modelsText
-        .split(/[,\n]/)
-        .map((m) => m.trim())
-        .filter(Boolean);
+      const models = parseModelList(modelsText);
       const extra_config: Record<string, unknown> = editing ? { ...editing.extra_config } : {};
       if (protocol === "mock") {
         if (simulateError !== "none") {
@@ -206,7 +508,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
           extra_config,
         });
       }
-      setDialogOpen(false);
+      handleDialogOpenChange(false);
       await onRefresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to save provider");
@@ -331,7 +633,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
     return zh ? found.zh : found.en;
   };
 
-  const tabVendors = VENDOR_CATALOG.filter((v) => v.category === vendorTab);
+  const tabVendors = activeCatalog.filter((v) => v.category === vendorTab);
 
   return (
     <div className="space-y-4">
@@ -339,10 +641,17 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
         title={t("providersTitle")}
         description={t("providersDesc")}
         actions={
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-3.5 w-3.5" />
-            {t("addProvider")}
-          </Button>
+          canManage ? (
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-3.5 w-3.5" />
+              {t("addProvider")}
+            </Button>
+          ) : (
+            <Badge variant="outline" className="text-[11px] text-muted-foreground">
+              <Lock className="h-3 w-3" />
+              {t("discoverReadOnlyHint")}
+            </Badge>
+          )
         }
       />
 
@@ -476,7 +785,13 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                                 >
                                   <RefreshCw className={`h-3 w-3 ${checkingK ? "animate-spin" : ""}`} />
                                 </button>
-                                <Switch aria-label={t("keyStatus", { name: k.label || k.api_key_masked })} checked={k.enabled} onCheckedChange={(v) => handleToggleKey(p.id, k, v)} />
+                                {canManage && (
+                                  <Switch
+                                    aria-label={t("keyStatus", { name: k.label || k.api_key_masked })}
+                                    checked={k.enabled}
+                                    onCheckedChange={(v) => handleToggleKey(p.id, k, v)}
+                                  />
+                                )}
                               </div>
                             </div>
                           );
@@ -529,13 +844,17 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                     <Zap className="h-3.5 w-3.5" />
                     {tr?.loading ? t("testingBtn") : t("testBtn")}
                   </Button>
-                  <Button variant="ghost" size="icon" aria-label={t("editProvider", { name: p.name })} onClick={() => openEdit(p)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="ghost" size="icon" aria-label={t("deleteProvider", { name: p.name })} onClick={() => handleDelete(p)}>
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                  </Button>
-                  <Switch aria-label={t("providerStatus", { name: p.name })} checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
+                  {canManage && (
+                    <>
+                      <Button variant="ghost" size="icon" aria-label={t("editProvider", { name: p.name })} onClick={() => openEdit(p)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" aria-label={t("deleteProvider", { name: p.name })} onClick={() => handleDelete(p)}>
+                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                      </Button>
+                      <Switch aria-label={t("providerStatus", { name: p.name })} checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
+                    </>
+                  )}
                 </div>
               </div>
             </Card>
@@ -544,8 +863,19 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
       </div>
 
       {/* Add / Edit Provider Dialog: Vendor Picker + Multi-Key Manager + Balance Query Settings */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
+        <DialogContent
+          className="w-[calc(100vw-1.5rem)] sm:max-w-2xl max-h-[90dvh] overflow-y-auto"
+          onEscapeKeyDown={(event) => {
+            if (
+              discoverSearch.length > 0 &&
+              document.activeElement === discoverSearchInputRef.current
+            ) {
+              event.preventDefault();
+              setDiscoverSearch("");
+            }
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{editing ? t("editProvider", { name: editing.name }) : t("addProvider")}</DialogTitle>
             <DialogDescription>{t("providerDialogDesc")}</DialogDescription>
@@ -553,7 +883,17 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
 
           {!editing && (
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
+              {catalogFallbackActive && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg border border-border/70 bg-secondary/45 px-2.5 py-1.5 text-[11.5px] text-muted-foreground"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--status-amber)]" />
+                  <span>{t("discoverOfflineCatalogHint")}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     { id: "international", en: "International", zh: "国际主流" },
@@ -603,7 +943,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
           )}
 
           {/* Basic Info */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>{t("displayName")}</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenAI Production" />
@@ -620,7 +960,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>{t("protocol")}</Label>
               <Select value={protocol} onValueChange={(v) => setProtocol(v as Provider["protocol"])}>
@@ -647,14 +987,305 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label>{t("modelsLabel")}</Label>
-            <Input
+          {/* Models Textarea + Inline Model Discovery Panel */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="provider-models-input">{t("modelsLabel")}</Label>
+                <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+                  {t("modelsCountBadge", { n: parsedModels.length })}
+                </Badge>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[12px]"
+                onClick={() => void handleDiscoverModels()}
+                disabled={discoverLoading}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${discoverLoading ? "animate-spin" : ""}`} />
+                {discoverLoading ? t("fetchingModelsBtn") : t("fetchModelsBtn")}
+              </Button>
+            </div>
+
+            <Textarea
+              id="provider-models-input"
+              rows={3}
               value={modelsText}
               onChange={(e) => setModelsText(e.target.value)}
-              placeholder="gpt-4o, gpt-4o-mini"
-              className="font-mono"
+              placeholder="gpt-6.2-sol, gpt-6-luna"
+              className="font-mono text-xs"
             />
+
+            {discoverOpen && (
+              <div className="rounded-xl border border-border bg-secondary/20 p-3 space-y-2.5">
+                {discoverLoading ? (
+                  <div className="space-y-2" aria-busy="true">
+                    <Skeleton className="h-9 w-full rounded-md" />
+                    <Skeleton className="h-9 w-full rounded-md" />
+                    <Skeleton className="h-9 w-full rounded-md" />
+                    <Skeleton className="h-9 w-full rounded-md" />
+                  </div>
+                ) : discoverError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-red)]/30 bg-[var(--status-red-soft)] px-3 py-2 text-[12px] text-[var(--status-red)]"
+                  >
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span className="wrap-anywhere">{discoverError}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-[11.5px]"
+                      onClick={() => void handleDiscoverModels()}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      {t("retryBtn")}
+                    </Button>
+                  </div>
+                ) : discoverResult ? (
+                  <div className="space-y-2.5">
+                    {isDiscoverStale && (
+                      <div
+                        role="status"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-amber)]/30 bg-[var(--status-amber-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--status-amber)]"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{t("discoverStaleNotice")}</span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[11px]"
+                          onClick={() => void handleDiscoverModels()}
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          {t("fetchModelsBtn")}
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Result status strip */}
+                    <div role="status" aria-live="polite" aria-atomic="true">
+                      {discoverResult.source === "upstream" ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--status-green-soft)] px-2.5 py-1.5 text-[12px] text-[var(--status-green)]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <span className="font-medium">
+                              {t("discoverSourceUpstream", {
+                                n: discoverResult.total,
+                                ms: discoverResult.latency_ms,
+                              })}
+                            </span>
+                          </div>
+                          <Badge variant="outline" className="text-[10.5px] font-mono bg-card/80 text-foreground">
+                            {credentialBadgeLabel(discoverResult)}
+                          </Badge>
+                        </div>
+                      ) : discoverResult.source === "mock" ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary/70 px-2.5 py-1.5 text-[12px] text-muted-foreground">
+                          <span className="font-medium">
+                            {t("discoverSourceMock", { n: discoverResult.total })}
+                          </span>
+                          <Badge variant="outline" className="text-[10.5px] font-mono bg-card/80 text-foreground">
+                            {credentialBadgeLabel(discoverResult)}
+                          </Badge>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-[var(--status-amber)]/30 bg-[var(--status-amber-soft)] px-2.5 py-2 text-[12px] text-[var(--status-amber)] space-y-1.5">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="font-medium">
+                                  {warningCodeLabel(discoverResult.warning_code, discoverResult.warning)}
+                                </div>
+                                <div className="text-[11px] opacity-90">
+                                  {t("discoverSourceFallback", { n: discoverResult.total })}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Badge variant="outline" className="text-[10.5px] font-mono bg-card/80 text-foreground">
+                                {credentialBadgeLabel(discoverResult)}
+                              </Badge>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-6 px-2 text-[11px] bg-card/80 text-foreground"
+                                onClick={() => void handleDiscoverModels()}
+                              >
+                                <RefreshCw className="h-3 w-3" />
+                                {t("retryBtn")}
+                              </Button>
+                            </div>
+                          </div>
+                          {discoverResult.upstream_error && (
+                            <p className="text-[11px] opacity-90 break-words line-clamp-3 pl-5">
+                              {discoverResult.upstream_error}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {discoverResult.models.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-4 text-center text-[12px] text-muted-foreground">
+                        {t("discoverEmptyUpstream")}
+                      </div>
+                    ) : (
+                      <>
+                        {/* Search + bulk controls */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <div className="relative flex-1 min-w-0">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                              ref={discoverSearchInputRef}
+                              value={discoverSearch}
+                              onChange={(e) => setDiscoverSearch(e.target.value)}
+                              placeholder={t("discoverSearchPlaceholder")}
+                              className="h-8 w-full pl-8 text-xs"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 px-2.5 text-[11.5px]"
+                              onClick={handleSelectVisibleDiscovered}
+                              disabled={filteredDiscovered.length === 0}
+                            >
+                              {t("discoverSelectVisible")}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 px-2.5 text-[11.5px]"
+                              onClick={handleClearDiscoveredSelection}
+                              disabled={selectedDiscovered.size === 0}
+                            >
+                              {t("discoverClearSelection")}
+                            </Button>
+                          </div>
+                        </div>
+
+                        {filteredDiscovered.length === 0 ? (
+                          <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-4 text-center space-y-2">
+                            <p className="text-[12px] text-muted-foreground">
+                              {t("discoverEmptyFilter", { query: discoverSearch })}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-[11.5px]"
+                              onClick={() => setDiscoverSearch("")}
+                            >
+                              {t("clearFilterBtn")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <div
+                            role="group"
+                            aria-label={t("discoveredModelsList")}
+                            className="max-h-56 sm:max-h-64 overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-card divide-y divide-border/50"
+                          >
+                            {filteredDiscovered.map((m, idx) => {
+                              const checkboxId = `discover-model-${idx}-${m.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+                              const isChecked = selectedDiscovered.has(m.id);
+                              const isAlreadyAdded = parsedModelSet.has(m.id);
+                              const ctxLabel = formatContextWindow(m.context_window);
+                              return (
+                                <label
+                                  key={`${m.id}-${idx}`}
+                                  htmlFor={checkboxId}
+                                  className="min-h-11 flex items-center gap-2.5 px-2.5 py-2 cursor-pointer transition-colors hover:bg-secondary/40"
+                                >
+                                  <Checkbox
+                                    id={checkboxId}
+                                    checked={isChecked}
+                                    onCheckedChange={() => toggleDiscoveredModel(m.id)}
+                                  />
+                                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className="font-mono text-xs break-all sm:truncate text-foreground"
+                                      title={m.id}
+                                    >
+                                      {m.id}
+                                    </span>
+                                    {m.recommended && (
+                                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                        {t("discoverRecommended")}
+                                      </Badge>
+                                    )}
+                                    {isAlreadyAdded && (
+                                      <Badge variant="success" className="text-[10px] px-1.5 py-0">
+                                        {t("discoverAlreadyAdded")}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  {ctxLabel && (
+                                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                      {ctxLabel}
+                                    </span>
+                                  )}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Merge / Replace footer */}
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-0.5">
+                          <span
+                            role="status"
+                            aria-live="polite"
+                            className="text-[11.5px] text-muted-foreground min-h-4"
+                          >
+                            {discoverAnnouncement}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 text-[12px]"
+                              onClick={handleMergeSelectedModels}
+                              disabled={newToMerge.length === 0}
+                            >
+                              {t("discoverMergeBtn", { n: newToMerge.length })}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-[12px]"
+                              onClick={handleReplaceSelectedModels}
+                              disabled={selectedIdsOrdered.length === 0}
+                            >
+                              {removedOnReplaceCount > 0
+                                ? t("discoverReplaceRemovesBtn", {
+                                    n: selectedIdsOrdered.length,
+                                    removed: removedOnReplaceCount,
+                                  })
+                                : t("discoverReplaceBtn", { n: selectedIdsOrdered.length })}
+                            </Button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            )}
           </div>
 
           {/* Magpie-style Multi-API Key Pool + Key Routing */}
@@ -664,7 +1295,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                 <KeyRound className="h-3.5 w-3.5" />
                 {zh ? "多 API Key 与调度策略（只能替换，不展示明文）" : "API Keys & Key Routing (Replace-Only)"}
               </div>
-              <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-0.5">
                 {KEY_ROUTING_MODES.map((m) => (
                   <button
                     key={m.id}
@@ -771,19 +1402,19 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                 })}
 
                 {/* Add new key row */}
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Input
                     value={newKeyLabel}
                     onChange={(e) => setNewKeyLabel(e.target.value)}
                     placeholder={zh ? "新 Key 备注" : "New key note"}
-                    className="w-[140px] h-8 text-[12px]"
+                    className="w-full sm:w-[140px] h-8 text-[12px]"
                   />
                   <Input
                     type="password"
                     value={newKeySecret}
                     onChange={(e) => setNewKeySecret(e.target.value)}
                     placeholder="sk-..."
-                    className="flex-1 h-8 font-mono text-[12px]"
+                    className="flex-1 min-w-[160px] h-8 font-mono text-[12px]"
                   />
                   {keyRouting === "weighted" && (
                     <Input
@@ -809,14 +1440,14 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
             ) : (
               <div className="space-y-2">
                 {draftKeys.map((dk, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="flex flex-wrap items-center gap-2">
                     <Input
                       value={dk.label}
                       onChange={(e) =>
                         setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
                       }
                       placeholder={zh ? "备注（如：主力）" : "Note"}
-                      className="w-[140px] h-8 text-[12px]"
+                      className="w-full sm:w-[140px] h-8 text-[12px]"
                     />
                     <Input
                       type="password"
@@ -825,7 +1456,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
                         setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, api_key: e.target.value } : x)))
                       }
                       placeholder="sk-..."
-                      className="flex-1 h-8 font-mono text-[12px]"
+                      className="flex-1 min-w-[160px] h-8 font-mono text-[12px]"
                     />
                     {keyRouting === "weighted" && (
                       <Input
@@ -872,7 +1503,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
               <Wallet className="h-3.5 w-3.5" />
               {zh ? "余额查询与低余额预警（DeepSeek / Kimi / OpenRouter 自动识别）" : "Balance Query & Low-Balance Alert"}
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="space-y-1">
                 <Label className="text-[11.5px]">{zh ? "自定义余额 URL（可选，支持 {key}）" : "Custom Balance URL (optional, {key})"}</Label>
                 <Input
@@ -943,7 +1574,7 @@ export function ProvidersPage({ providers, onRefresh }: ProvidersPageProps) {
           {formError && <p className="text-[12.5px] text-destructive">{formError}</p>}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+            <Button variant="outline" onClick={() => handleDialogOpenChange(false)}>
               {t("cancel")}
             </Button>
             <Button onClick={handleSave} disabled={saving || !name || !slug}>

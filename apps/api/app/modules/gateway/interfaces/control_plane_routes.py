@@ -24,6 +24,8 @@ from app.modules.gateway.application.schemas import (
     ProviderKeyCreate,
     ProviderKeyOut,
     ProviderKeyUpdate,
+    ProviderModelDiscoverOut,
+    ProviderModelDiscoverRequest,
     ProviderOut,
     ProviderUpdate,
     RedactionConfigOut,
@@ -38,6 +40,7 @@ from app.modules.gateway.application.schemas import (
     RouteGroupUpdate,
     UsageContextOut,
     UsageRequestsPageOut,
+    VendorCatalogOut,
 )
 from app.modules.gateway.domain.errors import GatewayHttpError
 from app.modules.gateway.infrastructure.database import gateway_tenant_session
@@ -54,7 +57,12 @@ def _is_proxy_mode() -> bool:
 
 
 def _raise_http(exc: GatewayHttpError) -> None:
-    raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    detail: Any = (
+        {"code": exc.error_type.upper(), "message": exc.message}
+        if exc.error_type
+        else exc.message
+    )
+    raise HTTPException(status_code=exc.status_code, detail=detail) from exc
 
 
 def _verify_workspace_in_tenant(
@@ -125,6 +133,28 @@ async def get_gateway_overview(
         return admin_service.get_overview(db, current_tenant.tenant_id)
 
 
+# --- Vendor Catalog ---
+
+
+@router.get(
+    "/vendor-catalog",
+    dependencies=[Depends(require_module_access("gateway", "gateway:provider:list"))],
+    response_model=VendorCatalogOut,
+)
+async def get_gateway_vendor_catalog(
+    current_tenant: CurrentTenant,
+    current_principal: CurrentPrincipal,
+) -> Any:
+    if _is_proxy_mode():
+        return await proxy_client.forward_json(
+            "GET",
+            "/vendor-catalog",
+            tenant_id=current_tenant.tenant_id,
+            actor_user_id=current_principal.id,
+        )
+    return admin_service.get_vendor_catalog()
+
+
 # --- Providers & Multi-Key Pool ---
 
 
@@ -170,6 +200,33 @@ async def create_gateway_provider(
     with gateway_tenant_session(current_tenant.tenant_id) as db:
         try:
             return admin_service.create_provider(db, current_tenant.tenant_id, body)
+        except GatewayHttpError as exc:
+            _raise_http(exc)
+
+
+@router.post(
+    "/providers/discover-models",
+    dependencies=[Depends(require_module_access("gateway", "gateway:provider:manage"))],
+    response_model=ProviderModelDiscoverOut,
+)
+async def discover_gateway_provider_models_draft(
+    body: ProviderModelDiscoverRequest,
+    current_tenant: CurrentTenant,
+    current_principal: CurrentPrincipal,
+) -> Any:
+    if _is_proxy_mode():
+        return await proxy_client.forward_json(
+            "POST",
+            "/providers/discover-models",
+            tenant_id=current_tenant.tenant_id,
+            actor_user_id=current_principal.id,
+            json_body=body.model_dump(mode="json"),
+        )
+    with gateway_tenant_session(current_tenant.tenant_id) as db:
+        try:
+            return await admin_service.discover_models_for_draft(
+                db, current_tenant.tenant_id, body
+            )
         except GatewayHttpError as exc:
             _raise_http(exc)
 
@@ -379,6 +436,32 @@ async def test_gateway_provider(
     with gateway_tenant_session(current_tenant.tenant_id) as db:
         try:
             return await admin_service.test_provider(
+                db, current_tenant.tenant_id, provider_id
+            )
+        except GatewayHttpError as exc:
+            _raise_http(exc)
+
+
+@router.post(
+    "/providers/{provider_id}/models/discover",
+    dependencies=[Depends(require_module_access("gateway", "gateway:provider:manage"))],
+    response_model=ProviderModelDiscoverOut,
+)
+async def discover_gateway_provider_models(
+    provider_id: uuid.UUID,
+    current_tenant: CurrentTenant,
+    current_principal: CurrentPrincipal,
+) -> Any:
+    if _is_proxy_mode():
+        return await proxy_client.forward_json(
+            "POST",
+            f"/providers/{provider_id}/models/discover",
+            tenant_id=current_tenant.tenant_id,
+            actor_user_id=current_principal.id,
+        )
+    with gateway_tenant_session(current_tenant.tenant_id) as db:
+        try:
+            return await admin_service.discover_models_for_provider(
                 db, current_tenant.tenant_id, provider_id
             )
         except GatewayHttpError as exc:
