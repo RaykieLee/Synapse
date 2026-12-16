@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 网关 `/v1` Web 入口与调试台误登出修复（`7e2bff9`/`4d6e142`，主线程）
+
+解决线上前端展示模型地址 `http://172.16.28.5:5173/v1` 不可用、在线调试台发送请求后直接退出登录的问题：
+
+- **根因**：Web Nginx 只有 `/api/` 代理、没有 `/v1/` 代理，导致 `/v1/models` 落入 SPA；调试台将上游供应商认证失败 `401` 原样透传为控制面 `401`，触发前端清会话跳转登录。
+- **修复**：`apps/web/nginx.conf` 新增 `/v1/` 反向代理到 `model-gateway:8000`（支持 SSE 与长连接超时）；`admin_service.playground_chat` 将上游 `401`/非本地 `403` 转换为 `502 upstream_auth_failed`，保留本地 `403 permission_denied` 与 `404 model_not_found`；补充前后端回归测试。
+- **验证**：后端 Ruff 通过，网关定向 Pytest **`49 passed, 2 deselected`**；前端 build（2607 模块）、lint（0 errors / 97 warnings）、Vitest（26 文件 / 133 passed / 7 skipped）通过。线上 `/v1/models` 无鉴权返回网关 JSON `401`、携带现有网关 Key 返回 `200` 与模型列表；runtime manifest 与 Web bundle revision/digest 完全一致；真实调试台上游错误返回 `502 UPSTREAM_AUTH_FAILED` 而非 `401`。
+- **提交与部署**：代码提交 `7e2bff9`、清单提交 `4d6e142` 已推送 GitHub 与内网 Gitea；`langfuse-2` 已备份配置至 `/data/app/lgdg/synapse-release/backup-7e2bff9-20261216-165411/`，替换为 `synapse/api|web|agent-service:7e2bff9`，`prestart`/`agent-migrate` 退出码 `0`，全部核心服务健康。详见 [部署与验证记录](verification/deployment-2026-12-16-7e2bff9.md)。
+- **仍需处理**：现有 `longshu` Provider 的上游 Key 被上游拒绝，需更换有效 Key 后模型才有真实回复；当前正确路由组别名为 `deepseek-v4-1-flash-1214`（直连 `longshu/deepseek-v4.1-flash-1214`），不是 `deepseek-v4.1-flash`。
+
 ## 2026-12-16 网关请求头与余额查询配置下沉到 Provider Key（`43bedfe`/`efbd9fc`，主线程）
 
 按用户要求将网关请求头、余额查询地址、JSON Path、余额查询 HTTP 方法、余额 Token 与低余额预警阈值从 Provider 下沉到每个 ProviderKey，按 Key 独立配置、独立更新、独立生效：
