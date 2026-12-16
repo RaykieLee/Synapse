@@ -127,6 +127,16 @@ export type ContextTurnPointOut = {
   prompt_breakdown?: Record<string, unknown> | null
 }
 
+export type DiscoveredModelOut = {
+  id: string
+  display_name?: string | null
+  owned_by?: string | null
+  context_window?: number | null
+  max_output_tokens?: number | null
+  source: "upstream" | "catalog" | "litellm" | "mock"
+  recommended?: boolean
+}
+
 export type GatewayRequestOut = {
   id: string
   workspace_id?: string | null
@@ -257,6 +267,29 @@ export type ProviderKeyUpdate = {
   enabled?: boolean | null
   weight?: number | null
   position?: number | null
+}
+
+export type ProviderModelDiscoverOut = {
+  source: "upstream" | "catalog_fallback" | "mock"
+  discovery_protocol: "openai_models" | "anthropic_models" | "gemini_models" | "ollama_tags" | "mock" | "catalog"
+  endpoint_url: string
+  credential_source: "draft_key" | "stored_key" | "none"
+  credential_masked?: string
+  models: DiscoveredModelOut[]
+  total: number
+  latency_ms: number
+  warning?: string | null
+  warning_code?: "UPSTREAM_AUTH_FAILED" | "UPSTREAM_TIMEOUT" | "UPSTREAM_UNSUPPORTED" | "NO_API_KEY" | "EMPTY_UPSTREAM_LIST" | "UPSTREAM_ERROR" | null
+  upstream_error?: string | null
+}
+
+export type ProviderModelDiscoverRequest = {
+  protocol?: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock"
+  vendor?: string
+  base_url?: string
+  api_key?: string | null
+  provider_id?: string | null
+  timeout_seconds?: number
 }
 
 export type ProviderOut = {
@@ -509,6 +542,36 @@ export type ValidationError = {
   ctx?: Record<string, unknown>
 }
 
+export type VendorCatalogItemOut = {
+  id: string
+  label: string
+  label_zh: string
+  category: "international" | "china" | "cloud_local"
+  icon: string
+  monochrome?: boolean
+  protocol: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock"
+  base_url: string
+  models: string[]
+  model_details: VendorCatalogModelOut[]
+  supports_model_discovery: boolean
+  requires_api_key_for_discovery: boolean
+  description: string
+  description_zh: string
+}
+
+export type VendorCatalogModelOut = {
+  id: string
+  context_window?: number | null
+  max_output_tokens?: number | null
+  recommended?: boolean
+}
+
+export type VendorCatalogOut = {
+  version: string
+  litellm_version: string
+  vendors: VendorCatalogItemOut[]
+}
+
 export interface ApiPaths {
   "/api/v1/gateway/alerts/config": {
     get: {
@@ -674,10 +737,22 @@ export interface ApiPaths {
       response: unknown
     }
   }
+  "/api/v1/gateway/providers/{provider_id}/models/discover": {
+    post: {
+      request: never
+      response: ProviderModelDiscoverOut
+    }
+  }
   "/api/v1/gateway/providers/{provider_id}/test": {
     post: {
       request: never
       response: unknown
+    }
+  }
+  "/api/v1/gateway/providers/discover-models": {
+    post: {
+      request: ProviderModelDiscoverRequest
+      response: ProviderModelDiscoverOut
     }
   }
   "/api/v1/gateway/usage/context": {
@@ -696,6 +771,12 @@ export interface ApiPaths {
     get: {
       request: never
       response: unknown
+    }
+  }
+  "/api/v1/gateway/vendor-catalog": {
+    get: {
+      request: never
+      response: VendorCatalogOut
     }
   }
 }
