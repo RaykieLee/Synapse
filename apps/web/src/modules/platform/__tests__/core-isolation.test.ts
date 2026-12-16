@@ -85,6 +85,16 @@ describe('api-client error parsing, safe redirects & single-flight 401', () => {
         }),
       ),
     ).toBe(false)
+
+    expect(
+      isAuthExpirationError(
+        new ApiError({
+          status: 502,
+          code: 'UPSTREAM_AUTH_FAILED',
+          message: 'Upstream provider rejected credentials',
+        }),
+      ),
+    ).toBe(false)
   })
 
   it('deduplicates concurrent 401 expiration triggers via single-flight guard', async () => {

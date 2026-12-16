@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.gateway.application import admin_service, routing_service
 from app.modules.gateway.application.schemas import (
+    PlaygroundChatRequest,
     ProviderCreate,
     ProviderKeyCreate,
     ProviderKeyIn,
@@ -807,3 +808,72 @@ def test_create_key_supports_its_own_balance_config(
     assert key.balance_method == "GET"
     assert key.has_balance_token is True
     assert key.low_balance_threshold == 10.0
+
+
+def test_playground_maps_upstream_auth_failure_to_bad_gateway(
+    gateway_sqlite_db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_execute(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise GatewayHttpError(
+            401,
+            "AuthenticationError: invalid provider key",
+            "AuthenticationError",
+        )
+
+    monkeypatch.setattr(admin_service, "execute_non_stream_chat", fake_execute)
+
+    with pytest.raises(GatewayHttpError) as exc_info:
+        _run(
+            admin_service.playground_chat(
+                gateway_sqlite_db,
+                uuid.uuid4(),
+                PlaygroundChatRequest(
+                    model="deepseek-v4-1-flash-1214",
+                    message="hello",
+                    session_id="playground-test",
+                ),
+            )
+        )
+
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.error_type == "upstream_auth_failed"
+
+
+def test_playground_preserves_local_permission_and_model_errors(
+    gateway_sqlite_db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_execute(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise GatewayHttpError(403, "group forbidden", "permission_denied")
+
+    monkeypatch.setattr(admin_service, "execute_non_stream_chat", fake_execute)
+
+    with pytest.raises(GatewayHttpError) as exc_info:
+        _run(
+            admin_service.playground_chat(
+                gateway_sqlite_db,
+                uuid.uuid4(),
+                PlaygroundChatRequest(model="restricted-group", message="hello"),
+            )
+        )
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.error_type == "permission_denied"
+
+    async def fake_not_found(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise GatewayHttpError(404, "Model not found", "model_not_found")
+
+    monkeypatch.setattr(admin_service, "execute_non_stream_chat", fake_not_found)
+
+    with pytest.raises(GatewayHttpError) as exc_info:
+        _run(
+            admin_service.playground_chat(
+                gateway_sqlite_db,
+                uuid.uuid4(),
+                PlaygroundChatRequest(model="missing-model", message="hello"),
+            )
+        )
+
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.error_type == "model_not_found"

@@ -1910,15 +1910,27 @@ async def playground_chat(
         ],
         "stream": False,
     }
-    return await execute_non_stream_chat(
-        db,
-        tenant_id,
-        payload,
-        api_key,
-        body.session_id,
-        body.agent_name,
-        workspace_id=body.workspace_id,
-    )
+    try:
+        return await execute_non_stream_chat(
+            db,
+            tenant_id,
+            payload,
+            api_key,
+            body.session_id,
+            body.agent_name,
+            workspace_id=body.workspace_id,
+        )
+    except GatewayHttpError as exc:
+        if exc.status_code == 401 or (
+            exc.status_code == 403 and exc.error_type != "permission_denied"
+        ):
+            raise GatewayHttpError(
+                502,
+                "Upstream provider rejected the request credentials or permissions; "
+                "verify the provider API key and model access.",
+                "upstream_auth_failed",
+            ) from exc
+        raise
 
 
 # --- Alerts (reuses Synapse Platform MailAccount) ---
