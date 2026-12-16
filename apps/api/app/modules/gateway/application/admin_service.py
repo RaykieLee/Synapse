@@ -113,19 +113,33 @@ from app.modules.gateway.infrastructure.redis_store import gateway_runtime_state
 from app.modules.gateway.infrastructure.seed import ensure_tenant_gateway_defaults
 
 
-def _key_to_out(
-    k: ProviderKey, low_balance_threshold: float | None = None
-) -> ProviderKeyOut:
+def _key_to_out(k: ProviderKey) -> ProviderKeyOut:
     is_low = (
-        low_balance_threshold is not None
+        k.low_balance_threshold is not None
         and k.last_balance_numeric is not None
-        and k.last_balance_numeric <= low_balance_threshold
+        and k.last_balance_numeric <= k.low_balance_threshold
+    )
+    request_headers = [
+        ProviderRequestHeader(name=name, value=value)
+        for name, value in mask_request_headers(
+            decode_request_headers(k.request_headers_encrypted)
+        )
+    ]
+    balance_method = (
+        k.balance_method if k.balance_method in ("GET", "POST") else "GET"
     )
     return ProviderKeyOut(
         id=k.id,
         provider_id=k.provider_id,
         label=k.label,
         api_key_masked=k.api_key_masked,
+        request_headers=request_headers,
+        balance_url=k.balance_url or "",
+        balance_path=k.balance_path or "",
+        balance_method=balance_method,
+        balance_token_masked=k.balance_token_masked or "",
+        has_balance_token=bool(k.balance_token_encrypted),
+        low_balance_threshold=k.low_balance_threshold,
         enabled=k.enabled,
         position=k.position,
         weight=k.weight,
@@ -149,13 +163,6 @@ def _provider_to_out(p: Provider) -> ProviderOut:
     masked = p.api_key_masked or (
         keys_sorted[0].api_key_masked if keys_sorted else ""
     )
-    request_headers = [
-        ProviderRequestHeader(name=name, value=value)
-        for name, value in mask_request_headers(
-            decode_request_headers(p.request_headers_encrypted)
-        )
-    ]
-    balance_method = p.balance_method if p.balance_method in ("GET", "POST") else "GET"
     return ProviderOut(
         id=p.id,
         name=p.name,
@@ -165,16 +172,9 @@ def _provider_to_out(p: Provider) -> ProviderOut:
         base_url=p.base_url,
         api_key_masked=masked,
         has_api_key=has_key,
-        request_headers=request_headers,
         key_routing=p.key_routing or "order",
         sink_on_429=bool(p.sink_on_429),
-        balance_url=p.balance_url or "",
-        balance_path=p.balance_path or "",
-        balance_method=balance_method,
-        balance_token_masked=p.balance_token_masked or "",
-        has_balance_token=bool(p.balance_token_encrypted),
-        low_balance_threshold=p.low_balance_threshold,
-        keys=[_key_to_out(k, p.low_balance_threshold) for k in keys_sorted],
+        keys=[_key_to_out(k) for k in keys_sorted],
         models=list(p.models or []),
         enabled=p.enabled,
         timeout_seconds=p.timeout_seconds,
@@ -220,6 +220,28 @@ def _normalize_incoming_headers(
         return normalize_request_headers([(h.name, h.value) for h in headers])
     except ValueError as exc:
         raise GatewayHttpError(422, str(exc), "invalid_request") from exc
+
+
+def _normalized_key_config(
+    *,
+    request_headers: list[ProviderRequestHeader],
+    balance_url: str,
+    balance_path: str,
+    balance_method: str,
+    balance_token: str,
+    low_balance_threshold: float | None,
+) -> dict[str, Any]:
+    normalized_headers = _normalize_incoming_headers(request_headers)
+    token = balance_token.strip()
+    return {
+        "request_headers_encrypted": encrypt_request_headers(normalized_headers),
+        "balance_url": balance_url.strip(),
+        "balance_path": balance_path.strip(),
+        "balance_method": balance_method,
+        "balance_token_encrypted": encrypt_secret(token) if token else "",
+        "balance_token_masked": mask_secret(token) if token else "",
+        "low_balance_threshold": low_balance_threshold,
+    }
 
 
 # --- Overview ---
@@ -352,8 +374,6 @@ def create_provider(
 
     cleaned_keys = [k for k in body.keys if k.api_key.strip()]
     first_raw = cleaned_keys[0].api_key.strip() if cleaned_keys else body.api_key.strip()
-    bal_tok = body.balance_token.strip()
-    request_headers = _normalize_incoming_headers(body.request_headers)
 
     p = Provider(
         tenant_id=tenant_id,
@@ -364,15 +384,8 @@ def create_provider(
         base_url=body.base_url.strip(),
         api_key_encrypted=encrypt_secret(first_raw) if first_raw else "",
         api_key_masked=mask_secret(first_raw) if first_raw else "",
-        request_headers_encrypted=encrypt_request_headers(request_headers),
         key_routing=body.key_routing,
         sink_on_429=body.sink_on_429,
-        balance_url=body.balance_url.strip(),
-        balance_path=body.balance_path.strip(),
-        balance_method=body.balance_method,
-        balance_token_encrypted=encrypt_secret(bal_tok) if bal_tok else "",
-        balance_token_masked=mask_secret(bal_tok) if bal_tok else "",
-        low_balance_threshold=body.low_balance_threshold,
         models=[m.strip() for m in body.models if m.strip()],
         enabled=body.enabled,
         timeout_seconds=body.timeout_seconds,
@@ -394,6 +407,14 @@ def create_provider(
                     enabled=k.enabled,
                     position=idx,
                     weight=k.weight,
+                    **_normalized_key_config(
+                        request_headers=k.request_headers,
+                        balance_url=k.balance_url,
+                        balance_path=k.balance_path,
+                        balance_method=k.balance_method,
+                        balance_token=k.balance_token,
+                        low_balance_threshold=k.low_balance_threshold,
+                    ),
                 )
             )
     elif first_raw:
@@ -459,33 +480,10 @@ def update_provider(
                     weight=1,
                 )
             )
-    if body.request_headers is not None:
-        incoming_headers = _normalize_incoming_headers(body.request_headers)
-        merged_headers = merge_request_headers_for_update(
-            decode_request_headers(p.request_headers_encrypted),
-            incoming_headers,
-        )
-        p.request_headers_encrypted = encrypt_request_headers(merged_headers)
     if body.key_routing is not None:
         p.key_routing = body.key_routing
     if body.sink_on_429 is not None:
         p.sink_on_429 = body.sink_on_429
-    if body.balance_url is not None:
-        p.balance_url = body.balance_url.strip()
-    if body.balance_path is not None:
-        p.balance_path = body.balance_path.strip()
-    if body.balance_method is not None:
-        p.balance_method = body.balance_method
-    if body.balance_token is not None:
-        tok = body.balance_token.strip()
-        if tok:
-            p.balance_token_encrypted = encrypt_secret(tok)
-            p.balance_token_masked = mask_secret(tok)
-        else:
-            p.balance_token_encrypted = ""
-            p.balance_token_masked = ""
-    if "low_balance_threshold" in body.model_fields_set:
-        p.low_balance_threshold = body.low_balance_threshold
     if body.models is not None:
         p.models = [m.strip() for m in body.models if m.strip()]
     if body.enabled is not None:
@@ -544,13 +542,21 @@ def add_provider_key(
         enabled=body.enabled,
         position=next_pos,
         weight=body.weight,
+        **_normalized_key_config(
+            request_headers=body.request_headers,
+            balance_url=body.balance_url,
+            balance_path=body.balance_path,
+            balance_method=body.balance_method,
+            balance_token=body.balance_token,
+            low_balance_threshold=body.low_balance_threshold,
+        ),
     )
     db.add(k)
     if not p.api_key_encrypted:
         p.api_key_encrypted = k.api_key_encrypted
         p.api_key_masked = k.api_key_masked
     commit_and_rebind(db, tenant_id)
-    return _key_to_out(k, p.low_balance_threshold)
+    return _key_to_out(k)
 
 
 def update_provider_key(
@@ -583,13 +589,31 @@ def update_provider_key(
         k.weight = body.weight
     if body.position is not None:
         k.position = body.position
+    if body.request_headers is not None:
+        incoming_headers = _normalize_incoming_headers(body.request_headers)
+        merged_headers = merge_request_headers_for_update(
+            decode_request_headers(k.request_headers_encrypted),
+            incoming_headers,
+        )
+        k.request_headers_encrypted = encrypt_request_headers(merged_headers)
+    if body.balance_url is not None:
+        k.balance_url = body.balance_url.strip()
+    if body.balance_path is not None:
+        k.balance_path = body.balance_path.strip()
+    if body.balance_method is not None:
+        k.balance_method = body.balance_method
+    if body.balance_token is not None:
+        token = body.balance_token.strip()
+        if token:
+            k.balance_token_encrypted = encrypt_secret(token)
+            k.balance_token_masked = mask_secret(token)
+        else:
+            k.balance_token_encrypted = ""
+            k.balance_token_masked = ""
+    if "low_balance_threshold" in body.model_fields_set:
+        k.low_balance_threshold = body.low_balance_threshold
     commit_and_rebind(db, tenant_id)
-    p = (
-        db.query(Provider)
-        .filter(Provider.tenant_id == tenant_id, Provider.id == provider_id)
-        .first()
-    )
-    return _key_to_out(k, p.low_balance_threshold if p else None)
+    return _key_to_out(k)
 
 
 def delete_provider_key(
@@ -618,11 +642,11 @@ async def _query_and_persist_key_balance(
     tenant_id: uuid.UUID, p: Provider, k: ProviderKey
 ) -> dict[str, Any]:
     res = await probe_provider_key_balance(
-        balance_url=p.balance_url,
-        balance_path=p.balance_path,
-        balance_method=p.balance_method,
-        balance_token_encrypted=p.balance_token_encrypted,
-        request_headers=request_headers_dict(p.request_headers_encrypted),
+        balance_url=k.balance_url,
+        balance_path=k.balance_path,
+        balance_method=k.balance_method,
+        balance_token_encrypted=k.balance_token_encrypted,
+        request_headers=request_headers_dict(k.request_headers_encrypted),
         protocol=p.protocol,
         base_url=p.base_url,
         vendor=p.vendor,
@@ -637,9 +661,9 @@ async def _query_and_persist_key_balance(
         k.last_balance_detail = res.detail
         k.last_balance_error = None
         if (
-            p.low_balance_threshold is not None
+            k.low_balance_threshold is not None
             and res.numeric is not None
-            and res.numeric <= p.low_balance_threshold
+            and res.numeric <= k.low_balance_threshold
         ):
             res.low_balance_triggered = True
             alert_service.emit_low_balance(
@@ -650,7 +674,7 @@ async def _query_and_persist_key_balance(
                 key_masked=k.api_key_masked,
                 balance_display=res.balance or f"{res.numeric:.2f}",
                 balance_numeric=res.numeric,
-                threshold=p.low_balance_threshold,
+                threshold=k.low_balance_threshold,
             )
     else:
         k.last_balance_error = res.error
@@ -711,7 +735,7 @@ async def query_single_key_balance(
     commit_and_rebind(db, tenant_id)
     return {
         **item_res,
-        "key": _key_to_out(k, p.low_balance_threshold).model_dump(mode="json"),
+        "key": _key_to_out(k).model_dump(mode="json"),
     }
 
 
@@ -733,6 +757,7 @@ async def test_provider(
         if k.enabled
     ]
     key_enc = enabled_keys[0].api_key_encrypted if enabled_keys else p.api_key_encrypted
+    selected_key = enabled_keys[0] if enabled_keys else None
     cand = RouteCandidate(
         provider_id=p.id,
         provider_slug=p.slug,
@@ -742,7 +767,11 @@ async def test_provider(
         api_key_encrypted=key_enc,
         timeout_seconds=min(15.0, p.timeout_seconds),
         extra_config=p.extra_config or {},
-        request_headers=request_headers_dict(p.request_headers_encrypted),
+        request_headers=(
+            request_headers_dict(selected_key.request_headers_encrypted)
+            if selected_key
+            else {}
+        ),
         model_id=model_id,
         vendor=p.vendor or "",
     )
@@ -781,8 +810,10 @@ def get_vendor_catalog() -> VendorCatalogOut:
     return VendorCatalogOut.model_validate(build_vendor_catalog())
 
 
-def _select_provider_discovery_key(p: Provider) -> tuple[str, str]:
-    """Return (decrypted_api_key, masked_api_key) choosing first enabled non-cooldown key."""
+def _select_provider_discovery_key(
+    p: Provider,
+) -> tuple[str, str, dict[str, str]]:
+    """Return (decrypted_api_key, masked_api_key, request_headers) for the chosen key."""
     enabled_keys = [
         k
         for k in sorted(p.keys or [], key=lambda x: (x.position, str(x.id)))
@@ -790,6 +821,7 @@ def _select_provider_discovery_key(p: Provider) -> tuple[str, str]:
     ]
     chosen_enc = ""
     chosen_masked = ""
+    chosen_key: ProviderKey | None = None
     if enabled_keys:
         healthy = [
             k
@@ -797,6 +829,7 @@ def _select_provider_discovery_key(p: Provider) -> tuple[str, str]:
             if not gateway_runtime_state.key_has_cooldown(str(p.id), str(k.id))
         ]
         chosen = healthy[0] if healthy else enabled_keys[0]
+        chosen_key = chosen
         chosen_enc = chosen.api_key_encrypted
         chosen_masked = chosen.api_key_masked or ""
     elif p.api_key_encrypted:
@@ -804,11 +837,16 @@ def _select_provider_discovery_key(p: Provider) -> tuple[str, str]:
         chosen_masked = p.api_key_masked or ""
 
     if not chosen_enc:
-        return "", ""
+        return "", "", {}
     decrypted = decrypt_secret(chosen_enc).strip()
     if not decrypted:
-        return "", ""
-    return decrypted, chosen_masked or mask_secret(decrypted)
+        return "", "", {}
+    request_headers = (
+        request_headers_dict(chosen_key.request_headers_encrypted)
+        if chosen_key is not None
+        else {}
+    )
+    return decrypted, chosen_masked or mask_secret(decrypted), request_headers
 
 
 async def discover_models_for_draft(
@@ -820,7 +858,9 @@ async def discover_models_for_draft(
     api_key = ""
     credential_source = "none"
     credential_masked = ""
-    stored_headers: list[tuple[str, str]] = []
+    stored_headers: dict[str, str] = {}
+    stored_api_key = ""
+    stored_masked = ""
     stored_provider: Provider | None = None
 
     if body.provider_id is not None:
@@ -832,24 +872,26 @@ async def discover_models_for_draft(
         )
         if not stored_provider:
             raise GatewayHttpError(404, "Provider not found", "not_found")
-        stored_headers = decode_request_headers(
-            stored_provider.request_headers_encrypted
+        stored_api_key, stored_masked, stored_headers = (
+            _select_provider_discovery_key(stored_provider)
         )
 
     if draft_key:
         api_key = draft_key
         credential_source = "draft_key"
         credential_masked = ""
-    elif stored_provider is not None:
-        api_key, masked = _select_provider_discovery_key(stored_provider)
+    elif stored_provider is not None and stored_api_key:
+        api_key = stored_api_key
         if api_key:
             credential_source = "stored_key"
-            credential_masked = masked
+            credential_masked = stored_masked
 
     if body.request_headers is not None:
         incoming_headers = _normalize_incoming_headers(body.request_headers)
         request_headers = dict(
-            merge_request_headers_for_update(stored_headers, incoming_headers)
+            merge_request_headers_for_update(
+                stored_headers.items(), incoming_headers
+            )
         )
     else:
         request_headers = dict(stored_headers)
@@ -889,7 +931,7 @@ async def discover_models_for_provider(
     vendor = p.vendor or ""
     base_url = p.base_url or ""
     timeout_seconds = min(15.0, max(2.0, float(p.timeout_seconds or 10.0)))
-    api_key, masked = _select_provider_discovery_key(p)
+    api_key, masked, request_headers = _select_provider_discovery_key(p)
     credential_source = "stored_key" if api_key else "none"
     credential_masked = masked if api_key else ""
 
@@ -901,7 +943,7 @@ async def discover_models_for_provider(
         vendor=vendor,
         base_url=base_url,
         api_key=api_key,
-        request_headers=request_headers_dict(p.request_headers_encrypted),
+        request_headers=request_headers,
         credential_source=credential_source,
         credential_masked=credential_masked,
         timeout_seconds=timeout_seconds,

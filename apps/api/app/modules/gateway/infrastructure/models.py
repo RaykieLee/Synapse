@@ -45,21 +45,8 @@ class Provider(GatewayBase):
     base_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     api_key_encrypted: Mapped[str] = mapped_column(Text, default="", nullable=False)
     api_key_masked: Mapped[str] = mapped_column(String(64), default="", nullable=False)
-    request_headers_encrypted: Mapped[str] = mapped_column(
-        Text, default="", nullable=False
-    )
-    balance_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
-    balance_path: Mapped[str] = mapped_column(String(200), default="", nullable=False)
-    balance_method: Mapped[str] = mapped_column(String(8), default="GET", nullable=False)
-    balance_token_encrypted: Mapped[str] = mapped_column(
-        Text, default="", nullable=False
-    )
-    balance_token_masked: Mapped[str] = mapped_column(
-        String(64), default="", nullable=False
-    )
     key_routing: Mapped[str] = mapped_column(String(24), default="order", nullable=False)
     sink_on_429: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    low_balance_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     models: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     timeout_seconds: Mapped[float] = mapped_column(Float, default=30.0, nullable=False)
@@ -96,6 +83,19 @@ class ProviderKey(GatewayBase):
     label: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     api_key_encrypted: Mapped[str] = mapped_column(Text, default="", nullable=False)
     api_key_masked: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    request_headers_encrypted: Mapped[str] = mapped_column(
+        Text, default="", nullable=False
+    )
+    balance_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    balance_path: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    balance_method: Mapped[str] = mapped_column(String(8), default="GET", nullable=False)
+    balance_token_encrypted: Mapped[str] = mapped_column(
+        Text, default="", nullable=False
+    )
+    balance_token_masked: Mapped[str] = mapped_column(
+        String(64), default="", nullable=False
+    )
+    low_balance_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     weight: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

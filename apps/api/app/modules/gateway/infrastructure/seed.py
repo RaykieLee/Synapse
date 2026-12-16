@@ -273,7 +273,6 @@ def ensure_tenant_gateway_defaults(
             base_url="mock://openai.local/v1",
             api_key_encrypted=encrypt_secret("sk-mock-openai-primary-0001"),
             api_key_masked=mask_secret("sk-mock-openai-primary-0001"),
-            low_balance_threshold=5.0,
             models=["gpt-6-luna", "gpt-4o-mini"],
             enabled=True,
             timeout_seconds=30.0,
@@ -288,7 +287,6 @@ def ensure_tenant_gateway_defaults(
             base_url="mock://anthropic.local/v1",
             api_key_encrypted=encrypt_secret("sk-ant-mock-backup-0002"),
             api_key_masked=mask_secret("sk-ant-mock-backup-0002"),
-            low_balance_threshold=5.0,
             models=["claude-sonnet-5-5", "claude-haiku-4-5"],
             enabled=True,
             timeout_seconds=30.0,
@@ -303,7 +301,6 @@ def ensure_tenant_gateway_defaults(
             base_url="mock://flaky.local/v1",
             api_key_encrypted=encrypt_secret("sk-mock-flaky-429-0003"),
             api_key_masked=mask_secret("sk-mock-flaky-429-0003"),
-            low_balance_threshold=5.0,
             models=["deepseek-chat", "deepseek-v4-flash"],
             enabled=True,
             timeout_seconds=15.0,
@@ -329,6 +326,7 @@ def ensure_tenant_gateway_defaults(
                     enabled=True,
                     position=0,
                     weight=1,
+                    low_balance_threshold=5.0,
                 )
             )
             _ = idx

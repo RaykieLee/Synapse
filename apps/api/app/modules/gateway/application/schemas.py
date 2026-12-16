@@ -37,6 +37,14 @@ class ProviderKeyIn(BaseModel):
     api_key: str = ""
     enabled: bool = True
     weight: int = Field(default=1, ge=1, le=1000)
+    request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list, max_length=MAX_REQUEST_HEADERS
+    )
+    balance_url: str = ""
+    balance_path: str = ""
+    balance_method: Literal["GET", "POST"] = "GET"
+    balance_token: str = ""
+    low_balance_threshold: float | None = Field(default=None, ge=0)
 
 
 class ProviderKeyCreate(BaseModel):
@@ -44,6 +52,14 @@ class ProviderKeyCreate(BaseModel):
     api_key: str = Field(..., min_length=1)
     enabled: bool = True
     weight: int = Field(default=1, ge=1, le=1000)
+    request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list, max_length=MAX_REQUEST_HEADERS
+    )
+    balance_url: str = ""
+    balance_path: str = ""
+    balance_method: Literal["GET", "POST"] = "GET"
+    balance_token: str = ""
+    low_balance_threshold: float | None = Field(default=None, ge=0)
 
 
 class ProviderKeyUpdate(BaseModel):
@@ -52,6 +68,12 @@ class ProviderKeyUpdate(BaseModel):
     enabled: bool | None = None
     weight: int | None = Field(default=None, ge=1, le=1000)
     position: int | None = Field(default=None, ge=0)
+    request_headers: list[ProviderRequestHeader] | None = None
+    balance_url: str | None = None
+    balance_path: str | None = None
+    balance_method: Literal["GET", "POST"] | None = None
+    balance_token: str | None = None
+    low_balance_threshold: float | None = Field(default=None, ge=0)
 
 
 class ProviderKeyOut(BaseModel):
@@ -59,6 +81,13 @@ class ProviderKeyOut(BaseModel):
     provider_id: uuid.UUID
     label: str
     api_key_masked: str
+    request_headers: list[ProviderRequestHeader] = Field(default_factory=list)
+    balance_url: str = ""
+    balance_path: str = ""
+    balance_method: Literal["GET", "POST"] = "GET"
+    balance_token_masked: str = ""
+    has_balance_token: bool = False
+    low_balance_threshold: float | None = None
     enabled: bool
     position: int
     weight: int
@@ -86,17 +115,9 @@ class ProviderCreate(BaseModel):
     ] = "openai_compatible"
     base_url: str = ""
     api_key: str = ""
-    request_headers: list[ProviderRequestHeader] = Field(
-        default_factory=list, max_length=MAX_REQUEST_HEADERS
-    )
     keys: list[ProviderKeyIn] = Field(default_factory=list)
     key_routing: Literal["order", "rotate", "weighted", "least_used"] = "order"
     sink_on_429: bool = False
-    balance_url: str = ""
-    balance_path: str = ""
-    balance_method: Literal["GET", "POST"] = "GET"
-    balance_token: str = ""
-    low_balance_threshold: float | None = Field(default=None, ge=0)
     models: list[str] = Field(default_factory=list)
     enabled: bool = True
     timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
@@ -112,14 +133,8 @@ class ProviderUpdate(BaseModel):
     ) = None
     base_url: str | None = None
     api_key: str | None = None
-    request_headers: list[ProviderRequestHeader] | None = None
     key_routing: Literal["order", "rotate", "weighted", "least_used"] | None = None
     sink_on_429: bool | None = None
-    balance_url: str | None = None
-    balance_path: str | None = None
-    balance_method: Literal["GET", "POST"] | None = None
-    balance_token: str | None = None
-    low_balance_threshold: float | None = None
     models: list[str] | None = None
     enabled: bool | None = None
     timeout_seconds: float | None = Field(default=None, ge=1.0, le=300.0)
@@ -135,15 +150,8 @@ class ProviderOut(BaseModel):
     base_url: str
     api_key_masked: str
     has_api_key: bool
-    request_headers: list[ProviderRequestHeader] = Field(default_factory=list)
     key_routing: str = "order"
     sink_on_429: bool = False
-    balance_url: str = ""
-    balance_path: str = ""
-    balance_method: Literal["GET", "POST"] = "GET"
-    balance_token_masked: str = ""
-    has_balance_token: bool = False
-    low_balance_threshold: float | None = None
     keys: list[ProviderKeyOut] = Field(default_factory=list)
     models: list[str]
     enabled: bool

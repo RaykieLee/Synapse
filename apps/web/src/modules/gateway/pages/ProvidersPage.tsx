@@ -97,6 +97,380 @@ function formatContextWindow(tokens?: number | null): string | null {
   return String(tokens);
 }
 
+type BalanceMethod = ProviderKeyItem["balance_method"];
+
+interface KeyConfigDraft {
+  request_headers: ProviderRequestHeader[];
+  balance_url: string;
+  balance_path: string;
+  balance_method: BalanceMethod;
+  balance_token: string;
+  low_balance_threshold: string;
+}
+
+interface DraftKey extends KeyConfigDraft {
+  label: string;
+  api_key: string;
+  weight: number;
+}
+
+function emptyKeyConfig(): KeyConfigDraft {
+  return {
+    request_headers: [],
+    balance_url: "",
+    balance_path: "",
+    balance_method: "GET",
+    balance_token: "",
+    low_balance_threshold: "",
+  };
+}
+
+function makeDraftKey(label = ""): DraftKey {
+  return {
+    label,
+    api_key: "",
+    weight: 1,
+    ...emptyKeyConfig(),
+  };
+}
+
+function keyConfigFromItem(key: ProviderKeyItem): KeyConfigDraft {
+  return {
+    request_headers: (key.request_headers || []).map((header) => ({
+      name: header.name,
+      value: header.value,
+    })),
+    balance_url: key.balance_url || "",
+    balance_path: key.balance_path || "",
+    balance_method: key.balance_method === "POST" ? "POST" : "GET",
+    balance_token: "",
+    low_balance_threshold:
+      key.low_balance_threshold != null ? String(key.low_balance_threshold) : "",
+  };
+}
+
+function parseBalanceThreshold(
+  value: string
+): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: true, value: null };
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return { ok: false };
+  return { ok: true, value: parsed };
+}
+
+function keyConfigPayload(
+  config: KeyConfigDraft,
+  options: { includeEmptyToken?: boolean } = {}
+) {
+  const threshold = parseBalanceThreshold(config.low_balance_threshold);
+  if (!threshold.ok) {
+    throw new Error("Low-balance threshold must be a non-negative number");
+  }
+  const token = config.balance_token.trim();
+  return {
+    request_headers: normalizeProviderRequestHeaders(config.request_headers),
+    balance_url: config.balance_url.trim(),
+    balance_path: config.balance_path.trim(),
+    balance_method: config.balance_method,
+    ...(token || options.includeEmptyToken ? { balance_token: token } : {}),
+    low_balance_threshold: threshold.value,
+  };
+}
+
+function isKeyConfigDirty(key: ProviderKeyItem, draft: KeyConfigDraft): boolean {
+  if (draft.balance_token.trim()) return true;
+  if (draft.balance_url.trim() !== (key.balance_url || "").trim()) return true;
+  if (draft.balance_path.trim() !== (key.balance_path || "").trim()) return true;
+  if (draft.balance_method !== (key.balance_method || "GET")) return true;
+  if (
+    JSON.stringify(normalizeProviderRequestHeaders(draft.request_headers)) !==
+    JSON.stringify(normalizeProviderRequestHeaders(key.request_headers || []))
+  ) {
+    return true;
+  }
+  const threshold = parseBalanceThreshold(draft.low_balance_threshold);
+  if (!threshold.ok) return true;
+  return threshold.value !== key.low_balance_threshold;
+}
+
+function keyConfigSummary(config: KeyConfigDraft, zh: boolean): string {
+  const parts: string[] = [];
+  const headerCount = normalizeProviderRequestHeaders(config.request_headers).length;
+  if (headerCount > 0) {
+    parts.push(zh ? `${headerCount} 个请求头` : `${headerCount} header${headerCount > 1 ? "s" : ""}`);
+  }
+  if (config.balance_url.trim()) {
+    parts.push(`${config.balance_method} ${zh ? "余额查询" : "balance"}`);
+  }
+  if (config.low_balance_threshold.trim()) {
+    parts.push(zh ? `预警 ≤ ${config.low_balance_threshold.trim()}` : `alert ≤ ${config.low_balance_threshold.trim()}`);
+  }
+  return parts.join(" · ") || (zh ? "未配置" : "Not configured");
+}
+
+interface KeyConfigEditorsProps {
+  labelPrefix: string;
+  zh: boolean;
+  config: KeyConfigDraft;
+  onChange: (next: KeyConfigDraft) => void;
+  hasStoredToken?: boolean;
+  tokenMasked?: string;
+}
+
+function KeyConfigEditors({
+  labelPrefix,
+  zh,
+  config,
+  onChange,
+  hasStoredToken = false,
+  tokenMasked = "",
+}: KeyConfigEditorsProps) {
+  function updateHeader(
+    index: number,
+    field: "name" | "value",
+    value: string
+  ) {
+    onChange({
+      ...config,
+      request_headers: config.request_headers.map((header, i) =>
+        i === index ? { ...header, [field]: value } : header
+      ),
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2 rounded-lg border border-border/70 bg-secondary/20 p-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="text-[12px] font-semibold inline-flex items-center gap-1.5">
+            <Globe className="h-3.5 w-3.5" />
+            {zh ? "请求头" : "Request Headers"}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-[11.5px]"
+            aria-label={`${labelPrefix}: ${zh ? "添加请求头" : "Add header"}`}
+            onClick={() =>
+              onChange({
+                ...config,
+                request_headers: [
+                  ...config.request_headers,
+                  { name: "", value: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {zh ? "添加请求头" : "Add header"}
+          </Button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          {zh
+            ? "该 Key 的请求头会随模型调用、流式调用、Embeddings、模型发现、连通性测试和余额查询一起发送。敏感头仅显示掩码，保留掩码即保留原值。"
+            : "These headers are sent with model calls, streaming, embeddings, discovery, connectivity tests, and balance queries for this key. Sensitive values stay masked; leaving a mask unchanged keeps the stored value."}
+        </p>
+        {config.request_headers.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+            {zh ? "该 Key 未配置自定义请求头" : "No custom headers for this key"}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {config.request_headers.map((header, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start sm:items-center"
+              >
+                <Input
+                  aria-label={
+                    zh
+                      ? `${labelPrefix} 请求头名称 ${idx + 1}`
+                      : `${labelPrefix} header name ${idx + 1}`
+                  }
+                  value={header.name}
+                  onChange={(event) =>
+                    updateHeader(idx, "name", event.target.value)
+                  }
+                  placeholder="New-Api-User"
+                  className="h-8 font-mono text-[12px]"
+                />
+                <Input
+                  aria-label={
+                    zh
+                      ? `${labelPrefix} 请求头值 ${idx + 1}`
+                      : `${labelPrefix} header value ${idx + 1}`
+                  }
+                  value={header.value}
+                  onChange={(event) =>
+                    updateHeader(idx, "value", event.target.value)
+                  }
+                  placeholder="294"
+                  className="h-8 font-mono text-[12px]"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 justify-self-end sm:justify-self-auto"
+                  aria-label={
+                    zh
+                      ? `${labelPrefix}: 删除请求头 ${header.name || idx + 1}`
+                      : `${labelPrefix}: remove header ${header.name || idx + 1}`
+                  }
+                  onClick={() =>
+                    onChange({
+                      ...config,
+                      request_headers: config.request_headers.filter(
+                        (_, i) => i !== idx
+                      ),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-border/70 bg-secondary/20 p-2.5">
+        <div className="text-[12px] font-semibold inline-flex items-center gap-1.5">
+          <Wallet className="h-3.5 w-3.5" />
+          {zh
+            ? "余额查询与低余额预警"
+            : "Balance Query & Low-Balance Alert"}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="space-y-1 sm:col-span-2">
+            <Label className="text-[11.5px]">
+              {zh ? "余额查询地址" : "Balance Query URL"}
+            </Label>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div
+                role="group"
+                aria-label={
+                  zh
+                    ? `${labelPrefix} 余额查询请求方法`
+                    : `${labelPrefix} balance query HTTP method`
+                }
+                className="inline-flex self-start rounded-lg bg-muted p-0.5 shrink-0"
+              >
+                {(["GET", "POST"] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-label={`${labelPrefix}: ${method}`}
+                    aria-pressed={config.balance_method === method}
+                    onClick={() =>
+                      onChange({ ...config, balance_method: method })
+                    }
+                    className={`min-w-[52px] rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                      config.balance_method === method
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {method}
+                  </button>
+                ))}
+              </div>
+              <Input
+                aria-label={
+                  zh
+                    ? `${labelPrefix} 余额查询地址`
+                    : `${labelPrefix} Balance Query URL`
+                }
+                value={config.balance_url}
+                onChange={(event) =>
+                  onChange({ ...config, balance_url: event.target.value })
+                }
+                placeholder="https://relay.example.com/api/user/self"
+                className="h-8 min-w-0 flex-1 font-mono text-[12px]"
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11.5px]">
+              {zh ? "JSON 提取路径" : "JSON Path (Balance Path)"}
+            </Label>
+            <Input
+              aria-label={
+                zh
+                  ? `${labelPrefix} JSON 提取路径`
+                  : `${labelPrefix} JSON Path`
+              }
+              value={config.balance_path}
+              onChange={(event) =>
+                onChange({ ...config, balance_path: event.target.value })
+              }
+              placeholder="data.available_balance"
+              className="h-8 font-mono text-[12px]"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11.5px]">
+              {hasStoredToken
+                ? zh
+                  ? `独立查询 Token（已加密 ${tokenMasked}，仅替换）`
+                  : `Balance Token (${tokenMasked}, replace-only)`
+                : zh
+                  ? "独立查询 Token（可选）"
+                  : "Balance Token (optional)"}
+            </Label>
+            <Input
+              type="password"
+              aria-label={
+                zh
+                  ? `${labelPrefix} 余额查询 Token`
+                  : `${labelPrefix} Balance Token`
+              }
+              value={config.balance_token}
+              onChange={(event) =>
+                onChange({ ...config, balance_token: event.target.value })
+              }
+              placeholder={
+                hasStoredToken
+                  ? tokenMasked
+                  : "Optional separate auth token"
+              }
+              className="h-8 font-mono text-[12px]"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11.5px]">
+              {zh
+                ? "低余额预警阈值（数值）"
+                : "Low-Balance Alert Threshold"}
+            </Label>
+            <Input
+              type="number"
+              step="0.5"
+              min="0"
+              aria-label={
+                zh
+                  ? `${labelPrefix} 低余额预警阈值`
+                  : `${labelPrefix} Low-Balance Alert Threshold`
+              }
+              value={config.low_balance_threshold}
+              onChange={(event) =>
+                onChange({
+                  ...config,
+                  low_balance_threshold: event.target.value,
+                })
+              }
+              placeholder={zh ? "例如 10" : "e.g. 10.00"}
+              className="h-8 font-mono text-[12px]"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProvidersPage({
   providers,
   vendorCatalog,
@@ -137,26 +511,20 @@ export function ProvidersPage({
   // Multi-key routing & creation draft keys
   const [keyRouting, setKeyRouting] = useState<Provider["key_routing"]>("order");
   const [sinkOn429, setSinkOn429] = useState(false);
-  const [draftKeys, setDraftKeys] = useState<Array<{ label: string; api_key: string; weight: number }>>([
-    { label: "Primary", api_key: "", weight: 1 },
+  const [draftKeys, setDraftKeys] = useState<DraftKey[]>([
+    makeDraftKey("Primary"),
   ]);
 
   // Existing provider key inline editing (replace-only: never shows plaintext!)
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [newKeySecret, setNewKeySecret] = useState("");
   const [newKeyWeight, setNewKeyWeight] = useState(1);
+  const [newKeyConfig, setNewKeyConfig] = useState<KeyConfigDraft>(emptyKeyConfig());
   const [replacingKeyId, setReplacingKeyId] = useState<string | null>(null);
   const [replaceKeyValue, setReplaceKeyValue] = useState("");
   const [editingLabelMap, setEditingLabelMap] = useState<Record<string, string>>({});
+  const [keyConfigs, setKeyConfigs] = useState<Record<string, KeyConfigDraft>>({});
   const [keyBusy, setKeyBusy] = useState(false);
-
-  // Magpie-style Balance Query & Low-Balance Alert config
-  const [balanceUrl, setBalanceUrl] = useState("");
-  const [balancePath, setBalancePath] = useState("");
-  const [balanceMethod, setBalanceMethod] = useState<Provider["balance_method"]>("GET");
-  const [balanceToken, setBalanceToken] = useState("");
-  const [lowBalanceThreshold, setLowBalanceThreshold] = useState("");
-  const [requestHeaders, setRequestHeaders] = useState<ProviderRequestHeader[]>([]);
 
   // Dynamic model discovery state
   const [discoverOpen, setDiscoverOpen] = useState(false);
@@ -271,13 +639,8 @@ export function ProvidersPage({
     setModelsText(defaultPreset.models.join(", "));
     setKeyRouting("order");
     setSinkOn429(false);
-    setDraftKeys([{ label: zh ? "主力 Key" : "Primary", api_key: "", weight: 1 }]);
-    setBalanceUrl("");
-    setBalancePath("");
-    setBalanceMethod("GET");
-    setBalanceToken("");
-    setLowBalanceThreshold("");
-    setRequestHeaders([]);
+    setDraftKeys([makeDraftKey(zh ? "主力 Key" : "Primary")]);
+    setNewKeyConfig(emptyKeyConfig());
     setSimulateError("none");
     setFormError(null);
     setDialogOpen(true);
@@ -294,26 +657,19 @@ export function ProvidersPage({
     setModelsText(p.models.join(", "));
     setKeyRouting(p.key_routing || "order");
     setSinkOn429(Boolean(p.sink_on_429));
-    setBalanceUrl(p.balance_url || "");
-    setBalancePath(p.balance_path || "");
-    setBalanceMethod(p.balance_method === "POST" ? "POST" : "GET");
-    setBalanceToken(""); // Never prefill secret token — replace-only!
-    setLowBalanceThreshold(p.low_balance_threshold != null ? String(p.low_balance_threshold) : "");
-    setRequestHeaders(
-      (p.request_headers || []).map((header) => ({
-        name: header.name,
-        value: header.value,
-      }))
-    );
     setSimulateError(p.extra_config?.simulate_error ? String(p.extra_config.simulate_error) : "none");
     setReplacingKeyId(null);
     setReplaceKeyValue("");
     setNewKeyLabel("");
     setNewKeySecret("");
     setNewKeyWeight(1);
+    setNewKeyConfig(emptyKeyConfig());
     const lmap: Record<string, string> = {};
+    const configMap: Record<string, KeyConfigDraft> = {};
     for (const k of p.keys || []) lmap[k.id] = k.label;
+    for (const k of p.keys || []) configMap[k.id] = keyConfigFromItem(k);
     setEditingLabelMap(lmap);
+    setKeyConfigs(configMap);
     setFormError(null);
     setDialogOpen(true);
   }
@@ -327,20 +683,6 @@ export function ProvidersPage({
     setModelsText(preset.models.join(", "));
   }
 
-  function updateRequestHeader(index: number, field: "name" | "value", value: string) {
-    setRequestHeaders((prev) =>
-      prev.map((header, i) => (i === index ? { ...header, [field]: value } : header))
-    );
-  }
-
-  function addRequestHeader() {
-    setRequestHeaders((prev) => [...prev, { name: "", value: "" }]);
-  }
-
-  function removeRequestHeader(index: number) {
-    setRequestHeaders((prev) => prev.filter((_, i) => i !== index));
-  }
-
   async function handleDiscoverModels() {
     abortDiscovery();
     const controller = new AbortController();
@@ -352,11 +694,43 @@ export function ProvidersPage({
     setDiscoverAnnouncement("");
 
     const snapshot = { baseUrl, protocol, vendor };
-    const pendingDraftKey = editing
-      ? replaceKeyValue.trim() || newKeySecret.trim()
-      : draftKeys.find((k) => k.api_key.trim())?.api_key.trim() || "";
-    const normalizedHeaders = normalizeProviderRequestHeaders(requestHeaders);
-    const storedHeaders = normalizeProviderRequestHeaders(editing?.request_headers || []);
+    let pendingDraftKey = "";
+    let normalizedHeaders: ProviderRequestHeader[] = [];
+    let storedHeaders: ProviderRequestHeader[] = [];
+    if (editing) {
+      const replacingKey = replacingKeyId
+        ? editing.keys.find((k) => k.id === replacingKeyId) ?? null
+        : null;
+      const fallbackKey =
+        editing.keys.find((k) => k.enabled) ?? editing.keys[0] ?? null;
+      if (newKeySecret.trim()) {
+        pendingDraftKey = newKeySecret.trim();
+        normalizedHeaders = normalizeProviderRequestHeaders(
+          newKeyConfig.request_headers
+        );
+      } else if (replacingKey) {
+        pendingDraftKey = replaceKeyValue.trim();
+        const draft =
+          keyConfigs[replacingKey.id] ?? keyConfigFromItem(replacingKey);
+        normalizedHeaders = normalizeProviderRequestHeaders(draft.request_headers);
+        storedHeaders = normalizeProviderRequestHeaders(
+          replacingKey.request_headers || []
+        );
+      } else if (fallbackKey) {
+        const draft = keyConfigs[fallbackKey.id] ?? keyConfigFromItem(fallbackKey);
+        normalizedHeaders = normalizeProviderRequestHeaders(draft.request_headers);
+        storedHeaders = normalizeProviderRequestHeaders(
+          fallbackKey.request_headers || []
+        );
+      }
+    } else {
+      const chosen =
+        draftKeys.find((key) => key.api_key.trim()) ?? draftKeys[0];
+      pendingDraftKey = chosen?.api_key.trim() || "";
+      normalizedHeaders = normalizeProviderRequestHeaders(
+        chosen?.request_headers || []
+      );
+    }
     const headersChanged = editing
       ? JSON.stringify(normalizedHeaders) !== JSON.stringify(storedHeaders)
       : normalizedHeaders.length > 0;
@@ -502,10 +876,17 @@ export function ProvidersPage({
           delete extra_config.simulate_error;
         }
       }
-      const thresholdVal = lowBalanceThreshold.trim() !== "" ? Number(lowBalanceThreshold) : null;
-      const request_headers = normalizeProviderRequestHeaders(requestHeaders);
-
       if (editing) {
+        const preparedKeyUpdates = editing.keys
+          .map((key) => ({
+            key,
+            config: keyConfigs[key.id] ?? keyConfigFromItem(key),
+          }))
+          .filter(({ key, config }) => isKeyConfigDirty(key, config))
+          .map(({ key, config }) => ({
+            keyId: key.id,
+            data: keyConfigPayload(config),
+          }));
         await api.updateProvider(editing.id, {
           name,
           vendor,
@@ -513,35 +894,35 @@ export function ProvidersPage({
           base_url: baseUrl,
           key_routing: keyRouting,
           sink_on_429: sinkOn429,
-          balance_url: balanceUrl,
-          balance_path: balancePath,
-          balance_method: balanceMethod,
-          balance_token: balanceToken.trim() ? balanceToken.trim() : undefined,
-          request_headers,
-          low_balance_threshold: thresholdVal,
           models,
           extra_config,
         });
+        for (const keyUpdate of preparedKeyUpdates) {
+          await api.updateProviderKey(
+            editing.id,
+            keyUpdate.keyId,
+            keyUpdate.data
+          );
+        }
       } else {
         const cleanKeys = draftKeys
           .filter((k) => k.api_key.trim())
-          .map((k) => ({ label: k.label.trim(), api_key: k.api_key.trim(), enabled: true, weight: k.weight || 1 }));
+          .map((k) => ({
+            label: k.label.trim(),
+            api_key: k.api_key.trim(),
+            enabled: true,
+            weight: k.weight || 1,
+            ...keyConfigPayload(k, { includeEmptyToken: true }),
+          }));
         await api.createProvider({
           name,
           slug: slug.toLowerCase().replace(/[^a-z0-9_-]/g, "-"),
           vendor,
           protocol,
           base_url: baseUrl,
-          api_key: cleanKeys[0]?.api_key || "",
           keys: cleanKeys,
           key_routing: keyRouting,
           sink_on_429: sinkOn429,
-          balance_url: balanceUrl,
-          balance_path: balancePath,
-          balance_method: balanceMethod,
-          balance_token: balanceToken.trim(),
-          request_headers,
-          low_balance_threshold: thresholdVal,
           models,
           enabled: true,
           extra_config,
@@ -559,17 +940,29 @@ export function ProvidersPage({
   async function handleAddExistingKey() {
     if (!editing || !newKeySecret.trim()) return;
     setKeyBusy(true);
+    setFormError(null);
     try {
+      const configPayload = keyConfigPayload(newKeyConfig, {
+        includeEmptyToken: true,
+      });
       const created = await api.addProviderKey(editing.id, {
         label: newKeyLabel.trim(),
         api_key: newKeySecret.trim(),
         weight: newKeyWeight || 1,
+        ...configPayload,
       });
       setEditingLabelMap((prev) => ({ ...prev, [created.id]: created.label }));
+      setKeyConfigs((prev) => ({
+        ...prev,
+        [created.id]: keyConfigFromItem(created),
+      }));
       setNewKeyLabel("");
       setNewKeySecret("");
       setNewKeyWeight(1);
+      setNewKeyConfig(emptyKeyConfig());
       await onRefresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to add provider key");
     } finally {
       setKeyBusy(false);
     }
@@ -752,12 +1145,6 @@ export function ProvidersPage({
                           {p.sink_on_429 && p.key_routing !== "rotate" ? (zh ? " · 429沉底" : " · Sink 429") : ""}
                         </span>
                       )}
-                      {p.low_balance_threshold != null && (
-                        <span className="inline-flex items-center gap-1 text-[11.5px]">
-                          <Wallet className="h-3 w-3 opacity-70" />
-                          {zh ? `预警阈值 ≤ ${p.low_balance_threshold}` : `Low alert ≤ ${p.low_balance_threshold}`}
-                        </span>
-                      )}
                     </div>
 
                     {/* Magpie-style Multi-API-Key Aligned Grid (*** masked + notes + balance pills) */}
@@ -772,11 +1159,26 @@ export function ProvidersPage({
                                 !k.enabled ? "opacity-55" : ""
                               }`}
                             >
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <KeyRound className="h-3 w-3 text-muted-foreground shrink-0" />
-                                <span className="truncate font-medium text-foreground" title={k.label}>
-                                  {k.label || (zh ? "未命名 Key" : "Unnamed")}
-                                </span>
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <KeyRound className="h-3 w-3 text-muted-foreground shrink-0" />
+                                  <span className="truncate font-medium text-foreground" title={k.label}>
+                                    {k.label || (zh ? "未命名 Key" : "Unnamed")}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-muted-foreground">
+                                  {k.request_headers.length > 0 ? (
+                                    <span>{zh ? `${k.request_headers.length} 个请求头` : `${k.request_headers.length} header${k.request_headers.length > 1 ? "s" : ""}`}</span>
+                                  ) : (
+                                    <span>{zh ? "无自定义请求头" : "No custom headers"}</span>
+                                  )}
+                                  {k.balance_url ? (
+                                    <span>{k.balance_method} {zh ? "余额查询" : "balance"}</span>
+                                  ) : null}
+                                  {k.low_balance_threshold != null ? (
+                                    <span>{zh ? `预警 ≤ ${k.low_balance_threshold}` : `Alert ≤ ${k.low_balance_threshold}`}</span>
+                                  ) : null}
+                                </div>
                               </div>
 
                               <code className="col-span-2 row-start-2 truncate font-mono text-xs text-muted-foreground @lg/keys:col-span-1 @lg/keys:row-auto" title={k.api_key_masked}>
@@ -1024,74 +1426,6 @@ export function ProvidersPage({
                 className="font-mono"
               />
             </div>
-          </div>
-
-          {/* Provider request headers */}
-          <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5" />
-                {zh ? "请求头" : "Request Headers"}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-[11.5px]"
-                onClick={addRequestHeader}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {zh ? "添加请求头" : "Add header"}
-              </Button>
-            </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              {zh
-                ? "自定义请求头会随模型调用、模型发现和余额查询发送。敏感请求头（如 Authorization、API Key）加密保存并仅显示掩码，保留掩码即保持原值。"
-                : "Custom headers are sent with model calls, model discovery, and balance queries. Sensitive headers (such as Authorization and API keys) are encrypted and masked; leaving a mask unchanged keeps the stored value."}
-            </p>
-            {requestHeaders.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-2.5 text-[11.5px] text-muted-foreground">
-                {zh ? "未配置自定义请求头" : "No custom headers configured"}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {requestHeaders.map((header, idx) => (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start sm:items-center"
-                  >
-                    <Input
-                      aria-label={zh ? `请求头名称 ${idx + 1}` : `Header name ${idx + 1}`}
-                      value={header.name}
-                      onChange={(e) => updateRequestHeader(idx, "name", e.target.value)}
-                      placeholder="New-Api-User"
-                      className="h-8 font-mono text-[12px]"
-                    />
-                    <Input
-                      aria-label={zh ? `请求头值 ${idx + 1}` : `Header value ${idx + 1}`}
-                      value={header.value}
-                      onChange={(e) => updateRequestHeader(idx, "value", e.target.value)}
-                      placeholder="294"
-                      className="h-8 font-mono text-[12px]"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 justify-self-end sm:justify-self-auto"
-                      aria-label={
-                        zh
-                          ? `删除请求头 ${header.name || idx + 1}`
-                          : `Remove header ${header.name || idx + 1}`
-                      }
-                      onClick={() => removeRequestHeader(idx)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Models Textarea + Inline Model Discovery Panel */}
@@ -1400,7 +1734,7 @@ export function ProvidersPage({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5" />
-                {zh ? "多 API Key 与调度策略（只能替换，不展示明文）" : "API Keys & Key Routing (Replace-Only)"}
+                {zh ? "API Key 与调度策略（每个 Key 独立配置）" : "API Keys & Key Routing (Per-Key Settings)"}
               </div>
               <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-0.5">
                 {KEY_ROUTING_MODES.map((m) => (
@@ -1434,16 +1768,19 @@ export function ProvidersPage({
 
             {editing ? (
               <div className="space-y-2">
-                {editing.keys.map((k) => {
+                {editing.keys.map((k, keyIndex) => {
                   const isReplacing = replacingKeyId === k.id;
+                  const config = keyConfigs[k.id] ?? keyConfigFromItem(k);
+                  const labelPrefix = `Key ${keyIndex + 1}`;
                   return (
-                    <div key={k.id} className="rounded-lg border border-border bg-card p-2 space-y-2">
+                    <div key={k.id} className="rounded-lg border border-border bg-card p-2.5 space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Input
                           value={editingLabelMap[k.id] ?? k.label}
                           onChange={(e) => setEditingLabelMap((prev) => ({ ...prev, [k.id]: e.target.value }))}
                           onBlur={() => handleSaveKeyLabel(editing.id, k)}
                           placeholder={zh ? "备注（如：个人主力）" : "Note (e.g. Primary)"}
+                          aria-label={zh ? `${labelPrefix} 备注` : `${labelPrefix} note`}
                           className="w-[150px] h-7 text-[12px]"
                         />
                         <div className="flex items-center gap-1.5 rounded-md bg-secondary/70 px-2 py-1 font-mono text-[11.5px] text-muted-foreground flex-1 min-w-[130px]">
@@ -1456,6 +1793,7 @@ export function ProvidersPage({
                             min={1}
                             value={k.weight}
                             onChange={(e) => handleUpdateKeyWeight(editing.id, k, Number(e.target.value) || 1)}
+                            aria-label={zh ? `${labelPrefix} 权重` : `${labelPrefix} weight`}
                             className="w-16 h-7 font-mono text-[12px]"
                             title={zh ? "权重" : "Weight"}
                           />
@@ -1478,6 +1816,7 @@ export function ProvidersPage({
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"
+                          aria-label={zh ? `删除 Key ${k.label}` : `Delete key ${k.label}`}
                           onClick={() => handleDeleteKey(editing.id, k)}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
@@ -1504,186 +1843,201 @@ export function ProvidersPage({
                           </Button>
                         </div>
                       )}
+
+                      <details className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-2">
+                        <summary className="cursor-pointer select-none text-[11.5px] font-medium text-muted-foreground">
+                          {zh
+                            ? `Key 级配置 · ${keyConfigSummary(config, true)}`
+                            : `Key settings · ${keyConfigSummary(config, false)}`}
+                        </summary>
+                        <div className="pt-2.5">
+                          <KeyConfigEditors
+                            labelPrefix={labelPrefix}
+                            zh={zh}
+                            config={config}
+                            hasStoredToken={k.has_balance_token}
+                            tokenMasked={k.balance_token_masked}
+                            onChange={(next) =>
+                              setKeyConfigs((prev) => ({ ...prev, [k.id]: next }))
+                            }
+                          />
+                        </div>
+                      </details>
                     </div>
                   );
                 })}
 
-                {/* Add new key row */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <Input
-                    value={newKeyLabel}
-                    onChange={(e) => setNewKeyLabel(e.target.value)}
-                    placeholder={zh ? "新 Key 备注" : "New key note"}
-                    className="w-full sm:w-[140px] h-8 text-[12px]"
-                  />
-                  <Input
-                    type="password"
-                    value={newKeySecret}
-                    onChange={(e) => setNewKeySecret(e.target.value)}
-                    placeholder="sk-..."
-                    className="flex-1 min-w-[160px] h-8 font-mono text-[12px]"
-                  />
-                  {keyRouting === "weighted" && (
+                {/* Add new key card */}
+                <div className="rounded-lg border border-dashed border-border bg-card/70 p-2.5 space-y-2">
+                  <div className="text-[12px] font-semibold">
+                    {zh ? "添加新 Key" : "Add API key"}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Input
-                      type="number"
-                      min={1}
-                      value={newKeyWeight}
-                      onChange={(e) => setNewKeyWeight(Number(e.target.value) || 1)}
-                      className="w-16 h-8 font-mono text-[12px]"
-                    />
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={keyBusy || !newKeySecret.trim()}
-                    onClick={handleAddExistingKey}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {zh ? "添加" : "Add"}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {draftKeys.map((dk, idx) => (
-                  <div key={idx} className="flex flex-wrap items-center gap-2">
-                    <Input
-                      value={dk.label}
-                      onChange={(e) =>
-                        setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
-                      }
-                      placeholder={zh ? "备注（如：主力）" : "Note"}
+                      value={newKeyLabel}
+                      onChange={(e) => setNewKeyLabel(e.target.value)}
+                      placeholder={zh ? "新 Key 备注" : "New key note"}
+                      aria-label={zh ? "新 Key 备注" : "New API key note"}
                       className="w-full sm:w-[140px] h-8 text-[12px]"
                     />
                     <Input
                       type="password"
-                      value={dk.api_key}
-                      onChange={(e) =>
-                        setDraftKeys((prev) => prev.map((x, i) => (i === idx ? { ...x, api_key: e.target.value } : x)))
-                      }
+                      value={newKeySecret}
+                      onChange={(e) => setNewKeySecret(e.target.value)}
                       placeholder="sk-..."
+                      aria-label={zh ? "新 Key 密钥" : "New API key secret"}
                       className="flex-1 min-w-[160px] h-8 font-mono text-[12px]"
                     />
                     {keyRouting === "weighted" && (
                       <Input
                         type="number"
                         min={1}
-                        value={dk.weight}
-                        onChange={(e) =>
-                          setDraftKeys((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, weight: Number(e.target.value) || 1 } : x))
-                          )
-                        }
+                        value={newKeyWeight}
+                        onChange={(e) => setNewKeyWeight(Number(e.target.value) || 1)}
+                        aria-label={zh ? "新 Key 权重" : "New API key weight"}
                         className="w-16 h-8 font-mono text-[12px]"
                       />
                     )}
-                    {draftKeys.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => setDraftKeys((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={keyBusy || !newKeySecret.trim()}
+                      onClick={handleAddExistingKey}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {zh ? "添加" : "Add"}
+                    </Button>
                   </div>
-                ))}
+                  <details className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-2">
+                    <summary className="cursor-pointer select-none text-[11.5px] font-medium text-muted-foreground">
+                      {zh
+                        ? `新 Key 级配置 · ${keyConfigSummary(newKeyConfig, true)}`
+                        : `New key settings · ${keyConfigSummary(newKeyConfig, false)}`}
+                    </summary>
+                    <div className="pt-2.5">
+                      <KeyConfigEditors
+                        labelPrefix="New key"
+                        zh={zh}
+                        config={newKeyConfig}
+                        onChange={setNewKeyConfig}
+                      />
+                    </div>
+                  </details>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {draftKeys.map((dk, idx) => {
+                  const labelPrefix = `Key ${idx + 1}`;
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-lg border border-border bg-card p-2.5 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          value={dk.label}
+                          onChange={(e) =>
+                            setDraftKeys((prev) =>
+                              prev.map((x, i) =>
+                                i === idx ? { ...x, label: e.target.value } : x
+                              )
+                            )
+                          }
+                          placeholder={zh ? "备注（如：主力）" : "Note"}
+                          aria-label={zh ? `${labelPrefix} 备注` : `${labelPrefix} note`}
+                          className="w-full sm:w-[140px] h-8 text-[12px]"
+                        />
+                        <Input
+                          type="password"
+                          value={dk.api_key}
+                          onChange={(e) =>
+                            setDraftKeys((prev) =>
+                              prev.map((x, i) =>
+                                i === idx ? { ...x, api_key: e.target.value } : x
+                              )
+                            )
+                          }
+                          placeholder="sk-..."
+                          aria-label={zh ? `${labelPrefix} 密钥` : `${labelPrefix} API key`}
+                          className="flex-1 min-w-[160px] h-8 font-mono text-[12px]"
+                        />
+                        {keyRouting === "weighted" && (
+                          <Input
+                            type="number"
+                            min={1}
+                            value={dk.weight}
+                            onChange={(e) =>
+                              setDraftKeys((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, weight: Number(e.target.value) || 1 }
+                                    : x
+                                )
+                              )
+                            }
+                            aria-label={zh ? `${labelPrefix} 权重` : `${labelPrefix} weight`}
+                            className="w-16 h-8 font-mono text-[12px]"
+                          />
+                        )}
+                        {draftKeys.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={zh ? `删除 ${labelPrefix}` : `Delete ${labelPrefix}`}
+                            onClick={() =>
+                              setDraftKeys((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                      <details className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-2">
+                        <summary className="cursor-pointer select-none text-[11.5px] font-medium text-muted-foreground">
+                          {zh
+                            ? `${labelPrefix} 级配置 · ${keyConfigSummary(dk, true)}`
+                            : `${labelPrefix} settings · ${keyConfigSummary(dk, false)}`}
+                        </summary>
+                        <div className="pt-2.5">
+                          <KeyConfigEditors
+                            labelPrefix={labelPrefix}
+                            zh={zh}
+                            config={dk}
+                            onChange={(next) =>
+                              setDraftKeys((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, ...next } : x
+                                )
+                              )
+                            }
+                          />
+                        </div>
+                      </details>
+                    </div>
+                  );
+                })}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setDraftKeys((prev) => [...prev, { label: "", api_key: "", weight: 1 }])}
+                  onClick={() => setDraftKeys((prev) => [...prev, makeDraftKey()])}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {zh ? "添加另一个 API Key" : "Add another API key"}
                 </Button>
               </div>
             )}
-          </div>
-
-          {/* Magpie-style Balance Query & Low Balance Alert Settings */}
-          <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-2.5">
-            <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
-              <Wallet className="h-3.5 w-3.5" />
-              {zh ? "余额查询与低余额预警（DeepSeek / Kimi / OpenRouter 自动识别）" : "Balance Query & Low-Balance Alert"}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="space-y-1 sm:col-span-2">
-                <Label className="text-[11.5px]">{zh ? "余额查询地址" : "Balance Query URL"}</Label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div
-                    role="group"
-                    aria-label={zh ? "余额查询请求方法" : "Balance query HTTP method"}
-                    className="inline-flex self-start rounded-lg bg-muted p-0.5 shrink-0"
-                  >
-                    {(["GET", "POST"] as const).map((method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        aria-pressed={balanceMethod === method}
-                        onClick={() => setBalanceMethod(method)}
-                        className={`min-w-[52px] rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-                          balanceMethod === method
-                            ? "bg-card text-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {method}
-                      </button>
-                    ))}
-                  </div>
-                  <Input
-                    aria-label={zh ? "余额查询地址" : "Balance Query URL"}
-                    value={balanceUrl}
-                    onChange={(e) => setBalanceUrl(e.target.value)}
-                    placeholder="https://relay.example.com/api/user/self"
-                    className="h-8 min-w-0 flex-1 font-mono text-[12px]"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[11.5px]">{zh ? "JSON 提取路径（Balance Path）" : "JSON Path (Balance Path)"}</Label>
-                <Input
-                  value={balancePath}
-                  onChange={(e) => setBalancePath(e.target.value)}
-                  placeholder="data.available_balance"
-                  className="h-8 font-mono text-[12px]"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[11.5px]">
-                  {zh
-                    ? editing?.has_balance_token
-                      ? `独立查询 Token（已加密 ${editing.balance_token_masked}，仅替换）`
-                      : "独立查询 Token（可选，如中转站 Access Token）"
-                    : editing?.has_balance_token
-                    ? `Balance Token (${editing.balance_token_masked}, replace-only)`
-                    : "Balance Token (optional)"}
-                </Label>
-                <Input
-                  type="password"
-                  value={balanceToken}
-                  onChange={(e) => setBalanceToken(e.target.value)}
-                  placeholder={editing?.has_balance_token ? editing.balance_token_masked : "Optional separate auth token"}
-                  className="h-8 font-mono text-[12px]"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[11.5px]">{zh ? "低余额 SMTP 预警阈值（数值）" : "Low-Balance Alert Threshold"}</Label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={lowBalanceThreshold}
-                  onChange={(e) => setLowBalanceThreshold(e.target.value)}
-                  placeholder={zh ? "如 10（低于 10 发邮件预警）" : "e.g. 10.00"}
-                  className="h-8 font-mono text-[12px]"
-                />
-              </div>
-            </div>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              {zh
+                ? "请求头、余额查询方式/地址/Token 和低余额预警阈值均按每个 Key 独立保存，互不影响。"
+                : "Request headers, balance query settings, and low-balance thresholds are stored independently per key."}
+            </p>
           </div>
 
           {protocol === "mock" && (

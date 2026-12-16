@@ -76,7 +76,6 @@ class RouteCandidate:
 def _expand_provider_keys(
     p: Provider, model_id: str, member_weight: int = 100
 ) -> list[RouteCandidate]:
-    headers = request_headers_dict(p.request_headers_encrypted)
     enabled_keys = [
         k
         for k in sorted(p.keys or [], key=lambda x: (x.position, str(x.id)))
@@ -96,7 +95,6 @@ def _expand_provider_keys(
                 model_id=model_id,
                 weight=member_weight,
                 vendor=p.vendor or "",
-                request_headers=dict(headers),
             )
         ]
 
@@ -142,7 +140,7 @@ def _expand_provider_keys(
             vendor=p.vendor or "",
             key_id=k.id,
             key_label=k.label,
-            request_headers=dict(headers),
+            request_headers=request_headers_dict(k.request_headers_encrypted),
         )
         for k in ordered_keys
     ]

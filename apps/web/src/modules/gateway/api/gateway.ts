@@ -6,6 +6,13 @@ export interface ProviderKeyItem {
   provider_id: string
   label: string
   api_key_masked: string
+  request_headers: ProviderRequestHeader[]
+  balance_url: string
+  balance_path: string
+  balance_method: 'GET' | 'POST'
+  balance_token_masked: string
+  has_balance_token: boolean
+  low_balance_threshold: number | null
   enabled: boolean
   position: number
   weight: number
@@ -34,15 +41,8 @@ export interface Provider {
   base_url: string
   api_key_masked: string
   has_api_key: boolean
-  request_headers: ProviderRequestHeader[]
   key_routing: 'order' | 'rotate' | 'weighted' | 'least_used'
   sink_on_429: boolean
-  balance_url: string
-  balance_path: string
-  balance_method: 'GET' | 'POST'
-  balance_token_masked: string
-  has_balance_token: boolean
-  low_balance_threshold: number | null
   keys: ProviderKeyItem[]
   models: string[]
   enabled: boolean
@@ -541,7 +541,18 @@ export const gatewayApi = {
     }>(`/gateway/providers/${id}/test`, { method: 'POST' }),
   addProviderKey: (
     providerId: string,
-    data: { label: string; api_key: string; enabled?: boolean; weight?: number },
+    data: {
+      label: string
+      api_key: string
+      enabled?: boolean
+      weight?: number
+      request_headers?: ProviderRequestHeader[]
+      balance_url?: string
+      balance_path?: string
+      balance_method?: 'GET' | 'POST'
+      balance_token?: string
+      low_balance_threshold?: number | null
+    },
   ) =>
     apiRequest<ProviderKeyItem>(`/gateway/providers/${providerId}/keys`, {
       method: 'POST',

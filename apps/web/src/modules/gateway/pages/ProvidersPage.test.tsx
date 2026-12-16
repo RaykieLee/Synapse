@@ -89,21 +89,21 @@ function makeProvider(overrides: Partial<Provider> = {}): Provider {
     base_url: 'https://api.openai.com/v1',
     api_key_masked: 'sk-pr...9999',
     has_api_key: true,
-    request_headers: [],
     key_routing: 'order',
     sink_on_429: false,
-    balance_url: '',
-    balance_path: '',
-    balance_method: 'GET',
-    balance_token_masked: '',
-    has_balance_token: false,
-    low_balance_threshold: null,
     keys: [
       {
         id: '22222222-2222-4222-8222-222222222222',
         provider_id: '11111111-1111-4111-8111-111111111111',
         label: 'Primary',
         api_key_masked: 'sk-pr...9999',
+        request_headers: [],
+        balance_url: '',
+        balance_path: '',
+        balance_method: 'GET',
+        balance_token_masked: '',
+        has_balance_token: false,
+        low_balance_threshold: null,
         enabled: true,
         position: 0,
         weight: 1,
@@ -572,16 +572,11 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
     await screen.unmount()
   })
 
-  it('saves configured request headers and balance query method', async () => {
+  it('saves per-key request headers, balance query config, method, and threshold', async () => {
     const { render } = await import('vitest-browser-react')
     const { page } = await import('vitest/browser')
 
-    const createSpy = vi.spyOn(api, 'createProvider').mockResolvedValue(
-      makeProvider({
-        request_headers: [{ name: 'New-Api-User', value: '294' }],
-        balance_method: 'POST',
-      }),
-    )
+    const createSpy = vi.spyOn(api, 'createProvider').mockResolvedValue(makeProvider())
 
     const screen = await render(
       <ProvidersPage
@@ -593,18 +588,90 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
 
     await screen.getByRole('button', { name: 'Add provider' }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Add header' }).click()
-    await dialog.getByLabelText('Header name 1').fill('New-Api-User')
-    await dialog.getByLabelText('Header value 1').fill('294')
-    await dialog.getByRole('button', { name: 'POST' }).click()
+    await dialog.getByLabelText('Key 1 API key').fill('sk-test-key')
+    await dialog.getByText(/Key 1 settings/).click()
+    await dialog.getByRole('button', { name: /Key 1: Add header/ }).click()
+    await dialog.getByLabelText('Key 1 header name 1').fill('New-Api-User')
+    await dialog.getByLabelText('Key 1 header value 1').fill('294')
+    await dialog
+      .getByLabelText('Key 1 Balance Query URL')
+      .fill('https://tokens.store/api/enterprise/companies/c_510b3ed7a6db4267/wallet/my')
+    await dialog.getByLabelText('Key 1 JSON Path').fill('data.personalBalance')
+    await dialog.getByRole('button', { name: 'Key 1: POST' }).click()
+    await dialog.getByLabelText('Key 1 Low-Balance Alert Threshold').fill('10')
     await dialog.getByRole('button', { name: 'Add provider' }).click()
 
-    expect(createSpy).toHaveBeenCalledWith(
+    expect(createSpy).toHaveBeenCalledTimes(1)
+    const payload = createSpy.mock.calls[0][0] as Record<string, unknown>
+    expect(payload).not.toHaveProperty('request_headers')
+    expect(payload).not.toHaveProperty('balance_method')
+    expect(payload).not.toHaveProperty('low_balance_threshold')
+    expect(payload.keys).toEqual([
       expect.objectContaining({
+        api_key: 'sk-test-key',
         request_headers: [{ name: 'New-Api-User', value: '294' }],
+        balance_url: 'https://tokens.store/api/enterprise/companies/c_510b3ed7a6db4267/wallet/my',
+        balance_path: 'data.personalBalance',
         balance_method: 'POST',
+        low_balance_threshold: 10,
       }),
+    ])
+
+    await screen.unmount()
+  })
+
+  it('keeps two keys in the same provider on independent key-level configs', async () => {
+    const { render } = await import('vitest-browser-react')
+    const { page } = await import('vitest/browser')
+
+    const createSpy = vi.spyOn(api, 'createProvider').mockResolvedValue(makeProvider())
+
+    const screen = await render(
+      <ProvidersPage
+        providers={[]}
+        vendorCatalog={SAMPLE_CATALOG_RESPONSE}
+        onRefresh={async () => {}}
+      />,
     )
+
+    await screen.getByRole('button', { name: 'Add provider' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabelText('Key 1 API key').fill('sk-first-key')
+    await dialog.getByRole('button', { name: 'Add another API key' }).click()
+    await dialog.getByLabelText('Key 2 API key').fill('sk-second-key')
+
+    await dialog.getByText(/Key 1 settings/).click()
+    await dialog.getByRole('button', { name: /Key 1: Add header/ }).click()
+    await dialog.getByLabelText('Key 1 header name 1').fill('New-Api-User')
+    await dialog.getByLabelText('Key 1 header value 1').fill('294')
+    await dialog.getByRole('button', { name: 'Key 1: GET' }).click()
+    await dialog.getByLabelText('Key 1 Low-Balance Alert Threshold').fill('5')
+
+    await dialog.getByText(/Key 2 settings/).click()
+    await dialog.getByRole('button', { name: /Key 2: Add header/ }).click()
+    await dialog.getByLabelText('Key 2 header name 1').fill('X-Tenant-Id')
+    await dialog.getByLabelText('Key 2 header value 1').fill('tenant-2')
+    await dialog.getByRole('button', { name: 'Key 2: POST' }).click()
+    await dialog.getByLabelText('Key 2 Low-Balance Alert Threshold').fill('20')
+    await dialog.getByRole('button', { name: 'Add provider' }).click()
+
+    expect(createSpy).toHaveBeenCalledTimes(1)
+    const payload = createSpy.mock.calls[0][0] as {
+      keys: Array<Record<string, unknown>>
+    }
+    expect(payload.keys).toHaveLength(2)
+    expect(payload.keys[0]).toMatchObject({
+      api_key: 'sk-first-key',
+      request_headers: [{ name: 'New-Api-User', value: '294' }],
+      balance_method: 'GET',
+      low_balance_threshold: 5,
+    })
+    expect(payload.keys[1]).toMatchObject({
+      api_key: 'sk-second-key',
+      request_headers: [{ name: 'X-Tenant-Id', value: 'tenant-2' }],
+      balance_method: 'POST',
+      low_balance_threshold: 20,
+    })
 
     await screen.unmount()
   })

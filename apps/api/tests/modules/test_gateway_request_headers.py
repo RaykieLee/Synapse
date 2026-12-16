@@ -15,19 +15,28 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.modules.gateway.application import admin_service, routing_service
 from app.modules.gateway.application.schemas import (
     ProviderCreate,
+    ProviderKeyCreate,
     ProviderKeyIn,
+    ProviderKeyUpdate,
+    ProviderModelDiscoverRequest,
     ProviderRequestHeader,
-    ProviderUpdate,
 )
-from app.modules.gateway.domain.balance import probe_provider_key_balance
-from app.modules.gateway.domain.crypto import encrypt_secret
+from app.modules.gateway.domain.balance import (
+    BalanceQueryResult,
+    probe_provider_key_balance,
+)
+from app.modules.gateway.domain.crypto import decrypt_secret, encrypt_secret
 from app.modules.gateway.domain.errors import GatewayHttpError
 from app.modules.gateway.domain.model_catalog import discover_upstream_models
 from app.modules.gateway.domain.request_headers import (
     decode_request_headers,
     encrypt_request_headers,
 )
-from app.modules.gateway.infrastructure.models import GatewayBase, Provider
+from app.modules.gateway.infrastructure.models import (
+    GatewayBase,
+    Provider,
+    ProviderKey,
+)
 
 
 def test_gateway_migration_revisions_fit_alembic_version_column() -> None:
@@ -72,7 +81,7 @@ def _run(coro: Any) -> Any:
     return asyncio.run(coro)
 
 
-def test_provider_request_headers_are_encrypted_masked_and_preserved(
+def test_provider_key_request_headers_and_balance_config_are_independent(
     gateway_sqlite_db: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -83,6 +92,7 @@ def test_provider_request_headers_are_encrypted_masked_and_preserved(
     )
     tenant_id = uuid.uuid4()
     secret = "Bearer top-secret-provider-token"
+    balance_secret = "balance-access-token"
 
     created = admin_service.create_provider(
         gateway_sqlite_db,
@@ -97,84 +107,141 @@ def test_provider_request_headers_are_encrypted_masked_and_preserved(
                 ProviderKeyIn(
                     label="Primary",
                     api_key="sk-provider-primary-key",
+                    request_headers=[
+                        ProviderRequestHeader(name="New-Api-User", value="294"),
+                        ProviderRequestHeader(name="Authorization", value=secret),
+                    ],
+                    balance_url="https://relay.example.com/api/balance-a",
+                    balance_path="data.balance",
+                    balance_method="POST",
+                    balance_token=balance_secret,
+                    low_balance_threshold=5.0,
+                ),
+                ProviderKeyIn(
+                    label="Backup",
+                    api_key="sk-provider-backup-key",
+                    request_headers=[
+                        ProviderRequestHeader(name="New-Api-User", value="300"),
+                    ],
+                    balance_url="https://relay.example.com/api/balance-b",
+                    balance_path="data.personalBalance",
+                    balance_method="GET",
+                    low_balance_threshold=2.0,
                 )
             ],
             models=["gpt-6-luna"],
-            request_headers=[
-                ProviderRequestHeader(name="New-Api-User", value="294"),
-                ProviderRequestHeader(name="Authorization", value=secret),
-            ],
-            balance_method="POST",
         ),
     )
 
-    assert created.balance_method == "POST"
-    headers_by_name = {h.name: h.value for h in created.request_headers}
-    assert headers_by_name["New-Api-User"] == "294"
-    assert headers_by_name["Authorization"] != secret
-    assert "***" in headers_by_name["Authorization"]
+    assert len(created.keys) == 2
+    primary, backup = created.keys
+    assert primary.balance_url == "https://relay.example.com/api/balance-a"
+    assert primary.balance_path == "data.balance"
+    assert primary.balance_method == "POST"
+    assert primary.low_balance_threshold == 5.0
+    assert primary.has_balance_token
+    assert balance_secret not in primary.model_dump_json()
+    assert primary.balance_token_masked and balance_secret not in primary.balance_token_masked
+    primary_headers = {h.name: h.value for h in primary.request_headers}
+    assert primary_headers["New-Api-User"] == "294"
+    assert primary_headers["Authorization"] != secret
+    assert "***" in primary_headers["Authorization"]
     assert secret not in created.model_dump_json()
 
-    row = (
-        gateway_sqlite_db.query(Provider)
-        .filter(Provider.tenant_id == tenant_id, Provider.id == created.id)
-        .one()
-    )
-    assert "top-secret-provider-token" not in row.request_headers_encrypted
-    assert dict(decode_request_headers(row.request_headers_encrypted)) == {
+    assert backup.balance_url == "https://relay.example.com/api/balance-b"
+    assert backup.balance_path == "data.personalBalance"
+    assert backup.balance_method == "GET"
+    assert backup.low_balance_threshold == 2.0
+    assert {h.name: h.value for h in backup.request_headers} == {"New-Api-User": "300"}
+    assert not backup.has_balance_token
+
+    provider_payload = created.model_dump(mode="json")
+    for provider_only_field in (
+        "request_headers",
+        "balance_url",
+        "balance_path",
+        "balance_method",
+        "low_balance_threshold",
+    ):
+        assert provider_only_field not in provider_payload
+
+    rows = {
+        row.id: row
+        for row in gateway_sqlite_db.query(ProviderKey)
+        .filter(ProviderKey.tenant_id == tenant_id)
+        .all()
+    }
+    primary_row = rows[primary.id]
+    backup_row = rows[backup.id]
+    assert "top-secret-provider-token" not in primary_row.request_headers_encrypted
+    assert balance_secret not in primary_row.balance_token_encrypted
+    assert dict(decode_request_headers(primary_row.request_headers_encrypted)) == {
         "New-Api-User": "294",
         "Authorization": secret,
     }
+    assert dict(decode_request_headers(backup_row.request_headers_encrypted)) == {
+        "New-Api-User": "300"
+    }
+    assert backup_row.balance_token_encrypted == ""
 
-    updated = admin_service.update_provider(
+    updated = admin_service.update_provider_key(
         gateway_sqlite_db,
         tenant_id,
         created.id,
-        ProviderUpdate(
+        primary.id,
+        ProviderKeyUpdate(
             request_headers=[
-                ProviderRequestHeader(name="New-Api-User", value="300"),
+                ProviderRequestHeader(name="New-Api-User", value="301"),
                 ProviderRequestHeader(
                     name="Authorization",
-                    value=headers_by_name["Authorization"],
+                    value=primary_headers["Authorization"],
                 ),
             ],
+            balance_url="https://relay.example.com/api/balance-new",
+            balance_path="data.available_balance",
             balance_method="GET",
+            low_balance_threshold=7.5,
         ),
     )
+    assert updated.balance_url == "https://relay.example.com/api/balance-new"
     assert updated.balance_method == "GET"
+    assert updated.low_balance_threshold == 7.5
     updated_headers = {h.name: h.value for h in updated.request_headers}
-    assert updated_headers["New-Api-User"] == "300"
+    assert updated_headers["New-Api-User"] == "301"
     assert updated_headers["Authorization"] != secret
     gateway_sqlite_db.expire_all()
-    row = (
-        gateway_sqlite_db.query(Provider)
-        .filter(Provider.tenant_id == tenant_id, Provider.id == created.id)
-        .one()
-    )
-    assert dict(decode_request_headers(row.request_headers_encrypted)) == {
-        "New-Api-User": "300",
+    primary_row = gateway_sqlite_db.get(ProviderKey, primary.id)
+    backup_row = gateway_sqlite_db.get(ProviderKey, backup.id)
+    assert primary_row is not None and backup_row is not None
+    assert dict(decode_request_headers(primary_row.request_headers_encrypted)) == {
+        "New-Api-User": "301",
         "Authorization": secret,
     }
+    assert primary_row.balance_token_masked == primary.balance_token_masked
+    assert dict(decode_request_headers(backup_row.request_headers_encrypted)) == {
+        "New-Api-User": "300"
+    }
+    assert backup_row.balance_url == "https://relay.example.com/api/balance-b"
+    assert backup_row.low_balance_threshold == 2.0
 
-    admin_service.update_provider(
+    admin_service.update_provider_key(
         gateway_sqlite_db,
         tenant_id,
         created.id,
-        ProviderUpdate(
+        primary.id,
+        ProviderKeyUpdate(
             request_headers=[
-                ProviderRequestHeader(name="New-Api-User", value="300"),
+                ProviderRequestHeader(name="New-Api-User", value="301"),
             ]
         ),
     )
     gateway_sqlite_db.expire_all()
-    row = (
-        gateway_sqlite_db.query(Provider)
-        .filter(Provider.tenant_id == tenant_id, Provider.id == created.id)
-        .one()
-    )
-    assert decode_request_headers(row.request_headers_encrypted) == [
-        ("New-Api-User", "300")
+    primary_row = gateway_sqlite_db.get(ProviderKey, primary.id)
+    assert primary_row is not None
+    assert decode_request_headers(primary_row.request_headers_encrypted) == [
+        ("New-Api-User", "301")
     ]
+    assert primary_row.balance_token_encrypted
 
 
 def test_provider_request_header_validation_rejects_duplicates_and_injection(
@@ -193,9 +260,15 @@ def test_provider_request_header_validation_rejects_duplicates_and_injection(
             ProviderCreate(
                 name="Duplicate Header Relay",
                 slug="duplicate-header-relay",
-                request_headers=[
-                    ProviderRequestHeader(name="X-Trace-Id", value="a"),
-                    ProviderRequestHeader(name="x-trace-id", value="b"),
+                keys=[
+                    ProviderKeyIn(
+                        label="Primary",
+                        api_key="sk-duplicate-header-test",
+                        request_headers=[
+                            ProviderRequestHeader(name="X-Trace-Id", value="a"),
+                            ProviderRequestHeader(name="x-trace-id", value="b"),
+                        ],
+                    )
                 ],
             ),
         )
@@ -336,12 +409,25 @@ def test_routing_passes_request_headers_to_chat_stream_and_embeddings(
         base_url="https://relay.example.com/v1",
         api_key_encrypted=encrypt_secret("sk-embedding-test"),
         api_key_masked="sk-e***test",
-        request_headers_encrypted=encrypt_request_headers(
-            [("New-Api-User", "294")]
-        ),
         models=["embed-test"],
     )
     gateway_sqlite_db.add(provider)
+    gateway_sqlite_db.flush()
+    gateway_sqlite_db.add(
+        ProviderKey(
+            tenant_id=tenant_id,
+            provider_id=provider.id,
+            label="Embedding Key",
+            api_key_encrypted=encrypt_secret("sk-embedding-test"),
+            api_key_masked="sk-e***test",
+            request_headers_encrypted=encrypt_request_headers(
+                [("New-Api-User", "294")]
+            ),
+            enabled=True,
+            position=0,
+            weight=1,
+        )
+    )
     gateway_sqlite_db.commit()
 
     embedding_res = _run(
@@ -415,3 +501,309 @@ def test_model_discovery_sends_custom_headers_and_scrubs_auth_errors() -> None:
     assert error_result["source"] == "catalog_fallback"
     assert error_result["warning_code"] == "UPSTREAM_AUTH_FAILED"
     assert "custom-discovery-secret" not in (error_result["upstream_error"] or "")
+
+
+def test_routing_expands_keys_with_their_own_request_headers(
+    gateway_sqlite_db: Session,
+) -> None:
+    tenant_id = uuid.uuid4()
+    provider = Provider(
+        tenant_id=tenant_id,
+        name="Routing Relay",
+        slug="routing-relay",
+        vendor="openai",
+        protocol="openai_compatible",
+        base_url="https://relay.example.com/v1",
+        api_key_encrypted=encrypt_secret("sk-first"),
+        api_key_masked="sk-f***",
+        models=["shared-model"],
+        enabled=True,
+        key_routing="order",
+    )
+    gateway_sqlite_db.add(provider)
+    gateway_sqlite_db.flush()
+    gateway_sqlite_db.add_all(
+        [
+            ProviderKey(
+                tenant_id=tenant_id,
+                provider_id=provider.id,
+                label="Key A",
+                api_key_encrypted=encrypt_secret("sk-first"),
+                api_key_masked="sk-f***",
+                request_headers_encrypted=encrypt_request_headers(
+                    [("X-Key-Slot", "a"), ("New-Api-User", "294")]
+                ),
+                enabled=True,
+                position=0,
+                weight=1,
+            ),
+            ProviderKey(
+                tenant_id=tenant_id,
+                provider_id=provider.id,
+                label="Key B",
+                api_key_encrypted=encrypt_secret("sk-second"),
+                api_key_masked="sk-s***",
+                request_headers_encrypted=encrypt_request_headers(
+                    [("X-Key-Slot", "b"), ("New-Api-User", "301")]
+                ),
+                enabled=True,
+                position=1,
+                weight=1,
+            ),
+        ]
+    )
+    gateway_sqlite_db.commit()
+
+    _group, candidates, _semantic = routing_service.resolve_candidates(
+        gateway_sqlite_db, tenant_id, "routing-relay/shared-model"
+    )
+    assert [candidate.key_label for candidate in candidates] == ["Key A", "Key B"]
+    assert [candidate.request_headers for candidate in candidates] == [
+        {"X-Key-Slot": "a", "New-Api-User": "294"},
+        {"X-Key-Slot": "b", "New-Api-User": "301"},
+    ]
+
+
+def test_balance_query_uses_each_keys_own_config_and_threshold(
+    gateway_sqlite_db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        admin_service,
+        "commit_and_rebind",
+        lambda db, _tenant_id: db.commit(),
+    )
+    tenant_id = uuid.uuid4()
+    created = admin_service.create_provider(
+        gateway_sqlite_db,
+        tenant_id,
+        ProviderCreate(
+            name="Balance Relay",
+            slug="balance-relay",
+            vendor="custom",
+            protocol="openai_compatible",
+            base_url="https://relay.example.com/v1",
+            keys=[
+                ProviderKeyIn(
+                    label="Key A",
+                    api_key="sk-balance-a",
+                    request_headers=[
+                        ProviderRequestHeader(name="New-Api-User", value="294"),
+                        ProviderRequestHeader(
+                            name="Authorization", value="raw-token-a"
+                        ),
+                    ],
+                    balance_url="https://relay.example.com/api/wallet/a",
+                    balance_path="data.personalBalance",
+                    balance_method="GET",
+                    balance_token="balance-token-a",
+                    low_balance_threshold=5.0,
+                ),
+                ProviderKeyIn(
+                    label="Key B",
+                    api_key="sk-balance-b",
+                    request_headers=[
+                        ProviderRequestHeader(name="New-Api-User", value="301"),
+                    ],
+                    balance_url="https://relay.example.com/api/wallet/b",
+                    balance_path="data.balance",
+                    balance_method="POST",
+                    low_balance_threshold=2.0,
+                ),
+            ],
+            models=["gpt-6-luna"],
+        ),
+    )
+    key_a, key_b = created.keys
+
+    calls: list[dict[str, Any]] = []
+
+    async def fake_probe(**kwargs: Any) -> BalanceQueryResult:
+        calls.append(kwargs)
+        if kwargs["balance_url"].endswith("/a"):
+            return BalanceQueryResult(ok=True, balance="3.00", numeric=3.0)
+        return BalanceQueryResult(ok=True, balance="10.00", numeric=10.0)
+
+    alerts: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        admin_service, "probe_provider_key_balance", fake_probe
+    )
+    monkeypatch.setattr(
+        admin_service.alert_service,
+        "emit_low_balance",
+        lambda **kwargs: alerts.append(kwargs),
+    )
+
+    result = _run(
+        admin_service.query_provider_balance(
+            gateway_sqlite_db, tenant_id, created.id
+        )
+    )
+
+    assert [call["balance_url"] for call in calls] == [
+        "https://relay.example.com/api/wallet/a",
+        "https://relay.example.com/api/wallet/b",
+    ]
+    assert [call["balance_method"] for call in calls] == ["GET", "POST"]
+    assert calls[0]["request_headers"] == {
+        "New-Api-User": "294",
+        "Authorization": "raw-token-a",
+    }
+    assert calls[1]["request_headers"] == {"New-Api-User": "301"}
+    assert decrypt_secret(calls[0]["balance_token_encrypted"]) == "balance-token-a"
+    assert calls[1]["balance_token_encrypted"] == ""
+    assert calls[0]["balance_path"] == "data.personalBalance"
+    assert calls[1]["balance_path"] == "data.balance"
+    assert len(alerts) == 1
+    assert alerts[0]["key_label"] == "Key A"
+    assert alerts[0]["threshold"] == 5.0
+
+    keys_out = {key["label"]: key for key in result["provider"]["keys"]}
+    assert keys_out["Key A"]["is_low_balance"] is True
+    assert keys_out["Key B"]["is_low_balance"] is False
+    assert keys_out["Key A"]["balance_url"].endswith("/a")
+    assert keys_out["Key B"]["balance_url"].endswith("/b")
+    assert keys_out["Key A"]["balance_method"] == "GET"
+    assert keys_out["Key B"]["balance_method"] == "POST"
+    assert keys_out["Key A"]["low_balance_threshold"] == 5.0
+    assert keys_out["Key B"]["low_balance_threshold"] == 2.0
+    assert keys_out["Key A"]["id"] == str(key_a.id)
+    assert keys_out["Key B"]["id"] == str(key_b.id)
+
+
+def test_discovery_and_provider_test_use_selected_keys_request_headers(
+    gateway_sqlite_db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        admin_service,
+        "commit_and_rebind",
+        lambda db, _tenant_id: db.commit(),
+    )
+    tenant_id = uuid.uuid4()
+    created = admin_service.create_provider(
+        gateway_sqlite_db,
+        tenant_id,
+        ProviderCreate(
+            name="Discovery Relay",
+            slug="discovery-relay",
+            vendor="openai",
+            protocol="openai_compatible",
+            base_url="https://relay.example.com/v1",
+            keys=[
+                ProviderKeyIn(
+                    label="First Key",
+                    api_key="sk-discovery-first",
+                    request_headers=[
+                        ProviderRequestHeader(name="X-Key-Slot", value="first"),
+                    ],
+                ),
+                ProviderKeyIn(
+                    label="Second Key",
+                    api_key="sk-discovery-second",
+                    request_headers=[
+                        ProviderRequestHeader(name="X-Key-Slot", value="second"),
+                    ],
+                ),
+            ],
+            models=["gpt-6-luna"],
+        ),
+    )
+
+    discovered_calls: list[dict[str, Any]] = []
+
+    async def fake_discover(**kwargs: Any) -> dict[str, Any]:
+        discovered_calls.append(kwargs)
+        return {
+            "source": "upstream",
+            "discovery_protocol": "openai_models",
+            "endpoint_url": "https://relay.example.com/v1/models",
+            "credential_source": kwargs["credential_source"],
+            "credential_masked": kwargs["credential_masked"],
+            "models": [],
+            "total": 0,
+            "latency_ms": 1,
+            "warning": None,
+            "warning_code": None,
+            "upstream_error": None,
+        }
+
+    monkeypatch.setattr(admin_service, "discover_upstream_models", fake_discover)
+
+    _run(admin_service.discover_models_for_provider(gateway_sqlite_db, tenant_id, created.id))
+    assert discovered_calls[-1]["api_key"] == "sk-discovery-first"
+    assert discovered_calls[-1]["request_headers"] == {"X-Key-Slot": "first"}
+
+    _run(
+        admin_service.discover_models_for_draft(
+            gateway_sqlite_db,
+            tenant_id,
+            ProviderModelDiscoverRequest(
+                protocol="openai_compatible",
+                vendor="openai",
+                base_url="https://relay.example.com/v1",
+                provider_id=created.id,
+            ),
+        )
+    )
+    assert discovered_calls[-1]["api_key"] == "sk-discovery-first"
+    assert discovered_calls[-1]["request_headers"] == {"X-Key-Slot": "first"}
+
+    test_candidates: list[Any] = []
+
+    async def fake_call(candidate: Any, _payload: Any) -> dict[str, Any]:
+        test_candidates.append(candidate)
+        return {"choices": [{"message": {"content": "OK"}}]}
+
+    monkeypatch.setattr(admin_service, "call_upstream_non_stream", fake_call)
+    _run(admin_service.test_provider(gateway_sqlite_db, tenant_id, created.id))
+    assert test_candidates[-1].request_headers == {"X-Key-Slot": "first"}
+
+
+def test_create_key_supports_its_own_balance_config(
+    gateway_sqlite_db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        admin_service,
+        "commit_and_rebind",
+        lambda db, _tenant_id: db.commit(),
+    )
+    tenant_id = uuid.uuid4()
+    created = admin_service.create_provider(
+        gateway_sqlite_db,
+        tenant_id,
+        ProviderCreate(
+            name="Add Key Relay",
+            slug="add-key-relay",
+            vendor="custom",
+            protocol="openai_compatible",
+            base_url="https://relay.example.com/v1",
+            keys=[ProviderKeyIn(label="Primary", api_key="sk-primary")],
+        ),
+    )
+    key = admin_service.add_provider_key(
+        gateway_sqlite_db,
+        tenant_id,
+        created.id,
+        ProviderKeyCreate(
+            label="Wallet Key",
+            api_key="sk-wallet",
+            request_headers=[
+                ProviderRequestHeader(name="New-Api-User", value="294"),
+            ],
+            balance_url="https://tokens.store/api/wallet/my",
+            balance_path="data.personalBalance",
+            balance_method="GET",
+            balance_token="wallet-token",
+            low_balance_threshold=10.0,
+        ),
+    )
+    assert key.request_headers == [
+        ProviderRequestHeader(name="New-Api-User", value="294")
+    ]
+    assert key.balance_url == "https://tokens.store/api/wallet/my"
+    assert key.balance_path == "data.personalBalance"
+    assert key.balance_method == "GET"
+    assert key.has_balance_token is True
+    assert key.low_balance_threshold == 10.0
