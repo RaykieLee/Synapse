@@ -7,6 +7,7 @@
 - **后端**：新增 `gateway.providers.request_headers_encrypted`（Fernet 加密、敏感值掩码回显、更新时按掩码保留原值）与 `balance_method`（`GET`/`POST`，默认 `GET`），迁移 `gateway_headers_balance_method` 接在 `gateway_api_key_resolver_rls` 之后；`/v1/chat/completions`、流式调用、`/v1/embeddings`、模型发现、Provider 测试与余额查询均携带自定义请求头，余额查询 `POST` 发送空 JSON 体。
 - **前端**：供应商表单增加请求头键值编辑器与余额查询 `GET`/`POST` 分段选择，保存与模型发现同步携带新字段；OpenAPI 生成类型与版型清单同步更新。
 - **验证**：Ruff 通过；定向 Pytest **`44 passed`**（请求头、模型发现、模块边界）；`build-edition.mjs --edition items` 通过；`apps/web` build（2607 模块）、lint（0 errors / 97 warnings）、Vitest（26 文件 / 133 passed / 6 skipped）与 `git diff --check` 均通过。详见 [验证报告](verification/gateway-provider-request-headers-and-balance-method.md)。
+- **提交与部署**：代码提交 `a428916`、迁移修正 `0eec325`、清单同步 `49814a4`，已推送 GitHub 与内网 Gitea；`langfuse-2` 已替换为 `synapse/api|web|agent-service:49814a4`，`prestart`/`agent-migrate` 退出码 `0`，真实迁移 head 为 `gateway_headers_balance_method`，API/Web/Gateway/AgentService 健康，真实登录后的 Provider 创建/更新/删除冒烟输出 `GATEWAY_HEADER_BALANCE_SMOKE_OK`。首次部署发现 39 字符 revision 超出 Alembic `VARCHAR(32)`，缩短为 30 字符并补充回归测试后重新部署通过。详见 [部署记录](verification/deployment-2026-12-16-49814a4.md)。
 
 ## 2026-12-16 M2.5 真实环境补测与 `langfuse-2` 替换部署（`03361af`，主线程）
 

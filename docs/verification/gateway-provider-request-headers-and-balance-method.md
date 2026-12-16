@@ -25,6 +25,7 @@
 | 后端运行时 | `apps/api/app/modules/gateway/application/routing_service.py`、`apps/api/app/modules/gateway/domain/balance.py`、`apps/api/app/modules/gateway/domain/model_catalog.py` | `/v1/chat/completions`、流式调用与 `/v1/embeddings` 通过 `extra_headers` 发送自定义请求头；余额查询按 `GET`/`POST` 发送；模型发现合并默认头与自定义头，自定义头优先，敏感值在错误文本中脱敏 |
 | 前端 | `apps/web/src/modules/gateway/pages/ProvidersPage.tsx`、`apps/web/src/modules/gateway/api/gateway.ts`、`apps/web/src/modules/gateway/lib/request-headers.ts`、`apps/web/src/modules/gateway/api/generated/openapi.ts` | 供应商表单新增请求头键值编辑器（添加/删除、390px 响应式布局、可访问性标签）；余额查询地址前增加 `GET`/`POST` 分段选择；保存与模型发现请求携带对应字段 |
 | 测试 | `apps/api/tests/modules/test_gateway_request_headers.py`、`apps/web/src/modules/gateway/pages/ProvidersPage.test.tsx` | 覆盖加密/掩码/保留/删除、校验与注入拒绝、余额 `GET`/`POST`、Chat/流式/Embeddings 请求头透传、模型发现请求头与错误脱敏、前端请求头规范化与保存交互 |
+| 回归防护 | `apps/api/tests/modules/test_gateway_request_headers.py` | 增加 Gateway 迁移 revision 长度不超过 Alembic `version_num VARCHAR(32)` 的守卫测试（真实部署暴露问题） |
 
 ---
 
@@ -60,3 +61,8 @@
 
 - 本轮前端交互验证以 Vitest / jsdom 与组件测试为主，部署后需在真实站点补做一次浏览器冒烟。
 - 真实上游供应商（如带 `New-Api-User` 头的中转站）联调依赖线上已有 Provider 配置；部署后验证迁移落库与 `/health`、`/api/v1/utils/health-check`，真实上游请求如无可用凭据则仍保留为环境待测项。
+
+## 6. 真实部署补充（2026-12-16 `langfuse-2`，`49814a4`）
+
+- 首次部署发现 revision 名 39 字符超出 Gateway Alembic 版本表 `VARCHAR(32)`，导致 `prestart` 回滚；已缩短为 `gateway_headers_balance_method`（30 字符）并加入回归测试，重新构建部署后 `prestart` 退出码 `0`。
+- 线上真实 API 冒烟覆盖登录、Provider 创建（请求头 + `POST` 余额）、掩码回显、更新（掩码保留 + 切回 `GET`）、列表与删除，输出 `GATEWAY_HEADER_BALANCE_SMOKE_OK`，验证数据已清理。详见 [部署记录](deployment-2026-12-16-49814a4.md)。
