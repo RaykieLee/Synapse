@@ -25,6 +25,9 @@ import {
   normalizeVendorCatalogItem,
   resolveChibiAvatar,
 } from '@/modules/gateway/lib/vendors'
+import {
+  normalizeProviderRequestHeaders,
+} from '@/modules/gateway/lib/request-headers'
 import { ProvidersPage } from '@/modules/gateway/pages/ProvidersPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
@@ -86,10 +89,12 @@ function makeProvider(overrides: Partial<Provider> = {}): Provider {
     base_url: 'https://api.openai.com/v1',
     api_key_masked: 'sk-pr...9999',
     has_api_key: true,
+    request_headers: [],
     key_routing: 'order',
     sink_on_429: false,
     balance_url: '',
     balance_path: '',
+    balance_method: 'GET',
     balance_token_masked: '',
     has_balance_token: false,
     low_balance_threshold: null,
@@ -123,6 +128,21 @@ function makeProvider(overrides: Partial<Provider> = {}): Provider {
     ...overrides,
   }
 }
+
+describe('Provider request header helpers', () => {
+  it('trims populated request headers and drops blank rows', () => {
+    expect(
+      normalizeProviderRequestHeaders([
+        { name: ' New-Api-User ', value: ' 294 ' },
+        { name: '   ', value: 'ignored' },
+        { name: 'X-Trace-Id', value: '' },
+      ]),
+    ).toEqual([
+      { name: 'New-Api-User', value: '294' },
+      { name: 'X-Trace-Id', value: '' },
+    ])
+  })
+})
 
 function setManagePermissions(canManage: boolean) {
   useAuthStore.setState({
@@ -548,6 +568,43 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
     await expect
       .element(page.getByText('You do not have permission to discover models for providers.'))
       .toBeVisible()
+
+    await screen.unmount()
+  })
+
+  it('saves configured request headers and balance query method', async () => {
+    const { render } = await import('vitest-browser-react')
+    const { page } = await import('vitest/browser')
+
+    const createSpy = vi.spyOn(api, 'createProvider').mockResolvedValue(
+      makeProvider({
+        request_headers: [{ name: 'New-Api-User', value: '294' }],
+        balance_method: 'POST',
+      }),
+    )
+
+    const screen = await render(
+      <ProvidersPage
+        providers={[]}
+        vendorCatalog={SAMPLE_CATALOG_RESPONSE}
+        onRefresh={async () => {}}
+      />,
+    )
+
+    await screen.getByRole('button', { name: 'Add provider' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Add header' }).click()
+    await dialog.getByLabelText('Header name 1').fill('New-Api-User')
+    await dialog.getByLabelText('Header value 1').fill('294')
+    await dialog.getByRole('button', { name: 'POST' }).click()
+    await dialog.getByRole('button', { name: 'Add provider' }).click()
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request_headers: [{ name: 'New-Api-User', value: '294' }],
+        balance_method: 'POST',
+      }),
+    )
 
     await screen.unmount()
   })

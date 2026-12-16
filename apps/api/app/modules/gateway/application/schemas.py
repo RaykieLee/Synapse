@@ -4,9 +4,32 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.modules.gateway.domain.request_headers import (
+    MAX_HEADER_NAME_LENGTH,
+    MAX_HEADER_VALUE_LENGTH,
+    MAX_REQUEST_HEADERS,
+    validate_header_name,
+    validate_header_value,
+)
 
 # --- Providers ---
+
+
+class ProviderRequestHeader(BaseModel):
+    name: str = Field(..., min_length=1, max_length=MAX_HEADER_NAME_LENGTH)
+    value: str = Field(default="", max_length=MAX_HEADER_VALUE_LENGTH)
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        return validate_header_name(value)
+
+    @field_validator("value")
+    @classmethod
+    def _validate_value(cls, value: str) -> str:
+        return validate_header_value(value)
 
 
 class ProviderKeyIn(BaseModel):
@@ -63,11 +86,15 @@ class ProviderCreate(BaseModel):
     ] = "openai_compatible"
     base_url: str = ""
     api_key: str = ""
+    request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list, max_length=MAX_REQUEST_HEADERS
+    )
     keys: list[ProviderKeyIn] = Field(default_factory=list)
     key_routing: Literal["order", "rotate", "weighted", "least_used"] = "order"
     sink_on_429: bool = False
     balance_url: str = ""
     balance_path: str = ""
+    balance_method: Literal["GET", "POST"] = "GET"
     balance_token: str = ""
     low_balance_threshold: float | None = Field(default=None, ge=0)
     models: list[str] = Field(default_factory=list)
@@ -85,10 +112,12 @@ class ProviderUpdate(BaseModel):
     ) = None
     base_url: str | None = None
     api_key: str | None = None
+    request_headers: list[ProviderRequestHeader] | None = None
     key_routing: Literal["order", "rotate", "weighted", "least_used"] | None = None
     sink_on_429: bool | None = None
     balance_url: str | None = None
     balance_path: str | None = None
+    balance_method: Literal["GET", "POST"] | None = None
     balance_token: str | None = None
     low_balance_threshold: float | None = None
     models: list[str] | None = None
@@ -106,10 +135,12 @@ class ProviderOut(BaseModel):
     base_url: str
     api_key_masked: str
     has_api_key: bool
+    request_headers: list[ProviderRequestHeader] = Field(default_factory=list)
     key_routing: str = "order"
     sink_on_429: bool = False
     balance_url: str = ""
     balance_path: str = ""
+    balance_method: Literal["GET", "POST"] = "GET"
     balance_token_masked: str = ""
     has_balance_token: bool = False
     low_balance_threshold: float | None = None
@@ -167,6 +198,7 @@ class ProviderModelDiscoverRequest(BaseModel):
     vendor: str = ""
     base_url: str = ""
     api_key: str | None = None
+    request_headers: list[ProviderRequestHeader] | None = None
     provider_id: uuid.UUID | None = None
     timeout_seconds: float = Field(default=10.0, ge=2.0, le=30.0)
 

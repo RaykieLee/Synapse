@@ -13,6 +13,10 @@ from urllib.parse import quote, urlparse
 import httpx
 
 from app.modules.gateway.domain.errors import GatewayHttpError
+from app.modules.gateway.domain.request_headers import (
+    merge_header_dicts,
+    sensitive_header_values,
+)
 
 CATALOG_VERSION = "2026.12"
 MAX_DISCOVERY_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MiB
@@ -1024,20 +1028,29 @@ def validate_upstream_base_url(
     return cleaned
 
 
-def _scrub_secret(text: str, secret: str) -> str:
+def _scrub_secret(
+    text: str, secret: str, extra_secrets: list[str] | None = None
+) -> str:
     if not text:
         return ""
     scrubbed = _KEY_QUERY_RE.sub(r"\1***", text)
-    if secret:
-        scrubbed = scrubbed.replace(secret, "***")
-        encoded = quote(secret, safe="")
-        if encoded and encoded != secret:
+    for item in [secret, *(extra_secrets or [])]:
+        if not item:
+            continue
+        scrubbed = scrubbed.replace(item, "***")
+        encoded = quote(item, safe="")
+        if encoded and encoded != item:
             scrubbed = scrubbed.replace(encoded, "***")
     return scrubbed
 
 
-def _truncate_error(text: str, secret: str, max_len: int = 300) -> str:
-    cleaned = " ".join(_scrub_secret(text, secret).split())
+def _truncate_error(
+    text: str,
+    secret: str,
+    max_len: int = 300,
+    extra_secrets: list[str] | None = None,
+) -> str:
+    cleaned = " ".join(_scrub_secret(text, secret, extra_secrets).split())
     if len(cleaned) <= max_len:
         return cleaned
     return cleaned[: max_len - 1] + "…"
@@ -1349,12 +1362,13 @@ def _fallback_result(
     warning: str,
     upstream_error: str | None = None,
     secret: str = "",
+    extra_secrets: list[str] | None = None,
 ) -> dict[str, Any]:
     models = _build_catalog_fallback_models(vendor_key)
     return {
         "source": "catalog_fallback",
         "discovery_protocol": discovery_protocol,
-        "endpoint_url": _scrub_secret(endpoint_url, secret),
+        "endpoint_url": _scrub_secret(endpoint_url, secret, extra_secrets),
         "credential_source": credential_source,
         "credential_masked": credential_masked,
         "models": models,
@@ -1363,7 +1377,9 @@ def _fallback_result(
         "warning": warning,
         "warning_code": warning_code,
         "upstream_error": (
-            _truncate_error(upstream_error, secret) if upstream_error else None
+            _truncate_error(upstream_error, secret, extra_secrets=extra_secrets)
+            if upstream_error
+            else None
         ),
     }
 
@@ -1374,6 +1390,7 @@ async def discover_upstream_models(
     vendor: str = "",
     base_url: str = "",
     api_key: str = "",
+    request_headers: dict[str, str] | None = None,
     credential_source: str = "none",
     credential_masked: str = "",
     timeout_seconds: float = 10.0,
@@ -1386,6 +1403,17 @@ async def discover_upstream_models(
     raw_base = (base_url or "").strip()
     clean_key = (api_key or "").strip()
     preset = _VENDOR_BY_ID.get(vendor_key)
+    custom_headers = merge_header_dicts({}, request_headers)
+    header_secrets = sensitive_header_values(custom_headers)
+    custom_auth_headers = {
+        "authorization",
+        "x-api-key",
+        "api-key",
+        "x-goog-api-key",
+    }
+    custom_has_auth = any(
+        name.strip().lower() in custom_auth_headers for name in custom_headers
+    )
 
     # 1. Mock protocol
     if proto == "mock" or raw_base.startswith("mock://"):
@@ -1452,6 +1480,7 @@ async def discover_upstream_models(
             warning_code="UPSTREAM_UNSUPPORTED",
             warning="This vendor does not expose a standard model listing endpoint; showing curated catalog models.",
             secret=clean_key,
+            extra_secrets=header_secrets,
         )
 
     # 4. Strict SSRF & URL validation BEFORE any outbound HTTP request
@@ -1471,7 +1500,7 @@ async def discover_upstream_models(
             or host_low in ("127.0.0.1", "localhost", "::1", "openrouter.ai")
         )
 
-    if requires_key and not clean_key:
+    if requires_key and not clean_key and not custom_has_auth:
         if proto == "anthropic":
             intended_url = _build_anthropic_models_url(validated_base)
         elif proto == "gemini":
@@ -1488,6 +1517,7 @@ async def discover_upstream_models(
             warning_code="NO_API_KEY",
             warning="Provide an API key to query live models from this provider; showing curated catalog models.",
             secret=clean_key,
+            extra_secrets=header_secrets,
         )
 
     # 6-9. Outbound HTTP discovery
@@ -1505,10 +1535,10 @@ async def discover_upstream_models(
         if proto == "anthropic":
             discovery_protocol = "anthropic_models"
             endpoint_url = _build_anthropic_models_url(validated_base)
-            headers = {
-                "x-api-key": clean_key,
-                "anthropic-version": ANTHROPIC_VERSION,
-            }
+            default_headers = {"anthropic-version": ANTHROPIC_VERSION}
+            if clean_key:
+                default_headers["x-api-key"] = clean_key
+            headers = merge_header_dicts(default_headers, custom_headers)
             status, payload, raw_text = await _fetch_json_limited(
                 client,
                 endpoint_url,
@@ -1520,7 +1550,8 @@ async def discover_upstream_models(
         elif proto == "gemini":
             discovery_protocol = "gemini_models"
             endpoint_url = _build_gemini_models_url(validated_base)
-            headers = {"x-goog-api-key": clean_key}
+            default_headers = {"x-goog-api-key": clean_key} if clean_key else {}
+            headers = merge_header_dicts(default_headers, custom_headers)
             status, payload, raw_text = await _fetch_json_limited(
                 client,
                 endpoint_url,
@@ -1530,9 +1561,10 @@ async def discover_upstream_models(
             parsed_models = _parse_gemini_models(payload) if status == 200 else []
         elif is_ollama:
             tags_url = _build_ollama_tags_url(validated_base)
-            auth_headers = (
+            default_headers = (
                 {"Authorization": f"Bearer {clean_key}"} if clean_key else {}
             )
+            auth_headers = merge_header_dicts(default_headers, custom_headers)
             discovery_protocol = "ollama_tags"
             endpoint_url = tags_url
             parsed_models = []
@@ -1572,7 +1604,10 @@ async def discover_upstream_models(
         else:
             discovery_protocol = "openai_models"
             endpoint_url = _build_openai_models_url(validated_base)
-            headers = {"Authorization": f"Bearer {clean_key}"} if clean_key else {}
+            default_headers = (
+                {"Authorization": f"Bearer {clean_key}"} if clean_key else {}
+            )
+            headers = merge_header_dicts(default_headers, custom_headers)
             status, payload, raw_text = await _fetch_json_limited(
                 client,
                 endpoint_url,
@@ -1595,6 +1630,7 @@ async def discover_upstream_models(
                 warning="Upstream authentication failed (HTTP 401/403); showing catalog fallback models.",
                 upstream_error=f"HTTP {status}: {raw_text[:260]}",
                 secret=clean_key,
+                extra_secrets=header_secrets,
             )
 
         if 300 <= status < 400:
@@ -1609,6 +1645,7 @@ async def discover_upstream_models(
                 warning="Upstream returned an HTTP redirect which is blocked for security; showing catalog fallback models.",
                 upstream_error=f"HTTP {status} redirect blocked",
                 secret=clean_key,
+                extra_secrets=header_secrets,
             )
 
         if status != 200:
@@ -1623,6 +1660,7 @@ async def discover_upstream_models(
                 warning=f"Upstream returned HTTP {status}; showing catalog fallback models.",
                 upstream_error=f"HTTP {status}: {raw_text[:260]}",
                 secret=clean_key,
+                extra_secrets=header_secrets,
             )
 
         if not parsed_models:
@@ -1636,13 +1674,14 @@ async def discover_upstream_models(
                 warning_code="EMPTY_UPSTREAM_LIST",
                 warning="Upstream returned an empty model list; showing catalog fallback models.",
                 secret=clean_key,
+                extra_secrets=header_secrets,
             )
 
         finalized = _finalize_models(parsed_models, vendor_key=vendor_key)
         return {
             "source": "upstream",
             "discovery_protocol": discovery_protocol,
-            "endpoint_url": _scrub_secret(endpoint_url, clean_key),
+            "endpoint_url": _scrub_secret(endpoint_url, clean_key, header_secrets),
             "credential_source": credential_source,
             "credential_masked": credential_masked,
             "models": finalized,
@@ -1665,6 +1704,7 @@ async def discover_upstream_models(
             warning="Upstream model discovery timed out; showing catalog fallback models.",
             upstream_error=str(exc) or "Request timed out",
             secret=clean_key,
+            extra_secrets=header_secrets,
         )
     except (_ResponseTooLargeError, httpx.HTTPError, ValueError, OSError) as exc:
         latency_ms = int((time.perf_counter() - started) * 1000)
@@ -1679,6 +1719,7 @@ async def discover_upstream_models(
             warning="Failed to fetch models from upstream; showing catalog fallback models.",
             upstream_error=str(exc) or exc.__class__.__name__,
             secret=clean_key,
+            extra_secrets=header_secrets,
         )
     finally:
         if owns_client:

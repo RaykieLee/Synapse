@@ -1,5 +1,13 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 网关 Provider 请求头与余额查询 GET/POST（主线程）
+
+按用户要求完成网关 Provider 自定义请求头与余额查询 HTTP 方法配置：
+
+- **后端**：新增 `gateway.providers.request_headers_encrypted`（Fernet 加密、敏感值掩码回显、更新时按掩码保留原值）与 `balance_method`（`GET`/`POST`，默认 `GET`），迁移 `gateway_request_headers_balance_method` 接在 `gateway_api_key_resolver_rls` 之后；`/v1/chat/completions`、流式调用、`/v1/embeddings`、模型发现、Provider 测试与余额查询均携带自定义请求头，余额查询 `POST` 发送空 JSON 体。
+- **前端**：供应商表单增加请求头键值编辑器与余额查询 `GET`/`POST` 分段选择，保存与模型发现同步携带新字段；OpenAPI 生成类型与版型清单同步更新。
+- **验证**：Ruff 通过；定向 Pytest **`44 passed`**（请求头、模型发现、模块边界）；`build-edition.mjs --edition items` 通过；`apps/web` build（2607 模块）、lint（0 errors / 97 warnings）、Vitest（26 文件 / 133 passed / 6 skipped）与 `git diff --check` 均通过。详见 [验证报告](verification/gateway-provider-request-headers-and-balance-method.md)。
+
 ## 2026-12-16 M2.5 真实环境补测与 `langfuse-2` 替换部署（`03361af`，主线程）
 
 按用户要求先将当前分支推送到内网 Gitea（`refs/heads/feat/fast-vben-on-synapse-ui`），再以提交 `03361af` 构建 `synapse/api`、`synapse/web`、`synapse/agent-service` 镜像并部署到 `aegixwork-langfuse-2`（`http://172.16.28.5:5173`），替换原 Compose `synapse-*` 服务。原配置备份到 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷和同机独立 `supervision` 容器；未执行 `docker compose down -v` 或删除旧库/卷。详见 [部署记录](verification/deployment-2026-12-16-03361af.md) 与 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5.8、6 节。

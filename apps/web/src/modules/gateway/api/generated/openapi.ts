@@ -215,11 +215,13 @@ export type ProviderCreate = {
   protocol?: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock"
   base_url?: string
   api_key?: string
+  request_headers?: ProviderRequestHeader[]
   keys?: ProviderKeyIn[]
   key_routing?: "order" | "rotate" | "weighted" | "least_used"
   sink_on_429?: boolean
   balance_url?: string
   balance_path?: string
+  balance_method?: "GET" | "POST"
   balance_token?: string
   low_balance_threshold?: number | null
   models?: string[]
@@ -288,6 +290,7 @@ export type ProviderModelDiscoverRequest = {
   vendor?: string
   base_url?: string
   api_key?: string | null
+  request_headers?: ProviderRequestHeader[] | null
   provider_id?: string | null
   timeout_seconds?: number
 }
@@ -301,10 +304,12 @@ export type ProviderOut = {
   base_url: string
   api_key_masked: string
   has_api_key: boolean
+  request_headers?: ProviderRequestHeader[]
   key_routing?: string
   sink_on_429?: boolean
   balance_url?: string
   balance_path?: string
+  balance_method?: "GET" | "POST"
   balance_token_masked?: string
   has_balance_token?: boolean
   low_balance_threshold?: number | null
@@ -318,16 +323,23 @@ export type ProviderOut = {
   updated_at: string
 }
 
+export type ProviderRequestHeader = {
+  name: string
+  value?: string
+}
+
 export type ProviderUpdate = {
   name?: string | null
   vendor?: string | null
   protocol?: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock" | null
   base_url?: string | null
   api_key?: string | null
+  request_headers?: ProviderRequestHeader[] | null
   key_routing?: "order" | "rotate" | "weighted" | "least_used" | null
   sink_on_429?: boolean | null
   balance_url?: string | null
   balance_path?: string | null
+  balance_method?: "GET" | "POST" | null
   balance_token?: string | null
   low_balance_threshold?: number | null
   models?: string[] | null

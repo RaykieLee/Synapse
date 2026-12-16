@@ -22,7 +22,7 @@ export interface BuildManifest {
 export const buildManifest: BuildManifest = {
   "schema_version": 2,
   "edition": "items",
-  "source_revision": "90a26c171f361efbbebfa0b92764ec6b299807cf",
+  "source_revision": "5e097647e7e99de7e2dc742b4bd3111ee28b0f36",
   "platform_contract_version": 1,
   "platform_version": "1.0.0",
   "modules": [
@@ -49,9 +49,9 @@ export const buildManifest: BuildManifest = {
       "version": "1.0.0",
       "migration_namespace": "gateway",
       "migration_heads": [
-        "gateway_api_key_resolver_rls"
+        "gateway_request_headers_balance_method"
       ],
-      "openapi_sha256": "sha256:c1f8e9f96165f72995202dc721a1c59bc60c8abf89d76f24d7b53c53e181352d"
+      "openapi_sha256": "sha256:d34f950dfd0084dfdafed4d91ed22c73fa2ee97e4bf1cd62eb7e0e61c84436b9"
     },
     {
       "code": "agentscope",
@@ -63,5 +63,5 @@ export const buildManifest: BuildManifest = {
       "openapi_sha256": "sha256:799b8feeafe2820188c97950966d67843e81504b99418c6ed7a2ed28ca85012f"
     }
   ],
-  "manifest_digest": "sha256:b7b2572bbb6359625a0c50f9d578c13ae04c40dccbb79c19a77db59942c67ae1"
+  "manifest_digest": "sha256:8132b69eb63f85be480f77a3d8b8e49736b7f4eee4ae39e6adbde01803d88d37"
 } as const

@@ -8,7 +8,7 @@ import random
 import time
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,6 +33,7 @@ from app.modules.gateway.domain.redaction import (
     RedactionEngine,
     StreamUnredactor,
 )
+from app.modules.gateway.domain.request_headers import request_headers_dict
 from app.modules.gateway.infrastructure.database import (
     commit_and_rebind,
     gateway_tenant_session,
@@ -69,11 +70,13 @@ class RouteCandidate:
     vendor: str = ""
     key_id: uuid.UUID | None = None
     key_label: str = ""
+    request_headers: dict[str, str] = field(default_factory=dict)
 
 
 def _expand_provider_keys(
     p: Provider, model_id: str, member_weight: int = 100
 ) -> list[RouteCandidate]:
+    headers = request_headers_dict(p.request_headers_encrypted)
     enabled_keys = [
         k
         for k in sorted(p.keys or [], key=lambda x: (x.position, str(x.id)))
@@ -93,6 +96,7 @@ def _expand_provider_keys(
                 model_id=model_id,
                 weight=member_weight,
                 vendor=p.vendor or "",
+                request_headers=dict(headers),
             )
         ]
 
@@ -138,6 +142,7 @@ def _expand_provider_keys(
             vendor=p.vendor or "",
             key_id=k.id,
             key_label=k.label,
+            request_headers=dict(headers),
         )
         for k in ordered_keys
     ]
@@ -591,6 +596,8 @@ async def call_upstream_non_stream(
     }
     if candidate.base_url:
         kwargs["api_base"] = candidate.base_url
+    if candidate.request_headers:
+        kwargs["extra_headers"] = dict(candidate.request_headers)
     for opt in (
         "temperature",
         "max_tokens",
@@ -679,6 +686,8 @@ async def execute_embeddings(
         }
         if cand.base_url:
             kwargs["api_base"] = cand.base_url
+        if cand.request_headers:
+            kwargs["extra_headers"] = dict(cand.request_headers)
         try:
             resp = await litellm.aembedding(**kwargs)
             dumped = resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
@@ -717,6 +726,8 @@ async def call_upstream_stream(
     }
     if candidate.base_url:
         kwargs["api_base"] = candidate.base_url
+    if candidate.request_headers:
+        kwargs["extra_headers"] = dict(candidate.request_headers)
     for opt in ("temperature", "max_tokens", "top_p", "tools", "tool_choice", "stop"):
         if opt in payload and payload[opt] is not None:
             kwargs[opt] = payload[opt]

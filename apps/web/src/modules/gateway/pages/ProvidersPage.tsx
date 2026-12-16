@@ -22,9 +22,11 @@ import {
   type DiscoverModelsWarningCode,
   type Provider,
   type ProviderKeyItem,
+  type ProviderRequestHeader,
   type VendorCatalogResponse,
 } from "@/modules/gateway/api/gateway";
 import { useI18n, type TranslationKey } from "@/modules/gateway/lib/i18n";
+import { normalizeProviderRequestHeaders } from "@/modules/gateway/lib/request-headers";
 import {
   normalizeVendorCatalogItem,
   VENDOR_CATALOG,
@@ -151,8 +153,10 @@ export function ProvidersPage({
   // Magpie-style Balance Query & Low-Balance Alert config
   const [balanceUrl, setBalanceUrl] = useState("");
   const [balancePath, setBalancePath] = useState("");
+  const [balanceMethod, setBalanceMethod] = useState<Provider["balance_method"]>("GET");
   const [balanceToken, setBalanceToken] = useState("");
   const [lowBalanceThreshold, setLowBalanceThreshold] = useState("");
+  const [requestHeaders, setRequestHeaders] = useState<ProviderRequestHeader[]>([]);
 
   // Dynamic model discovery state
   const [discoverOpen, setDiscoverOpen] = useState(false);
@@ -270,8 +274,10 @@ export function ProvidersPage({
     setDraftKeys([{ label: zh ? "主力 Key" : "Primary", api_key: "", weight: 1 }]);
     setBalanceUrl("");
     setBalancePath("");
+    setBalanceMethod("GET");
     setBalanceToken("");
     setLowBalanceThreshold("");
+    setRequestHeaders([]);
     setSimulateError("none");
     setFormError(null);
     setDialogOpen(true);
@@ -290,8 +296,15 @@ export function ProvidersPage({
     setSinkOn429(Boolean(p.sink_on_429));
     setBalanceUrl(p.balance_url || "");
     setBalancePath(p.balance_path || "");
+    setBalanceMethod(p.balance_method === "POST" ? "POST" : "GET");
     setBalanceToken(""); // Never prefill secret token — replace-only!
     setLowBalanceThreshold(p.low_balance_threshold != null ? String(p.low_balance_threshold) : "");
+    setRequestHeaders(
+      (p.request_headers || []).map((header) => ({
+        name: header.name,
+        value: header.value,
+      }))
+    );
     setSimulateError(p.extra_config?.simulate_error ? String(p.extra_config.simulate_error) : "none");
     setReplacingKeyId(null);
     setReplaceKeyValue("");
@@ -314,6 +327,20 @@ export function ProvidersPage({
     setModelsText(preset.models.join(", "));
   }
 
+  function updateRequestHeader(index: number, field: "name" | "value", value: string) {
+    setRequestHeaders((prev) =>
+      prev.map((header, i) => (i === index ? { ...header, [field]: value } : header))
+    );
+  }
+
+  function addRequestHeader() {
+    setRequestHeaders((prev) => [...prev, { name: "", value: "" }]);
+  }
+
+  function removeRequestHeader(index: number) {
+    setRequestHeaders((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function handleDiscoverModels() {
     abortDiscovery();
     const controller = new AbortController();
@@ -328,6 +355,11 @@ export function ProvidersPage({
     const pendingDraftKey = editing
       ? replaceKeyValue.trim() || newKeySecret.trim()
       : draftKeys.find((k) => k.api_key.trim())?.api_key.trim() || "";
+    const normalizedHeaders = normalizeProviderRequestHeaders(requestHeaders);
+    const storedHeaders = normalizeProviderRequestHeaders(editing?.request_headers || []);
+    const headersChanged = editing
+      ? JSON.stringify(normalizedHeaders) !== JSON.stringify(storedHeaders)
+      : normalizedHeaders.length > 0;
 
     try {
       let res: DiscoverModelsResponse;
@@ -335,7 +367,8 @@ export function ProvidersPage({
         editing &&
         baseUrl === editing.base_url &&
         protocol === editing.protocol &&
-        !pendingDraftKey
+        !pendingDraftKey &&
+        !headersChanged
       ) {
         res = await api.discoverProviderModels(editing.id, controller.signal);
       } else {
@@ -345,6 +378,7 @@ export function ProvidersPage({
             vendor: vendor || undefined,
             base_url: baseUrl || undefined,
             api_key: pendingDraftKey || undefined,
+            request_headers: normalizedHeaders,
             provider_id: editing ? editing.id : undefined,
           },
           controller.signal
@@ -469,6 +503,7 @@ export function ProvidersPage({
         }
       }
       const thresholdVal = lowBalanceThreshold.trim() !== "" ? Number(lowBalanceThreshold) : null;
+      const request_headers = normalizeProviderRequestHeaders(requestHeaders);
 
       if (editing) {
         await api.updateProvider(editing.id, {
@@ -480,7 +515,9 @@ export function ProvidersPage({
           sink_on_429: sinkOn429,
           balance_url: balanceUrl,
           balance_path: balancePath,
+          balance_method: balanceMethod,
           balance_token: balanceToken.trim() ? balanceToken.trim() : undefined,
+          request_headers,
           low_balance_threshold: thresholdVal,
           models,
           extra_config,
@@ -501,7 +538,9 @@ export function ProvidersPage({
           sink_on_429: sinkOn429,
           balance_url: balanceUrl,
           balance_path: balancePath,
+          balance_method: balanceMethod,
           balance_token: balanceToken.trim(),
+          request_headers,
           low_balance_threshold: thresholdVal,
           models,
           enabled: true,
@@ -985,6 +1024,74 @@ export function ProvidersPage({
                 className="font-mono"
               />
             </div>
+          </div>
+
+          {/* Provider request headers */}
+          <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5" />
+                {zh ? "请求头" : "Request Headers"}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-[11.5px]"
+                onClick={addRequestHeader}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {zh ? "添加请求头" : "Add header"}
+              </Button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              {zh
+                ? "自定义请求头会随模型调用、模型发现和余额查询发送。敏感请求头（如 Authorization、API Key）加密保存并仅显示掩码，保留掩码即保持原值。"
+                : "Custom headers are sent with model calls, model discovery, and balance queries. Sensitive headers (such as Authorization and API keys) are encrypted and masked; leaving a mask unchanged keeps the stored value."}
+            </p>
+            {requestHeaders.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+                {zh ? "未配置自定义请求头" : "No custom headers configured"}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {requestHeaders.map((header, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start sm:items-center"
+                  >
+                    <Input
+                      aria-label={zh ? `请求头名称 ${idx + 1}` : `Header name ${idx + 1}`}
+                      value={header.name}
+                      onChange={(e) => updateRequestHeader(idx, "name", e.target.value)}
+                      placeholder="New-Api-User"
+                      className="h-8 font-mono text-[12px]"
+                    />
+                    <Input
+                      aria-label={zh ? `请求头值 ${idx + 1}` : `Header value ${idx + 1}`}
+                      value={header.value}
+                      onChange={(e) => updateRequestHeader(idx, "value", e.target.value)}
+                      placeholder="294"
+                      className="h-8 font-mono text-[12px]"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 justify-self-end sm:justify-self-auto"
+                      aria-label={
+                        zh
+                          ? `删除请求头 ${header.name || idx + 1}`
+                          : `Remove header ${header.name || idx + 1}`
+                      }
+                      onClick={() => removeRequestHeader(idx)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Models Textarea + Inline Model Discovery Panel */}
@@ -1504,14 +1611,38 @@ export function ProvidersPage({
               {zh ? "余额查询与低余额预警（DeepSeek / Kimi / OpenRouter 自动识别）" : "Balance Query & Low-Balance Alert"}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <Label className="text-[11.5px]">{zh ? "自定义余额 URL（可选，支持 {key}）" : "Custom Balance URL (optional, {key})"}</Label>
-                <Input
-                  value={balanceUrl}
-                  onChange={(e) => setBalanceUrl(e.target.value)}
-                  placeholder="https://relay.example.com/api/user/self"
-                  className="h-8 font-mono text-[12px]"
-                />
+              <div className="space-y-1 sm:col-span-2">
+                <Label className="text-[11.5px]">{zh ? "余额查询地址" : "Balance Query URL"}</Label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label={zh ? "余额查询请求方法" : "Balance query HTTP method"}
+                    className="inline-flex self-start rounded-lg bg-muted p-0.5 shrink-0"
+                  >
+                    {(["GET", "POST"] as const).map((method) => (
+                      <button
+                        key={method}
+                        type="button"
+                        aria-pressed={balanceMethod === method}
+                        onClick={() => setBalanceMethod(method)}
+                        className={`min-w-[52px] rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                          balanceMethod === method
+                            ? "bg-card text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {method}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    aria-label={zh ? "余额查询地址" : "Balance Query URL"}
+                    value={balanceUrl}
+                    onChange={(e) => setBalanceUrl(e.target.value)}
+                    placeholder="https://relay.example.com/api/user/self"
+                    className="h-8 min-w-0 flex-1 font-mono text-[12px]"
+                  />
+                </div>
               </div>
               <div className="space-y-1">
                 <Label className="text-[11.5px]">{zh ? "JSON 提取路径（Balance Path）" : "JSON Path (Balance Path)"}</Label>

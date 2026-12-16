@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.modules.gateway.domain.crypto import decrypt_secret
+from app.modules.gateway.domain.request_headers import merge_header_dicts
 
 
 @dataclass
@@ -211,13 +212,16 @@ async def probe_provider_key_balance(
     *,
     balance_url: str,
     balance_path: str,
+    balance_method: str = "GET",
     balance_token_encrypted: str,
+    request_headers: dict[str, str] | None = None,
     protocol: str,
     base_url: str,
     vendor: str,
     extra_config: dict[str, Any],
     api_key_encrypted: str,
     key_position: int,
+    http_client: httpx.AsyncClient | None = None,
 ) -> BalanceQueryResult:
     kind, url_template, custom_path = resolve_balance_endpoint(
         balance_url=balance_url,
@@ -262,15 +266,26 @@ async def probe_provider_key_balance(
             if auth_val.lower().startswith(("bearer ", "basic "))
             else f"Bearer {auth_val}"
         )
+    headers = merge_header_dicts(headers, request_headers)
+    method = (balance_method or "GET").strip().upper()
+    if method not in ("GET", "POST"):
+        method = "GET"
 
+    owns_client = http_client is None
+    client = http_client or httpx.AsyncClient(timeout=12.0)
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        if method == "POST":
+            resp = await client.post(url, headers=headers, json={})
+        else:
             resp = await client.get(url, headers=headers)
-            if resp.status_code >= 400:
-                return BalanceQueryResult(
-                    ok=False,
-                    error=f"HTTP {resp.status_code}: {resp.text[:180]}",
-                )
-            return parse_vendor_balance(kind, resp.json(), custom_path)
+        if resp.status_code >= 400:
+            return BalanceQueryResult(
+                ok=False,
+                error=f"HTTP {resp.status_code}: {resp.text[:180]}",
+            )
+        return parse_vendor_balance(kind, resp.json(), custom_path)
     except Exception as exc:
         return BalanceQueryResult(ok=False, error=str(exc)[:220])
+    finally:
+        if owns_client:
+            await client.aclose()

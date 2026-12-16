@@ -20,6 +20,11 @@ export interface ProviderKeyItem {
   created_at: string
 }
 
+export interface ProviderRequestHeader {
+  name: string
+  value: string
+}
+
 export interface Provider {
   id: string
   name: string
@@ -29,10 +34,12 @@ export interface Provider {
   base_url: string
   api_key_masked: string
   has_api_key: boolean
+  request_headers: ProviderRequestHeader[]
   key_routing: 'order' | 'rotate' | 'weighted' | 'least_used'
   sink_on_429: boolean
   balance_url: string
   balance_path: string
+  balance_method: 'GET' | 'POST'
   balance_token_masked: string
   has_balance_token: boolean
   low_balance_threshold: number | null
@@ -113,6 +120,7 @@ export interface DiscoverModelsDraftPayload {
   vendor?: string
   base_url?: string
   api_key?: string
+  request_headers?: ProviderRequestHeader[]
   provider_id?: string
   timeout_seconds?: number
 }
