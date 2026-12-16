@@ -66,3 +66,7 @@
 
 - 首次部署发现 revision 名 39 字符超出 Gateway Alembic 版本表 `VARCHAR(32)`，导致 `prestart` 回滚；已缩短为 `gateway_headers_balance_method`（30 字符）并加入回归测试，重新构建部署后 `prestart` 退出码 `0`。
 - 线上真实 API 冒烟覆盖登录、Provider 创建（请求头 + `POST` 余额）、掩码回显、更新（掩码保留 + 切回 `GET`）、列表与删除，输出 `GATEWAY_HEADER_BALANCE_SMOKE_OK`，验证数据已清理。详见 [部署记录](deployment-2026-12-16-49814a4.md)。
+
+## 7. 后续变更（2026-12-16，`43bedfe`）
+
+根据用户进一步要求，本报告中的请求头、余额查询地址/Path/方法/Token 与低余额阈值已全部从 Provider 级下沉到每个 ProviderKey，Provider 顶层不再保留这些字段。最新接口契约、迁移回填规则、双 Key 隔离测试与 `langfuse-2` 真实部署冒烟请以 [网关 Provider Key 级配置验证报告](gateway-provider-key-scoped-config.md) 为准。

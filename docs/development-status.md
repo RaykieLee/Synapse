@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 网关请求头与余额查询配置下沉到 Provider Key（`43bedfe`/`efbd9fc`，主线程）
+
+按用户要求将网关请求头、余额查询地址、JSON Path、余额查询 HTTP 方法、余额 Token 与低余额预警阈值从 Provider 下沉到每个 ProviderKey，按 Key 独立配置、独立更新、独立生效：
+
+- **后端**：`gateway.providers` 移除旧配置字段，`gateway.provider_keys` 新增 7 个字段；新迁移 `gateway_provider_key_config` 从 `gateway_headers_balance_method` 升级，先将原 Provider 配置回填给其下所有 Key，再删除 Provider 级列；Admin Service、路由候选 Key、余额查询与低余额预警全部改为读取目标 Key 自己的配置；输出继续对敏感请求头与余额 Token 掩码。
+- **前端**：供应商页新增按 Key 折叠的配置编辑器（请求头、余额 URL、JSON Path、`GET`/`POST`、Token、低余额阈值），新建 Provider 的每个草稿 Key 独立提交，编辑时逐个更新变更 Key，卡片展示每个 Key 的摘要；更新 OpenAPI 类型与 edition manifest（Gateway head=`gateway_provider_key_config`）。
+- **本地验证**：Ruff 通过；网关定向 Pytest **`47 passed, 2 deselected`**，模块边界 **`25 passed`**，manifest/bootstrap 定向用例全部通过；`apps/web` build（2607 模块）、lint（0 errors / 97 warnings）、Vitest（26 文件 / 133 passed / 7 skipped）与 `git diff --check` 均通过。
+- **提交与部署**：代码提交 `43bedfe`、清单提交 `efbd9fc` 已推送 GitHub `origin` 与内网 Gitea；`langfuse-2` 已备份配置至 `/data/app/lgdg/synapse-release/backup-43bedfe-20261216-161140/` 并替换为 `synapse/api|web|agent-service:43bedfe`；`prestart`/`agent-migrate` 退出码 `0`，真实迁移 head 为 `gateway_provider_key_config`，现有 `longshu` Key 已完成回填，全部核心服务健康。
+- **真实 API 冒烟**：通过滑块验证码登录后，验证 Provider 顶层旧字段不存在、同 Provider 双 Key 配置隔离、Key A 单独更新不影响 Key B、敏感值掩码、临时 Provider 清理，并对现有 Key 的真实余额查询接口调用成功（HTTP `200`、`ok=true`）；详见 [Key 级配置验证报告](verification/gateway-provider-key-scoped-config.md) 与 [部署记录](verification/deployment-2026-12-16-43bedfe.md)。
+
 ## 2026-12-16 刷新后版本提示残留修复与 Web 重部署（`2b46b26`，主线程）
 
 修复刷新页面后仍显示“发现新版本部署”横幅（Client `rev=0eec325f`、Server `rev=98788a13`）：
