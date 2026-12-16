@@ -337,7 +337,7 @@ class ToolPolicyService:
             runtime_session_id = record.runtime_resource_id
             policy_header = build_tool_policy_header_in_uow(db_session)
             if gateway is not None and isinstance(record.config_json, dict):
-                raw_cred_id = record.config_json.get("credential_id")
+                raw_cred_id = record.config_json.get("credential_id") or record.config_json.get("managed_credential_id")
                 parsed_cred_id: uuid.UUID | None = None
                 if raw_cred_id:
                     try:

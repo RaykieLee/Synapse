@@ -15,7 +15,10 @@ import sqlalchemy as sa
 from sqlmodel import Session, col, select
 
 from app.modules.agentscope.application.credential_service import (
+    WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME,
     decode_bound_gateway_key,
+    ensure_workspace_route_credential,
+    is_workspace_route_credential,
     push_short_lived_execution_token,
     resolve_visible_credential_in_uow,
 )
@@ -70,7 +73,7 @@ class ScheduleView:
     description: str
     agent_id: uuid.UUID
     agent_name: str | None
-    credential_id: uuid.UUID
+    credential_id: uuid.UUID | None
     credential_name: str | None
     model: str
     prompt: str
@@ -184,6 +187,7 @@ class ScheduleService:
     ) -> ScheduleView:
         agent = agents_map.get(record.agent_id)
         cred = creds_map.get(record.credential_id)
+        is_route_cred = is_workspace_route_credential(cred)
         return ScheduleView(
             id=record.id,
             tenant_id=record.tenant_id,
@@ -194,8 +198,12 @@ class ScheduleService:
             description=record.description,
             agent_id=record.agent_id,
             agent_name=agent.name if agent is not None else None,
-            credential_id=record.credential_id,
-            credential_name=cred.name if cred is not None else None,
+            credential_id=None if is_route_cred else record.credential_id,
+            credential_name=(
+                WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME
+                if is_route_cred
+                else (cred.name if cred is not None else None)
+            ),
             model=record.model,
             prompt=record.prompt,
             interval_minutes=record.interval_minutes,
@@ -277,7 +285,7 @@ class ScheduleService:
                 for row in rows
             ]
 
-    def create_schedule(
+    async def create_schedule(
         self,
         db_session: Session,
         *,
@@ -285,12 +293,14 @@ class ScheduleService:
         name: str,
         description: str,
         agent_id: uuid.UUID,
-        credential_id: uuid.UUID,
+        credential_id: uuid.UUID | None,
         model: str,
         prompt: str,
         interval_minutes: int,
         enabled: bool,
         owner_display_name: str,
+        runtime: AgentRuntimePort | None = None,
+        request_id: str = "",
     ) -> ScheduleView:
         cleaned_name = name.strip()
         cleaned_prompt = prompt.strip()
@@ -307,6 +317,17 @@ class ScheduleService:
                 "执行间隔需在 1 至 43200 分钟之间",
                 code="INVALID_SCHEDULE_INTERVAL",
             )
+        effective_cred_id = credential_id
+        if effective_cred_id is None:
+            rt = runtime or HttpAgentScopeRuntimeClient()
+            managed = await ensure_workspace_route_credential(
+                db_session,
+                runtime=rt,
+                workspace=workspace,
+                request_id=request_id or resolve_request_id(None),
+            )
+            effective_cred_id = managed.id
+
         now = datetime.now(UTC)
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -317,7 +338,7 @@ class ScheduleService:
                 db_session,
                 workspace=workspace,
                 agent_id=agent_id,
-                credential_id=credential_id,
+                credential_id=effective_cred_id,
                 model=model,
             )
             record = RuntimeSchedule(
@@ -347,7 +368,7 @@ class ScheduleService:
                 record, agents_map={agent.id: agent}, creds_map={cred.id: cred}
             )
 
-    def update_schedule(
+    async def update_schedule(
         self,
         db_session: Session,
         *,
@@ -361,7 +382,21 @@ class ScheduleService:
         prompt: str | None = None,
         interval_minutes: int | None = None,
         enabled: bool | None = None,
+        fields_set: set[str] | None = None,
+        runtime: AgentRuntimePort | None = None,
+        request_id: str = "",
     ) -> ScheduleView:
+        managed_cred_id: uuid.UUID | None = None
+        if fields_set is not None and "credential_id" in fields_set and credential_id is None:
+            rt = runtime or HttpAgentScopeRuntimeClient()
+            managed = await ensure_workspace_route_credential(
+                db_session,
+                runtime=rt,
+                workspace=workspace,
+                request_id=request_id or resolve_request_id(None),
+            )
+            managed_cred_id = managed.id
+
         with WorkspaceUnitOfWork(
             session=db_session,
             tenant_id=workspace.tenant_id,
@@ -392,7 +427,10 @@ class ScheduleService:
                 )
 
             next_agent_id = agent_id or record.agent_id
-            next_cred_id = credential_id or record.credential_id
+            if managed_cred_id is not None:
+                next_cred_id = managed_cred_id
+            else:
+                next_cred_id = credential_id or record.credential_id
             next_model = model if model is not None else record.model
             agent, cred, cleaned_model = self._resolve_bindings(
                 db_session,

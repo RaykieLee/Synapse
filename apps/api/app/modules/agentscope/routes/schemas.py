@@ -50,10 +50,16 @@ class CredentialListResponse(BaseModel):
 class GatewayModelPublic(BaseModel):
     id: str
     owned_by: str = ""
+    name: str = ""
+    description: str = ""
+    is_route_group: bool = False
+    strategy: str = ""
+    member_count: int = 0
 
 
 class GatewayModelsResponse(BaseModel):
-    credential_id: uuid.UUID
+    credential_id: uuid.UUID | None = None
+    source: Literal["credential", "route_group"] = "credential"
     models: list[GatewayModelPublic]
 
 
@@ -320,7 +326,7 @@ class ScheduleCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=1000)
     agent_id: uuid.UUID
-    credential_id: uuid.UUID
+    credential_id: uuid.UUID | None = None
     model: str = Field(min_length=1, max_length=160)
     prompt: str = Field(min_length=1, max_length=16000)
     interval_minutes: int = Field(default=60, ge=1, le=43200)
@@ -350,7 +356,7 @@ class SchedulePublic(BaseModel):
     description: str
     agent_id: uuid.UUID
     agent_name: str | None = None
-    credential_id: uuid.UUID
+    credential_id: uuid.UUID | None = None
     credential_name: str | None = None
     model: str
     prompt: str

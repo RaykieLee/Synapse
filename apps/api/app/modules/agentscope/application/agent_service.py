@@ -13,6 +13,7 @@ from app.modules.agentscope.application.credential_service import (
 )
 from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
+    GatewayModelClient,
     RuntimeAgentPayload,
     RuntimeRequestContext,
 )
@@ -70,8 +71,14 @@ def _parse_uuid(value: object) -> uuid.UUID | None:
 class AgentService:
     """Coordinates Agent authorization, dual-scope metadata, and runtime sync."""
 
-    def __init__(self, *, runtime: AgentRuntimePort) -> None:
+    def __init__(
+        self,
+        *,
+        runtime: AgentRuntimePort,
+        gateway: GatewayModelClient | None = None,
+    ) -> None:
         self._runtime = runtime
+        self._gateway = gateway
 
     def _runtime_ctx(
         self,
@@ -300,13 +307,9 @@ class AgentService:
         model: str | None,
     ) -> tuple[RuntimeCredential | None, str | None]:
         cleaned_model = model.strip() if model else None
-        if credential_id is None and cleaned_model is not None:
-            raise AgentScopeValidationError(
-                "绑定默认模型前必须先选择对应的模型凭据",
-                code="DEFAULT_CREDENTIAL_REQUIRED",
-            )
         if credential_id is None:
-            return None, None
+            # Allow direct Gateway route-group binding without a user-configured credential.
+            return None, cleaned_model
         cred = resolve_visible_credential_in_uow(
             db_session, workspace=workspace, credential_id=credential_id
         )
@@ -316,6 +319,27 @@ class AgentService:
                 code="SHARED_AGENT_PERSONAL_CREDENTIAL_FORBIDDEN",
             )
         return cred, cleaned_model
+
+    async def _validate_route_group_if_direct(
+        self,
+        *,
+        workspace: WorkspaceContext,
+        cred: RuntimeCredential | None,
+        model: str | None,
+        request_id: str,
+    ) -> None:
+        if cred is not None or not model or self._gateway is None:
+            return
+        groups = await self._gateway.list_route_groups(
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            request_id=request_id,
+        )
+        if not any(g.slug == model for g in groups):
+            raise AgentScopeValidationError(
+                f"所选模型路由组「{model}」不存在或已停用，请先在模型网关中确认",
+                code="ROUTE_GROUP_NOT_FOUND",
+            )
 
     async def create_agent(
         self,
@@ -357,6 +381,13 @@ class AgentService:
             )
 
         db_session.close()
+
+        await self._validate_route_group_if_direct(
+            workspace=workspace,
+            cred=cred,
+            model=cleaned_model,
+            request_id=request_id,
+        )
 
         runtime_owner = resolve_runtime_owner_id(
             scope,
@@ -500,6 +531,13 @@ class AgentService:
             runtime_agent_id = record.runtime_resource_id
 
         db_session.close()
+
+        await self._validate_route_group_if_direct(
+            workspace=workspace,
+            cred=cred,
+            model=cleaned_model,
+            request_id=request_id,
+        )
 
         ctx = self._runtime_ctx(
             workspace=workspace,

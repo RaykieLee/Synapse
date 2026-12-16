@@ -1135,11 +1135,59 @@ def delete_group(
 # --- API Keys ---
 
 
+WORKSPACE_ROUTE_KEY_PREFIX = "syn-ws-rt"
+
+
+def ensure_workspace_route_api_key(
+    db: Session,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> ApiKey:
+    """Lazily provision a system-managed Gateway API key for workspace route-group calls."""
+    key_hash = hash_api_key(f"synapse-ws-route:{tenant_id}:{workspace_id}")
+    existing = (
+        db.query(ApiKey)
+        .filter(
+            ApiKey.tenant_id == tenant_id,
+            ApiKey.key_hash == key_hash,
+        )
+        .first()
+    )
+    if existing is not None:
+        if not existing.enabled or existing.workspace_id != workspace_id or existing.allowed_groups:
+            existing.enabled = True
+            existing.workspace_id = workspace_id
+            existing.allowed_groups = []
+            commit_and_rebind(db, tenant_id)
+        return existing
+
+    managed = ApiKey(
+        tenant_id=tenant_id,
+        workspace_id=workspace_id,
+        created_by=actor_user_id,
+        name=f"Workspace Route ({str(workspace_id)[:8]})",
+        key_prefix=WORKSPACE_ROUTE_KEY_PREFIX,
+        key_hash=key_hash,
+        enabled=True,
+        allowed_groups=[],
+        rate_limit_rpm=600,
+        semantic_pii_enabled=False,
+    )
+    db.add(managed)
+    commit_and_rebind(db, tenant_id)
+    return managed
+
+
 def list_api_keys(
     db: Session, tenant_id: uuid.UUID, *, workspace_id: uuid.UUID | None = None
 ) -> list[ApiKeyOut]:
     ensure_tenant_gateway_defaults(db, tenant_id, seed_local_demo=True)
-    q = db.query(ApiKey).filter(ApiKey.tenant_id == tenant_id)
+    q = db.query(ApiKey).filter(
+        ApiKey.tenant_id == tenant_id,
+        ApiKey.key_prefix != WORKSPACE_ROUTE_KEY_PREFIX,
+    )
     if workspace_id is not None:
         q = q.filter(ApiKey.workspace_id == workspace_id)
     rows = q.order_by(ApiKey.created_at.desc()).all()

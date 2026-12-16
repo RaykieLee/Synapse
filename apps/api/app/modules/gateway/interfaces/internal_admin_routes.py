@@ -556,26 +556,42 @@ def internal_issue_execution_token(
             status_code=400,
             detail="Missing X-Workspace-ID or X-Actor-User-ID header",
         )
-    cleaned_key = body.api_key.strip()
-    key_hash = hash_api_key(cleaned_key)
-    with gateway_tenant_session(ctx.tenant_id) as db:
-        api_key = (
-            db.query(ApiKey)
-            .filter(
-                ApiKey.tenant_id == ctx.tenant_id,
-                ApiKey.key_hash == key_hash,
-                ApiKey.enabled.is_(True),
+    cleaned_key = (body.api_key or "").strip()
+    if body.use_workspace_route and not cleaned_key:
+        with gateway_tenant_session(ctx.tenant_id) as db:
+            api_key = admin_service.ensure_workspace_route_api_key(
+                db,
+                ctx.tenant_id,
+                ctx.workspace_id,
+                actor_user_id=ctx.actor_user_id,
             )
-            .first()
-        )
-        if api_key is None:
-            raise HTTPException(status_code=401, detail="Invalid or disabled API key")
-        if api_key.workspace_id not in (None, ctx.workspace_id):
+            key_id = api_key.id
+            key_hash = api_key.key_hash
+    else:
+        if not cleaned_key:
             raise HTTPException(
-                status_code=403,
-                detail="API key is not valid for this workspace",
+                status_code=400,
+                detail="Either api_key or use_workspace_route=true is required",
             )
-        key_id = api_key.id
+        key_hash = hash_api_key(cleaned_key)
+        with gateway_tenant_session(ctx.tenant_id) as db:
+            api_key = (
+                db.query(ApiKey)
+                .filter(
+                    ApiKey.tenant_id == ctx.tenant_id,
+                    ApiKey.key_hash == key_hash,
+                    ApiKey.enabled.is_(True),
+                )
+                .first()
+            )
+            if api_key is None:
+                raise HTTPException(status_code=401, detail="Invalid or disabled API key")
+            if api_key.workspace_id not in (None, ctx.workspace_id):
+                raise HTTPException(
+                    status_code=403,
+                    detail="API key is not valid for this workspace",
+                )
+            key_id = api_key.id
 
     try:
         token, expires_at = issue_execution_token(

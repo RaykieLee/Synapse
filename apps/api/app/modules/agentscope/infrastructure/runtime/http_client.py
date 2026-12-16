@@ -14,6 +14,7 @@ from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
     GatewayModelClient,
     GatewayModelItem,
+    GatewayRouteGroupItem,
     RuntimeAgentPayload,
     RuntimeAgentResult,
     RuntimeCredentialPayload,
@@ -807,6 +808,158 @@ class HttpGatewayModelClient(GatewayModelClient):
         if 400 <= response.status_code < 500:
             raise CredentialValidationError(
                 "模型网关拒绝签发短期执行令牌：凭据无效、已停用，或不属于当前工作空间",
+                details={
+                    "request_id": request_id,
+                    "gateway_status": response.status_code,
+                },
+            )
+        if not response.is_success:
+            raise UpstreamUnavailableError(
+                "模型网关签发执行令牌异常",
+                status_code=502,
+                code="GATEWAY_ERROR",
+                details={"request_id": request_id},
+            )
+        data = response.json()
+        return GatewayExecutionToken(
+            execution_token=str(data["execution_token"]),
+            key_id=str(data["key_id"]),
+            expires_at=int(data["expires_at"]),
+            ttl_seconds=int(data["ttl_seconds"]),
+        )
+
+    async def list_route_groups(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        request_id: str,
+    ) -> list[GatewayRouteGroupItem]:
+        base = gateway_base_url().rstrip("/")
+        secret = gateway_internal_secret()
+        if not base or not secret:
+            raise UpstreamUnavailableError(
+                "Model Gateway internal endpoint is not configured",
+                code="GATEWAY_NOT_CONFIGURED",
+            )
+        headers = {
+            "X-Gateway-Internal-Secret": secret,
+            "X-Tenant-ID": str(tenant_id),
+            "X-Workspace-ID": str(workspace_id),
+            "X-Request-ID": request_id,
+            "Accept": "application/json",
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(15.0),
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                response = await client.get(
+                    f"{base}/internal/admin/groups", headers=headers
+                )
+        except httpx.HTTPError as exc:
+            raise UpstreamUnavailableError(
+                "模型网关暂不可用，无法获取路由组列表",
+                code="GATEWAY_UNAVAILABLE",
+                details={"request_id": request_id},
+            ) from exc
+
+        if not response.is_success:
+            raise UpstreamUnavailableError(
+                "模型网关获取路由组异常，请稍后重试",
+                status_code=502,
+                code="GATEWAY_ERROR",
+                details={
+                    "request_id": request_id,
+                    "gateway_status": response.status_code,
+                },
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise UpstreamUnavailableError(
+                "模型网关返回了无效的路由组格式",
+                status_code=502,
+                code="GATEWAY_INVALID_RESPONSE",
+                details={"request_id": request_id},
+            ) from exc
+
+        if not isinstance(payload, list):
+            return []
+        groups: list[GatewayRouteGroupItem] = []
+        seen: set[str] = set()
+        for entry in payload:
+            if not isinstance(entry, dict) or not entry.get("enabled", True):
+                continue
+            slug = str(entry.get("slug") or "").strip()
+            if not slug or slug in seen:
+                continue
+            seen.add(slug)
+            members = entry.get("members")
+            enabled_members = (
+                sum(1 for m in members if isinstance(m, dict) and m.get("enabled", True))
+                if isinstance(members, list)
+                else 0
+            )
+            groups.append(
+                GatewayRouteGroupItem(
+                    id=str(entry.get("id") or slug),
+                    slug=slug,
+                    name=str(entry.get("name") or slug),
+                    description=str(entry.get("description") or ""),
+                    strategy=str(entry.get("strategy") or "priority"),
+                    member_count=enabled_members,
+                )
+            )
+        return groups
+
+    async def issue_workspace_route_execution_token(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        actor_user_id: uuid.UUID,
+        request_id: str,
+        ttl_seconds: int = 300,
+    ) -> GatewayExecutionToken:
+        base = gateway_base_url().rstrip("/")
+        secret = gateway_internal_secret()
+        if not base or not secret:
+            raise UpstreamUnavailableError(
+                "Model Gateway internal token endpoint is not configured",
+                code="GATEWAY_NOT_CONFIGURED",
+            )
+        headers = {
+            "X-Gateway-Internal-Secret": secret,
+            "X-Tenant-ID": str(tenant_id),
+            "X-Workspace-ID": str(workspace_id),
+            "X-Actor-User-ID": str(actor_user_id),
+            "X-Request-ID": request_id,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(10.0),
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                response = await client.post(
+                    f"{base}{INTERNAL_EXECUTION_TOKEN_PATH}",
+                    headers=headers,
+                    json={"use_workspace_route": True, "ttl_seconds": ttl_seconds},
+                )
+        except httpx.HTTPError as exc:
+            raise UpstreamUnavailableError(
+                "模型网关暂不可用，无法签发工作空间路由执行令牌",
+                code="GATEWAY_UNAVAILABLE",
+                details={"request_id": request_id},
+            ) from exc
+
+        if 400 <= response.status_code < 500:
+            raise CredentialValidationError(
+                "模型网关拒绝签发工作空间路由执行令牌",
                 details={
                     "request_id": request_id,
                     "gateway_status": response.status_code,

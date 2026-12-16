@@ -72,12 +72,12 @@ export async function deleteCredential(params: {
 
 export async function listGatewayModels(params: {
   workspaceId: string
-  credentialId: string
+  credentialId?: string
   signal?: AbortSignal
 }): Promise<GatewayModelsResponse> {
   return apiRequest<GatewayModelsResponse>('/ai/models', {
     workspaceId: params.workspaceId,
-    query: { credential_id: params.credentialId },
+    query: params.credentialId ? { credential_id: params.credentialId } : undefined,
     signal: params.signal,
     headers: { 'X-Request-ID': createClientRequestId() },
   })

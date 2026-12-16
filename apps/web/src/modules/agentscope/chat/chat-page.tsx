@@ -718,7 +718,7 @@ export function ChatPage({
     nextModel: string,
   ) => {
     if (!sessionId || !perms.canExecute || isStreaming) return
-    if (Boolean(nextCredentialId) !== Boolean(nextModel)) return
+    if (nextCredentialId && !nextModel) return
     try {
       await updateSession({
         workspaceId,
@@ -882,7 +882,6 @@ export function ChatPage({
       isConnectingSend ||
       hasPendingApproval ||
       !resolvedAgentId ||
-      !resolvedCredentialId ||
       !resolvedModel
     ) {
       return
@@ -901,7 +900,7 @@ export function ChatPage({
           requestId,
           body: {
             agent_id: resolvedAgentId,
-            credential_id: resolvedCredentialId,
+            credential_id: resolvedCredentialId || null,
             model: resolvedModel,
             name: trimmed.slice(0, 48),
           },
@@ -1215,7 +1214,6 @@ export function ChatPage({
     !hasPendingApproval &&
     Boolean(draftInput.trim()) &&
     Boolean(resolvedAgentId) &&
-    Boolean(resolvedCredentialId) &&
     Boolean(resolvedModel)
 
   const displayedComposerError =

@@ -720,7 +720,8 @@ class AlertLogOut(BaseModel):
 
 
 class ExecutionTokenIssueRequest(BaseModel):
-    api_key: str = Field(..., min_length=1, max_length=512)
+    api_key: str | None = Field(default=None, max_length=512)
+    use_workspace_route: bool = False
     ttl_seconds: int = Field(default=300, ge=30, le=900)
 
 

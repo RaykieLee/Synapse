@@ -176,21 +176,39 @@ async def list_gateway_models(
     runtime: RuntimePortDep,
     gateway: GatewayModelClientDep,
     request_id: RequestIdDep,
-    credential_id: uuid.UUID = Query(...),
+    credential_id: uuid.UUID | None = Query(default=None),
 ) -> GatewayModelsResponse:
     service = CredentialService(runtime=runtime, gateway=gateway)
     try:
-        models = await service.list_models_for_credential(
-            session,
-            workspace=workspace,
-            credential_id=credential_id,
-            request_id=request_id,
-        )
+        if credential_id is None:
+            models = await service.list_route_group_models(
+                workspace=workspace,
+                request_id=request_id,
+            )
+            source = "route_group"
+        else:
+            models = await service.list_models_for_credential(
+                session,
+                workspace=workspace,
+                credential_id=credential_id,
+                request_id=request_id,
+            )
+            source = "credential"
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return GatewayModelsResponse(
         credential_id=credential_id,
+        source=source,
         models=[
-            GatewayModelPublic(id=item.id, owned_by=item.owned_by) for item in models
+            GatewayModelPublic(
+                id=item.id,
+                owned_by=item.owned_by,
+                name=item.name,
+                description=item.description,
+                is_route_group=item.is_route_group,
+                strategy=item.strategy,
+                member_count=item.member_count,
+            )
+            for item in models
         ],
     )

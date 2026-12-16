@@ -97,10 +97,27 @@ class RuntimeStreamHandle:
 
 @dataclass(frozen=True, slots=True)
 class GatewayModelItem:
-    """Model entry returned by Synapse Model Gateway /v1/models."""
+    """Model or route-group entry returned by Synapse Model Gateway."""
 
     id: str
     owned_by: str = ""
+    name: str = ""
+    description: str = ""
+    is_route_group: bool = False
+    strategy: str = ""
+    member_count: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class GatewayRouteGroupItem:
+    """Enabled Gateway route group available for direct Agent binding."""
+
+    id: str
+    slug: str
+    name: str
+    description: str = ""
+    strategy: str = "priority"
+    member_count: int = 0
 
 
 class AgentRuntimePort(Protocol):
@@ -237,6 +254,24 @@ class GatewayModelClient(Protocol):
         self,
         *,
         api_key: str,
+        tenant_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        actor_user_id: uuid.UUID,
+        request_id: str,
+        ttl_seconds: int = 300,
+    ) -> GatewayExecutionToken: ...
+
+    async def list_route_groups(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        request_id: str,
+    ) -> list[GatewayRouteGroupItem]: ...
+
+    async def issue_workspace_route_execution_token(
+        self,
+        *,
         tenant_id: uuid.UUID,
         workspace_id: uuid.UUID,
         actor_user_id: uuid.UUID,

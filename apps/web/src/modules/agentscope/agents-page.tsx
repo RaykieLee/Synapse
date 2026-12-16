@@ -514,8 +514,10 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                     <span>{ownerLabel}</span>
                     {agent.default_model ? (
                       <Badge variant='outline' className='font-mono text-xs'>
-                        {agent.default_credential_name || '已绑凭据'} ·{' '}
-                        {agent.default_model}
+                        {agent.default_credential_id
+                          ? agent.default_credential_name || '已绑凭据'
+                          : '网关路由'}{' '}
+                        · {agent.default_model}
                       </Badge>
                     ) : (
                       <span>未预设默认模型（对话时选择）</span>
@@ -611,7 +613,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                   </p>
                   <p className='font-mono text-xs'>
                     {inspectTarget.default_model
-                      ? `${inspectTarget.default_credential_name || inspectTarget.default_credential_id} · ${inspectTarget.default_model}`
+                      ? `${inspectTarget.default_credential_id ? (inspectTarget.default_credential_name || inspectTarget.default_credential_id) : '网关路由直连'} · ${inspectTarget.default_model}`
                       : '未预设默认模型'}
                   </p>
                 </div>
@@ -790,8 +792,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                 allowEmpty
                 helperNote={
                   form.scope === 'workspace'
-                    ? '安全限制：空间共享智能体仅可预设「空间共享」凭据，避免共享成员访问创建者个人私有密钥。'
-                    : '个人私有智能体可绑定个人或空间共享凭据；也可留空在每次对话时再选。'
+                    ? '可直接选择模型网关中已启用的路由组（无需额外配置密钥）；若切换自定义凭据，空间共享智能体仅可绑定「空间共享」凭据。'
+                    : '可直接选择模型网关路由组（免密钥），也可切换绑定自定义凭据或留空在对话时再选。'
                 }
                 onCredentialChange={(nextId) =>
                   setForm((prev) => ({ ...prev, defaultCredentialId: nextId }))

@@ -10,8 +10,11 @@ from typing import Any
 from sqlmodel import Session, col, func, select
 
 from app.modules.agentscope.application.credential_service import (
+    WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME,
     decode_bound_gateway_key,
+    ensure_workspace_route_credential,
     get_actor_runtime_owner,
+    is_workspace_route_credential,
     push_short_lived_execution_token,
     resolve_visible_credential_in_uow,
 )
@@ -442,11 +445,12 @@ class SessionService:
                     else None
                 )
             )
-            if (resolved_cred_id is None) != (resolved_model is None):
+            if resolved_cred_id is not None and resolved_model is None:
                 raise AgentScopeValidationError(
                     "请同时选择模型凭据与可用模型", code="MODEL_BINDING_INCOMPLETE"
                 )
             cred: RuntimeCredential | None = None
+            use_gateway_route = resolved_cred_id is None and resolved_model is not None
             if resolved_cred_id is not None:
                 cred = resolve_visible_credential_in_uow(
                     db_session, workspace=workspace, credential_id=resolved_cred_id
@@ -462,6 +466,17 @@ class SessionService:
             cred_name = cred.name if cred is not None else None
 
         db_session.close()
+
+        managed_cred: RuntimeCredential | None = None
+        if use_gateway_route:
+            managed_cred = await ensure_workspace_route_credential(
+                db_session,
+                runtime=self._runtime,
+                workspace=workspace,
+                request_id=request_id,
+            )
+            runtime_cred_id = managed_cred.runtime_credential_id
+            cred_name = WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME
 
         ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
         runtime_res = await self._runtime.create_session(
@@ -495,6 +510,10 @@ class SessionService:
                 "agent_scope": agent_scope,
                 "runtime_agent_id": runtime_agent_id,
                 "credential_id": str(cred.id) if cred is not None else None,
+                "managed_credential_id": (
+                    str(managed_cred.id) if managed_cred is not None else None
+                ),
+                "binding_mode": "gateway_route" if managed_cred is not None else "credential",
                 "credential_name": cred_name,
                 "model": resolved_model,
             },
@@ -602,11 +621,12 @@ class SessionService:
                     else None
                 )
             )
-            if (next_cred_id is None) != (next_model is None):
+            if next_cred_id is not None and next_model is None:
                 raise AgentScopeValidationError(
                     "请同时选择模型凭据与可用模型", code="MODEL_BINDING_INCOMPLETE"
                 )
             cred: RuntimeCredential | None = None
+            use_gateway_route = next_cred_id is None and next_model is not None
             if next_cred_id is not None:
                 cred = resolve_visible_credential_in_uow(
                     db_session, workspace=workspace, credential_id=next_cred_id
@@ -627,6 +647,17 @@ class SessionService:
             cred_name = cred.name if cred is not None else None
 
         db_session.close()
+
+        managed_cred: RuntimeCredential | None = None
+        if use_gateway_route:
+            managed_cred = await ensure_workspace_route_credential(
+                db_session,
+                runtime=self._runtime,
+                workspace=workspace,
+                request_id=request_id,
+            )
+            runtime_cred_id = managed_cred.runtime_credential_id
+            cred_name = WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME
 
         ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
         runtime_res = await self._runtime.update_session(
@@ -656,6 +687,10 @@ class SessionService:
                 "agent_scope": agent_scope,
                 "runtime_agent_id": runtime_agent_id,
                 "credential_id": str(cred.id) if cred is not None else None,
+                "managed_credential_id": (
+                    str(managed_cred.id) if managed_cred is not None else None
+                ),
+                "binding_mode": "gateway_route" if managed_cred is not None else "credential",
                 "credential_name": cred_name,
                 "model": next_model,
             }
@@ -756,11 +791,13 @@ class SessionService:
                     db_session, workspace=workspace, agent_id=agent_id
                 )
                 runtime_agent_id = agent.runtime_resource_id
-                cred_id = _parse_uuid(cfg.get("credential_id"))
+                cred_id = _parse_uuid(cfg.get("credential_id")) or _parse_uuid(
+                    cfg.get("managed_credential_id")
+                )
                 model_name = cfg.get("model")
                 if cred_id is None or not isinstance(model_name, str) or not model_name.strip():
                     raise AgentScopeValidationError(
-                        "请先为当前会话选择有效凭据与模型", code="MODEL_BINDING_INCOMPLETE"
+                        "请先为当前会话选择有效模型路由或凭据", code="MODEL_BINDING_INCOMPLETE"
                     )
                 cred = resolve_visible_credential_in_uow(
                     db_session, workspace=workspace, credential_id=cred_id

@@ -105,6 +105,20 @@ def _decode_bound_key(record: RuntimeCredential) -> str:
     return parsed["api_key"]
 
 
+WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME = "__synapse_gateway_route__"
+WORKSPACE_GATEWAY_ROUTE_KEY_SENTINEL = "__SYNAPSE_WORKSPACE_ROUTE_MANAGED__"
+WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME = "网关路由直连"
+
+
+def is_workspace_route_credential(record: RuntimeCredential | None) -> bool:
+    """Return True when record is the internal system-managed Gateway route credential."""
+    return (
+        record is not None
+        and record.scope == "workspace"
+        and record.name == WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME
+    )
+
+
 def runtime_credential_placeholder(credential_id: uuid.UUID) -> str:
     """Opaque reference synced to agent-db instead of any long-lived API key."""
     return f"synapse-credential-ref:{credential_id}"
@@ -219,7 +233,8 @@ class CredentialService:
             workspace_id=workspace.workspace_id,
         ):
             stmt = select(RuntimeCredential).where(
-                RuntimeCredential.status == "active"
+                RuntimeCredential.status == "active",
+                RuntimeCredential.name != WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME,
             )
             if scope == "workspace":
                 stmt = stmt.where(RuntimeCredential.scope == "workspace")
@@ -557,6 +572,137 @@ class CredentialService:
             request_id=request_id,
         )
 
+    async def list_route_group_models(
+        self,
+        *,
+        workspace: WorkspaceContext,
+        request_id: str,
+    ) -> list[GatewayModelItem]:
+        groups = await self._gateway.list_route_groups(
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            request_id=request_id,
+        )
+        return [
+            GatewayModelItem(
+                id=g.slug,
+                owned_by=f"synapse-group:{g.strategy}",
+                name=g.name,
+                description=g.description,
+                is_route_group=True,
+                strategy=g.strategy,
+                member_count=g.member_count,
+            )
+            for g in groups
+        ]
+
+
+async def ensure_workspace_route_credential(
+    db_session: Session,
+    *,
+    runtime: AgentRuntimePort,
+    workspace: WorkspaceContext,
+    request_id: str,
+) -> RuntimeCredential:
+    """Ensure the workspace has a hidden managed RuntimeCredential for direct Gateway routes."""
+    runtime_owner = workspace_owner_id(workspace.tenant_id, workspace.workspace_id)
+    with WorkspaceUnitOfWork(
+        session=db_session,
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.workspace_id,
+    ):
+        existing = db_session.exec(
+            select(RuntimeCredential).where(
+                RuntimeCredential.scope == "workspace",
+                RuntimeCredential.runtime_owner_id == runtime_owner,
+                RuntimeCredential.name == WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME,
+                RuntimeCredential.status == "active",
+            )
+        ).first()
+        if existing is not None:
+            return existing
+
+    db_session.close()
+
+    cred_id = uuid.uuid4()
+    ctx = RuntimeRequestContext(
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.workspace_id,
+        actor_user_id=workspace.user_id,
+        runtime_owner_id=runtime_owner,
+        workspace_owner_id=runtime_owner,
+        request_id=request_id,
+    )
+    runtime_res = await runtime.create_credential(
+        ctx,
+        RuntimeCredentialPayload(
+            name=WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME,
+            api_key=runtime_credential_placeholder(cred_id),
+        ),
+    )
+
+    now = datetime.now(UTC)
+    record = RuntimeCredential(
+        id=cred_id,
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.workspace_id,
+        owner_user_id=workspace.user_id,
+        owner_display_name="System",
+        scope="workspace",
+        name=WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME,
+        key_prefix_masked="gateway-route",
+        encrypted_gateway_key=_encode_bound_key(
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            credential_id=cred_id,
+            api_key=WORKSPACE_GATEWAY_ROUTE_KEY_SENTINEL,
+        ),
+        runtime_owner_id=runtime_owner,
+        runtime_credential_id=runtime_res.runtime_credential_id,
+        status="active",
+        created_at=now,
+        updated_at=now,
+    )
+    try:
+        with WorkspaceUnitOfWork(
+            session=db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            db_session.add(record)
+            db_session.commit()
+            db_session.refresh(record)
+            return record
+    except IntegrityError:
+        db_session.rollback()
+        try:
+            await runtime.delete_credential(ctx, runtime_res.runtime_credential_id)
+        except Exception:
+            pass
+        with WorkspaceUnitOfWork(
+            session=db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            existing = db_session.exec(
+                select(RuntimeCredential).where(
+                    RuntimeCredential.scope == "workspace",
+                    RuntimeCredential.runtime_owner_id == runtime_owner,
+                    RuntimeCredential.name == WORKSPACE_GATEWAY_ROUTE_CREDENTIAL_NAME,
+                    RuntimeCredential.status == "active",
+                )
+            ).first()
+            if existing is not None:
+                return existing
+        raise
+    except Exception:
+        db_session.rollback()
+        try:
+            await runtime.delete_credential(ctx, runtime_res.runtime_credential_id)
+        except Exception:
+            pass
+        raise
+
 
 async def push_short_lived_execution_token(
     *,
@@ -571,14 +717,23 @@ async def push_short_lived_execution_token(
     ttl_seconds: int = 300,
 ) -> None:
     """Mint a workspace-scoped Gateway execution token and sync it to runtime."""
-    issued = await gateway.issue_execution_token(
-        api_key=raw_api_key,
-        tenant_id=workspace.tenant_id,
-        workspace_id=workspace.workspace_id,
-        actor_user_id=workspace.user_id,
-        request_id=request_id,
-        ttl_seconds=ttl_seconds,
-    )
+    if raw_api_key == WORKSPACE_GATEWAY_ROUTE_KEY_SENTINEL:
+        issued = await gateway.issue_workspace_route_execution_token(
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            actor_user_id=workspace.user_id,
+            request_id=request_id,
+            ttl_seconds=ttl_seconds,
+        )
+    else:
+        issued = await gateway.issue_execution_token(
+            api_key=raw_api_key,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            actor_user_id=workspace.user_id,
+            request_id=request_id,
+            ttl_seconds=ttl_seconds,
+        )
     ctx = RuntimeRequestContext(
         tenant_id=workspace.tenant_id,
         workspace_id=workspace.workspace_id,

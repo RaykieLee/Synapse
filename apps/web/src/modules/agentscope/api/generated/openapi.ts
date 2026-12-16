@@ -80,10 +80,16 @@ export type CredentialUpdateRequest = {
 export type GatewayModelPublic = {
   id: string
   owned_by?: string
+  name?: string
+  description?: string
+  is_route_group?: boolean
+  strategy?: string
+  member_count?: number
 }
 
 export type GatewayModelsResponse = {
-  credential_id: string
+  credential_id?: string | null
+  source?: "credential" | "route_group"
   models: GatewayModelPublic[]
 }
 
@@ -263,7 +269,7 @@ export type ScheduleCreateRequest = {
   name: string
   description?: string
   agent_id: string
-  credential_id: string
+  credential_id?: string | null
   model: string
   prompt: string
   interval_minutes?: number
@@ -301,7 +307,7 @@ export type SchedulePublic = {
   description: string
   agent_id: string
   agent_name?: string | null
-  credential_id: string
+  credential_id?: string | null
   credential_name?: string | null
   model: string
   prompt: string

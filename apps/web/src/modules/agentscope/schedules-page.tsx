@@ -299,7 +299,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
             name: current.name.trim(),
             description: current.description.trim(),
             agent_id: current.agentId,
-            credential_id: current.credentialId,
+            credential_id: current.credentialId || null,
             model: current.model,
             prompt: current.prompt.trim(),
             interval_minutes: current.intervalMinutes,
@@ -315,7 +315,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
           name: current.name.trim(),
           description: current.description.trim(),
           agent_id: current.agentId,
-          credential_id: current.credentialId,
+          credential_id: current.credentialId || null,
           model: current.model,
           prompt: current.prompt.trim(),
           interval_minutes: current.intervalMinutes,
@@ -503,7 +503,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
     const defaultCredId =
       firstAgent?.default_credential_available && firstAgent.default_credential_id
         ? firstAgent.default_credential_id
-        : (credentials[0]?.id ?? '')
+        : ''
     const defaultModel =
       firstAgent?.default_credential_available && firstAgent.default_model
         ? firstAgent.default_model
@@ -525,7 +525,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       name: item.name,
       description: item.description,
       agentId: item.agent_id,
-      credentialId: item.credential_id,
+      credentialId: item.credential_id ?? '',
       model: item.model,
       prompt: item.prompt,
       intervalMinutes: item.interval_minutes,
@@ -545,8 +545,8 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       ...prev,
       agentId: nextAgentId,
       credentialId:
-        agent?.default_credential_available && agent.default_credential_id
-          ? agent.default_credential_id
+        agent?.default_credential_available
+          ? (agent.default_credential_id ?? '')
           : prev.credentialId,
       model:
         agent?.default_credential_available && agent.default_model
@@ -579,10 +579,10 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       }))
       return
     }
-    if (!form.agentId || !form.credentialId || !form.model) {
+    if (!form.agentId || !form.model) {
       setForm((prev) => ({
         ...prev,
-        generalError: '请选择有效的智能体、网关凭据与模型',
+        generalError: '请选择有效的智能体与模型路由',
       }))
       return
     }

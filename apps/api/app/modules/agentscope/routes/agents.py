@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from app.modules.agentscope.application.agent_service import AgentService
 from app.modules.agentscope.domain.resource_scope import AgentScopeError
 from app.modules.agentscope.routes.dependencies import (
+    GatewayModelClientDep,
     RequestIdDep,
     RuntimePortDep,
     check_workspace_configure,
@@ -71,6 +72,7 @@ async def create_agent(
     session: SessionDep,
     user_directory: UserDirectoryDep,
     runtime: RuntimePortDep,
+    gateway: GatewayModelClientDep,
     request_id: RequestIdDep,
 ) -> AgentPublic:
     enforce_write_permission(
@@ -80,7 +82,7 @@ async def create_agent(
         request_id=request_id,
     )
     owner_name = resolve_actor_display_name(user_directory, workspace)
-    service = AgentService(runtime=runtime)
+    service = AgentService(runtime=runtime, gateway=gateway)
     try:
         view = await service.create_agent(
             session,
@@ -131,6 +133,7 @@ async def update_agent(
     workspace: CurrentWorkspace,
     session: SessionDep,
     runtime: RuntimePortDep,
+    gateway: GatewayModelClientDep,
     request_id: RequestIdDep,
 ) -> AgentPublic:
     enforce_write_permission(
@@ -139,7 +142,7 @@ async def update_agent(
         permission_code="agent:configure",
         request_id=request_id,
     )
-    service = AgentService(runtime=runtime)
+    service = AgentService(runtime=runtime, gateway=gateway)
     try:
         view = await service.update_agent(
             session,

@@ -55,11 +55,12 @@ def list_schedules(
 
 
 @router.post("", status_code=201, response_model=SchedulePublic)
-def create_schedule(
+async def create_schedule(
     body: ScheduleCreateRequest,
     workspace: CurrentWorkspace,
     session: SessionDep,
     user_directory: UserDirectoryDep,
+    runtime: RuntimePortDep,
     request_id: RequestIdDep,
 ) -> SchedulePublic:
     enforce_write_permission(
@@ -71,7 +72,7 @@ def create_schedule(
     owner_name = resolve_actor_display_name(user_directory, workspace)
     service = ScheduleService()
     try:
-        view = service.create_schedule(
+        view = await service.create_schedule(
             session,
             workspace=workspace,
             name=body.name,
@@ -83,6 +84,8 @@ def create_schedule(
             interval_minutes=body.interval_minutes,
             enabled=body.enabled,
             owner_display_name=owner_name,
+            runtime=runtime,
+            request_id=request_id,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
@@ -90,11 +93,12 @@ def create_schedule(
 
 
 @router.patch("/{schedule_id}", response_model=SchedulePublic)
-def update_schedule(
+async def update_schedule(
     schedule_id: uuid.UUID,
     body: ScheduleUpdateRequest,
     workspace: CurrentWorkspace,
     session: SessionDep,
+    runtime: RuntimePortDep,
     request_id: RequestIdDep,
 ) -> SchedulePublic:
     enforce_write_permission(
@@ -105,7 +109,7 @@ def update_schedule(
     )
     service = ScheduleService()
     try:
-        view = service.update_schedule(
+        view = await service.update_schedule(
             session,
             workspace=workspace,
             schedule_id=schedule_id,
@@ -117,6 +121,9 @@ def update_schedule(
             prompt=body.prompt,
             interval_minutes=body.interval_minutes,
             enabled=body.enabled,
+            fields_set=set(body.model_fields_set),
+            runtime=runtime,
+            request_id=request_id,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
