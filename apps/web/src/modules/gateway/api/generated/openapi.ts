@@ -215,15 +215,9 @@ export type ProviderCreate = {
   protocol?: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock"
   base_url?: string
   api_key?: string
-  request_headers?: ProviderRequestHeader[]
   keys?: ProviderKeyIn[]
   key_routing?: "order" | "rotate" | "weighted" | "least_used"
   sink_on_429?: boolean
-  balance_url?: string
-  balance_path?: string
-  balance_method?: "GET" | "POST"
-  balance_token?: string
-  low_balance_threshold?: number | null
   models?: string[]
   enabled?: boolean
   timeout_seconds?: number
@@ -235,6 +229,12 @@ export type ProviderKeyCreate = {
   api_key: string
   enabled?: boolean
   weight?: number
+  request_headers?: ProviderRequestHeader[]
+  balance_url?: string
+  balance_path?: string
+  balance_method?: "GET" | "POST"
+  balance_token?: string
+  low_balance_threshold?: number | null
 }
 
 export type ProviderKeyIn = {
@@ -242,6 +242,12 @@ export type ProviderKeyIn = {
   api_key?: string
   enabled?: boolean
   weight?: number
+  request_headers?: ProviderRequestHeader[]
+  balance_url?: string
+  balance_path?: string
+  balance_method?: "GET" | "POST"
+  balance_token?: string
+  low_balance_threshold?: number | null
 }
 
 export type ProviderKeyOut = {
@@ -249,6 +255,13 @@ export type ProviderKeyOut = {
   provider_id: string
   label: string
   api_key_masked: string
+  request_headers?: ProviderRequestHeader[]
+  balance_url?: string
+  balance_path?: string
+  balance_method?: "GET" | "POST"
+  balance_token_masked?: string
+  has_balance_token?: boolean
+  low_balance_threshold?: number | null
   enabled: boolean
   position: number
   weight: number
@@ -269,6 +282,12 @@ export type ProviderKeyUpdate = {
   enabled?: boolean | null
   weight?: number | null
   position?: number | null
+  request_headers?: ProviderRequestHeader[] | null
+  balance_url?: string | null
+  balance_path?: string | null
+  balance_method?: "GET" | "POST" | null
+  balance_token?: string | null
+  low_balance_threshold?: number | null
 }
 
 export type ProviderModelDiscoverOut = {
@@ -304,15 +323,8 @@ export type ProviderOut = {
   base_url: string
   api_key_masked: string
   has_api_key: boolean
-  request_headers?: ProviderRequestHeader[]
   key_routing?: string
   sink_on_429?: boolean
-  balance_url?: string
-  balance_path?: string
-  balance_method?: "GET" | "POST"
-  balance_token_masked?: string
-  has_balance_token?: boolean
-  low_balance_threshold?: number | null
   keys?: ProviderKeyOut[]
   models: string[]
   enabled: boolean
@@ -334,14 +346,8 @@ export type ProviderUpdate = {
   protocol?: "openai_compatible" | "anthropic" | "gemini" | "litellm_native" | "mock" | null
   base_url?: string | null
   api_key?: string | null
-  request_headers?: ProviderRequestHeader[] | null
   key_routing?: "order" | "rotate" | "weighted" | "least_used" | null
   sink_on_429?: boolean | null
-  balance_url?: string | null
-  balance_path?: string | null
-  balance_method?: "GET" | "POST" | null
-  balance_token?: string | null
-  low_balance_threshold?: number | null
   models?: string[] | null
   enabled?: boolean | null
   timeout_seconds?: number | null
