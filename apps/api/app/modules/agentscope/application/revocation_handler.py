@@ -32,12 +32,33 @@ from app.platform.web_api import WorkspaceUnitOfWork
 logger = logging.getLogger(__name__)
 
 
+def _session_interrupt_target(
+    session: Session,
+    record: RuntimeResource,
+) -> tuple[uuid.UUID, str, str] | None:
+    cfg = record.config_json if isinstance(record.config_json, dict) else {}
+    runtime_agent_id = str(cfg.get("runtime_agent_id") or "").strip()
+    if not runtime_agent_id:
+        raw_agent_id = cfg.get("agent_id")
+        try:
+            agent_id = uuid.UUID(str(raw_agent_id)) if raw_agent_id else None
+        except ValueError:
+            agent_id = None
+        if agent_id is not None:
+            agent = session.get(RuntimeResource, agent_id)
+            if agent is not None:
+                runtime_agent_id = str(agent.runtime_resource_id or "").strip()
+    if not runtime_agent_id:
+        return None
+    return record.owner_user_id, record.runtime_resource_id, runtime_agent_id
+
+
 def _best_effort_interrupt_sessions(
     *,
     runtime: AgentRuntimePort,
     tenant_id: uuid.UUID,
     workspace_id: uuid.UUID,
-    sessions_to_interrupt: list[tuple[uuid.UUID, str]],
+    sessions_to_interrupt: list[tuple[uuid.UUID, str, str]],
     request_id: str,
 ) -> None:
     if not sessions_to_interrupt:
@@ -45,7 +66,7 @@ def _best_effort_interrupt_sessions(
 
     async def _interrupt_all() -> None:
         ws_owner = workspace_owner_id(tenant_id, workspace_id)
-        for owner_user_id, runtime_session_id in sessions_to_interrupt:
+        for owner_user_id, runtime_session_id, runtime_agent_id in sessions_to_interrupt:
             ctx = RuntimeRequestContext(
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
@@ -57,7 +78,11 @@ def _best_effort_interrupt_sessions(
                 request_id=request_id,
             )
             try:
-                await runtime.interrupt_session(ctx, runtime_session_id)
+                await runtime.interrupt_session(
+                    ctx,
+                    runtime_session_id,
+                    runtime_agent_id=runtime_agent_id,
+                )
             except Exception as exc:  # pragma: no cover - best-effort cleanup
                 logger.warning(
                     "agentscope.revocation.interrupt_failed session=%s request_id=%s err=%s",
@@ -81,7 +106,7 @@ def handle_workspace_archived(
     workspace_id = uuid.UUID(str(payload["workspace_id"]))
     now = datetime.now(UTC)
     trace_id = resolve_request_id(getattr(event, "trace_id", None))
-    sessions_to_interrupt: list[tuple[uuid.UUID, str]] = []
+    sessions_to_interrupt: list[tuple[uuid.UUID, str, str]] = []
 
     with WorkspaceUnitOfWork(
         session=session, tenant_id=tenant_id, workspace_id=workspace_id
@@ -105,9 +130,9 @@ def handle_workspace_archived(
             )
         ).all()
         for sess in active_sessions:
-            sessions_to_interrupt.append(
-                (sess.owner_user_id, sess.runtime_resource_id)
-            )
+            target = _session_interrupt_target(session, sess)
+            if target is not None:
+                sessions_to_interrupt.append(target)
         session.flush()
 
     runtime_port = runtime or HttpAgentScopeRuntimeClient()
@@ -134,7 +159,7 @@ def handle_workspace_member_revoked(
     reason = str(payload.get("reason") or "membership_revoked")
     now = datetime.now(UTC)
     trace_id = resolve_request_id(getattr(event, "trace_id", None))
-    sessions_to_interrupt: list[tuple[uuid.UUID, str]] = []
+    sessions_to_interrupt: list[tuple[uuid.UUID, str, str]] = []
 
     with WorkspaceUnitOfWork(
         session=session, tenant_id=tenant_id, workspace_id=workspace_id
@@ -164,9 +189,9 @@ def handle_workspace_member_revoked(
             )
         ).all()
         for sess in member_sessions:
-            sessions_to_interrupt.append(
-                (sess.owner_user_id, sess.runtime_resource_id)
-            )
+            target = _session_interrupt_target(session, sess)
+            if target is not None:
+                sessions_to_interrupt.append(target)
         session.flush()
 
     runtime_port = runtime or HttpAgentScopeRuntimeClient()

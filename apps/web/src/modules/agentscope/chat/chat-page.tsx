@@ -675,7 +675,7 @@ export function ChatPage({
     })
   }
 
-  const handleAgentSelection = async (nextAgentId: string) => {
+  const handleAgentSelection = (nextAgentId: string) => {
     const picked = agents.find((a) => a.id === nextAgentId)
     const nextCred = picked?.default_credential_available
       ? (picked.default_credential_id ?? '')
@@ -686,38 +686,31 @@ export function ChatPage({
         : nextCred === resolvedCredentialId
           ? resolvedModel
           : ''
+
+    if (sessionId && !activeSession) return
+
+    if (sessionId && activeSession?.agent_id !== nextAgentId) {
+      abortActiveStream()
+      dispatch({ type: 'RESET' })
+      setLiveOwnerKey(null)
+      setNotFoundSessionNotice(null)
+      setSubmitError(null)
+      setSelectedAgentOverride(nextAgentId)
+      setSelectedCredOverride(nextCred)
+      setSelectedModelOverride(nextModel)
+      setSidebarDrawerOpen(false)
+      void navigate({
+        to: '/w/$workspaceId/chat',
+        params: { workspaceId },
+        search: { agentId: nextAgentId },
+      })
+      toast.info('已切换到新会话草稿，原会话仍保留在列表中')
+      return
+    }
+
     setSelectedAgentOverride(nextAgentId)
     setSelectedCredOverride(nextCred)
     setSelectedModelOverride(nextModel)
-
-    if (sessionId && perms.canExecute && !isStreaming) {
-      try {
-        const hasCompleteBinding = Boolean(nextCred && nextModel)
-        await updateSession({
-          workspaceId,
-          sessionId,
-          body: hasCompleteBinding
-            ? {
-                agent_id: nextAgentId,
-                credential_id: nextCred,
-                model: nextModel,
-              }
-            : { agent_id: nextAgentId },
-        })
-        await queryClient.invalidateQueries({
-          queryKey: synapseQueryKey(
-            user?.id,
-            tenantId,
-            workspaceId,
-            'agentscope',
-            'session',
-            sessionId,
-          ),
-        })
-      } catch (err) {
-        toast.error(formatApiErrorMessage(err, '更新会话智能体失败'))
-      }
-    }
   }
 
   const persistSessionModel = async (
@@ -1344,7 +1337,7 @@ export function ChatPage({
                     id={agentSelectId}
                     disabled={isStreaming || !perms.canExecute}
                     value={resolvedAgentId}
-                    onChange={(e) => void handleAgentSelection(e.target.value)}
+                    onChange={(e) => handleAgentSelection(e.target.value)}
                     className='border-input bg-background flex min-h-11 w-full min-w-0 rounded-md border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60'
                   >
                     {agents.map((agent) => (

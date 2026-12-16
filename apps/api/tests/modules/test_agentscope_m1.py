@@ -178,23 +178,39 @@ class _FakeRuntime(AgentRuntimePort):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         payload: RuntimeSessionPayload,
+        *,
+        runtime_agent_id: str,
     ) -> RuntimeSessionResult:
-        self.calls.append(("update_session", (ctx, runtime_session_id, payload)))
+        self.calls.append(
+            ("update_session", (ctx, runtime_session_id, payload, runtime_agent_id))
+        )
         return RuntimeSessionResult(runtime_session_id=runtime_session_id, status="idle")
 
     async def delete_session(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> None:
         if runtime_session_id in self.running_sessions:
             raise ResourceConflictError(
                 "该会话正在生成回复，请先停止生成后再删除", code="SESSION_RUNNING"
             )
-        self.calls.append(("delete_session", (ctx, runtime_session_id)))
+        self.calls.append(
+            ("delete_session", (ctx, runtime_session_id, runtime_agent_id))
+        )
 
     async def list_session_messages(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> list[RuntimeMessageRecord]:
-        self.calls.append(("list_messages", (ctx, runtime_session_id)))
+        self.calls.append(
+            ("list_messages", (ctx, runtime_session_id, runtime_agent_id))
+        )
         return [
             RuntimeMessageRecord(
                 id="m1",
@@ -204,7 +220,11 @@ class _FakeRuntime(AgentRuntimePort):
         ]
 
     async def get_session_status(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> str:
         return "running" if runtime_session_id in self.running_sessions else "idle"
 
@@ -223,9 +243,15 @@ class _FakeRuntime(AgentRuntimePort):
         return {"accepted": True}
 
     async def interrupt_session(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> bool:
-        self.calls.append(("interrupt", (ctx, runtime_session_id)))
+        self.calls.append(
+            ("interrupt", (ctx, runtime_session_id, runtime_agent_id))
+        )
         self.running_sessions.discard(runtime_session_id)
         return True
 
@@ -234,12 +260,16 @@ class _FakeRuntime(AgentRuntimePort):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         *,
+        runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle:
         if self.spy_session is not None:
             self.db_closed_on_stream = self.spy_session.closed
         self.calls.append(
-            ("open_stream", (ctx, runtime_session_id, last_event_id))
+            (
+                "open_stream",
+                (ctx, runtime_session_id, runtime_agent_id, last_event_id),
+            )
         )
 
         async def _chunks() -> AsyncIterator[bytes]:
@@ -778,6 +808,11 @@ def test_routes_permissions_models_stream_db_close_and_isolation() -> None:
         )
         assert sess_resp.status_code == 201
         session_id = sess_resp.json()["id"]
+        create_session_call = next(
+            call for call in runtime.calls if call[0] == "create_session"
+        )
+        expected_runtime_agent_id = create_session_call[1][1].runtime_agent_id
+        assert expected_runtime_agent_id.startswith("rt-agent-")
 
         # 4. Stream SSE forwards Last-Event-ID & closes DB session BEFORE stream opens
         stream_resp = client.get(
@@ -791,7 +826,38 @@ def test_routes_permissions_models_stream_db_close_and_isolation() -> None:
         assert "REPLY_END" in stream_resp.text
         assert runtime.db_closed_on_stream is True
         assert runtime.calls[-1][0] == "open_stream"
-        assert runtime.calls[-1][1][2] == "evt-0"
+        assert runtime.calls[-1][1][3] == "evt-0"
+        assert runtime.calls[-1][1][2] == expected_runtime_agent_id
+
+        msg_resp = client.get(f"/api/v1/ai/sessions/{session_id}/messages")
+        assert msg_resp.status_code == 200
+        assert runtime.calls[-1][0] == "list_messages"
+        assert runtime.calls[-1][1][2] == expected_runtime_agent_id
+
+        other_agent_resp = client.post(
+            "/api/v1/ai/agents",
+            json={
+                "name": "Other Bot",
+                "scope": "workspace",
+                "system_prompt": "Other",
+            },
+        )
+        assert other_agent_resp.status_code == 201
+        switch_resp = client.patch(
+            f"/api/v1/ai/sessions/{session_id}",
+            json={"agent_id": other_agent_resp.json()["id"]},
+        )
+        assert switch_resp.status_code == 422
+        assert switch_resp.json()["code"] == "SESSION_AGENT_IMMUTABLE"
+
+        rename_resp = client.patch(
+            f"/api/v1/ai/sessions/{session_id}",
+            json={"name": "Renamed Session"},
+        )
+        assert rename_resp.status_code == 200
+        assert rename_resp.json()["name"] == "Renamed Session"
+        assert runtime.calls[-1][0] == "update_session"
+        assert runtime.calls[-1][1][3] == expected_runtime_agent_id
 
         # 5. Viewer is strictly 403 on write endpoints
         holder["current"] = ctx_viewer
@@ -813,3 +879,5 @@ def test_routes_permissions_models_stream_db_close_and_isolation() -> None:
         int_resp = client.post(f"/api/v1/ai/sessions/{session_id}/interrupt")
         assert int_resp.status_code == 200
         assert int_resp.json()["interrupted"] is True
+        assert runtime.calls[-1][0] == "interrupt"
+        assert runtime.calls[-1][1][2] == expected_runtime_agent_id

@@ -166,6 +166,28 @@ class SessionService:
             )
         return agent
 
+    def _session_runtime_agent_id(
+        self,
+        db_session: Session,
+        record: RuntimeResource,
+    ) -> str:
+        cfg = record.config_json if isinstance(record.config_json, dict) else {}
+        runtime_agent_id = str(cfg.get("runtime_agent_id") or "").strip()
+        if runtime_agent_id:
+            return runtime_agent_id
+        agent_id = _parse_uuid(cfg.get("agent_id"))
+        if agent_id is None:
+            return ""
+        agent = db_session.exec(
+            select(RuntimeResource).where(
+                RuntimeResource.id == agent_id,
+                RuntimeResource.resource_type == "agent",
+            )
+        ).first()
+        if agent is None:
+            return ""
+        return str(agent.runtime_resource_id or "").strip()
+
     def _load_related_maps(
         self,
         db_session: Session,
@@ -354,6 +376,7 @@ class SessionService:
                 db_session, workspace=workspace, rows=[record]
             )
             runtime_session_id = record.runtime_resource_id
+            runtime_agent_id = self._session_runtime_agent_id(db_session, record)
             view = self._to_view(
                 record, agents_map=agents_map, creds_map=creds_map
             )
@@ -361,11 +384,12 @@ class SessionService:
         db_session.close()
 
         runtime_status: str | None = None
-        if include_runtime_status:
+        if include_runtime_status and runtime_agent_id:
             try:
                 runtime_status = await self._runtime.get_session_status(
                     self._runtime_ctx(workspace=workspace, request_id=request_id),
                     runtime_session_id,
+                    runtime_agent_id=runtime_agent_id,
                 )
             except Exception:
                 runtime_status = None
@@ -491,7 +515,9 @@ class SessionService:
             db_session.rollback()
             try:
                 await self._runtime.delete_session(
-                    ctx, runtime_res.runtime_session_id
+                    ctx,
+                    runtime_res.runtime_session_id,
+                    runtime_agent_id=runtime_agent_id,
                 )
             except Exception:
                 pass
@@ -547,6 +573,17 @@ class SessionService:
                 raise ResourceNotFoundError(
                     "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
                 )
+            current_agent_id = _parse_uuid(cfg.get("agent_id"))
+            if (
+                "agent_id" in fields_set
+                and agent_id is not None
+                and current_agent_id is not None
+                and agent_id != current_agent_id
+            ):
+                raise AgentScopeValidationError(
+                    "已有会话不能切换智能体，请新建会话",
+                    code="SESSION_AGENT_IMMUTABLE",
+                )
             agent = self._resolve_visible_agent(
                 db_session, workspace=workspace, agent_id=next_agent_id
             )
@@ -576,7 +613,14 @@ class SessionService:
                 )
 
             runtime_session_id = record.runtime_resource_id
-            runtime_agent_id = agent.runtime_resource_id
+            runtime_agent_id = (
+                self._session_runtime_agent_id(db_session, record)
+                or agent.runtime_resource_id
+            )
+            if not runtime_agent_id:
+                raise ResourceNotFoundError(
+                    "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
+                )
             runtime_cred_id = cred.runtime_credential_id if cred is not None else None
             agent_name = agent.name
             agent_scope = agent.resource_scope
@@ -594,6 +638,7 @@ class SessionService:
                 runtime_credential_id=runtime_cred_id,
                 model=next_model,
             ),
+            runtime_agent_id=runtime_agent_id,
         )
 
         with WorkspaceUnitOfWork(
@@ -643,11 +688,20 @@ class SessionService:
                 db_session, workspace=workspace, session_id=session_id
             )
             runtime_session_id = record.runtime_resource_id
+            runtime_agent_id = self._session_runtime_agent_id(db_session, record)
+            if not runtime_agent_id:
+                raise ResourceNotFoundError(
+                    "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
+                )
 
         db_session.close()
 
         ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
-        await self._runtime.delete_session(ctx, runtime_session_id)
+        await self._runtime.delete_session(
+            ctx,
+            runtime_session_id,
+            runtime_agent_id=runtime_agent_id,
+        )
 
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -689,7 +743,7 @@ class SessionService:
                 else {}
             )
             runtime_session_id = record.runtime_resource_id
-            runtime_agent_id = str(cfg.get("runtime_agent_id") or "")
+            runtime_agent_id = self._session_runtime_agent_id(db_session, record)
             tool_policy_json = build_tool_policy_header_in_uow(db_session)
 
             if require_active_bindings:
@@ -721,6 +775,10 @@ class SessionService:
                     record.updated_at = datetime.now(UTC)
                     db_session.add(record)
                     db_session.commit()
+            if not runtime_agent_id:
+                raise ResourceNotFoundError(
+                    "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
+                )
 
         # Close DB session BEFORE issuing upstream HTTP / SSE calls.
         db_session.close()
@@ -734,13 +792,17 @@ class SessionService:
         session_id: uuid.UUID,
         request_id: str,
     ) -> list[RuntimeMessageRecord]:
-        runtime_session_id, _, _, _ = self._prepare_runtime_session_call(
+        runtime_session_id, runtime_agent_id, _, _ = self._prepare_runtime_session_call(
             db_session,
             workspace=workspace,
             session_id=session_id,
         )
         ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
-        return await self._runtime.list_session_messages(ctx, runtime_session_id)
+        return await self._runtime.list_session_messages(
+            ctx,
+            runtime_session_id,
+            runtime_agent_id=runtime_agent_id,
+        )
 
     async def send_message(
         self,
@@ -798,17 +860,23 @@ class SessionService:
         session_id: uuid.UUID,
         request_id: str,
     ) -> bool:
-        runtime_session_id, _, _, tool_policy_json = self._prepare_runtime_session_call(
-            db_session,
-            workspace=workspace,
-            session_id=session_id,
+        runtime_session_id, runtime_agent_id, _, tool_policy_json = (
+            self._prepare_runtime_session_call(
+                db_session,
+                workspace=workspace,
+                session_id=session_id,
+            )
         )
         ctx = self._runtime_ctx(
             workspace=workspace,
             request_id=request_id,
             tool_policy_json=tool_policy_json,
         )
-        return await self._runtime.interrupt_session(ctx, runtime_session_id)
+        return await self._runtime.interrupt_session(
+            ctx,
+            runtime_session_id,
+            runtime_agent_id=runtime_agent_id,
+        )
 
     async def open_stream(
         self,
@@ -858,5 +926,6 @@ class SessionService:
         return await self._runtime.open_session_stream(
             ctx,
             runtime_session_id,
+            runtime_agent_id=runtime_agent_id,
             last_event_id=last_event_id,
         )

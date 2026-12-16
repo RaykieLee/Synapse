@@ -155,24 +155,32 @@ class AgentRuntimePort(Protocol):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         payload: RuntimeSessionPayload,
+        *,
+        runtime_agent_id: str,
     ) -> RuntimeSessionResult: ...
 
     async def delete_session(
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> None: ...
 
     async def list_session_messages(
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> list[RuntimeMessageRecord]: ...
 
     async def get_session_status(
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> str: ...
 
     async def send_message(
@@ -189,6 +197,8 @@ class AgentRuntimePort(Protocol):
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> bool: ...
 
     async def open_session_stream(
@@ -196,6 +206,7 @@ class AgentRuntimePort(Protocol):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         *,
+        runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle: ...
 

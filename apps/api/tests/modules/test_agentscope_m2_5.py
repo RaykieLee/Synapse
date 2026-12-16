@@ -216,17 +216,29 @@ class _FakeRuntime(AgentRuntimePort):
         return RuntimeSessionResult(runtime_session_id=self._next("sess"))
 
     async def get_session_status(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> str | None:
         return "idle"
 
     async def delete_session(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> None:
         return None
 
     async def list_session_messages(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> list[RuntimeMessageRecord]:
         return []
 
@@ -242,7 +254,11 @@ class _FakeRuntime(AgentRuntimePort):
         return {"status": "accepted"}
 
     async def interrupt_session(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> bool:
         return True
 
@@ -262,6 +278,7 @@ class _FakeRuntime(AgentRuntimePort):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         *,
+        runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle:
         async def _chunks():

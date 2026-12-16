@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -102,12 +102,14 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         method: str,
         path: str,
         body_bytes: bytes = b"",
+        query: Sequence[tuple[str, str]] | Mapping[str, str] | None = None,
         extra_headers: dict[str, str] | None = None,
     ) -> dict[str, str]:
         return build_signed_headers(
             secret=secret,
             method=method,
             path=path,
+            query=query,
             body_bytes=body_bytes,
             runtime_owner_id=ctx.runtime_owner_id,
             workspace_owner_id=ctx.workspace_owner_id,
@@ -126,6 +128,7 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         method: str,
         path: str,
         payload: dict[str, Any] | None = None,
+        query: Sequence[tuple[str, str]] | Mapping[str, str] | None = None,
         redact_errors: bool = False,
         allow_404_on_delete: bool = False,
         timeout_seconds: float = 30.0,
@@ -141,6 +144,7 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             method=method,
             path=path,
             body_bytes=body_bytes,
+            query=query,
             extra_headers=extra,
         )
         try:
@@ -153,6 +157,7 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                     method,
                     f"{base_url}{path}",
                     headers=headers,
+                    params=query,
                     content=body_bytes if payload is not None else None,
                 )
         except httpx.HTTPError as exc:
@@ -393,6 +398,8 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         payload: RuntimeSessionPayload,
+        *,
+        runtime_agent_id: str,
     ) -> RuntimeSessionResult:
         body: dict[str, Any] = {}
         if payload.name:
@@ -405,13 +412,12 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                 "model_class": "openai_chat",
                 "parameters": {},
             }
-        if payload.runtime_agent_id:
-            body["agent_id"] = payload.runtime_agent_id
         data = await self._request_json(
             ctx=ctx,
             method="PATCH",
             path=f"/sessions/{runtime_session_id}",
             payload=body,
+            query={"agent_id": runtime_agent_id},
         )
         status = (
             str(data.get("status", "idle")) if isinstance(data, dict) else "idle"
@@ -426,11 +432,14 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> None:
         await self._request_json(
             ctx=ctx,
             method="DELETE",
             path=f"/sessions/{runtime_session_id}",
+            query={"agent_id": runtime_agent_id},
             allow_404_on_delete=True,
         )
 
@@ -438,11 +447,14 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> list[RuntimeMessageRecord]:
         data = await self._request_json(
             ctx=ctx,
             method="GET",
             path=f"/sessions/{runtime_session_id}/messages",
+            query={"agent_id": runtime_agent_id},
         )
         raw_items: list[Any]
         if isinstance(data, list):
@@ -486,11 +498,14 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> str:
         data = await self._request_json(
             ctx=ctx,
             method="GET",
             path=f"/sessions/{runtime_session_id}/status",
+            query={"agent_id": runtime_agent_id},
         )
         if isinstance(data, dict) and data.get("status"):
             return str(data["status"])
@@ -528,12 +543,15 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         self,
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> bool:
         await self._request_json(
             ctx=ctx,
             method="POST",
             path=f"/sessions/{runtime_session_id}/interrupt",
             payload=None,
+            query={"agent_id": runtime_agent_id},
         )
         return True
 
@@ -542,18 +560,21 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         ctx: RuntimeRequestContext,
         runtime_session_id: str,
         *,
+        runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle:
         base_url, secret = self._service_config()
         path = f"/sessions/{runtime_session_id}/stream"
-        extra: dict[str, str] = {"Accept": "text/event-stream"}
+        query: dict[str, str] = {"agent_id": runtime_agent_id}
         if last_event_id:
-            extra["Last-Event-ID"] = last_event_id
+            query["after"] = last_event_id
+        extra: dict[str, str] = {"Accept": "text/event-stream"}
         headers = self._signed_headers(
             secret=secret,
             ctx=ctx,
             method="GET",
             path=path,
+            query=query,
             extra_headers=extra,
         )
         client = httpx.AsyncClient(
@@ -563,7 +584,12 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         )
         try:
             upstream = await client.send(
-                client.build_request("GET", f"{base_url}{path}", headers=headers),
+                client.build_request(
+                    "GET",
+                    f"{base_url}{path}",
+                    headers=headers,
+                    params=query,
+                ),
                 stream=True,
             )
         except httpx.HTTPError as exc:
