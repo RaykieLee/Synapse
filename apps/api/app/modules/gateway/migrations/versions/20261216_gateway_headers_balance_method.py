@@ -1,6 +1,6 @@
 """Add provider request header storage and balance query HTTP method.
 
-Revision ID: gateway_request_headers_balance_method
+Revision ID: gateway_headers_balance_method
 Revises: gateway_api_key_resolver_rls
 Create Date: 2026-12-16
 """
@@ -8,7 +8,7 @@ Create Date: 2026-12-16
 import sqlalchemy as sa
 from alembic import op
 
-revision = "gateway_request_headers_balance_method"
+revision = "gateway_headers_balance_method"
 down_revision = "gateway_api_key_resolver_rls"
 branch_labels = None
 depends_on = None

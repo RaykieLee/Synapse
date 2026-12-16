@@ -20,7 +20,7 @@
 | 范围 | 文件 | 说明 |
 | --- | --- | --- |
 | 后端领域层 | `apps/api/app/modules/gateway/domain/request_headers.py` | 请求头名称/值校验（拒绝重复、CR/LF/NUL 注入）、敏感头识别与掩码、Fernet 加密存储、更新时按掩码保留原值、大小写不敏感合并 |
-| 后端持久化 | `apps/api/app/modules/gateway/infrastructure/models.py`、`apps/api/app/modules/gateway/migrations/versions/20261216_gateway_request_headers_balance_method.py` | `gateway.providers` 新增 `request_headers_encrypted`（默认 `""`）与 `balance_method`（默认 `"GET"`）；新 head `gateway_request_headers_balance_method`，`down_revision = "gateway_api_key_resolver_rls"` |
+| 后端持久化 | `apps/api/app/modules/gateway/infrastructure/models.py`、`apps/api/app/modules/gateway/migrations/versions/20261216_gateway_headers_balance_method.py` | `gateway.providers` 新增 `request_headers_encrypted`（默认 `""`）与 `balance_method`（默认 `"GET"`）；新 head `gateway_headers_balance_method`（≤32 字符，匹配 Alembic `version_num VARCHAR(32)`），`down_revision = "gateway_api_key_resolver_rls"` |
 | 后端契约与服务 | `apps/api/app/modules/gateway/application/schemas.py`、`apps/api/app/modules/gateway/application/admin_service.py` | Provider 创建/更新/输出增加 `request_headers` 与 `balance_method`；输出中敏感头值仅返回掩码；模型发现草稿支持复用已保存 Provider 的加密请求头 |
 | 后端运行时 | `apps/api/app/modules/gateway/application/routing_service.py`、`apps/api/app/modules/gateway/domain/balance.py`、`apps/api/app/modules/gateway/domain/model_catalog.py` | `/v1/chat/completions`、流式调用与 `/v1/embeddings` 通过 `extra_headers` 发送自定义请求头；余额查询按 `GET`/`POST` 发送；模型发现合并默认头与自定义头，自定义头优先，敏感值在错误文本中脱敏 |
 | 前端 | `apps/web/src/modules/gateway/pages/ProvidersPage.tsx`、`apps/web/src/modules/gateway/api/gateway.ts`、`apps/web/src/modules/gateway/lib/request-headers.ts`、`apps/web/src/modules/gateway/api/generated/openapi.ts` | 供应商表单新增请求头键值编辑器（添加/删除、390px 响应式布局、可访问性标签）；余额查询地址前增加 `GET`/`POST` 分段选择；保存与模型发现请求携带对应字段 |
@@ -51,7 +51,7 @@
    - `pnpm run build`：`2607 modules transformed`，退出码 `0`
    - `pnpm run test`：**`26 passed (26)`、`133 passed | 6 skipped (139)`**
    - `pnpm run lint`：**`0 errors, 97 warnings`**（均为既有 Fast Refresh 警告）
-4. **版型生成**：`node scripts/build-edition.mjs --edition items` 成功，`build-manifest.ts` 的 Gateway head 更新为 `gateway_request_headers_balance_method`。
+4. **版型生成**：`node scripts/build-edition.mjs --edition items` 成功，`build-manifest.ts` 的 Gateway head 更新为 `gateway_headers_balance_method`。
 5. **格式检查**：`git diff --check` 退出码 `0`。
 
 ---

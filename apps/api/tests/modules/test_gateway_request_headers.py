@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -26,6 +28,27 @@ from app.modules.gateway.domain.request_headers import (
     encrypt_request_headers,
 )
 from app.modules.gateway.infrastructure.models import GatewayBase, Provider
+
+
+def test_gateway_migration_revisions_fit_alembic_version_column() -> None:
+    versions_dir = (
+        Path(__file__).resolve().parents[2]
+        / "app"
+        / "modules"
+        / "gateway"
+        / "migrations"
+        / "versions"
+    )
+    migration_files = sorted(versions_dir.glob("*.py"))
+    assert migration_files
+    for migration_file in migration_files:
+        source = migration_file.read_text(encoding="utf-8")
+        match = re.search(r'^revision\s*=\s*"([^"]+)"', source, re.MULTILINE)
+        assert match is not None, migration_file.name
+        assert len(match.group(1)) <= 32, (
+            f"{migration_file.name}: revision {match.group(1)!r} exceeds "
+            "alembic version_num VARCHAR(32)"
+        )
 
 
 @pytest.fixture()
