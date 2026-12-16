@@ -101,6 +101,7 @@ type BalanceMethod = ProviderKeyItem["balance_method"];
 
 interface KeyConfigDraft {
   request_headers: ProviderRequestHeader[];
+  balance_request_headers: ProviderRequestHeader[];
   balance_url: string;
   balance_path: string;
   balance_method: BalanceMethod;
@@ -117,6 +118,7 @@ interface DraftKey extends KeyConfigDraft {
 function emptyKeyConfig(): KeyConfigDraft {
   return {
     request_headers: [],
+    balance_request_headers: [],
     balance_url: "",
     balance_path: "",
     balance_method: "GET",
@@ -137,6 +139,10 @@ function makeDraftKey(label = ""): DraftKey {
 function keyConfigFromItem(key: ProviderKeyItem): KeyConfigDraft {
   return {
     request_headers: (key.request_headers || []).map((header) => ({
+      name: header.name,
+      value: header.value,
+    })),
+    balance_request_headers: (key.balance_request_headers || []).map((header) => ({
       name: header.name,
       value: header.value,
     })),
@@ -170,6 +176,9 @@ function keyConfigPayload(
   const token = config.balance_token.trim();
   return {
     request_headers: normalizeProviderRequestHeaders(config.request_headers),
+    balance_request_headers: normalizeProviderRequestHeaders(
+      config.balance_request_headers
+    ),
     balance_url: config.balance_url.trim(),
     balance_path: config.balance_path.trim(),
     balance_method: config.balance_method,
@@ -189,6 +198,16 @@ function isKeyConfigDirty(key: ProviderKeyItem, draft: KeyConfigDraft): boolean 
   ) {
     return true;
   }
+  if (
+    JSON.stringify(
+      normalizeProviderRequestHeaders(draft.balance_request_headers)
+    ) !==
+    JSON.stringify(
+      normalizeProviderRequestHeaders(key.balance_request_headers || [])
+    )
+  ) {
+    return true;
+  }
   const threshold = parseBalanceThreshold(draft.low_balance_threshold);
   if (!threshold.ok) return true;
   return threshold.value !== key.low_balance_threshold;
@@ -196,9 +215,23 @@ function isKeyConfigDirty(key: ProviderKeyItem, draft: KeyConfigDraft): boolean 
 
 function keyConfigSummary(config: KeyConfigDraft, zh: boolean): string {
   const parts: string[] = [];
-  const headerCount = normalizeProviderRequestHeaders(config.request_headers).length;
-  if (headerCount > 0) {
-    parts.push(zh ? `${headerCount} 个请求头` : `${headerCount} header${headerCount > 1 ? "s" : ""}`);
+  const modelHeaderCount = normalizeProviderRequestHeaders(config.request_headers).length;
+  if (modelHeaderCount > 0) {
+    parts.push(
+      zh
+        ? `${modelHeaderCount} 个模型请求头`
+        : `${modelHeaderCount} model header${modelHeaderCount > 1 ? "s" : ""}`
+    );
+  }
+  const balanceHeaderCount = normalizeProviderRequestHeaders(
+    config.balance_request_headers
+  ).length;
+  if (balanceHeaderCount > 0) {
+    parts.push(
+      zh
+        ? `${balanceHeaderCount} 个余额请求头`
+        : `${balanceHeaderCount} balance header${balanceHeaderCount > 1 ? "s" : ""}`
+    );
   }
   if (config.balance_url.trim()) {
     parts.push(`${config.balance_method} ${zh ? "余额查询" : "balance"}`);
@@ -218,6 +251,159 @@ interface KeyConfigEditorsProps {
   tokenMasked?: string;
 }
 
+interface RequestHeaderRowsProps {
+  kind: "model" | "balance";
+  labelPrefix: string;
+  zh: boolean;
+  headers: ProviderRequestHeader[];
+  onChange: (next: ProviderRequestHeader[]) => void;
+}
+
+function RequestHeaderRows({
+  kind,
+  labelPrefix,
+  zh,
+  headers,
+  onChange,
+}: RequestHeaderRowsProps) {
+  const isBalance = kind === "balance";
+  const addLabel = isBalance
+    ? `${labelPrefix}: ${zh ? "添加余额请求头" : "Add balance header"}`
+    : `${labelPrefix}: ${zh ? "添加请求头" : "Add header"}`;
+  const addText = isBalance
+    ? zh
+      ? "添加余额请求头"
+      : "Add balance header"
+    : zh
+      ? "添加请求头"
+      : "Add header";
+  const emptyText = isBalance
+    ? zh
+      ? "余额查询未配置自定义请求头"
+      : "No custom balance headers"
+    : zh
+      ? "该 Key 未配置自定义请求头"
+      : "No custom headers for this key";
+
+  function updateHeader(
+    index: number,
+    field: "name" | "value",
+    value: string
+  ) {
+    onChange(
+      headers.map((header, i) =>
+        i === index ? { ...header, [field]: value } : header
+      )
+    );
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="text-[12px] font-semibold inline-flex items-center gap-1.5">
+          <Globe className="h-3.5 w-3.5" />
+          {isBalance
+            ? zh
+              ? "余额查询请求头"
+              : "Balance Request Headers"
+            : zh
+              ? "模型请求头"
+              : "Model Request Headers"}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-[11.5px]"
+          aria-label={addLabel}
+          onClick={() => onChange([...headers, { name: "", value: "" }])}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {addText}
+        </Button>
+      </div>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        {isBalance
+          ? zh
+            ? "仅随余额查询发送，不会用于模型调用。可在这里单独设置 Authorization 等余额接口请求头（例如不加 Bearer 前缀的原始 Token）。敏感值仅显示掩码，保留掩码即保留原值。"
+            : "Sent only with balance queries and never with model calls. Use these for balance API headers such as a raw Authorization token without a Bearer prefix. Sensitive values stay masked; leaving a mask unchanged keeps the stored value."
+          : zh
+            ? "仅随模型调用、流式调用、Embeddings、模型发现和连通性测试发送，不会用于余额查询。敏感值仅显示掩码，保留掩码即保留原值。"
+            : "Sent only with model calls, streaming, embeddings, model discovery, and connectivity tests; never with balance queries. Sensitive values stay masked; leaving a mask unchanged keeps the stored value."}
+      </p>
+      {headers.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+          {emptyText}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {headers.map((header, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start sm:items-center"
+            >
+              <Input
+                aria-label={
+                  isBalance
+                    ? zh
+                      ? `${labelPrefix} 余额请求头名称 ${idx + 1}`
+                      : `${labelPrefix} balance header name ${idx + 1}`
+                    : zh
+                      ? `${labelPrefix} 请求头名称 ${idx + 1}`
+                      : `${labelPrefix} header name ${idx + 1}`
+                }
+                value={header.name}
+                onChange={(event) =>
+                  updateHeader(idx, "name", event.target.value)
+                }
+                placeholder="New-Api-User"
+                className="h-8 font-mono text-[12px]"
+              />
+              <Input
+                aria-label={
+                  isBalance
+                    ? zh
+                      ? `${labelPrefix} 余额请求头值 ${idx + 1}`
+                      : `${labelPrefix} balance header value ${idx + 1}`
+                    : zh
+                      ? `${labelPrefix} 请求头值 ${idx + 1}`
+                      : `${labelPrefix} header value ${idx + 1}`
+                }
+                value={header.value}
+                onChange={(event) =>
+                  updateHeader(idx, "value", event.target.value)
+                }
+                placeholder="294"
+                className="h-8 font-mono text-[12px]"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 justify-self-end sm:justify-self-auto"
+                aria-label={
+                  isBalance
+                    ? zh
+                      ? `${labelPrefix}: 删除余额请求头 ${header.name || idx + 1}`
+                      : `${labelPrefix}: remove balance header ${header.name || idx + 1}`
+                    : zh
+                      ? `${labelPrefix}: 删除请求头 ${header.name || idx + 1}`
+                      : `${labelPrefix}: remove header ${header.name || idx + 1}`
+                }
+                onClick={() =>
+                  onChange(headers.filter((_, i) => i !== idx))
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function KeyConfigEditors({
   labelPrefix,
   zh,
@@ -226,114 +412,18 @@ function KeyConfigEditors({
   hasStoredToken = false,
   tokenMasked = "",
 }: KeyConfigEditorsProps) {
-  function updateHeader(
-    index: number,
-    field: "name" | "value",
-    value: string
-  ) {
-    onChange({
-      ...config,
-      request_headers: config.request_headers.map((header, i) =>
-        i === index ? { ...header, [field]: value } : header
-      ),
-    });
-  }
-
   return (
     <div className="space-y-3">
       <div className="space-y-2 rounded-lg border border-border/70 bg-secondary/20 p-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="text-[12px] font-semibold inline-flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5" />
-            {zh ? "请求头" : "Request Headers"}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-[11.5px]"
-            aria-label={`${labelPrefix}: ${zh ? "添加请求头" : "Add header"}`}
-            onClick={() =>
-              onChange({
-                ...config,
-                request_headers: [
-                  ...config.request_headers,
-                  { name: "", value: "" },
-                ],
-              })
-            }
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {zh ? "添加请求头" : "Add header"}
-          </Button>
-        </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          {zh
-            ? "该 Key 的请求头会随模型调用、流式调用、Embeddings、模型发现、连通性测试和余额查询一起发送。敏感头仅显示掩码，保留掩码即保留原值。"
-            : "These headers are sent with model calls, streaming, embeddings, discovery, connectivity tests, and balance queries for this key. Sensitive values stay masked; leaving a mask unchanged keeps the stored value."}
-        </p>
-        {config.request_headers.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-card/60 px-3 py-2.5 text-[11.5px] text-muted-foreground">
-            {zh ? "该 Key 未配置自定义请求头" : "No custom headers for this key"}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {config.request_headers.map((header, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start sm:items-center"
-              >
-                <Input
-                  aria-label={
-                    zh
-                      ? `${labelPrefix} 请求头名称 ${idx + 1}`
-                      : `${labelPrefix} header name ${idx + 1}`
-                  }
-                  value={header.name}
-                  onChange={(event) =>
-                    updateHeader(idx, "name", event.target.value)
-                  }
-                  placeholder="New-Api-User"
-                  className="h-8 font-mono text-[12px]"
-                />
-                <Input
-                  aria-label={
-                    zh
-                      ? `${labelPrefix} 请求头值 ${idx + 1}`
-                      : `${labelPrefix} header value ${idx + 1}`
-                  }
-                  value={header.value}
-                  onChange={(event) =>
-                    updateHeader(idx, "value", event.target.value)
-                  }
-                  placeholder="294"
-                  className="h-8 font-mono text-[12px]"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 justify-self-end sm:justify-self-auto"
-                  aria-label={
-                    zh
-                      ? `${labelPrefix}: 删除请求头 ${header.name || idx + 1}`
-                      : `${labelPrefix}: remove header ${header.name || idx + 1}`
-                  }
-                  onClick={() =>
-                    onChange({
-                      ...config,
-                      request_headers: config.request_headers.filter(
-                        (_, i) => i !== idx
-                      ),
-                    })
-                  }
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
+        <RequestHeaderRows
+          kind="model"
+          labelPrefix={labelPrefix}
+          zh={zh}
+          headers={config.request_headers}
+          onChange={(request_headers) =>
+            onChange({ ...config, request_headers })
+          }
+        />
       </div>
 
       <div className="space-y-2 rounded-lg border border-border/70 bg-secondary/20 p-2.5">
@@ -465,6 +555,17 @@ function KeyConfigEditors({
               className="h-8 font-mono text-[12px]"
             />
           </div>
+        </div>
+        <div className="space-y-2 rounded-lg border border-border/60 bg-card/50 p-2.5">
+          <RequestHeaderRows
+            kind="balance"
+            labelPrefix={labelPrefix}
+            zh={zh}
+            headers={config.balance_request_headers}
+            onChange={(balance_request_headers) =>
+              onChange({ ...config, balance_request_headers })
+            }
+          />
         </div>
       </div>
     </div>
@@ -1168,10 +1269,13 @@ export function ProvidersPage({
                                 </div>
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-muted-foreground">
                                   {k.request_headers.length > 0 ? (
-                                    <span>{zh ? `${k.request_headers.length} 个请求头` : `${k.request_headers.length} header${k.request_headers.length > 1 ? "s" : ""}`}</span>
+                                    <span>{zh ? `${k.request_headers.length} 个模型请求头` : `${k.request_headers.length} model header${k.request_headers.length > 1 ? "s" : ""}`}</span>
                                   ) : (
                                     <span>{zh ? "无自定义请求头" : "No custom headers"}</span>
                                   )}
+                                  {(k.balance_request_headers || []).length > 0 ? (
+                                    <span>{zh ? `${k.balance_request_headers.length} 个余额请求头` : `${k.balance_request_headers.length} balance header${k.balance_request_headers.length > 1 ? "s" : ""}`}</span>
+                                  ) : null}
                                   {k.balance_url ? (
                                     <span>{k.balance_method} {zh ? "余额查询" : "balance"}</span>
                                   ) : null}
@@ -2035,8 +2139,8 @@ export function ProvidersPage({
             )}
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               {zh
-                ? "请求头、余额查询方式/地址/Token 和低余额预警阈值均按每个 Key 独立保存，互不影响。"
-                : "Request headers, balance query settings, and low-balance thresholds are stored independently per key."}
+                ? "模型请求头、余额查询请求头、余额查询方式/地址/Token 和低余额预警阈值均按每个 Key 独立保存，互不影响。"
+                : "Model request headers, balance query headers, balance settings, and low-balance thresholds are stored independently per key."}
             </p>
           </div>
 

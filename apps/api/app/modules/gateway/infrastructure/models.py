@@ -86,6 +86,9 @@ class ProviderKey(GatewayBase):
     request_headers_encrypted: Mapped[str] = mapped_column(
         Text, default="", nullable=False
     )
+    balance_request_headers_encrypted: Mapped[str] = mapped_column(
+        Text, default="", nullable=False
+    )
     balance_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     balance_path: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     balance_method: Mapped[str] = mapped_column(String(8), default="GET", nullable=False)

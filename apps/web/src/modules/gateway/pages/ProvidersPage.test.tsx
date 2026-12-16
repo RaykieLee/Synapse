@@ -98,6 +98,7 @@ function makeProvider(overrides: Partial<Provider> = {}): Provider {
         label: 'Primary',
         api_key_masked: 'sk-pr...9999',
         request_headers: [],
+        balance_request_headers: [],
         balance_url: '',
         balance_path: '',
         balance_method: 'GET',
@@ -594,6 +595,22 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
     await dialog.getByLabelText('Key 1 header name 1').fill('New-Api-User')
     await dialog.getByLabelText('Key 1 header value 1').fill('294')
     await dialog
+      .getByRole('button', { name: /Key 1: Add balance header/ })
+      .click()
+    await dialog
+      .getByLabelText('Key 1 balance header name 1')
+      .fill('Authorization')
+    await dialog
+      .getByLabelText('Key 1 balance header value 1')
+      .fill('raw-balance-token')
+    await dialog
+      .getByRole('button', { name: /Key 1: Add balance header/ })
+      .click()
+    await dialog
+      .getByLabelText('Key 1 balance header name 2')
+      .fill('New-Api-User')
+    await dialog.getByLabelText('Key 1 balance header value 2').fill('294')
+    await dialog
       .getByLabelText('Key 1 Balance Query URL')
       .fill('https://tokens.store/api/enterprise/companies/c_510b3ed7a6db4267/wallet/my')
     await dialog.getByLabelText('Key 1 JSON Path').fill('data.personalBalance')
@@ -604,12 +621,17 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
     expect(createSpy).toHaveBeenCalledTimes(1)
     const payload = createSpy.mock.calls[0][0] as Record<string, unknown>
     expect(payload).not.toHaveProperty('request_headers')
+    expect(payload).not.toHaveProperty('balance_request_headers')
     expect(payload).not.toHaveProperty('balance_method')
     expect(payload).not.toHaveProperty('low_balance_threshold')
     expect(payload.keys).toEqual([
       expect.objectContaining({
         api_key: 'sk-test-key',
         request_headers: [{ name: 'New-Api-User', value: '294' }],
+        balance_request_headers: [
+          { name: 'Authorization', value: 'raw-balance-token' },
+          { name: 'New-Api-User', value: '294' },
+        ],
         balance_url: 'https://tokens.store/api/enterprise/companies/c_510b3ed7a6db4267/wallet/my',
         balance_path: 'data.personalBalance',
         balance_method: 'POST',
@@ -642,15 +664,33 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
 
     await dialog.getByText(/Key 1 settings/).click()
     await dialog.getByRole('button', { name: /Key 1: Add header/ }).click()
-    await dialog.getByLabelText('Key 1 header name 1').fill('New-Api-User')
-    await dialog.getByLabelText('Key 1 header value 1').fill('294')
+    await dialog.getByLabelText('Key 1 header name 1').fill('X-Model-1')
+    await dialog.getByLabelText('Key 1 header value 1').fill('model-1')
+    await dialog
+      .getByRole('button', { name: /Key 1: Add balance header/ })
+      .click()
+    await dialog
+      .getByLabelText('Key 1 balance header name 1')
+      .fill('Authorization')
+    await dialog
+      .getByLabelText('Key 1 balance header value 1')
+      .fill('raw-balance-1')
     await dialog.getByRole('button', { name: 'Key 1: GET' }).click()
     await dialog.getByLabelText('Key 1 Low-Balance Alert Threshold').fill('5')
 
     await dialog.getByText(/Key 2 settings/).click()
     await dialog.getByRole('button', { name: /Key 2: Add header/ }).click()
-    await dialog.getByLabelText('Key 2 header name 1').fill('X-Tenant-Id')
-    await dialog.getByLabelText('Key 2 header value 1').fill('tenant-2')
+    await dialog.getByLabelText('Key 2 header name 1').fill('X-Model-2')
+    await dialog.getByLabelText('Key 2 header value 1').fill('model-2')
+    await dialog
+      .getByRole('button', { name: /Key 2: Add balance header/ })
+      .click()
+    await dialog
+      .getByLabelText('Key 2 balance header name 1')
+      .fill('New-Api-User')
+    await dialog
+      .getByLabelText('Key 2 balance header value 1')
+      .fill('302')
     await dialog.getByRole('button', { name: 'Key 2: POST' }).click()
     await dialog.getByLabelText('Key 2 Low-Balance Alert Threshold').fill('20')
     await dialog.getByRole('button', { name: 'Add provider' }).click()
@@ -662,13 +702,17 @@ describe.runIf(isBrowser)('ProvidersPage interactive browser verification (SIMUL
     expect(payload.keys).toHaveLength(2)
     expect(payload.keys[0]).toMatchObject({
       api_key: 'sk-first-key',
-      request_headers: [{ name: 'New-Api-User', value: '294' }],
+      request_headers: [{ name: 'X-Model-1', value: 'model-1' }],
+      balance_request_headers: [
+        { name: 'Authorization', value: 'raw-balance-1' },
+      ],
       balance_method: 'GET',
       low_balance_threshold: 5,
     })
     expect(payload.keys[1]).toMatchObject({
       api_key: 'sk-second-key',
-      request_headers: [{ name: 'X-Tenant-Id', value: 'tenant-2' }],
+      request_headers: [{ name: 'X-Model-2', value: 'model-2' }],
+      balance_request_headers: [{ name: 'New-Api-User', value: '302' }],
       balance_method: 'POST',
       low_balance_threshold: 20,
     })

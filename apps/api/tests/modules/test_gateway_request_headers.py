@@ -94,6 +94,7 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     tenant_id = uuid.uuid4()
     secret = "Bearer top-secret-provider-token"
     balance_secret = "balance-access-token"
+    raw_balance_header = "raw-balance-query-token"
 
     created = admin_service.create_provider(
         gateway_sqlite_db,
@@ -111,6 +112,12 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
                     request_headers=[
                         ProviderRequestHeader(name="New-Api-User", value="294"),
                         ProviderRequestHeader(name="Authorization", value=secret),
+                    ],
+                    balance_request_headers=[
+                        ProviderRequestHeader(name="New-Api-User", value="295"),
+                        ProviderRequestHeader(
+                            name="Authorization", value=raw_balance_header
+                        ),
                     ],
                     balance_url="https://relay.example.com/api/balance-a",
                     balance_path="data.balance",
@@ -147,6 +154,13 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     assert primary_headers["New-Api-User"] == "294"
     assert primary_headers["Authorization"] != secret
     assert "***" in primary_headers["Authorization"]
+    primary_balance_headers = {
+        h.name: h.value for h in primary.balance_request_headers
+    }
+    assert primary_balance_headers["New-Api-User"] == "295"
+    assert primary_balance_headers["Authorization"] != raw_balance_header
+    assert "***" in primary_balance_headers["Authorization"]
+    assert raw_balance_header not in created.model_dump_json()
     assert secret not in created.model_dump_json()
 
     assert backup.balance_url == "https://relay.example.com/api/balance-b"
@@ -154,11 +168,13 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     assert backup.balance_method == "GET"
     assert backup.low_balance_threshold == 2.0
     assert {h.name: h.value for h in backup.request_headers} == {"New-Api-User": "300"}
+    assert backup.balance_request_headers == []
     assert not backup.has_balance_token
 
     provider_payload = created.model_dump(mode="json")
     for provider_only_field in (
         "request_headers",
+        "balance_request_headers",
         "balance_url",
         "balance_path",
         "balance_method",
@@ -180,9 +196,16 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
         "New-Api-User": "294",
         "Authorization": secret,
     }
+    assert dict(
+        decode_request_headers(primary_row.balance_request_headers_encrypted)
+    ) == {
+        "New-Api-User": "295",
+        "Authorization": raw_balance_header,
+    }
     assert dict(decode_request_headers(backup_row.request_headers_encrypted)) == {
         "New-Api-User": "300"
     }
+    assert decode_request_headers(backup_row.balance_request_headers_encrypted) == []
     assert backup_row.balance_token_encrypted == ""
 
     updated = admin_service.update_provider_key(
@@ -198,6 +221,13 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
                     value=primary_headers["Authorization"],
                 ),
             ],
+            balance_request_headers=[
+                ProviderRequestHeader(name="New-Api-User", value="302"),
+                ProviderRequestHeader(
+                    name="Authorization",
+                    value=primary_balance_headers["Authorization"],
+                ),
+            ],
             balance_url="https://relay.example.com/api/balance-new",
             balance_path="data.available_balance",
             balance_method="GET",
@@ -210,6 +240,11 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     updated_headers = {h.name: h.value for h in updated.request_headers}
     assert updated_headers["New-Api-User"] == "301"
     assert updated_headers["Authorization"] != secret
+    updated_balance_headers = {
+        h.name: h.value for h in updated.balance_request_headers
+    }
+    assert updated_balance_headers["New-Api-User"] == "302"
+    assert updated_balance_headers["Authorization"] != raw_balance_header
     gateway_sqlite_db.expire_all()
     primary_row = gateway_sqlite_db.get(ProviderKey, primary.id)
     backup_row = gateway_sqlite_db.get(ProviderKey, backup.id)
@@ -217,6 +252,12 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     assert dict(decode_request_headers(primary_row.request_headers_encrypted)) == {
         "New-Api-User": "301",
         "Authorization": secret,
+    }
+    assert dict(
+        decode_request_headers(primary_row.balance_request_headers_encrypted)
+    ) == {
+        "New-Api-User": "302",
+        "Authorization": raw_balance_header,
     }
     assert primary_row.balance_token_masked == primary.balance_token_masked
     assert dict(decode_request_headers(backup_row.request_headers_encrypted)) == {
@@ -242,6 +283,12 @@ def test_provider_key_request_headers_and_balance_config_are_independent(
     assert decode_request_headers(primary_row.request_headers_encrypted) == [
         ("New-Api-User", "301")
     ]
+    assert dict(
+        decode_request_headers(primary_row.balance_request_headers_encrypted)
+    ) == {
+        "New-Api-User": "302",
+        "Authorization": raw_balance_header,
+    }
     assert primary_row.balance_token_encrypted
 
 
@@ -275,6 +322,27 @@ def test_provider_request_header_validation_rejects_duplicates_and_injection(
         )
     assert exc.value.status_code == 422
 
+    with pytest.raises(GatewayHttpError) as balance_exc:
+        admin_service.create_provider(
+            gateway_sqlite_db,
+            uuid.uuid4(),
+            ProviderCreate(
+                name="Duplicate Balance Header Relay",
+                slug="duplicate-balance-header-relay",
+                keys=[
+                    ProviderKeyIn(
+                        label="Primary",
+                        api_key="sk-duplicate-balance",
+                        balance_request_headers=[
+                            ProviderRequestHeader(name="Authorization", value="a"),
+                            ProviderRequestHeader(name="authorization", value="b"),
+                        ],
+                    )
+                ],
+            ),
+        )
+    assert balance_exc.value.status_code == 422
+
     with pytest.raises(ValidationError):
         ProviderRequestHeader(name="X-Bad", value="ok\r\nInjected: 1")
     with pytest.raises(ValidationError):
@@ -300,7 +368,7 @@ def test_balance_probe_supports_get_post_and_custom_headers() -> None:
                 balance_path="data.balance",
                 balance_method=method,
                 balance_token_encrypted="",
-                request_headers=headers,
+                balance_request_headers=headers,
                 protocol="openai_compatible",
                 base_url="https://relay.example.com/v1",
                 vendor="custom",
@@ -589,6 +657,9 @@ def test_balance_query_uses_each_keys_own_config_and_threshold(
                     label="Key A",
                     api_key="sk-balance-a",
                     request_headers=[
+                        ProviderRequestHeader(name="X-Model-Key", value="a"),
+                    ],
+                    balance_request_headers=[
                         ProviderRequestHeader(name="New-Api-User", value="294"),
                         ProviderRequestHeader(
                             name="Authorization", value="raw-token-a"
@@ -604,6 +675,9 @@ def test_balance_query_uses_each_keys_own_config_and_threshold(
                     label="Key B",
                     api_key="sk-balance-b",
                     request_headers=[
+                        ProviderRequestHeader(name="X-Model-Key", value="b"),
+                    ],
+                    balance_request_headers=[
                         ProviderRequestHeader(name="New-Api-User", value="301"),
                     ],
                     balance_url="https://relay.example.com/api/wallet/b",
@@ -646,11 +720,11 @@ def test_balance_query_uses_each_keys_own_config_and_threshold(
         "https://relay.example.com/api/wallet/b",
     ]
     assert [call["balance_method"] for call in calls] == ["GET", "POST"]
-    assert calls[0]["request_headers"] == {
+    assert calls[0]["balance_request_headers"] == {
         "New-Api-User": "294",
         "Authorization": "raw-token-a",
     }
-    assert calls[1]["request_headers"] == {"New-Api-User": "301"}
+    assert calls[1]["balance_request_headers"] == {"New-Api-User": "301"}
     assert decrypt_secret(calls[0]["balance_token_encrypted"]) == "balance-token-a"
     assert calls[1]["balance_token_encrypted"] == ""
     assert calls[0]["balance_path"] == "data.personalBalance"
@@ -670,6 +744,14 @@ def test_balance_query_uses_each_keys_own_config_and_threshold(
     assert keys_out["Key B"]["low_balance_threshold"] == 2.0
     assert keys_out["Key A"]["id"] == str(key_a.id)
     assert keys_out["Key B"]["id"] == str(key_b.id)
+
+    _group, candidates, _semantic = routing_service.resolve_candidates(
+        gateway_sqlite_db, tenant_id, "balance-relay/gpt-6-luna"
+    )
+    assert [candidate.request_headers for candidate in candidates] == [
+        {"X-Model-Key": "a"},
+        {"X-Model-Key": "b"},
+    ]
 
 
 def test_discovery_and_provider_test_use_selected_keys_request_headers(
@@ -793,6 +875,10 @@ def test_create_key_supports_its_own_balance_config(
             request_headers=[
                 ProviderRequestHeader(name="New-Api-User", value="294"),
             ],
+            balance_request_headers=[
+                ProviderRequestHeader(name="New-Api-User", value="294"),
+                ProviderRequestHeader(name="Authorization", value="raw-balance-key"),
+            ],
             balance_url="https://tokens.store/api/wallet/my",
             balance_path="data.personalBalance",
             balance_method="GET",
@@ -803,6 +889,11 @@ def test_create_key_supports_its_own_balance_config(
     assert key.request_headers == [
         ProviderRequestHeader(name="New-Api-User", value="294")
     ]
+    balance_headers = {h.name: h.value for h in key.balance_request_headers}
+    assert balance_headers["New-Api-User"] == "294"
+    assert balance_headers["Authorization"] != "raw-balance-key"
+    assert "***" in balance_headers["Authorization"]
+    assert "raw-balance-key" not in key.model_dump_json()
     assert key.balance_url == "https://tokens.store/api/wallet/my"
     assert key.balance_path == "data.personalBalance"
     assert key.balance_method == "GET"

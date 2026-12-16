@@ -40,6 +40,9 @@ class ProviderKeyIn(BaseModel):
     request_headers: list[ProviderRequestHeader] = Field(
         default_factory=list, max_length=MAX_REQUEST_HEADERS
     )
+    balance_request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list, max_length=MAX_REQUEST_HEADERS
+    )
     balance_url: str = ""
     balance_path: str = ""
     balance_method: Literal["GET", "POST"] = "GET"
@@ -53,6 +56,9 @@ class ProviderKeyCreate(BaseModel):
     enabled: bool = True
     weight: int = Field(default=1, ge=1, le=1000)
     request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list, max_length=MAX_REQUEST_HEADERS
+    )
+    balance_request_headers: list[ProviderRequestHeader] = Field(
         default_factory=list, max_length=MAX_REQUEST_HEADERS
     )
     balance_url: str = ""
@@ -69,6 +75,7 @@ class ProviderKeyUpdate(BaseModel):
     weight: int | None = Field(default=None, ge=1, le=1000)
     position: int | None = Field(default=None, ge=0)
     request_headers: list[ProviderRequestHeader] | None = None
+    balance_request_headers: list[ProviderRequestHeader] | None = None
     balance_url: str | None = None
     balance_path: str | None = None
     balance_method: Literal["GET", "POST"] | None = None
@@ -82,6 +89,9 @@ class ProviderKeyOut(BaseModel):
     label: str
     api_key_masked: str
     request_headers: list[ProviderRequestHeader] = Field(default_factory=list)
+    balance_request_headers: list[ProviderRequestHeader] = Field(
+        default_factory=list
+    )
     balance_url: str = ""
     balance_path: str = ""
     balance_method: Literal["GET", "POST"] = "GET"

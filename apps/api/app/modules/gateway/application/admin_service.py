@@ -125,6 +125,12 @@ def _key_to_out(k: ProviderKey) -> ProviderKeyOut:
             decode_request_headers(k.request_headers_encrypted)
         )
     ]
+    balance_request_headers = [
+        ProviderRequestHeader(name=name, value=value)
+        for name, value in mask_request_headers(
+            decode_request_headers(k.balance_request_headers_encrypted)
+        )
+    ]
     balance_method = (
         k.balance_method if k.balance_method in ("GET", "POST") else "GET"
     )
@@ -134,6 +140,7 @@ def _key_to_out(k: ProviderKey) -> ProviderKeyOut:
         label=k.label,
         api_key_masked=k.api_key_masked,
         request_headers=request_headers,
+        balance_request_headers=balance_request_headers,
         balance_url=k.balance_url or "",
         balance_path=k.balance_path or "",
         balance_method=balance_method,
@@ -225,6 +232,7 @@ def _normalize_incoming_headers(
 def _normalized_key_config(
     *,
     request_headers: list[ProviderRequestHeader],
+    balance_request_headers: list[ProviderRequestHeader],
     balance_url: str,
     balance_path: str,
     balance_method: str,
@@ -232,9 +240,15 @@ def _normalized_key_config(
     low_balance_threshold: float | None,
 ) -> dict[str, Any]:
     normalized_headers = _normalize_incoming_headers(request_headers)
+    normalized_balance_headers = _normalize_incoming_headers(
+        balance_request_headers
+    )
     token = balance_token.strip()
     return {
         "request_headers_encrypted": encrypt_request_headers(normalized_headers),
+        "balance_request_headers_encrypted": encrypt_request_headers(
+            normalized_balance_headers
+        ),
         "balance_url": balance_url.strip(),
         "balance_path": balance_path.strip(),
         "balance_method": balance_method,
@@ -409,6 +423,7 @@ def create_provider(
                     weight=k.weight,
                     **_normalized_key_config(
                         request_headers=k.request_headers,
+                        balance_request_headers=k.balance_request_headers,
                         balance_url=k.balance_url,
                         balance_path=k.balance_path,
                         balance_method=k.balance_method,
@@ -544,6 +559,7 @@ def add_provider_key(
         weight=body.weight,
         **_normalized_key_config(
             request_headers=body.request_headers,
+            balance_request_headers=body.balance_request_headers,
             balance_url=body.balance_url,
             balance_path=body.balance_path,
             balance_method=body.balance_method,
@@ -596,6 +612,17 @@ def update_provider_key(
             incoming_headers,
         )
         k.request_headers_encrypted = encrypt_request_headers(merged_headers)
+    if body.balance_request_headers is not None:
+        incoming_balance_headers = _normalize_incoming_headers(
+            body.balance_request_headers
+        )
+        merged_balance_headers = merge_request_headers_for_update(
+            decode_request_headers(k.balance_request_headers_encrypted),
+            incoming_balance_headers,
+        )
+        k.balance_request_headers_encrypted = encrypt_request_headers(
+            merged_balance_headers
+        )
     if body.balance_url is not None:
         k.balance_url = body.balance_url.strip()
     if body.balance_path is not None:
@@ -646,7 +673,9 @@ async def _query_and_persist_key_balance(
         balance_path=k.balance_path,
         balance_method=k.balance_method,
         balance_token_encrypted=k.balance_token_encrypted,
-        request_headers=request_headers_dict(k.request_headers_encrypted),
+        balance_request_headers=request_headers_dict(
+            k.balance_request_headers_encrypted
+        ),
         protocol=p.protocol,
         base_url=p.base_url,
         vendor=p.vendor,

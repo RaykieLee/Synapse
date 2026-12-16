@@ -214,7 +214,7 @@ async def probe_provider_key_balance(
     balance_path: str,
     balance_method: str = "GET",
     balance_token_encrypted: str,
-    request_headers: dict[str, str] | None = None,
+    balance_request_headers: dict[str, str] | None = None,
     protocol: str,
     base_url: str,
     vendor: str,
@@ -266,7 +266,7 @@ async def probe_provider_key_balance(
             if auth_val.lower().startswith(("bearer ", "basic "))
             else f"Bearer {auth_val}"
         )
-    headers = merge_header_dicts(headers, request_headers)
+    headers = merge_header_dicts(headers, balance_request_headers)
     method = (balance_method or "GET").strip().upper()
     if method not in ("GET", "POST"):
         method = "GET"

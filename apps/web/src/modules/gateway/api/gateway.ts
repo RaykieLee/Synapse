@@ -7,6 +7,7 @@ export interface ProviderKeyItem {
   label: string
   api_key_masked: string
   request_headers: ProviderRequestHeader[]
+  balance_request_headers: ProviderRequestHeader[]
   balance_url: string
   balance_path: string
   balance_method: 'GET' | 'POST'
@@ -547,6 +548,7 @@ export const gatewayApi = {
       enabled?: boolean
       weight?: number
       request_headers?: ProviderRequestHeader[]
+      balance_request_headers?: ProviderRequestHeader[]
       balance_url?: string
       balance_path?: string
       balance_method?: 'GET' | 'POST'
