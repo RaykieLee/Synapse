@@ -230,6 +230,7 @@ export type ProviderKeyCreate = {
   enabled?: boolean
   weight?: number
   request_headers?: ProviderRequestHeader[]
+  balance_request_headers?: ProviderRequestHeader[]
   balance_url?: string
   balance_path?: string
   balance_method?: "GET" | "POST"
@@ -243,6 +244,7 @@ export type ProviderKeyIn = {
   enabled?: boolean
   weight?: number
   request_headers?: ProviderRequestHeader[]
+  balance_request_headers?: ProviderRequestHeader[]
   balance_url?: string
   balance_path?: string
   balance_method?: "GET" | "POST"
@@ -256,6 +258,7 @@ export type ProviderKeyOut = {
   label: string
   api_key_masked: string
   request_headers?: ProviderRequestHeader[]
+  balance_request_headers?: ProviderRequestHeader[]
   balance_url?: string
   balance_path?: string
   balance_method?: "GET" | "POST"
@@ -283,6 +286,7 @@ export type ProviderKeyUpdate = {
   weight?: number | null
   position?: number | null
   request_headers?: ProviderRequestHeader[] | null
+  balance_request_headers?: ProviderRequestHeader[] | null
   balance_url?: string | null
   balance_path?: string | null
   balance_method?: "GET" | "POST" | null
