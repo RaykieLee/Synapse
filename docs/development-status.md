@@ -1,14 +1,14 @@
 # Synapse 开发与独立验收台账
 
-## 2026-12-16 M2.5 真实环境补测（`langfuse-2`，主线程）
+## 2026-12-16 M2.5 真实环境补测与 `langfuse-2` 替换部署（`03361af`，主线程）
 
-按用户要求使用 `aegixwork-langfuse-2` 隔离环境补测 M2.5 的 Pending 项；未修改线上 `synapse-*` 服务、线上数据库或 `.env`，验证后已清理隔离库、临时容器和验证目录。详见 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5、6 节。
+按用户要求先将当前分支推送到内网 Gitea（`refs/heads/feat/fast-vben-on-synapse-ui`），再以提交 `03361af` 构建 `synapse/api`、`synapse/web`、`synapse/agent-service` 镜像并部署到 `aegixwork-langfuse-2`（`http://172.16.28.5:5173`），替换原 Compose `synapse-*` 服务。原配置备份到 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷和同机独立 `supervision` 容器；未执行 `docker compose down -v` 或删除旧库/卷。详见 [部署记录](verification/deployment-2026-12-16-03361af.md) 与 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5.8、6 节。
 
-- **PostgreSQL 17.12 / FORCE RLS**：5 项实时 PG 测试 `5 passed`；`agentscope_m2_5_knowledge` 实库升降级及 `ENABLE + FORCE ROW LEVEL SECURITY` 通过；受限角色无作用域查询 0 行，跨租户/空间写入 `42501`、跨范围删除 0 行。实测发现 Gateway resolver 被 FORCE RLS 拦截导致 `/v1/models` `401`，新增迁移 `gateway_api_key_resolver_rls` 并复测修复。
-- **AgentScope 2.0.12 真实容器**：完成 `MiddlewareBase` / `PermissionDecision` / 异步工具与中间件工厂 / `FunctionTool` 适配和 Dockerfile 非 root 读取权限修复；容器内契约 `20 passed`，`migrate.py` 创建 15 张 native 表；启动 smoke `/livez` `200`、签名 `/openapi.json` `200`（91 路由）、未签名/篡改/过期 `401`、缺少身份上下文 `403`。
-- **Redis 8.12.2 与 Worker / Outbox**：实测 `RedisCache` 全操作；修复首次 `bump_namespace()` 不生效（改为 Lua 原子脚本），复测 `1 -> 2 -> 3`；隔离库 90 表迁移通过，`schedule-worker --once` 与 `outbox-worker --once` 退出码 `0`；并发租约及成员撤权/工作空间归档 Outbox 级联通过。
+- **真实 PostgreSQL 17.12 / FORCE RLS**：隔离补测中 5 项实时 PG 测试 `5 passed`；部署后的主库四个 head 为 `f0d7c2b9e4a6`、`items_add_workspace_scope`、`gateway_api_key_resolver_rls`、`agentscope_m2_5_knowledge`。知识库表 `ENABLE + FORCE ROW LEVEL SECURITY`、`synapse_runtime` 非超级用户/非 `BYPASSRLS` 已核对；受限角色跨空间写入触发 `42501`，测试事务已回滚。实测发现 Gateway resolver 被 FORCE RLS 拦截导致 `/v1/models` `401`，新增 `gateway_api_key_resolver_rls` 并复测修复；AgentScope native 库已创建 14 张业务表和 `alembic_version`。
+- **AgentScope 2.0.12 / Redis 8.12.2 / Worker**：完成真实容器契约与 Dockerfile 非 root 权限修复，隔离镜像 20 项契约通过，部署容器 `create_app_contract_smoke=OK`；`/livez` `200`、未签名 `/openapi.json` `401`。隔离库 90 表迁移及 `schedule-worker --once` / `outbox-worker --once` 退出码 `0`；修复 Redis `bump_namespace()` 首次不生效（Lua 原子脚本，复测 `1 -> 2 -> 3`），并发租约与 Outbox 撤权/归档级联通过。
+- **部署健康与 API 冒烟**：API、Web、Gateway、AgentService、主/Agent PostgreSQL、主/Agent Redis 及三个 Worker 运行或健康；通过真实滑块验证码、管理员登录、工作空间读取及知识库列表/创建/删除冒烟，验证数据已清理并输出 `API_E2E_SMOKE_OK`。单机使用 `AGENTSCOPE_TRUSTED_LOCAL=true` / `local` workspace，同时禁用高危本地工具与 `stdio` 命令；local workspace 不作为租户隔离边界。
 - **本地最终回归**：Ruff 通过；11 套件 Pytest **`76 passed, 1 skipped, 5 deselected`**；`build-edition.mjs --edition items`、`apps/web` build（2606 模块）、lint（0 errors / 97 warnings）、Vitest（25 文件 / 127 用例）与 `git diff --check` 均通过。
-- **仍待真实验收**：真实模型供应商 `/v1/embeddings` 与 `/v1/chat/completions`（含工具调用/HITL 恢复）无可用凭据；K8s 沙箱（无 `kubectl`/`helm`）、真实浏览器多角色/`390px`/a11y（无 Chromium/Chrome），以及存在 active session 时的在途 runtime 中断链路仍待实测。本轮为主线程直接验证，未安排独立子智能体。
+- **仍待真实验收**：真实模型供应商 `/v1/embeddings` 与 `/v1/chat/completions`（含工具调用/HITL 恢复）无可用凭据；K8s 沙箱（无 `kubectl`/`helm`）、部署站点真实浏览器多角色/`390px`/a11y（未执行浏览器 E2E），以及线上双实例 Worker 和存在 active session 时的在途 runtime 中断链路仍待实测。本轮为主线程直接验证，未安排独立子智能体。
 
 ## 2026-12-15 M2.5 权限知识库、网关 Embeddings、双模部署加固、`_legacy/` 清理与 M2 修复（主线程自验）
 

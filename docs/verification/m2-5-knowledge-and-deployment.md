@@ -1,14 +1,14 @@
 # M2.5 阶段验证报告：权限知识库、网关 Embeddings、双模部署加固与 `_legacy/` 清理
 
-- **验收日期**：2026-12-15（本地离线基线）；2026-12-16（`langfuse-2` 真实环境补测）
+- **验收日期**：2026-12-15（本地离线基线）；2026-12-16（`langfuse-2` 真实环境补测与当前分支替换部署）
 - **工作分支**：`feat/fast-vben-on-synapse-ui`
 - **工作区路径**：`D:\Projects\Synapse`
 - **核验方式**：**主线程自验（未启用独立 UX / 开发 / 验收子智能体）**
-- **真实环境补测**：`aegixwork-langfuse-2`（使用隔离验证库与临时容器；未修改线上 `synapse-*` 服务、数据库或 `.env`；验证后已清理临时资源）
+- **真实环境补测**：`aegixwork-langfuse-2`（先使用隔离验证库与临时容器补测；随后按用户要求将 `03361af` 构建镜像部署并替换原 `synapse-*` 服务，详见 [部署记录](deployment-2026-12-16-03361af.md)）
 - **依据指令**：用户明确指示 *“不用启动 M2 验收子智能体。后续所有任务不需要去走 UX-开发 -验收子智能体这个流程了”*。
 
 > **重要范围与局限声明**
-> 第 2、3 节记录 2026-12-15 的**本地离线与模拟替身环境**验证（内存 SQLite 配合 `schema_translate_map`、`_FakeGateway`、`_FakeRuntime`、Gateway `mock` 协议与前端 Vitest / Vite 构建），用于验证逻辑正确性、权限边界、OpenAPI 契约、静态安全配置与构建产物；第 5 节记录 2026-12-16 在 `langfuse-2` 的真实 PostgreSQL 17、Redis 8、AgentScope 2.0.12 与 Worker/Outbox 补测。离线测试中的模拟替身不冒充真实模型供应商联调，本轮也未安排独立子智能体复验；仍存在的 Pending 项以第 6 节为准。
+> 第 2、3 节记录 2026-12-15 的**本地离线与模拟替身环境**验证（内存 SQLite 配合 `schema_translate_map`、`_FakeGateway`、`_FakeRuntime`、Gateway `mock` 协议与前端 Vitest / Vite 构建），用于验证逻辑正确性、权限边界、OpenAPI 契约、静态安全配置与构建产物；第 5 节记录 2026-12-16 在 `langfuse-2` 的真实 PostgreSQL 17、Redis 8、AgentScope 2.0.12 与 Worker/Outbox 补测，以及当前分支 `03361af` 的替换部署验证。离线测试中的模拟替身不冒充真实模型供应商联调，本轮也未安排独立子智能体复验；仍存在的 Pending 项以第 6 节为准。
 
 ---
 
@@ -87,7 +87,7 @@
 
 - 目标环境：`aegixwork-langfuse-2`；使用隔离验证库 `synapse_m25_verify`、`synapse_worker_verify`、`agentscope_smoke` 及临时容器 `synapse-m25-agent-pg`、`synapse-m25-redis`、`synapse-m25-agent-smoke`。
 - 实测版本：PostgreSQL 17.12、Redis 8.12.2、AgentScope 2.0.12；API 镜像 `synapse/api:9dc4439`，Agent 临时镜像 `synapse-agent-service-m25:verify`。
-- 未对线上 `synapse-*` 服务、线上数据库或 `.env` 执行写入；隔离验证凭据仅存于远端 `0600` 临时 env 文件，未写入仓库或本报告。验证完成后已删除隔离库、临时容器与验证目录，线上 6 个 `synapse-*` 容器保持运行。
+- 隔离补测阶段未对当时的线上 `synapse-*` 服务、线上数据库或 `.env` 执行写入；隔离验证凭据仅存于远端 `0600` 临时 env 文件，未写入仓库或本报告。验证完成后已删除隔离库、临时容器与验证目录。后续替换部署事实见第 5.8 节和 [部署记录](deployment-2026-12-16-03361af.md)。
 
 ### 5.2 PostgreSQL 17.12 迁移、PG 测试与 FORCE RLS
 
@@ -133,13 +133,22 @@
 - [apps/agent-service/main.py](file:///D:/Projects/Synapse/apps/agent-service/main.py)、[config.py](file:///D:/Projects/Synapse/apps/agent-service/config.py)、[extensions/](file:///D:/Projects/Synapse/apps/agent-service/extensions/)、[security/](file:///D:/Projects/Synapse/apps/agent-service/security/)、[tests/contracts/](file:///D:/Projects/Synapse/apps/agent-service/tests/contracts/)：AgentScope 2.0.12 兼容与真实契约回归。
 - [apps/web/src/modules/build-manifest.ts](file:///D:/Projects/Synapse/apps/web/src/modules/build-manifest.ts) 与 [artifacts/items/build-manifest.json](file:///D:/Projects/Synapse/artifacts/items/build-manifest.json)：重新生成并同步 Gateway 迁移 head。
 
+### 5.8 当前分支 `03361af` 在 `langfuse-2` 的替换部署
+
+- 内网 Gitea 的 `feat/fast-vben-on-synapse-ui` 已推送至 `03361af477715d278cd47f554b916dfcd555502f`，并以同一提交构建部署 `synapse/api:03361af`、`synapse/web:03361af`、`synapse/agent-service:03361af`。
+- 目标主机原 Compose `synapse-*` 服务已替换；原配置备份位于 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷与同机独立 `supervision-business-supervision-business-1` 容器，未执行删除数据卷操作。
+- 当前栈 API、Web、Gateway、AgentScope、PostgreSQL、Redis 及 Worker 健康；四个 Alembic head 为 `f0d7c2b9e4a6`、`items_add_workspace_scope`、`gateway_api_key_resolver_rls`、`agentscope_m2_5_knowledge`；知识库表 `ENABLE + FORCE ROW LEVEL SECURITY` 与 `synapse_runtime` 非超级用户/非 `BYPASSRLS` 已在实库核对。
+- 真实 API 冒烟通过验证码校验、管理员登录、工作空间读取、知识库列表/创建/删除，并清理验证数据后输出 `API_E2E_SMOKE_OK`；AgentScope 2.0.12 `create_app` 契约 smoke 通过。
+- 单机部署使用 `AGENTSCOPE_TRUSTED_LOCAL=true` 与 `AGENTSCOPE_WORKSPACE_BACKEND=local`，同时保持 `AGENTSCOPE_DISABLE_LOCAL_DANGEROUS_TOOLS=true`、`AGENTSCOPE_ALLOWED_STDIO_COMMANDS=""`；local workspace 不作为租户隔离边界。完整细节与剩余 Pending 见 [部署记录](deployment-2026-12-16-03361af.md)。
+
 ---
 
 ## 6. 当前仍待真实环境验收的 Pending 项（2026-12-16）
 
 1. **真实 Model Gateway 上游与模型驱动全链路**：需要在配置真实供应商凭据的环境中实测 `/v1/embeddings` 的 `litellm.aembedding`、`/v1/chat/completions` 的真实流式对话、工具调用、HITL 审批恢复及短期执行令牌跨容器交互；当前线上检查无可用供应商配置。
 2. **真实 Kubernetes 集群沙箱**：需要在有 K8s 权限与工具链的环境中部署 [kubernetes.yaml](file:///D:/Projects/Synapse/deploy/agentscope/kubernetes.yaml)，实测 `agentscope-workspaces` 每会话 Pod 隔离、`NetworkPolicy`、只读根文件系统、存储卷与双副本会话锁；当前环境无 `kubectl` / `helm`。
-3. **真实浏览器多角色与可访问性 E2E**：需要实测 Member / Viewer / Archived 多角色流程、`390px` 移动端布局、键盘导航、焦点顺序与 a11y；当前环境无 Chromium/Chrome。
+3. **真实浏览器多角色与可访问性 E2E**：需要实测 Member / Viewer / Archived 多角色流程、`390px` 移动端布局、键盘导航、焦点顺序与 a11y；部署主机无 Chromium/Chrome，尚未在 `http://172.16.28.5:5173` 执行浏览器级验收。
 4. **存在在途会话时的撤权/归档中断**：当前真实 PostgreSQL Outbox 验证覆盖了 schedule 暂停、lease 清理与 dispatch 保留，但测试库无 active session，未触发对在途 runtime session 的真实上游中断；需在真实模型调用进行中复验。
+5. **线上双实例 Worker 与真实模型调用链**：当前 `langfuse-2` 部署为单实例 `schedule-worker` / `outbox-worker`；隔离 PostgreSQL 已验证并发租约与 Outbox 级联，但上线环境仍需在真实模型调用和多副本条件下复验。
 
 以上结果由主线程直接补测与记录，按用户要求未启动独立子智能体验收，不将本地或替身验证表述为独立复验。
