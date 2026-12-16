@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 智能体会话流 `Runtime rejected request` 修复与 `langfuse-2` 部署（`98788a1`，主线程）
+
+修复智能体对话报 `Runtime rejected request` / `AgentScope stream rejected request`：
+
+- **根因**：AgentScope 2.0.12 会话状态、消息、流、更新、删除与中断接口要求查询参数 `agent_id`，流续传参数为 `after`；修复前 `HttpAgentScopeRuntimeClient` 未携带 `agent_id`，导致上游 `422` 被 API 包装为 `503`。
+- **修复**：`http_client.py` 将查询参数纳入 HMAC canonical query，并为所有会话请求补齐 `agent_id`、将续传映射到 `after`；`runtime_port.py`、`session_service.py`、`revocation_handler.py` 传递会话绑定的 `runtime_agent_id`，已有会话切换智能体返回 `422 SESSION_AGENT_IMMUTABLE`；前端 `chat-page.tsx` 切换已有会话智能体时改为进入新会话草稿并保留原会话；新增 `test_agentscope_runtime_http.py` 并更新 M1/M2/M2.5 回归测试。
+- **本地验证**：定向 Pytest 4 套件 `16 passed`；Ruff 通过；`apps/web` build（2607 模块）、lint（0 errors / 97 warnings）、Vitest（26 文件 / 133 passed / 6 skipped）与 `git diff --check` 通过。
+- **提交与部署**：代码提交 `98788a1` 已推送 GitHub 与内网 Gitea；`langfuse-2` 已备份配置至 `/data/app/lgdg/synapse-release/backup-98788a1-20261216-141949/` 并原地替换为 `synapse/api|web|agent-service:98788a1`，`prestart` 与 `agent-migrate` 退出码 `0`，全部核心服务健康，未删除数据库/Redis 卷且同机 `supervision` 容器未受影响。
+- **真实冒烟**：滑块校验登录、创建临时会话、`POST /api/v1/ai/sessions/{id}/stream`（`200 text/event-stream`）成功收到 `REPLY_START → TEXT_BLOCK_DELTA → REPLY_END`，回复 `OK`、零 `ERROR` 事件、临时会话删除 `204`；网关请求 `succeeded/200`，部署后 API 日志中 `AgentScope stream rejected request` 计数为 `0`，输出 `STREAM_SMOKE_OK`。详见 [修复与部署报告](verification/agentscope-session-agent-id-stream-fix.md)。
+
 ## 2026-12-16 网关 Provider 请求头与余额查询 GET/POST（主线程）
 
 按用户要求完成网关 Provider 自定义请求头与余额查询 HTTP 方法配置：
