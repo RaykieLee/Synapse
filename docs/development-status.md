@@ -1,5 +1,13 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 刷新后版本提示残留修复与 Web 重部署（`2b46b26`，主线程）
+
+修复刷新页面后仍显示“发现新版本部署”横幅（Client `rev=0eec325f`、Server `rev=98788a13`）：
+
+- **根因**：`apps/web/src/modules/build-manifest.ts` 仍为旧提交 `0eec325f` 生成的清单，Web 镜像打包时直接使用了这份旧 `source_revision`/`manifest_digest`，而 API runtime manifest 为 `98788a13`，每次刷新都会判定版本漂移；不是浏览器或 Nginx 缓存导致。
+- **修复**：以 `SOURCE_REVISION=98788a13...` 重新执行 `node scripts/build-edition.mjs --edition items`，更新 `build-manifest.ts`（`manifest_digest=sha256:85173b5f...` 与 API 完全一致），前端构建 `2607 modules`、定向 Vitest 3 项通过；清单同步提交 `2b46b26` 已推送 GitHub 与内网 Gitea。
+- **部署与验证**：重建 Web 镜像 `synapse/web:98788a1-r2`（`sha256:339fb203...`），备份配置到 `/data/app/lgdg/synapse-release/backup-manifest-r2-20261216-144707/`，更新 `.env` 的 `SYNAPSE_WEB_IMAGE` 与 `SOURCE_REVISION` 并执行 Compose 原地更新；`prestart`/`agent-migrate` 退出码 `0`，API/Web/Gateway 均 `200`。线上 `/assets/app-g_jDepzM.js` 包含 `98788a13` 与 `85173b5f` 且无 `0eec325f`，输出 `MANIFEST_PARITY_OK`。详见 [修复与验证报告](verification/web-manifest-revision-parity-fix.md)。
+
 ## 2026-12-16 智能体会话流 `Runtime rejected request` 修复与 `langfuse-2` 部署（`98788a1`，主线程）
 
 修复智能体对话报 `Runtime rejected request` / `AgentScope stream rejected request`：
