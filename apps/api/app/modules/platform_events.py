@@ -42,3 +42,16 @@ class UserAnonymizedV1(BaseModel):
     user_id: uuid.UUID
     tenant_id: uuid.UUID
     reason: str
+
+
+class WorkspaceArchivedV1(BaseModel):
+    workspace_id: uuid.UUID
+    tenant_id: uuid.UUID
+    slug: str
+
+
+class WorkspaceMemberRevokedV1(BaseModel):
+    workspace_id: uuid.UUID
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    reason: str

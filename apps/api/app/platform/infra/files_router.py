@@ -18,6 +18,7 @@ from app.core.quotas import ensure_file_quota
 from app.modules.references import assert_no_references
 from app.platform.core.configuration_models import SystemSetting
 from app.platform.core.identity_models import UserPublic
+from app.platform.infra.file_directory import verify_file_download_signature
 from app.platform.infra.file_models import (
     FileAsset,
     FileAssetPublic,
@@ -603,6 +604,8 @@ def download_file(
     current_user: OptionalCurrentUser,
     request_tenant_id: OptionalTenantId,
     file_id: uuid.UUID,
+    exp: int | None = None,
+    sig: str | None = None,
 ) -> Any:
     file_asset = session.get(FileAsset, file_id)
     if not file_asset:
@@ -611,9 +614,25 @@ def download_file(
         raise HTTPException(
             status_code=403, detail="The user doesn't have enough privileges"
         )
-    if not file_asset.is_public and (
-        not current_user
-        or (not current_user.is_superuser and file_asset.uploader_id != current_user.id)
+    has_valid_signed_token = (
+        (exp is not None or sig is not None)
+        and verify_file_download_signature(
+            tenant_id=file_asset.tenant_id,
+            file_id=file_id,
+            exp=exp,
+            sig=sig,
+        )
+    )
+    if (
+        not file_asset.is_public
+        and not has_valid_signed_token
+        and (
+            not current_user
+            or (
+                not current_user.is_superuser
+                and file_asset.uploader_id != current_user.id
+            )
+        )
     ):
         raise HTTPException(
             status_code=403, detail="The user doesn't have enough privileges"

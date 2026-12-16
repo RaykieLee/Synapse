@@ -766,9 +766,7 @@ def internal_dispatch_mail(
     import hmac
 
     from app.core.config import settings
-    from app.modules.gateway.infrastructure.alert_dispatcher import (
-        _dispatch_via_synapse_platform_sync,
-    )
+    from app.platform.infra.mail_directory import SqlTenantMailService
 
     expected = settings.GATEWAY_INTERNAL_SECRET
     if (
@@ -802,7 +800,7 @@ def internal_dispatch_mail(
     subject = str(body.get("subject") or "").strip() or "[Synapse Gateway] Alert"
     text_body = str(body.get("body") or "")
 
-    ok, err = _dispatch_via_synapse_platform_sync(
+    ok, err = SqlTenantMailService().dispatch_alert_email(
         tenant_id=tenant_uuid,
         mail_account_id=mail_account_uuid,
         to_emails=to_emails,

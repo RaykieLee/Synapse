@@ -1,5 +1,56 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 M2.5 真实环境补测（`langfuse-2`，主线程）
+
+按用户要求使用 `aegixwork-langfuse-2` 隔离环境补测 M2.5 的 Pending 项；未修改线上 `synapse-*` 服务、线上数据库或 `.env`，验证后已清理隔离库、临时容器和验证目录。详见 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5、6 节。
+
+- **PostgreSQL 17.12 / FORCE RLS**：5 项实时 PG 测试 `5 passed`；`agentscope_m2_5_knowledge` 实库升降级及 `ENABLE + FORCE ROW LEVEL SECURITY` 通过；受限角色无作用域查询 0 行，跨租户/空间写入 `42501`、跨范围删除 0 行。实测发现 Gateway resolver 被 FORCE RLS 拦截导致 `/v1/models` `401`，新增迁移 `gateway_api_key_resolver_rls` 并复测修复。
+- **AgentScope 2.0.12 真实容器**：完成 `MiddlewareBase` / `PermissionDecision` / 异步工具与中间件工厂 / `FunctionTool` 适配和 Dockerfile 非 root 读取权限修复；容器内契约 `20 passed`，`migrate.py` 创建 15 张 native 表；启动 smoke `/livez` `200`、签名 `/openapi.json` `200`（91 路由）、未签名/篡改/过期 `401`、缺少身份上下文 `403`。
+- **Redis 8.12.2 与 Worker / Outbox**：实测 `RedisCache` 全操作；修复首次 `bump_namespace()` 不生效（改为 Lua 原子脚本），复测 `1 -> 2 -> 3`；隔离库 90 表迁移通过，`schedule-worker --once` 与 `outbox-worker --once` 退出码 `0`；并发租约及成员撤权/工作空间归档 Outbox 级联通过。
+- **本地最终回归**：Ruff 通过；11 套件 Pytest **`76 passed, 1 skipped, 5 deselected`**；`build-edition.mjs --edition items`、`apps/web` build（2606 模块）、lint（0 errors / 97 warnings）、Vitest（25 文件 / 127 用例）与 `git diff --check` 均通过。
+- **仍待真实验收**：真实模型供应商 `/v1/embeddings` 与 `/v1/chat/completions`（含工具调用/HITL 恢复）无可用凭据；K8s 沙箱（无 `kubectl`/`helm`）、真实浏览器多角色/`390px`/a11y（无 Chromium/Chrome），以及存在 active session 时的在途 runtime 中断链路仍待实测。本轮为主线程直接验证，未安排独立子智能体。
+
+## 2026-12-15 M2.5 权限知识库、网关 Embeddings、双模部署加固、`_legacy/` 清理与 M2 修复（主线程自验）
+
+依据用户“后续任务不需要走 UX-开发-验收子智能体流程”的指示，完成 M2.5 全部开发、M2 独立审计暴露的 3 项阻塞缺陷修复及主线程全量离线自验（详见 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 与 [M2 验证报告附注](verification/m2-agentscope-governance.md#7-主线程阻塞缺陷修复与复验附注2026-12-15-补验)）：
+
+- **Platform 签名文件下载与 Gateway Embeddings**：`SqlFileAssetDirectory` 扩展 `list_accessible_files` / `issue_signed_download`，`GET /api/v1/files/{file_id}/download` 支持租户+文件+TTL 绑定 HMAC 签名校验；`model-gateway` 落地 `POST /v1/embeddings`（兼容 `mock` 与 `litellm.aembedding`，支持短期 `syn_exec_v1.` 执行令牌）。
+- **权限知识库后端、菜单点亮与 AgentScope 检索工具**：新增 `RuntimeKnowledgeBase` / `RuntimeKnowledgeDocument` 与 Alembic 唯一 head 迁移 `agentscope_m2_5_knowledge`（双层 `FORCE ROW LEVEL SECURITY`）；落地 `KnowledgeService` 与 `/api/v1/ai/knowledge/*` 全套接口（强制空间 KB 仅绑空间凭据、作用域不可变、行+工作空间过滤搜索），启用 `knowledge` 菜单（共 9 个活跃菜单），并在 `apps/agent-service/extensions/knowledge_tool.py` 落地 `SynapseKnowledgeSearchTool`。
+- **双模部署加固与 M2 阻塞缺陷修复**：收紧非 `k8s` 环境无沙箱高危工具拦截，完善 `deploy/agentscope/kubernetes.yaml` 与 `docker-compose.yml`；同步修复 M2 审计暴露的 3 项阻塞问题——`ChatPage` HITL `409` 收敛为终态 `'conflict'` 并同步服务端历史消息、`ToolPolicyService.submit_approval` 释放 DB 后刷新短期 `syn_exec_v1.` 令牌、`run_due_schedule_handler` 改为 `close_session_between_calls=True`（外部 HTTP 期间零开放 DB 事务）。
+- **前端清理与全量离线自验**：删除未引用的 `apps/web/src/modules/agentscope/_legacy/`（保留 `.gitea_id_ed25519*`），上线 [knowledge-page.tsx](file:///D:/Projects/Synapse/apps/web/src/modules/agentscope/knowledge-page.tsx) 与工作台摘要卡片；最新离线自验：`ruff`（`apps/api` + `apps/agent-service`）`All checks passed!`、11 组 `pytest` **`74 passed, 1 skipped, 5 deselected`**（`test_create_app_contract.py` 因离线缺 `agentscope` 跳过）、`build-edition.mjs --edition items` 通过、`apps/web` `build`（2606 模块）/ `lint`（0 errors）/ `vitest`（25 文件 / 127 用例）全通过、`git diff --check` 通过、AST 边界扫描 0 违规。真实 PG17 / Redis / K8s / `agentscope==2.0.12` / 上游供应商与浏览器 E2E 列为待实测。
+
+## 2026-12-15 M2 AgentScope 治理、短期网关令牌、HITL 风控与租约调度交付（主线程核验）
+
+依据 [M2 UX 规范](ux/agentscope-m2-governance.md)、[tenancy-contract.md](tenancy-contract.md)、[ADR 0004](adr/0004-independent-data-plane-services.md) 与用户“后续任务不需要走 UX-开发-验收子智能体流程”的指示，完成 M2 全部开发与主线程全量离线自验（详见 [M2 验证报告](verification/m2-agentscope-governance.md)）：
+
+- **网关短期执行 Token 闭环**：在 `model-gateway` 落地 `syn_exec_v1.` 短期作用域执行令牌签发（`POST /internal/admin/execution-tokens`）与校验；`CredentialService` 仅同步 `synapse-credential-ref:` 占位符，对话与定时任务在 `db_session.close()` 后按需换取 300s 短期令牌。
+- **SSRF / stdio 防护、工具策略与 HITL 审批**：新增 `ssrf_guard.py`、`tool_policy.py`、`ResourceService`（MCP/Skills）、`ToolPolicyService`、M2 双层 RLS 迁移 `agentscope_m2_governance`（4 张治理表）、签名头 `X-Synapse-Tool-Policy` 8 头对齐、`apps/agent-service/extensions/tool_guard.py`（`SynapseToolGuardMiddleware`）与 `POST /ai/sessions/{session_id}/approvals/{approval_id}`。
+- **主库租约定时任务与 Outbox 撤权联动**：`platform` 暴露 `list_active_workspace_ids` 与 `platform.workspace.archived` / `platform.workspace_member.revoked` Outbox 事件；`ScheduleService` 在 `WorkspaceUnitOfWork` 内抢占分布式租约并实时复检 `agent:execute`，撤权/归档自动转 `paused_revoked`（不自动复活）并中断在途会话。
+- **前端与 OpenAPI**：点亮 `/mcp`（双标签页含策略/审计）、`/skills`、`/schedule` 菜单，`/chat` 新增原生 HITL 审批卡片、防重锁及 `409`/`410` 收敛；`ruff` 通过、离线 `pytest` **65 passed, 1 skipped, 5 deselected**、`node scripts/build-edition.mjs --edition items` 通过、`apps/web` `build`（2604 模块）/ `lint`（0 errors）/ `vitest`（25 文件 / 126 用例）全通过。真实 PostgreSQL/Gateway/AgentScope/浏览器联调列为待实测。
+
+## 2026-12-15 M1 AgentScope Shared Chat、模型凭据与独立数据面交付
+
+依据 [M1 UX 与前后端契约规范](ux/agentscope-m1-shared-chat.md)、[ADR 0004](adr/0004-independent-data-plane-services.md) 与 [tenancy-contract.md](tenancy-contract.md)，完成 M1 开发与独立复验（离线静态检查 + 合成/模拟运行环境 `PASS`；真实中间件与浏览器联调列为待实测）：
+
+- **主库双层 RLS 与控制面 DDD**：新增 `RuntimeResource` 与 `RuntimeCredential` 双模型及 Alembic 唯一 head 迁移 `agentscope_runtime_core`（复合外键 + `ENABLE/FORCE ROW LEVEL SECURITY`）；落地 `apps/api/app/modules/agentscope/{public_api,domain,application,infrastructure/runtime,routes}`，实现 Fernet 作用域绑定加密、`model-gateway` `GET /v1/models` 入库校验、`AgentRuntimePort` / `HttpAgentScopeRuntimeClient`、HMAC-SHA256 签名请求头，以及长连接 SSE/HTTP 前强制 `db_session.close()`，同时保持 `apps/api/` 零 `agentscope` 包导入。
+- **独立 AgentScope 数据面扩展**：在 `apps/agent-service/` 落地 `config.py`（`enable_scheduler=False`）、`security/signature.py`（±60s 防重放与双端签名一致性）与极薄只读 `SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase)`（零 `AsyncSQLAlchemyStorage` 子类化），并更新 `main.py`、`Dockerfile` 与 `tests/contracts/*`。
+- **前后端 OpenAPI 同步与 M1 前端**：完成 `/api/v1/ai/{agents,credentials,models,sessions}` OpenAPI 生成（`items` 含 `/api/v1/ai/*`、`base` 不含），上线 5 个活跃路由（`agents` / `agent-library` / `chat` / `sessions` / `credential`）与 7 个延后能力诚实 `UnsupportedFeatureNotice`，下线 `native-page.tsx`，保留 `_legacy/` 供 M2 复用，落地原生 SSE 消费（`Last-Event-ID`、`AbortController` 清理、`401/403/404` 零重试）、五态 Gateway 模型下拉与移动/a11y 规范。
+- **独立复验结果**（详见 [M1 独立验证报告](verification/m1-agentscope-shared-chat.md)；第 1 轮发现 4 项前端缺陷，修复后第 2 轮复验全部通过）：
+  - 后端 Ruff `All checks passed!`，离线 `pytest`（`-k` 排除 5 项既有实时 PG 测试）**51 passed, 1 skipped, 5 deselected**（`test_create_app_contract.py` 因离线未装 `agentscope` 包跳过）；
+  - `node scripts/build-edition.mjs --edition items` 通过；前端 `build` 通过、`eslint` **0 errors / 93 warnings**、`vitest` **24 files / 122 passed**；`git diff --check` 通过。
+- **待真实环境补测项**：PostgreSQL 17 `agentscope_runtime_core` 实库迁移与 `app_runtime` 双层 RLS 实测（含 5 项 PG 集成测试）、`agentscope==2.0.12` 容器运行及 `test_create_app_contract.py`、真实 `model-gateway` + LLM SSE/工具调用/`Last-Event-ID` 断线重连，以及真实浏览器多角色/390px/a11y 验收。
+
+## 2026-12-15 M0 平台底座收口与 AgentScope 集成定稿
+
+完成 [ADR 0004](adr/0004-independent-data-plane-services.md) 与 [平台底座收口与 AgentScope 集成实施设计](architecture/agentscope-platform-integration-design.md) 落盘，并执行完成 M0 底座收口（主线程实施与验证，待独立子智能体与真实 PG/Redis 环境复验）：
+
+- 修复 `gateway` 6 处 DDD 跨边界导入与 `mail_router.py` 反向耦合，补齐 Platform `public_api`（`MailAccountSummary` / `TenantMailService` / `WorkspaceDirectory`）与 `web_api.py` 注入；
+- 修复 `bootstrap_navigation.py` 中 `ensure_menu` 查重覆盖 Bug 并回填 `permission_code`，为 11 个 `agent_pages` 补齐 `agent:read`，将 M2/M2.5 待开放 7 个菜单设为 `is_visible=False`；
+- 在 `openai_routes.py` 补齐 `X-Request-ID` 校验透传、响应头回传与日志关联；
+- 隔离未引用的 AgentScope v1 归档前端文件至 `apps/web/src/modules/agentscope/_legacy/`，同步 `build-manifest.ts`，并修复 `native-page.tsx` 既有 5 处 ESLint 错误与 `test_manifest.py` 过期断言。
+
+验证结果：后端 Ruff 通过、`pytest` 离线套件 **56 passed / 5 deselected**（实时 PG 测试待补跑）；`node scripts/build-edition.mjs --edition items` 通过；前端 `build` 通过、`eslint` **0 errors / 92 warnings**、`vitest` **22 files / 111 passed**。详见 [M0 验证报告](verification/m0-platform-boundary-hardening.md)。
+
 ## 2026-12-14 模型网关厂商目录统一与上游模型动态拉取（`feat/fast-vben-on-synapse-ui`）
 
 解决模型网关各厂商预设模型列表陈旧且依赖前端硬编码的问题：经独立 UX 子智能体审定交互与契约后，分别由后端与前端开发子智能体落地：

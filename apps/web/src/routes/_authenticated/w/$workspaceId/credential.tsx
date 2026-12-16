@@ -1,18 +1,25 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { isModuleEnabled } from '@/modules/registry'
-import { NativeAgentPage } from '@/modules/agentscope/native-page'
+import { CredentialsPage } from '@/modules/agentscope/credentials-page'
 import { useAuthStore } from '@/stores/auth-store'
 
-export const Route = createFileRoute('/_authenticated/w/$workspaceId/credential')({
+export const Route = createFileRoute(
+  '/_authenticated/w/$workspaceId/credential',
+)({
   beforeLoad: () => {
     if (!isModuleEnabled('agentscope')) throw notFound()
   },
-  component: NativeRoute,
+  component: CredentialsRoute,
 })
 
-function NativeRoute() {
+function CredentialsRoute() {
   const { workspaceId } = Route.useParams()
   const userId = useAuthStore((state) => state.user?.id)
   const tenantId = useAuthStore((state) => state.tenantId)
-  return <NativeAgentPage key={`${tenantId}/${workspaceId}/${userId}`} workspaceId={workspaceId} mode='credentials' />
+  return (
+    <CredentialsPage
+      key={`${tenantId}/${workspaceId}/${userId}`}
+      workspaceId={workspaceId}
+    />
+  )
 }

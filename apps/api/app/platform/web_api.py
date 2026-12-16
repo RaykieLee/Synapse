@@ -11,9 +11,13 @@ from app.modules.access import evaluate_module_access
 from app.platform.core.identity_models import User
 from app.platform.core.workspace_models import WorkspaceRole, WorkspaceStatus
 from app.platform.infra.file_directory import SqlFileAssetDirectory
+from app.platform.infra.mail_directory import SqlTenantMailService
 from app.platform.public_api.files import FileAssetDirectory
+from app.platform.public_api.mail import MailAccountSummary, TenantMailService
 from app.platform.public_api.users import UserDirectory
+from app.platform.public_api.workspaces import WorkspaceDirectory
 from app.platform.user_directory import SqlUserDirectory
+from app.platform.workspace_directory import SqlWorkspaceDirectory
 from app.platform.workspace_uow import (
     WorkspaceUnitOfWork,
     register_workspace_scoped_model,
@@ -108,6 +112,26 @@ def get_user_directory(session: SessionDep) -> UserDirectory:
 UserDirectoryDep = Annotated[UserDirectory, Depends(get_user_directory)]
 
 
+def get_workspace_directory(session: SessionDep) -> WorkspaceDirectory:
+    return SqlWorkspaceDirectory(session)
+
+
+WorkspaceDirectoryDep = Annotated[
+    WorkspaceDirectory, Depends(get_workspace_directory)
+]
+
+
+def get_tenant_mail_service(session: SessionDep) -> TenantMailService:
+    return SqlTenantMailService(session)
+
+
+TenantMailServiceDep = Annotated[TenantMailService, Depends(get_tenant_mail_service)]
+
+
+def create_tenant_mail_service() -> TenantMailService:
+    return SqlTenantMailService()
+
+
 def build_owner_data_scope_filter(
     *,
     session: SessionDep,
@@ -136,6 +160,15 @@ def normalize_pagination(
 
 def require_module_access(module_code: str, permission_code: str):
     return _deps.require_module_access(module_code, permission_code)
+
+
+def list_active_workspace_ids(
+    session: Session, *, tenant_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Return active workspace IDs in a tenant without importing platform internals."""
+    return SqlWorkspaceDirectory(session).list_active_workspace_ids(
+        tenant_id=tenant_id
+    )
 
 
 def workspace_actor_has_module_access(
@@ -175,12 +208,19 @@ __all__ = [
     "CurrentPrincipal",
     "SessionDep",
     "FileAssetDirectoryDep",
+    "MailAccountSummary",
+    "TenantMailService",
+    "TenantMailServiceDep",
     "UserDirectoryDep",
+    "WorkspaceDirectory",
+    "WorkspaceDirectoryDep",
+    "list_active_workspace_ids",
     "Principal",
     "TenantContext",
     "WorkspaceContext",
     "WorkspaceUnitOfWork",
     "build_owner_data_scope_filter",
+    "create_tenant_mail_service",
     "normalize_pagination",
     "require_module_access",
     "require_workspace_write",

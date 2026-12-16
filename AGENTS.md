@@ -11,7 +11,7 @@
 - 只按指定任务开展验证，不用全项目构建或一个 health 检查证明整个产品完成。
 - 必须遵循 docs/tenancy-contract.md：全局账号、租户成员、空间成员相互独立；服务端校验作用域；个人凭据/会话默认私有。
 - 迁移各模块前阅读 docs/tenant-optimization-principles-and-gap-review.md 第 2、3、7 节；该文档记录跨模块工程标准与待确认差距，身份和隔离的权威规则仍只在 docs/tenancy-contract.md。先确定数据归属、API/服务、前端状态、失败行为和验收条件，再实现具体页面。
-- 同一前端使用 TanStack Router；AgentScope 通过一个 FastAPI 入口内嵌，不能以另开 AI 后端服务代替。
+- 同一前端使用 TanStack Router；核心业务保持单一 FastAPI 模块化单体，Model Gateway 与 AgentScope 2.0.12 作为独立数据面运行，详见 `docs/adr/0004-independent-data-plane-services.md` 与 `docs/architecture/agentscope-platform-integration-design.md`。
 - Synapt 平台业务仅迁入人脸识别，加密管理不迁入；共享基础能力按保留模块依赖提取。
 - 不复制真实 .env、运行数据库、密钥、上游 .git 或 node_modules。保留开源许可证和来源信息。
 - 模拟模型/渠道/SDK验证必须标为模拟；真实凭据/SDK缺失时明确保留待验收状态。

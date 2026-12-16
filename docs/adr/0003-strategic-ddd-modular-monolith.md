@@ -38,6 +38,8 @@ Repository port、aggregate、domain event 等模式按需采用，只有当业�
 
 ### AgentScope 与边界治理
 
+> **修订说明（2026-12-15）**：本节中“AgentScope 继续以内嵌方式运行在同一 FastAPI 进程中、拒绝另建独立 AI 后端服务”的部署约束已由 [ADR 0004](0004-independent-data-plane-services.md) 正式修订；本 ADR 其余战略 DDD、模块化单体、按需战术模式、渐进迁移与自动化边界校验决策继续有效。
+
 AgentScope 继续以内嵌方式运行在同一 FastAPI 进程中，并通过 AgentScope ACL/适配边界接入 Synapse；拒绝另建独立 AI 后端服务来替代该集成方向。各上下文的依赖边界最终必须由自动化架构测试或 import-linter 一类工具验证。本 ADR 记录方向，不规定测试实现、工具选型或落地时点。
 
 ## 参考资料及适配结论

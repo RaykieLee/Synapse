@@ -87,8 +87,16 @@ class RedisCache:
         )
 
     def bump_namespace(self, namespace: str) -> None:
+        script = """
+        local raw = redis.call('GET', KEYS[1])
+        local current = 1
+        if raw then current = tonumber(raw) or 1 end
+        local next_value = current + 1
+        redis.call('SET', KEYS[1], next_value)
+        return next_value
+        """
         self._run_with_fallback(
-            lambda client: client.incr(self._namespace_key(namespace)),
+            lambda client: client.eval(script, 1, self._namespace_key(namespace)),
             fallback=None,
             context=f"bump namespace for {namespace}",
         )

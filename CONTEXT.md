@@ -6,7 +6,7 @@
 
 - **运行基线**：Python 3.14（`uv` 维护 `apps/api/.venv`）、FastAPI、SQLModel、Alembic（模块编排迁移）、PostgreSQL 17（RLS + 受限运行角色 `app_runtime`）、Redis 8、`outbox-worker`、`schedule-worker`。
 - **Edition 模块组合**：`editions/base.yaml`（`platform`）、`editions/items.yaml`（`platform` + `items` + `gateway` + `agentscope`，默认开发版）。Build Manifest 由构建脚本生成，驱动后端模块注册、迁移编排、OpenAPI 导出与前端模块装配。
-- **AgentScope 当前实现**：`apps/api/app/modules/agentscope/proxy.py` 提供 `/api/v1/ai/native/` 认证代理；`apps/agent-service` 使用 AgentScope 2.0.12 原生服务。资源归属由可信租户、Workspace、账号共同派生，当前开放范围与待验收项见 `docs/architecture/agentscope-native-service.md`。本次品牌调整沿用该分支已有实现。
+- **AgentScope 集成与演进**：依据 [ADR 0004](docs/adr/0004-independent-data-plane-services.md) 与 [实施设计](docs/architecture/agentscope-platform-integration-design.md)，`apps/agent-service` 运行官方 `agentscope==2.0.12`（零 Fork、零 `AsyncSQLAlchemyStorage` 继承），`model-gateway` 作为唯一模型数据面运行。当前 `89817ea` 基线通过 [proxy.py](apps/api/app/modules/agentscope/proxy.py) 提供 `/api/v1/ai/native/` 过渡代理，M1–M2.5 逐步演进为 Synapse 自有 `/api/v1/ai/*` REST + 鉴权透传原生 SSE + 主库 `agentscope.runtime_*` 双层 `FORCE RLS` 表族。当前开放范围与待验收项见 `docs/architecture/agentscope-native-service.md` 与 `docs/architecture/agentscope-platform-integration-design.md`。
 - **双层隔离边界**：
   - **租户级 Platform 运营数据**：`PlatformTenantUnitOfWork` + ORM `with_loader_criteria` + PostgreSQL RLS (`app.tenant_id`)。
   - **空间级业务数据（`items` 及后续业务模块）**：`WorkspaceUnitOfWork` + ORM 自动过滤 + PostgreSQL 双层 RLS (`app.tenant_id` + `app.workspace_id`) + `(workspace_id, tenant_id)` 复合外键。

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import re
 import time
 import uuid
 from typing import Any
@@ -9,12 +11,19 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.modules.gateway.application.routing_service import (
+    execute_embeddings,
     execute_non_stream_chat,
     prepare_stream_chat,
 )
 from app.modules.gateway.domain.crypto import hash_api_key
 from app.modules.gateway.domain.errors import GatewayHttpError
+from app.modules.gateway.domain.execution_token import (
+    EXECUTION_TOKEN_PREFIX,
+    ExecutionTokenError,
+    verify_execution_token,
+)
 from app.modules.gateway.infrastructure.database import (
     gateway_tenant_session,
     resolve_api_key_tenant_id,
@@ -24,6 +33,16 @@ from app.modules.gateway.infrastructure.redis_store import gateway_runtime_state
 from app.modules.gateway.public_api.chat import KEY_TENANT_HEADER, KEY_WORKSPACE_HEADER
 
 router = APIRouter(tags=["gateway-openai"])
+logger = logging.getLogger(__name__)
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _resolve_request_id(x_request_id: str | None) -> str:
+    if x_request_id:
+        cleaned = x_request_id.strip()
+        if _SAFE_REQUEST_ID_RE.fullmatch(cleaned):
+            return cleaned
+    return f"req_{uuid.uuid4().hex[:16]}"
 
 
 def _extract_bearer_token(authorization: str | None) -> str:
@@ -35,10 +54,45 @@ def _extract_bearer_token(authorization: str | None) -> str:
     return parts[1].strip()
 
 
+def _resolve_execution_token_workspace(
+    authorization: str | None,
+    expected_workspace_id: uuid.UUID | None,
+) -> uuid.UUID | None:
+    if not authorization:
+        return expected_workspace_id
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return expected_workspace_id
+    raw = parts[1].strip()
+    if not raw.startswith(EXECUTION_TOKEN_PREFIX):
+        return expected_workspace_id
+    try:
+        claims = verify_execution_token(raw, secret=settings.GATEWAY_INTERNAL_SECRET)
+    except ExecutionTokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    if expected_workspace_id is not None and claims.workspace_id != expected_workspace_id:
+        raise HTTPException(
+            status_code=403, detail="Execution token is not valid for this workspace"
+        )
+    return claims.workspace_id
+
+
 def _resolve_tenant_and_key_hash(
     authorization: str | None, expected_tenant_id: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, str]:
     raw_key = _extract_bearer_token(authorization)
+    if raw_key.startswith(EXECUTION_TOKEN_PREFIX):
+        try:
+            claims = verify_execution_token(
+                raw_key, secret=settings.GATEWAY_INTERNAL_SECRET
+            )
+        except ExecutionTokenError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        if expected_tenant_id is not None and claims.tenant_id != expected_tenant_id:
+            raise HTTPException(
+                status_code=401, detail="Invalid or disabled API key"
+            )
+        return claims.tenant_id, claims.key_hash
     key_hash = hash_api_key(raw_key)
     tenant_id = resolve_api_key_tenant_id(key_hash)
     if tenant_id is None or (expected_tenant_id is not None and tenant_id != expected_tenant_id):
@@ -106,7 +160,12 @@ def list_v1_models(
     authorization: str | None = Header(default=None),
     x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
     x_synapse_key_workspace: uuid.UUID | None = Header(default=None, alias=KEY_WORKSPACE_HEADER),
-) -> dict[str, Any]:
+    x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
+) -> JSONResponse:
+    trace_request_id = _resolve_request_id(x_request_id)
+    effective_workspace_id = _resolve_execution_token_workspace(
+        authorization, x_synapse_key_workspace
+    )
     tenant_id, key_hash = _resolve_tenant_and_key_hash(authorization, x_synapse_key_tenant)
     with gateway_tenant_session(tenant_id) as db:
         api_key = (
@@ -120,7 +179,7 @@ def list_v1_models(
         )
         if api_key is None:
             raise HTTPException(status_code=401, detail="Invalid or disabled API key")
-        if x_synapse_key_workspace is not None and api_key.workspace_id not in (None, x_synapse_key_workspace):
+        if effective_workspace_id is not None and api_key.workspace_id not in (None, effective_workspace_id):
             raise HTTPException(status_code=403, detail="API key is not valid for this workspace")
 
         allowed = set(api_key.allowed_groups or [])
@@ -161,7 +220,17 @@ def list_v1_models(
                         }
                     )
 
-        return {"object": "list", "data": models_out}
+        logger.info(
+            "gateway.v1.models request_id=%s tenant_id=%s workspace_id=%s models=%d",
+            trace_request_id,
+            tenant_id,
+            x_synapse_key_workspace,
+            len(models_out),
+        )
+        return JSONResponse(
+            content={"object": "list", "data": models_out},
+            headers={"X-Request-ID": trace_request_id},
+        )
 
 
 @router.post("/v1/chat/completions")
@@ -172,7 +241,12 @@ async def v1_chat_completions(
     x_agent_name: str | None = Header(default=None, alias="X-Agent-Name"),
     x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
     x_synapse_key_workspace: uuid.UUID | None = Header(default=None, alias=KEY_WORKSPACE_HEADER),
+    x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
 ):
+    trace_request_id = _resolve_request_id(x_request_id)
+    effective_workspace_id = _resolve_execution_token_workspace(
+        authorization, x_synapse_key_workspace
+    )
     tenant_id, key_hash = await asyncio.to_thread(
         _resolve_tenant_and_key_hash, authorization, x_synapse_key_tenant
     )
@@ -186,7 +260,7 @@ async def v1_chat_completions(
     if not isinstance(payload, dict) or not payload.get("model"):
         raise HTTPException(status_code=400, detail="Field 'model' is required")
 
-    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, x_synapse_key_workspace)
+    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, effective_workspace_id)
 
     session_id = x_session_id or str(payload.get("user") or "").strip() or "default"
     agent_name = (x_agent_name or "").strip()
@@ -204,12 +278,22 @@ async def v1_chat_completions(
                     session_id,
                     agent_name,
                 )
+            logger.info(
+                "gateway.v1.chat_completions request_id=%s gateway_request_id=%s tenant_id=%s workspace_id=%s model=%s stream=%s",
+                trace_request_id,
+                headers.get("X-Gateway-Request-Id"),
+                tenant_id,
+                x_synapse_key_workspace,
+                payload.get("model"),
+                True,
+            )
             return StreamingResponse(
                 gen,
                 media_type="text/event-stream",
                 headers={
                     "Cache-Control": "no-cache",
                     "X-Accel-Buffering": "no",
+                    "X-Request-ID": trace_request_id,
                     **headers,
                 },
             )
@@ -223,9 +307,19 @@ async def v1_chat_completions(
             agent_name,
             asyncio.get_running_loop(),
         )
+        logger.info(
+            "gateway.v1.chat_completions request_id=%s gateway_request_id=%s tenant_id=%s workspace_id=%s model=%s stream=%s",
+            trace_request_id,
+            result["request_id"],
+            tenant_id,
+            x_synapse_key_workspace,
+            result["model_id"],
+            False,
+        )
         return JSONResponse(
             content=result["response"],
             headers={
+                "X-Request-ID": trace_request_id,
                 "X-Gateway-Request-Id": str(result["request_id"]),
                 "X-Gateway-Provider": str(result["provider_slug"]),
                 "X-Gateway-Model": str(result["model_id"]),
@@ -233,6 +327,16 @@ async def v1_chat_completions(
             },
         )
     except GatewayHttpError as exc:
+        logger.warning(
+            "gateway.v1.chat_completions.error request_id=%s tenant_id=%s workspace_id=%s model=%s stream=%s status=%d error_type=%s",
+            trace_request_id,
+            tenant_id,
+            x_synapse_key_workspace,
+            payload.get("model"),
+            stream,
+            exc.status_code,
+            exc.error_type,
+        )
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -241,4 +345,67 @@ async def v1_chat_completions(
                     "type": exc.error_type,
                 }
             },
+            headers={"X-Request-ID": trace_request_id},
         )
+
+
+def _run_embeddings(
+    tenant_id: uuid.UUID,
+    key_hash: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    with gateway_tenant_session(tenant_id) as db:
+        api_key = _load_api_key(db, tenant_id, key_hash)
+        return asyncio.run(execute_embeddings(db, tenant_id, payload, api_key))
+
+
+@router.post("/v1/embeddings")
+async def v1_embeddings(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_synapse_key_tenant: uuid.UUID | None = Header(
+        default=None, alias=KEY_TENANT_HEADER
+    ),
+    x_synapse_key_workspace: uuid.UUID | None = Header(
+        default=None, alias=KEY_WORKSPACE_HEADER
+    ),
+    x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
+) -> JSONResponse:
+    trace_request_id = _resolve_request_id(x_request_id)
+    effective_workspace_id = _resolve_execution_token_workspace(
+        authorization, x_synapse_key_workspace
+    )
+    tenant_id, key_hash = await asyncio.to_thread(
+        _resolve_tenant_and_key_hash, authorization, x_synapse_key_tenant
+    )
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON request body") from exc
+    if not isinstance(payload, dict) or not payload.get("model"):
+        raise HTTPException(status_code=400, detail="Field 'model' is required")
+
+    await asyncio.to_thread(
+        _enforce_rate_limit, tenant_id, key_hash, effective_workspace_id
+    )
+    try:
+        result = await asyncio.to_thread(
+            _run_embeddings, tenant_id, key_hash, payload
+        )
+    except GatewayHttpError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"message": exc.message, "type": exc.error_type}},
+            headers={"X-Request-ID": trace_request_id},
+        )
+
+    provider_slug = str(result.pop("_provider_slug", ""))
+    model_id = str(result.pop("_model_id", payload.get("model", "")))
+    return JSONResponse(
+        content=result,
+        headers={
+            "X-Request-ID": trace_request_id,
+            "X-Gateway-Provider": provider_slug,
+            "X-Gateway-Model": model_id,
+        },
+    )

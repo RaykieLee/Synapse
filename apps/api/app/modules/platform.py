@@ -74,6 +74,8 @@ definition = ModuleDefinition(
         EventContract("platform.tenant.archived", 1, True),
         EventContract("platform.user.archived", 1, True),
         EventContract("platform.user.anonymized", 1, True),
+        EventContract("platform.workspace.archived", 1, True),
+        EventContract("platform.workspace_member.revoked", 1, True),
     ),
     workers=("outbox-dispatch", "directory-sync"),
     schedule_handlers=(

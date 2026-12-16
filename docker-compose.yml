@@ -128,6 +128,11 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
       SOURCE_REVISION: ${SOURCE_REVISION:-}
+      AGENTSCOPE_SERVICE_URL: http://agent-service:8080
+      AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
+      AGENTSCOPE_MODEL_BASE_URL: http://model-gateway:8000/v1
+      GATEWAY_BASE_URL: http://model-gateway:8000
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-}
 
   schedule-worker:
     build:
@@ -153,6 +158,11 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       APP_EDITION: ${APP_EDITION:-items}
       SOURCE_REVISION: ${SOURCE_REVISION:-}
+      AGENTSCOPE_SERVICE_URL: http://agent-service:8080
+      AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
+      AGENTSCOPE_MODEL_BASE_URL: http://model-gateway:8000/v1
+      GATEWAY_BASE_URL: http://model-gateway:8000
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-}
 
   directory-worker:
     build:
@@ -257,9 +267,13 @@ services:
       AGENTSCOPE_DATABASE_URL: ${AGENTSCOPE_DATABASE_URL:-}
       AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
       AGENTSCOPE_REDIS_HOST: agent-redis
+      AGENTSCOPE_REDIS_DB: ${AGENTSCOPE_REDIS_DB:-2}
       AGENTSCOPE_WORKSPACE_BACKEND: local
       AGENTSCOPE_TRUSTED_LOCAL: ${AGENTSCOPE_TRUSTED_LOCAL:-false}
+      AGENTSCOPE_ALLOWED_STDIO_COMMANDS: ${AGENTSCOPE_ALLOWED_STDIO_COMMANDS:-}
+      AGENTSCOPE_DISABLE_LOCAL_DANGEROUS_TOOLS: "true"
       AGENTSCOPE_ENABLE_SCHEDULER: "false"
+      AGENTSCOPE_SYNAPSE_API_URL: http://api:8000
     volumes:
       - agentscope-workspace-data:/data/workspaces
     depends_on:

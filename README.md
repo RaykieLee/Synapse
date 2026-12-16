@@ -59,16 +59,13 @@ Synapse 将这些能力放进同一个工作台：
 
 ### 在工作空间中管理数字员工
 
-AgentScope 集成在同一个 Synapse 后端中，前端通过 Workspace 页面访问智能体与会话能力。
+AgentScope 2.0.12 与 Model Gateway 作为独立数据面运行，由 Synapse 控制面统一鉴权、隔离与路由接入（详见 [ADR 0004](docs/adr/0004-independent-data-plane-services.md) 与 [集成设计](docs/architecture/agentscope-platform-integration-design.md)）；前端通过 Workspace 页面访问当前已开放的智能体与会话能力。
 
-- **智能体管理**：创建、查看和编辑智能体定义。
-- **会话与聊天**：管理会话、查看历史消息与附件，接收流式文本。
-- **过程与人工介入**：展示工具事件，提供生成中断、工具权限确认和外部结果提交界面。
-- **模型配置**：管理提供商凭据、自定义模型名称与 Base URL，以及工作空间模型绑定。
-- **团队编排**：维护团队与任务定义，创建运行控制记录，查看事件并提交中断请求。
-- **扩展资源入口**：知识库、MCP、Skills、SOP、AI 调度和渠道配置已提供前端页面。
+- **当前已开放原生能力**：原生智能体管理（`/w/{workspaceId}/agents`、`/w/{workspaceId}/agent-library`）、模型网关凭据（`/w/{workspaceId}/credential`）以及会话与文本对话（`/w/{workspaceId}/chat`、`/w/{workspaceId}/sessions`）。
+- **模型网关**：支持多供应商路由、路由组、API Key、上下文与用量观测、脱敏规则与邮件告警（`/gateway/*`）。
+- **后续分阶段放开入口**：知识库、MCP、Skills、SOP、AI 调度、渠道与语音配置在当前原生隔离基线中暂标为未开放（待隔离与撤权验收后随 M2/M2.5 逐项放开）。
 
-模型配置和团队编排当前主要覆盖管理与运行控制记录；扩展页面的可用范围取决于服务配置和外部依赖。真实模型调用、工具执行和完整流程验收的限制见[当前版本与边界](#当前版本与边界)。
+当前功能进度、可用范围与真实模型/外部依赖限制见 [开发台账](docs/development-status.md) 与 [AgentScope 原生服务说明](docs/architecture/agentscope-native-service.md)。
 
 ### 桌面与手机都可以进入工作台
 
@@ -229,31 +226,28 @@ pnpm dev
 
 ## 开发与文档
 
-Synapse 将前后端源码放在同一个仓库中，前端共享路由与导航，后端通过一个 FastAPI 服务承载业务 API 和 AgentScope。
+Synapse 将前后端、Edition 装配脚本与独立数据面服务放在同一个仓库中，前端共享路由与导航，后端由 `apps/api` 模块化单体提供统一控制面，配合 `model-gateway` 与 `apps/agent-service` 独立数据面运行。
 
 | 层次 | 技术与职责 |
 | --- | --- |
-| Web | React、TypeScript、Vite、TanStack Router / Query、Tailwind CSS、shadcn/ui |
-| API | FastAPI、Pydantic、SQLAlchemy、Alembic |
-| AI | AgentScope，依赖锁定到 Git 提交 `42410aff0c007f6fb1687bb749d657108ec48af5` |
-| 存储 | 默认 SQLite、Redis、Qdrant 与本地文件持久化 |
-| 部署 | 多阶段 Docker 构建、Nginx、Docker Compose |
+| Web | React 19、TypeScript、Vite、TanStack Router / Query / Table、Tailwind CSS v4、shadcn/ui |
+| API | Python 3.14（`uv`）、FastAPI、SQLModel、Alembic、Edition 模块清单与 OpenAPI 自动导出 |
+| AI 与网关 | 独立 `model-gateway`（`/v1/*`）+ 独立 `apps/agent-service`（`agentscope==2.0.12`） |
+| 存储 | PostgreSQL 17（`app_runtime` 受限角色 + 双层 RLS）、Redis 8、独立 `agent-db` / `agent-redis`、可选 MinIO |
+| 部署 | Docker Compose（含 `agentscope` / `storage` profiles）、Kubernetes 沙箱模板（`deploy/agentscope/kubernetes.yaml`） |
 
 ```text
 .
+├── editions/                    # Edition 模块组合定义（base.yaml / items.yaml）
+├── scripts/                     # Manifest 生成、分模块 OpenAPI 导出与部署脚本
 ├── apps/
-│   ├── web/                 # 产品前端：页面、路由、类型化 API
-│   └── api/
-│       └── app/
-│           ├── api/         # HTTP 接口
-│           ├── services/    # 业务规则与用例
-│           ├── schemas/     # 请求与响应契约
-│           ├── models/      # ORM 模型
-│           ├── database/   # 数据库连接与迁移
-│           └── integrations/ # AgentScope 认证、作用域与运行适配
-├── docs/                    # 方案、契约、验收与产品截图
+│   ├── web/                     # 产品前端：modules/{platform,items,gateway,agentscope} 与路由
+│   ├── api/                     # 核心模块化单体：app/platform + app/modules/{items,gateway,agentscope}
+│   └── agent-service/           # 独立 AgentScope 2.0.12 原生执行服务
+├── deploy/                      # 基础设施与 AgentScope K8s 部署模板
+├── docs/                        # ADR、架构设计、契约、UX 与验收报告
 ├── docker-compose.yml
-└── CONTEXT.md               # 工程约定
+└── CONTEXT.md                   # 工程约定
 ```
 
 API 默认测试在 `apps/api` 中运行，不要求 Redis、浏览器或系统符号链接权限：

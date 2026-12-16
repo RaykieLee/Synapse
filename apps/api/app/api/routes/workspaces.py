@@ -14,6 +14,11 @@ from app.api.deps import (
 from app.core.clock import get_datetime_utc
 from app.core.tenancy import get_active_tenant_membership
 from app.modules.access import evaluate_module_access
+from app.modules.outbox import enqueue_event
+from app.modules.platform_events import (
+    WorkspaceArchivedV1,
+    WorkspaceMemberRevokedV1,
+)
 from app.platform.application.workspace_member_organization import (
     add_organization_members,
     read_organization,
@@ -438,9 +443,27 @@ def update_workspace(
 
     if "name" in update_data and update_data["name"] is not None:
         update_data["name"] = update_data["name"].strip()
+    previous_status = workspace.status
     workspace.sqlmodel_update(update_data)
     workspace.updated_at = get_datetime_utc()
     session.add(workspace)
+    if (
+        previous_status != WorkspaceStatus.ARCHIVED
+        and workspace.status == WorkspaceStatus.ARCHIVED
+    ):
+        enqueue_event(
+            session=session,
+            module_code="platform",
+            event_type="platform.workspace.archived",
+            tenant_id=tenant_context.tenant_id,
+            aggregate_id=str(workspace.id),
+            payload=WorkspaceArchivedV1(
+                workspace_id=workspace.id,
+                tenant_id=tenant_context.tenant_id,
+                slug=workspace.slug,
+            ).model_dump(mode="json"),
+            allow_zero_subscribers=True,
+        )
     session.commit()
     session.refresh(workspace)
     items_enabled = _items_module_enabled(session, tenant_context.tenant_id)
@@ -746,6 +769,11 @@ def upsert_workspace_member(
             )
 
     now = get_datetime_utc()
+    was_active_non_viewer = (
+        existing is not None
+        and existing.status == WorkspaceMembershipStatus.ACTIVE
+        and existing.role != WorkspaceRole.VIEWER
+    )
     if existing is None:
         existing = WorkspaceMembership(
             tenant_id=tenant_context.tenant_id,
@@ -767,6 +795,24 @@ def upsert_workspace_member(
         existing.status = target_status
         existing.updated_at = now
     session.add(existing)
+    if was_active_non_viewer and (
+        target_status != WorkspaceMembershipStatus.ACTIVE
+        or body.role == WorkspaceRole.VIEWER
+    ):
+        enqueue_event(
+            session=session,
+            module_code="platform",
+            event_type="platform.workspace_member.revoked",
+            tenant_id=tenant_context.tenant_id,
+            aggregate_id=f"{workspace.id}:{user_id}",
+            payload=WorkspaceMemberRevokedV1(
+                workspace_id=workspace.id,
+                tenant_id=tenant_context.tenant_id,
+                user_id=user_id,
+                reason="role_downgraded_or_deactivated",
+            ).model_dump(mode="json"),
+            allow_zero_subscribers=True,
+        )
     session.commit()
     session.refresh(existing)
     return _build_member_public(existing, target_user)
@@ -834,6 +880,20 @@ def remove_workspace_member(
     membership.status = WorkspaceMembershipStatus.REMOVED
     membership.updated_at = get_datetime_utc()
     session.add(membership)
+    enqueue_event(
+        session=session,
+        module_code="platform",
+        event_type="platform.workspace_member.revoked",
+        tenant_id=tenant_context.tenant_id,
+        aggregate_id=f"{workspace.id}:{user_id}",
+        payload=WorkspaceMemberRevokedV1(
+            workspace_id=workspace.id,
+            tenant_id=tenant_context.tenant_id,
+            user_id=user_id,
+            reason="member_removed",
+        ).model_dump(mode="json"),
+        allow_zero_subscribers=True,
+    )
     session.commit()
     return Response(status_code=204)
 

@@ -22,7 +22,16 @@ def ensure_menu(
     is_active: bool = True,
 ) -> Menu:
     menu = None
-    if permission_code:
+    if type == "menu" and route_path:
+        menu = session.exec(select(Menu).where(Menu.route_path == route_path)).first()
+        if menu is None and permission_code and route_name:
+            menu = session.exec(
+                select(Menu).where(
+                    Menu.permission_code == permission_code,
+                    Menu.route_name == route_name,
+                )
+            ).first()
+    elif permission_code:
         menu = session.exec(
             select(Menu).where(Menu.permission_code == permission_code)
         ).first()
@@ -38,6 +47,7 @@ def ensure_menu(
             "route_path": route_path,
             "route_name": route_name,
             "icon": icon,
+            "permission_code": permission_code,
             "sort": sort,
             "is_visible": is_visible,
             "is_active": is_active,
@@ -616,20 +626,22 @@ def seed_menus(*, session: Session) -> list[Menu]:
             route_path=f"/w/:workspaceId/{path}",
             route_name=route_name,
             icon=f"lucide:{icon}",
+            permission_code="agent:read",
+            is_visible=is_visible,
             sort=sort,
         )
-        for title, path, route_name, icon, sort in (
-            ("智能体", "agent-library", "WorkspaceAgentLibrary", "bot", 11),
-            ("智能体对话", "chat", "WorkspaceAgentChat", "messages-square", 12),
-            ("会话管理", "sessions", "WorkspaceAgentSessions", "history", 13),
-            ("SOP", "sop", "WorkspaceAgentSop", "clipboard-list", 14),
-            ("模型与凭据", "credential", "WorkspaceAgentCredentials", "key-round", 15),
-            ("知识库", "knowledge", "WorkspaceAgentKnowledge", "book-open", 16),
-            ("MCP", "mcp", "WorkspaceAgentMcp", "plug", 17),
-            ("技能", "skills", "WorkspaceAgentSkills", "layers", 18),
-            ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 19),
-            ("渠道", "channel", "WorkspaceAgentChannel", "send", 20),
-            ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 21),
+        for title, path, route_name, icon, sort, is_visible in (
+            ("智能体", "agent-library", "WorkspaceAgentLibrary", "bot", 11, True),
+            ("智能体对话", "chat", "WorkspaceAgentChat", "messages-square", 12, True),
+            ("会话管理", "sessions", "WorkspaceAgentSessions", "history", 13, True),
+            ("SOP", "sop", "WorkspaceAgentSop", "clipboard-list", 14, False),
+            ("模型与凭据", "credential", "WorkspaceAgentCredentials", "key-round", 15, True),
+            ("知识库", "knowledge", "WorkspaceAgentKnowledge", "book-open", 16, True),
+            ("MCP", "mcp", "WorkspaceAgentMcp", "plug", 17, True),
+            ("技能", "skills", "WorkspaceAgentSkills", "layers", 18, True),
+            ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 19, True),
+            ("渠道", "channel", "WorkspaceAgentChannel", "send", 20, False),
+            ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 21, False),
         )
     ]
     gateway = ensure_menu(

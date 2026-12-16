@@ -1,28 +1,84 @@
 import { apiRequest } from '@/lib/api-client'
-import type { AgentCredentialView, AgentCredentialWrite } from './generated'
+import type {
+  CredentialCreateRequest,
+  CredentialListResponse,
+  CredentialPublic,
+  CredentialUpdateRequest,
+  GatewayModelsResponse,
+} from './generated'
+import { createClientRequestId } from './request-meta'
 
-export type GatewayAuthorization =
-  | { gateway_key: string }
-  | { credential_id: string }
+export type {
+  CredentialCreateRequest,
+  CredentialListResponse,
+  CredentialPublic,
+  CredentialUpdateRequest,
+  GatewayModelsResponse,
+  GatewayModelPublic,
+} from './generated'
 
-export function hasGatewayAuthorization(value: GatewayAuthorization) {
-  return 'credential_id' in value
-    ? Boolean(value.credential_id)
-    : Boolean(value.gateway_key.trim())
+export async function listCredentials(params: {
+  workspaceId: string
+  scope?: 'personal' | 'workspace'
+}): Promise<CredentialListResponse> {
+  return apiRequest<CredentialListResponse>('/ai/credentials', {
+    workspaceId: params.workspaceId,
+    query: params.scope ? { scope: params.scope } : undefined,
+    headers: { 'X-Request-ID': createClientRequestId() },
+  })
 }
 
-export const listCredentials = (workspaceId: string, signal?: AbortSignal) =>
-  apiRequest<AgentCredentialView[]>('/ai/credentials', { workspaceId, signal })
-
-export const saveCredential = (
-  workspaceId: string,
-  body: AgentCredentialWrite
-) =>
-  apiRequest<AgentCredentialView>('/ai/credentials', {
-    workspaceId,
-    body,
+export async function createCredential(params: {
+  workspaceId: string
+  body: CredentialCreateRequest
+  requestId?: string
+}): Promise<CredentialPublic> {
+  return apiRequest<CredentialPublic>('/ai/credentials', {
     method: 'POST',
+    workspaceId: params.workspaceId,
+    body: params.body,
+    headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
   })
+}
 
-export const deleteCredential = (workspaceId: string, id: string) =>
-  apiRequest<void>(`/ai/credentials/${id}`, { workspaceId, method: 'DELETE' })
+export async function updateCredential(params: {
+  workspaceId: string
+  credentialId: string
+  body: CredentialUpdateRequest
+  requestId?: string
+}): Promise<CredentialPublic> {
+  return apiRequest<CredentialPublic>(
+    `/ai/credentials/${params.credentialId}`,
+    {
+      method: 'PATCH',
+      workspaceId: params.workspaceId,
+      body: params.body,
+      headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
+    },
+  )
+}
+
+export async function deleteCredential(params: {
+  workspaceId: string
+  credentialId: string
+  requestId?: string
+}): Promise<void> {
+  await apiRequest<void>(`/ai/credentials/${params.credentialId}`, {
+    method: 'DELETE',
+    workspaceId: params.workspaceId,
+    headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
+  })
+}
+
+export async function listGatewayModels(params: {
+  workspaceId: string
+  credentialId: string
+  signal?: AbortSignal
+}): Promise<GatewayModelsResponse> {
+  return apiRequest<GatewayModelsResponse>('/ai/models', {
+    workspaceId: params.workspaceId,
+    query: { credential_id: params.credentialId },
+    signal: params.signal,
+    headers: { 'X-Request-ID': createClientRequestId() },
+  })
+}

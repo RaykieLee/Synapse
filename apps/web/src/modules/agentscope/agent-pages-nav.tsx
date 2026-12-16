@@ -1,39 +1,50 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 
-const pages = [
-  { to: '/w/$workspaceId/agents', label: '流程工作台' },
-  { to: '/w/$workspaceId/agent-library', label: '智能体' },
-  { to: '/w/$workspaceId/chat', label: '对话' },
-  { to: '/w/$workspaceId/sessions', label: '会话' },
-  { to: '/w/$workspaceId/sop', label: 'SOP' },
-  { to: '/w/$workspaceId/credential', label: '模型与凭据' },
-  { to: '/w/$workspaceId/knowledge', label: '知识库' },
-  { to: '/w/$workspaceId/mcp', label: 'MCP' },
-  { to: '/w/$workspaceId/skills', label: '技能' },
-  { to: '/w/$workspaceId/schedule', label: '定时任务' },
-  { to: '/w/$workspaceId/channel', label: '渠道' },
-  { to: '/w/$workspaceId/voice-profile', label: '语音配置' },
+export const ACTIVE_M2_PAGES = [
+  { to: '/w/$workspaceId/agents', suffix: '/agents', label: '智能体工作台' },
+  { to: '/w/$workspaceId/agent-library', suffix: '/agent-library', label: '智能体' },
+  { to: '/w/$workspaceId/chat', suffix: '/chat', label: '智能体对话' },
+  { to: '/w/$workspaceId/sessions', suffix: '/sessions', label: '会话管理' },
+  { to: '/w/$workspaceId/credential', suffix: '/credential', label: '模型与凭据' },
+  { to: '/w/$workspaceId/knowledge', suffix: '/knowledge', label: '知识库' },
+  { to: '/w/$workspaceId/mcp', suffix: '/mcp', label: 'MCP' },
+  { to: '/w/$workspaceId/skills', suffix: '/skills', label: '技能' },
+  { to: '/w/$workspaceId/schedule', suffix: '/schedule', label: '定时任务' },
 ] as const
 
 export function AgentPagesNav({ workspaceId }: { workspaceId: string }) {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+
   return (
     <nav
-      className='flex flex-wrap items-center gap-1 border-b pb-2'
-      aria-label='智能体工作区'
+      className='flex flex-wrap items-center gap-1.5 border-b pb-2.5'
+      aria-label='智能体工作区导航'
     >
-      {pages.map(({ to, label }) => (
-        <Button key={to} variant='ghost' size='sm' asChild>
-          <Link
-            to={to}
-            params={{ workspaceId }}
-            activeOptions={{ exact: true, includeSearch: false }}
-            activeProps={{ className: 'bg-muted font-semibold' }}
+      {ACTIVE_M2_PAGES.map(({ to, suffix, label }) => {
+        const expectedPath = `/w/${workspaceId}${suffix}`
+        const isActive = pathname === expectedPath
+        return (
+          <Button
+            key={to}
+            variant={isActive ? 'secondary' : 'ghost'}
+            size='sm'
+            className='min-h-11 px-3'
+            asChild
           >
-            {label}
-          </Link>
-        </Button>
-      ))}
+            <Link
+              to={to}
+              params={{ workspaceId }}
+              activeOptions={{ exact: true, includeSearch: false }}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          </Button>
+        )
+      })}
     </nav>
   )
 }

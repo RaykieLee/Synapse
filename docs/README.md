@@ -6,9 +6,9 @@
 | --- | --- |
 | 项目目标、技术选型与功能范围 | [集成计划](integration-plan.md) |
 | 各功能目前完成到哪一步 | [开发与独立验收台账](development-status.md) |
-| 当前架构约定与已接受决策 | [工程上下文](../CONTEXT.md)、[ADR](adr/) |
+| 当前架构约定与已接受决策 | [工程上下文](../CONTEXT.md)、[ADR](adr/)（含 [ADR 0003](adr/0003-strategic-ddd-modular-monolith.md)、[ADR 0004](adr/0004-independent-data-plane-services.md)） |
 | 登录、租户、Workspace 与权限规则 | [认证契约](auth-contract.md)、[租户契约](tenancy-contract.md)、[权限使用说明](tenancy-authorization-usage.md) |
-| AgentScope 如何接入及隔离 | [嵌入契约](agentscope-embedding-contract.md)、[运行说明](agentscope-runtime.md)及同目录的 `agentscope-*.md` |
+| AgentScope 如何接入及隔离 | [平台底座收口与 AgentScope 实施设计](architecture/agentscope-platform-integration-design.md)、[原生服务基线](architecture/agentscope-native-service.md)及历史 `agentscope-*.md` |
 | 管理接口的字段和行为 | 同目录的 `*-api.md` 与 `*-notes.md` |
 | 某项功能的实际验证结果 | [verification/](verification/) 中按任务编号命名的报告 |
 

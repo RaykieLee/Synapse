@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from starlette.routing import NoMatchFound
 
 from app.api.main import create_api_router
 from app.models import ModuleDesiredState, ModuleObservedState, ModuleRegistry
@@ -18,23 +19,31 @@ from app.modules.manifest import (
 from app.modules.registry import get_module_definitions
 
 
-def schema_paths_for(edition: str) -> set[str]:
+def app_for(edition: str) -> FastAPI:
     app = FastAPI()
     app.include_router(create_api_router(edition=edition), prefix="/api/v1")
-    return set(app.openapi()["paths"])
+    return app
+
+
+def schema_paths_for(edition: str) -> set[str]:
+    return set(app_for(edition).openapi()["paths"])
 
 
 def test_base_edition_contains_only_platform_routes() -> None:
-    paths = schema_paths_for("base")
+    app = app_for("base")
+    paths = set(app.openapi()["paths"])
 
     assert "/api/v1/platform/modules/manifest" in paths
     assert "/api/v1/items" not in paths
-    assert "/api/v1/ai/workflows" not in paths
+    assert "/api/v1/gateway/providers" not in paths
+    with pytest.raises(NoMatchFound):
+        app.url_path_for("native_proxy", path="agent/")
 
 
 def test_items_edition_includes_all_delivered_business_modules() -> None:
     manifest = build_manifest(edition="items")
-    paths = schema_paths_for("items")
+    app = app_for("items")
+    paths = set(app.openapi()["paths"])
 
     assert [module.code for module in manifest.modules] == ["platform", "items", "gateway", "agentscope"]
     assert manifest.schema_version == 2
@@ -42,7 +51,8 @@ def test_items_edition_includes_all_delivered_business_modules() -> None:
     assert manifest.modules[0].migration_heads
     assert manifest.modules[0].openapi_sha256.startswith("sha256:")
     assert "/api/v1/items" in paths
-    assert "/api/v1/ai/workflows" in paths
+    assert "/api/v1/gateway/providers" in paths
+    assert app.url_path_for("native_proxy", path="agent/") == "/api/v1/ai/native/agent/"
     assert manifest.manifest_digest == manifest_digest(manifest.canonical_payload())
 
     assert build_manifest(edition="items") == manifest
@@ -158,6 +168,8 @@ def test_platform_event_contracts_cover_published_events() -> None:
         ("platform.tenant.archived", 1, True),
         ("platform.user.archived", 1, True),
         ("platform.user.anonymized", 1, True),
+        ("platform.workspace.archived", 1, True),
+        ("platform.workspace_member.revoked", 1, True),
     }
     validate_event_contracts((definition,))
 
@@ -168,3 +180,89 @@ def test_items_publishes_a_versioned_public_event_contract() -> None:
     assert [(event.event_type, event.version) for event in definition.event_publishers] == [
         ("items.item.changed", 1)
     ]
+
+
+def test_edition_schemas_expose_m1_agentscope_routes() -> None:
+    from fastapi import FastAPI
+
+    from app.api.main import create_api_router
+
+    items_app = FastAPI()
+    items_app.include_router(create_api_router(edition="items"), prefix="/api/v1")
+    items_paths = set(items_app.openapi()["paths"])
+    for expected in (
+        "/api/v1/ai/agents",
+        "/api/v1/ai/credentials",
+        "/api/v1/ai/models",
+        "/api/v1/ai/sessions",
+        "/api/v1/ai/sessions/{session_id}/messages",
+        "/api/v1/ai/sessions/{session_id}/stream",
+        "/api/v1/ai/sessions/{session_id}/interrupt",
+    ):
+        assert expected in items_paths
+
+    base_app = FastAPI()
+    base_app.include_router(create_api_router(edition="base"), prefix="/api/v1")
+    base_paths = set(base_app.openapi()["paths"])
+    assert not any(path.startswith("/api/v1/ai/") for path in base_paths)
+
+
+def test_edition_schemas_expose_m2_agentscope_routes() -> None:
+    from fastapi import FastAPI
+
+    from app.api.main import create_api_router
+
+    items_app = FastAPI()
+    items_app.include_router(create_api_router(edition="items"), prefix="/api/v1")
+    items_paths = set(items_app.openapi()["paths"])
+    for expected in (
+        "/api/v1/ai/sessions/{session_id}/approvals/{approval_id}",
+        "/api/v1/ai/resources/{kind}",
+        "/api/v1/ai/resources/{kind}/{resource_id}",
+        "/api/v1/ai/tool-policies",
+        "/api/v1/ai/tool-policies/{tool_name}",
+        "/api/v1/ai/tool-audits",
+        "/api/v1/ai/schedules",
+        "/api/v1/ai/schedules/{schedule_id}",
+        "/api/v1/ai/schedules/{schedule_id}/run",
+        "/api/v1/ai/schedules/{schedule_id}/dispatches",
+    ):
+        assert expected in items_paths
+
+    definition = get_module_definitions()["agentscope"]
+    assert {(c.event_type, c.version) for c in definition.event_subscribers} == {
+        ("platform.workspace.archived", 1),
+        ("platform.workspace_member.revoked", 1),
+    }
+    assert "agentscope.runtime-schedules" in definition.schedules
+
+    base_app = FastAPI()
+    base_app.include_router(create_api_router(edition="base"), prefix="/api/v1")
+    base_paths = set(base_app.openapi()["paths"])
+    assert not any(path.startswith("/api/v1/ai/") for path in base_paths)
+
+
+def test_edition_schemas_expose_m2_5_knowledge_routes() -> None:
+    from fastapi import FastAPI
+
+    from app.api.main import create_api_router
+
+    app = FastAPI()
+    app.include_router(create_api_router(edition="items"), prefix="/api/v1")
+    paths = set(app.openapi()["paths"])
+
+    expected_knowledge_paths = {
+        "/api/v1/ai/knowledge/files",
+        "/api/v1/ai/knowledge/bases",
+        "/api/v1/ai/knowledge/bases/{kb_id}",
+        "/api/v1/ai/knowledge/bases/{kb_id}/documents",
+        "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}",
+        "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}/download",
+        "/api/v1/ai/knowledge/search",
+    }
+    assert expected_knowledge_paths.issubset(paths)
+
+    base_app = FastAPI()
+    base_app.include_router(create_api_router(edition="base"), prefix="/api/v1")
+    base_paths = set(base_app.openapi()["paths"])
+    assert not any(path.startswith("/api/v1/ai/knowledge") for path in base_paths)

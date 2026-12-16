@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from app.core.config import settings
 from app.modules.gateway.application import admin_service
 from app.modules.gateway.application.schemas import (
     AlertConfigOut,
@@ -14,6 +15,8 @@ from app.modules.gateway.application.schemas import (
     ApiKeyCreatedOut,
     ApiKeyOut,
     ApiKeyUpdate,
+    ExecutionTokenIssueOut,
+    ExecutionTokenIssueRequest,
     OverviewStatsOut,
     PlaygroundChatRequest,
     ProviderCreate,
@@ -38,8 +41,14 @@ from app.modules.gateway.application.schemas import (
     UsageRequestsPageOut,
     VendorCatalogOut,
 )
+from app.modules.gateway.domain.crypto import hash_api_key
 from app.modules.gateway.domain.errors import GatewayHttpError
+from app.modules.gateway.domain.execution_token import (
+    ExecutionTokenError,
+    issue_execution_token,
+)
 from app.modules.gateway.infrastructure.database import gateway_tenant_session
+from app.modules.gateway.infrastructure.models import ApiKey
 from app.modules.gateway.interfaces.internal_auth import (
     InternalGatewayContext,
     require_internal_gateway_context,
@@ -535,3 +544,55 @@ def internal_list_alert_logs(
 ) -> list[AlertLogOut]:
     with gateway_tenant_session(ctx.tenant_id) as db:
         return admin_service.list_alert_logs(db, ctx.tenant_id, limit=limit)
+
+
+@router.post("/execution-tokens", response_model=ExecutionTokenIssueOut)
+def internal_issue_execution_token(
+    body: ExecutionTokenIssueRequest,
+    ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> ExecutionTokenIssueOut:
+    if ctx.workspace_id is None or ctx.actor_user_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing X-Workspace-ID or X-Actor-User-ID header",
+        )
+    cleaned_key = body.api_key.strip()
+    key_hash = hash_api_key(cleaned_key)
+    with gateway_tenant_session(ctx.tenant_id) as db:
+        api_key = (
+            db.query(ApiKey)
+            .filter(
+                ApiKey.tenant_id == ctx.tenant_id,
+                ApiKey.key_hash == key_hash,
+                ApiKey.enabled.is_(True),
+            )
+            .first()
+        )
+        if api_key is None:
+            raise HTTPException(status_code=401, detail="Invalid or disabled API key")
+        if api_key.workspace_id not in (None, ctx.workspace_id):
+            raise HTTPException(
+                status_code=403,
+                detail="API key is not valid for this workspace",
+            )
+        key_id = api_key.id
+
+    try:
+        token, expires_at = issue_execution_token(
+            secret=settings.GATEWAY_INTERNAL_SECRET,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            key_id=key_id,
+            key_hash=key_hash,
+            actor_user_id=ctx.actor_user_id,
+            ttl_seconds=body.ttl_seconds,
+        )
+    except ExecutionTokenError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return ExecutionTokenIssueOut(
+        execution_token=token,
+        key_id=key_id,
+        expires_at=expires_at,
+        ttl_seconds=body.ttl_seconds,
+    )

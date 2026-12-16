@@ -4,9 +4,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlmodel import select
 
-from app.api.deps import CurrentTenant, SessionDep
 from app.core.config import settings
 from app.modules.gateway.application import admin_service
 from app.modules.gateway.application.schemas import (
@@ -45,9 +43,15 @@ from app.modules.gateway.application.schemas import (
 from app.modules.gateway.domain.errors import GatewayHttpError
 from app.modules.gateway.infrastructure.database import gateway_tenant_session
 from app.modules.gateway.interfaces import proxy_client
-from app.platform.core.workspace_models import Workspace
-from app.platform.infra.mail_models import MailAccount
-from app.platform.web_api import CurrentPrincipal, require_module_access
+from app.platform.web_api import (
+    CurrentPrincipal,
+    CurrentTenant,
+    TenantMailService,
+    TenantMailServiceDep,
+    WorkspaceDirectory,
+    WorkspaceDirectoryDep,
+    require_module_access,
+)
 
 router = APIRouter(prefix="/gateway", tags=["gateway"])
 
@@ -66,33 +70,22 @@ def _raise_http(exc: GatewayHttpError) -> None:
 
 
 def _verify_workspace_in_tenant(
-    session: SessionDep, tenant_id: uuid.UUID, workspace_id: uuid.UUID | None
+    workspaces: WorkspaceDirectory,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID | None,
 ) -> None:
     if workspace_id is None:
         return
-    ws = session.exec(
-        select(Workspace).where(
-            Workspace.id == workspace_id,
-            Workspace.tenant_id == tenant_id,
-        )
-    ).first()
-    if ws is None:
+    if not workspaces.exists_in_tenant(tenant_id=tenant_id, workspace_id=workspace_id):
         raise HTTPException(
             status_code=404, detail="Target workspace not found in current tenant"
         )
 
 
 def _list_tenant_mail_account_summaries(
-    session: SessionDep, tenant_id: uuid.UUID
+    mail_service: TenantMailService, tenant_id: uuid.UUID
 ) -> list[PlatformMailAccountSummary]:
-    accounts = session.exec(
-        select(MailAccount)
-        .where(
-            MailAccount.tenant_id == tenant_id,
-            MailAccount.is_active.is_(True),
-        )
-        .order_by(MailAccount.is_default.desc(), MailAccount.created_at.asc())
-    ).all()
+    accounts = mail_service.list_active_accounts(tenant_id=tenant_id)
     return [
         PlatformMailAccountSummary(
             id=acc.id,
@@ -601,11 +594,11 @@ async def list_gateway_keys(
 )
 async def create_gateway_key(
     body: ApiKeyCreate,
-    session: SessionDep,
+    workspaces: WorkspaceDirectoryDep,
     current_tenant: CurrentTenant,
     current_principal: CurrentPrincipal,
 ) -> Any:
-    _verify_workspace_in_tenant(session, current_tenant.tenant_id, body.workspace_id)
+    _verify_workspace_in_tenant(workspaces, current_tenant.tenant_id, body.workspace_id)
     if _is_proxy_mode():
         return await proxy_client.forward_json(
             "POST",
@@ -629,12 +622,14 @@ async def create_gateway_key(
 async def update_gateway_key(
     key_id: uuid.UUID,
     body: ApiKeyUpdate,
-    session: SessionDep,
+    workspaces: WorkspaceDirectoryDep,
     current_tenant: CurrentTenant,
     current_principal: CurrentPrincipal,
 ) -> Any:
     if body.workspace_id is not None and not body.clear_workspace:
-        _verify_workspace_in_tenant(session, current_tenant.tenant_id, body.workspace_id)
+        _verify_workspace_in_tenant(
+            workspaces, current_tenant.tenant_id, body.workspace_id
+        )
     if _is_proxy_mode():
         return await proxy_client.forward_json(
             "PUT",
@@ -1015,11 +1010,11 @@ async def get_gateway_usage_context(
 )
 async def gateway_playground_chat(
     body: PlaygroundChatRequest,
-    session: SessionDep,
+    workspaces: WorkspaceDirectoryDep,
     current_tenant: CurrentTenant,
     current_principal: CurrentPrincipal,
 ) -> Any:
-    _verify_workspace_in_tenant(session, current_tenant.tenant_id, body.workspace_id)
+    _verify_workspace_in_tenant(workspaces, current_tenant.tenant_id, body.workspace_id)
     if _is_proxy_mode():
         return await proxy_client.forward_json(
             "POST",
@@ -1045,11 +1040,13 @@ async def gateway_playground_chat(
     response_model=AlertConfigOut,
 )
 async def get_gateway_alert_config(
-    session: SessionDep,
+    mail_service: TenantMailServiceDep,
     current_tenant: CurrentTenant,
     current_principal: CurrentPrincipal,
 ) -> Any:
-    accounts = _list_tenant_mail_account_summaries(session, current_tenant.tenant_id)
+    accounts = _list_tenant_mail_account_summaries(
+        mail_service, current_tenant.tenant_id
+    )
     if _is_proxy_mode():
         data = await proxy_client.forward_json(
             "GET",
@@ -1074,24 +1071,22 @@ async def get_gateway_alert_config(
 )
 async def update_gateway_alert_config(
     body: AlertConfigUpdate,
-    session: SessionDep,
+    mail_service: TenantMailServiceDep,
     current_tenant: CurrentTenant,
     current_principal: CurrentPrincipal,
 ) -> Any:
     if body.mail_account_id is not None and not body.clear_mail_account:
-        found = session.exec(
-            select(MailAccount).where(
-                MailAccount.id == body.mail_account_id,
-                MailAccount.tenant_id == current_tenant.tenant_id,
-                MailAccount.is_active.is_(True),
-            )
-        ).first()
-        if found is None:
+        if not mail_service.has_active_account(
+            tenant_id=current_tenant.tenant_id,
+            account_id=body.mail_account_id,
+        ):
             raise HTTPException(
                 status_code=404,
                 detail="Selected Synapse MailAccount not found or inactive",
             )
-    accounts = _list_tenant_mail_account_summaries(session, current_tenant.tenant_id)
+    accounts = _list_tenant_mail_account_summaries(
+        mail_service, current_tenant.tenant_id
+    )
     if _is_proxy_mode():
         data = await proxy_client.forward_json(
             "PUT",

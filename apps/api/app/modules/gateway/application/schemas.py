@@ -627,3 +627,15 @@ class AlertLogOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ExecutionTokenIssueRequest(BaseModel):
+    api_key: str = Field(..., min_length=1, max_length=512)
+    ttl_seconds: int = Field(default=300, ge=30, le=900)
+
+
+class ExecutionTokenIssueOut(BaseModel):
+    execution_token: str
+    key_id: uuid.UUID
+    expires_at: int
+    ttl_seconds: int

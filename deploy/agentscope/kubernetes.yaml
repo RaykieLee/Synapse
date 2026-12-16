@@ -1,7 +1,43 @@
-# Apply the migration job first and wait for completion, then apply the
-# Deployment/Service. Replace the image and provision the referenced secret.
-# Workspace namespace, restricted RBAC, PVC storage class and NetworkPolicies
-# must be configured by the cluster operator before this is production ready.
+# Cluster-mode deployment manifest for the independent AgentScope 2.0.12 data plane.
+# Apply after provisioning secrets (`agentscope-runtime`) and PostgreSQL/Redis clusters.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentscope-workspaces
+  labels:
+    app.kubernetes.io/part-of: synapse
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agentscope-runtime
+  automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agentscope-per-session-sandbox
+  namespace: agentscope-workspaces
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "pods/exec", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agentscope-per-session-sandbox-binding
+  namespace: agentscope-workspaces
+subjects:
+  - kind: ServiceAccount
+    name: agentscope-runtime
+    namespace: default
+roleRef:
+  kind: Role
+  name: agentscope-per-session-sandbox
+  apiGroup: rbac.authorization.k8s.io
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -11,10 +47,19 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
         - name: migrate
           image: synapse-agent-service:2.0.12
           command: ["python", "migrate.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           envFrom:
             - secretRef:
                 name: agentscope-runtime
@@ -32,26 +77,58 @@ spec:
     metadata:
       labels:
         app: agent-service
+        app.kubernetes.io/part-of: synapse
     spec:
       serviceAccountName: agentscope-runtime
       terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       containers:
         - name: agent-service
           image: synapse-agent-service:2.0.12
           ports:
             - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           envFrom:
             - secretRef:
                 name: agentscope-runtime
           env:
             - name: AGENTSCOPE_WORKSPACE_BACKEND
               value: k8s
+            - name: AGENTSCOPE_WORKSPACE_NAMESPACE
+              value: agentscope-workspaces
+            - name: AGENTSCOPE_WORKSPACE_ISOLATION
+              value: per_session
+            - name: AGENTSCOPE_ALLOWED_STDIO_COMMANDS
+              value: ""
             - name: AGENTSCOPE_ENABLE_SCHEDULER
               value: "false"
+            - name: AGENTSCOPE_SYNAPSE_API_URL
+              value: http://synapse-api:8000
+          volumeMounts:
+            - name: tmp-scratch
+              mountPath: /tmp
+            - name: workspace-scratch
+              mountPath: /data/workspaces
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
           readinessProbe:
             httpGet:
               path: /livez
               port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
           resources:
             requests:
               cpu: 250m
@@ -59,6 +136,21 @@ spec:
             limits:
               cpu: "2"
               memory: 2Gi
+      volumes:
+        - name: tmp-scratch
+          emptyDir: {}
+        - name: workspace-scratch
+          emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: agent-service-pdb
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: agent-service
 ---
 apiVersion: v1
 kind: Service
@@ -71,3 +163,57 @@ spec:
   ports:
     - port: 8080
       targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-service-isolation
+spec:
+  podSelector:
+    matchLabels:
+      app: agent-service
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: synapse
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agent-db
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agent-redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app: model-gateway
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app: synapse-api
+      ports:
+        - protocol: TCP
+          port: 8000
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

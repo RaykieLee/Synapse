@@ -320,3 +320,189 @@ def test_standalone_internal_auth_and_multi_tenant_isolation_e2e() -> None:
             ):
                 cleanup_db.query(model_cls).filter(model_cls.tenant_id == tid).delete()
             cleanup_db.commit()
+
+
+def test_resolve_request_id_validates_and_falls_back() -> None:
+    from app.modules.gateway.interfaces.openai_routes import _resolve_request_id
+
+    assert _resolve_request_id("  trace_abc-123:45.6  ") == "trace_abc-123:45.6"
+    for invalid in (None, "", "   ", "bad\r\nid", "bad id", "x" * 129):
+        generated = _resolve_request_id(invalid)
+        assert generated.startswith("req_")
+        assert len(generated) == 20
+
+
+def test_openai_routes_propagate_and_log_x_request_id(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from app.modules.gateway.domain.errors import GatewayHttpError
+    from app.modules.gateway.interfaces import openai_routes
+
+    tenant_id = uuid.uuid4()
+    workspace_id = uuid.uuid4()
+
+    class _FakeQuery:
+        def __init__(self, result):
+            self._result = result
+
+        def filter(self, *_args, **_kwargs):
+            return self
+
+        def first(self):
+            return self._result[0] if self._result else None
+
+        def all(self):
+            return self._result
+
+    fake_api_key = SimpleNamespace(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        workspace_id=workspace_id,
+        allowed_groups=[],
+    )
+
+    class _FakeDb:
+        def query(self, model):
+            if model is openai_routes.ApiKey:
+                return _FakeQuery([fake_api_key])
+            if model is openai_routes.RouteGroup:
+                return _FakeQuery([SimpleNamespace(slug="fast-group", strategy="order")])
+            if model is openai_routes.Provider:
+                return _FakeQuery([SimpleNamespace(slug="openai", models=["gpt-4o"])])
+            return _FakeQuery([])
+
+    @contextmanager
+    def _fake_tenant_session(_tenant_id):
+        yield _FakeDb()
+
+    monkeypatch.setattr(
+        openai_routes,
+        "_resolve_tenant_and_key_hash",
+        lambda *_args, **_kwargs: (tenant_id, "keyhash"),
+    )
+    monkeypatch.setattr(
+        openai_routes, "gateway_tenant_session", _fake_tenant_session
+    )
+    monkeypatch.setattr(
+        openai_routes,
+        "_enforce_rate_limit",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        openai_routes,
+        "_load_api_key",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            allowed_groups=[],
+        ),
+    )
+
+    caplog.set_level("INFO", logger=openai_routes.logger.name)
+    client = TestClient(standalone_gateway_app)
+
+    # 1. /v1/models echoes upstream X-Request-ID and generates one when missing
+    resp_models = client.get(
+        "/v1/models",
+        headers={
+            "Authorization": "Bearer sk-test",
+            "X-Synapse-Key-Tenant": str(tenant_id),
+            "X-Synapse-Key-Workspace": str(workspace_id),
+            "X-Request-ID": "trace-models-001",
+        },
+    )
+    assert resp_models.status_code == 200
+    assert resp_models.headers["X-Request-ID"] == "trace-models-001"
+    assert any("request_id=trace-models-001" in rec.message for rec in caplog.records)
+
+    resp_models_gen = client.get(
+        "/v1/models",
+        headers={"Authorization": "Bearer sk-test"},
+    )
+    assert resp_models_gen.status_code == 200
+    assert resp_models_gen.headers["X-Request-ID"].startswith("req_")
+
+    # 2. Non-stream /v1/chat/completions preserves both X-Request-ID and distinct X-Gateway-Request-Id
+    monkeypatch.setattr(
+        openai_routes,
+        "_run_non_stream_chat",
+        lambda *_args, **_kwargs: {
+            "request_id": "req_gw_call_1",
+            "provider_slug": "openai",
+            "model_id": "gpt-4o",
+            "redaction_count": 0,
+            "response": {"id": "chatcmpl-1", "choices": []},
+        },
+    )
+    resp_chat = client.post(
+        "/v1/chat/completions",
+        headers={
+            "Authorization": "Bearer sk-test",
+            "X-Synapse-Key-Tenant": str(tenant_id),
+            "X-Synapse-Key-Workspace": str(workspace_id),
+            "X-Request-ID": "trace-turn-42",
+        },
+        json={"model": "fast-group", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert resp_chat.status_code == 200
+    assert resp_chat.headers["X-Request-ID"] == "trace-turn-42"
+    assert resp_chat.headers["X-Gateway-Request-Id"] == "req_gw_call_1"
+    assert any(
+        "request_id=trace-turn-42" in rec.message and "gateway_request_id=req_gw_call_1" in rec.message
+        for rec in caplog.records
+    )
+
+    # 3. Streaming /v1/chat/completions preserves X-Request-ID
+    async def _fake_prepare_stream(*_args, **_kwargs):
+        async def _gen():
+            yield 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'
+            yield "data: [DONE]\n\n"
+
+        return (
+            {
+                "X-Gateway-Request-Id": "req_gw_stream_2",
+                "X-Gateway-Provider": "openai",
+                "X-Gateway-Model": "gpt-4o",
+                "X-Gateway-Redactions": "0",
+            },
+            _gen(),
+        )
+
+    monkeypatch.setattr(openai_routes, "prepare_stream_chat", _fake_prepare_stream)
+    resp_stream = client.post(
+        "/v1/chat/completions",
+        headers={
+            "Authorization": "Bearer sk-test",
+            "X-Request-ID": "trace-stream-99",
+        },
+        json={
+            "model": "fast-group",
+            "stream": True,
+            "messages": [{"role": "user", "content": "hi"}],
+        },
+    )
+    assert resp_stream.status_code == 200
+    assert resp_stream.headers["X-Request-ID"] == "trace-stream-99"
+    assert resp_stream.headers["X-Gateway-Request-Id"] == "req_gw_stream_2"
+
+    # 4. GatewayHttpError still echoes X-Request-ID and logs warning
+    def _raise_gw_error(*_args, **_kwargs):
+        raise GatewayHttpError(503, "No healthy providers")
+
+    monkeypatch.setattr(openai_routes, "_run_non_stream_chat", _raise_gw_error)
+    resp_err = client.post(
+        "/v1/chat/completions",
+        headers={
+            "Authorization": "Bearer sk-test",
+            "X-Request-ID": "trace-err-77",
+        },
+        json={"model": "fast-group", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert resp_err.status_code == 503
+    assert resp_err.headers["X-Request-ID"] == "trace-err-77"
+    assert any("request_id=trace-err-77" in rec.message for rec in caplog.records)

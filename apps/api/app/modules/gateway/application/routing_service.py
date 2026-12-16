@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import math
 import random
 import time
 import uuid
@@ -606,6 +608,94 @@ async def call_upstream_non_stream(
         return resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
     except Exception as exc:
         raise _classify_litellm_error(exc) from exc
+
+
+def _mock_embedding_vector(text: str, dims: int = 16) -> list[float]:
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    raw = [
+        round(((digest[i % len(digest)] / 127.5) - 1.0), 6)
+        for i in range(dims)
+    ]
+    norm = math.sqrt(sum(v * v for v in raw)) or 1.0
+    return [round(v / norm, 6) for v in raw]
+
+
+async def execute_embeddings(
+    db: Session,
+    tenant_id: uuid.UUID,
+    payload: dict[str, Any],
+    api_key: ApiKey | None,
+) -> dict[str, Any]:
+    """Generate OpenAI-compatible embeddings routed through Gateway providers."""
+    requested_model = str(payload.get("model") or "").strip()
+    if not requested_model:
+        raise GatewayHttpError(400, "Field 'model' is required", "invalid_request_error")
+    raw_input = payload.get("input")
+    if isinstance(raw_input, str):
+        inputs = [raw_input]
+    elif isinstance(raw_input, list) and raw_input and all(
+        isinstance(item, str) for item in raw_input
+    ):
+        inputs = list(raw_input)
+    else:
+        raise GatewayHttpError(
+            400,
+            "Field 'input' must be a non-empty string or array of strings",
+            "invalid_request_error",
+        )
+
+    _group, candidates, _pii = resolve_candidates(
+        db, tenant_id, requested_model, api_key
+    )
+    last_error: UpstreamError | None = None
+    for cand in candidates:
+        if cand.protocol == "mock":
+            total_tokens = sum(max(1, len(item.split())) for item in inputs)
+            return {
+                "object": "list",
+                "data": [
+                    {
+                        "object": "embedding",
+                        "index": idx,
+                        "embedding": _mock_embedding_vector(item),
+                    }
+                    for idx, item in enumerate(inputs)
+                ],
+                "model": cand.model_id,
+                "usage": {
+                    "prompt_tokens": total_tokens,
+                    "total_tokens": total_tokens,
+                },
+                "_provider_slug": cand.provider_slug,
+                "_model_id": cand.model_id,
+            }
+
+        upstream_key = decrypt_secret(cand.api_key_encrypted)
+        kwargs: dict[str, Any] = {
+            "model": _litellm_model_name(cand),
+            "input": inputs,
+            "api_key": upstream_key or "dummy",
+            "timeout": cand.timeout_seconds,
+        }
+        if cand.base_url:
+            kwargs["api_base"] = cand.base_url
+        try:
+            resp = await litellm.aembedding(**kwargs)
+            dumped = resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
+            dumped["_provider_slug"] = cand.provider_slug
+            dumped["_model_id"] = cand.model_id
+            return dumped
+        except Exception as exc:
+            last_error = _classify_litellm_error(exc)
+            continue
+
+    if last_error is not None:
+        raise GatewayHttpError(
+            last_error.status_code,
+            last_error.message,
+            last_error.error_type,
+        )
+    raise GatewayHttpError(503, "No available embedding provider candidates", "no_candidates")
 
 
 async def call_upstream_stream(

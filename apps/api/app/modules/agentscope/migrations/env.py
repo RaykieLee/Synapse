@@ -3,6 +3,16 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import settings
 from app.modules.agentscope.infrastructure.models import AgentRun
+from app.modules.agentscope.infrastructure.persistence.runtime_models import (  # noqa: F401
+    RuntimeCredential,
+    RuntimeKnowledgeBase,
+    RuntimeKnowledgeDocument,
+    RuntimeResource,
+    RuntimeSchedule,
+    RuntimeScheduleDispatch,
+    RuntimeToolAudit,
+    RuntimeToolPolicy,
+)
 
 
 def include_name(

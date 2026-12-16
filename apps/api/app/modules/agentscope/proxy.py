@@ -9,6 +9,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from app.modules.agentscope.domain.resource_scope import (
+    resolve_request_id,
+    workspace_owner_id,
+)
+from app.modules.agentscope.infrastructure.runtime.signature import build_signed_headers
 from app.platform.web_api import (
     CurrentWorkspace,
     SessionDep,
@@ -171,18 +176,41 @@ async def native_proxy(
     token = os.environ.get("AGENTSCOPE_INTERNAL_TOKEN", "")
     if not url or len(token) < 32:
         raise HTTPException(503, "AgentScope service is not configured")
-    headers = {
-        "X-User-ID": scoped_identity(workspace),
-        "Authorization": f"Bearer {token}",
+    request_id = resolve_request_id(request.headers.get("x-request-id"))
+    extra_headers = {
         "Accept": request.headers.get("accept", "application/json"),
     }
     if "last-event-id" in request.headers:
-        headers["Last-Event-ID"] = request.headers["last-event-id"]
-    kwargs = {}
+        extra_headers["Last-Event-ID"] = request.headers["last-event-id"]
+    body_bytes = b""
+    content_arg: bytes | None = None
     if request.method in {"POST", "PATCH"}:
         # Interrupt/steer can be called without a body.
         if not path.endswith("/interrupt"):
-            kwargs["json"] = await bounded_json(request)
+            normalized = await bounded_json(request)
+            body_bytes = json.dumps(
+                normalized, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+            content_arg = body_bytes
+            extra_headers["Content-Type"] = "application/json"
+
+    query_pairs = list(request.query_params.multi_items())
+    headers = build_signed_headers(
+        secret=token,
+        method=request.method,
+        path=f"/{path}",
+        query=query_pairs,
+        body_bytes=body_bytes,
+        runtime_owner_id=scoped_identity(workspace),
+        workspace_owner_id=workspace_owner_id(
+            workspace.tenant_id, workspace.workspace_id
+        ),
+        tenant_id=str(workspace.tenant_id),
+        workspace_id=str(workspace.workspace_id),
+        actor_user_id=str(workspace.user_id),
+        request_id=request_id,
+        extra_headers=extra_headers,
+    )
     # Do not hold a platform DB connection during a long-lived SSE subscription.
     session.close()
     client = httpx.AsyncClient(
@@ -193,9 +221,11 @@ async def native_proxy(
     try:
         upstream = await client.send(
             client.build_request(
-                request.method, f"{url}/{path}",
-                params=list(request.query_params.multi_items()),
-                headers=headers, **kwargs,
+                request.method,
+                f"{url}/{path}",
+                params=query_pairs,
+                headers=headers,
+                content=content_arg,
             ),
             stream=True,
         )
@@ -220,7 +250,11 @@ async def native_proxy(
         return StreamingResponse(
             events(),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                "X-Request-ID": request_id,
+            },
         )
     try:
         if upstream.is_error and path.startswith("credential"):
@@ -228,11 +262,12 @@ async def native_proxy(
                 content=json.dumps({"detail": "Credential operation rejected"}),
                 status_code=upstream.status_code,
                 media_type="application/json",
+                headers={"X-Request-ID": request_id},
             )
         return Response(
             content=await upstream.aread(),
             status_code=upstream.status_code,
-            headers={"Content-Type": content_type},
+            headers={"Content-Type": content_type, "X-Request-ID": request_id},
         )
     finally:
         await upstream.aclose()
