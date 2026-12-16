@@ -22,6 +22,7 @@ export const PART_ORDER: PromptPartKind[] = [
   "files",
   "results",
   "chat",
+  "upstream",
 ];
 
 export const PART_META: Record<
@@ -83,6 +84,14 @@ export const PART_META: Record<
     descEn: "User & assistant conversation turns",
     color: "#64748b",
     softBg: "rgba(100, 116, 139, 0.18)",
+  },
+  upstream: {
+    zh: "上游添加",
+    en: "Added upstream",
+    descZh: "服务商计入、但非 Agent 请求体发出的部分",
+    descEn: "Counted by the vendor beyond what the agent sent",
+    color: "#94a3b8",
+    softBg: "rgba(148, 163, 184, 0.16)",
   },
 };
 
@@ -417,8 +426,8 @@ export function ContextMapCard({
 
   const cacheRead = activePoint?.cache_read_tokens || 0;
   const cacheWrite = activePoint?.cache_write_tokens || 0;
-  const cacheDenom = usedTokens + cacheRead + cacheWrite;
-  const turnCacheRate = cacheDenom > 0 && (cacheRead > 0 || cacheWrite > 0) ? cacheRead / cacheDenom : session.cache_hit_rate;
+  const cacheDenom = Math.max(usedTokens, cacheRead + cacheWrite);
+  const turnCacheRate = cacheDenom > 0 && (cacheRead > 0 || cacheWrite > 0) ? Math.min(cacheRead, cacheDenom) / cacheDenom : session.cache_hit_rate;
 
   const tiles = useMemo(
     () => buildTiles(breakdown, usedTokens, windowSize, mapSize.w, mapSize.h, locale),

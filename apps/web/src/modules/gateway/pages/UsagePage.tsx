@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/modules/gateway/components/PageHeader";
 import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
+import { AgentEvaluationCard } from "@/modules/gateway/components/AgentEvaluationCard";
 import {
   ContextMapCard,
   PART_META,
@@ -71,8 +72,10 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
   const [debouncedCtxSearch, setDebouncedCtxSearch] = useState("");
   const [ctxData, setCtxData] = useState<UsageContextData | null>(null);
   const [ctxLoading, setCtxLoading] = useState(false);
+  const [selectedAgentFilter, setSelectedAgentFilter] = useState<string | null>(null);
   const [selectedSessionKey, setSelectedSessionKey] = useState<string | null>(null);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const sessionDetailRef = useRef<HTMLDivElement | null>(null);
 
   // Debounce search inputs
   useEffect(() => {
@@ -161,17 +164,23 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
     setTab("context");
   }
 
+  const visibleSessions: ContextSession[] = useMemo(() => {
+    if (!ctxData) return [];
+    if (!selectedAgentFilter) return ctxData.sessions;
+    return ctxData.sessions.filter((s) => s.agent_name === selectedAgentFilter);
+  }, [ctxData, selectedAgentFilter]);
+
   // Pick active session in Context tab
   const activeSession: ContextSession | null = useMemo(() => {
-    if (!ctxData || ctxData.sessions.length === 0) return null;
+    if (visibleSessions.length === 0) return null;
     if (selectedSessionKey) {
-      const found = ctxData.sessions.find(
+      const found = visibleSessions.find(
         (s) => `${s.session_id}::${s.agent_name}` === selectedSessionKey
       );
       if (found) return found;
     }
-    return ctxData.sessions[0];
-  }, [ctxData, selectedSessionKey]);
+    return visibleSessions[0];
+  }, [visibleSessions, selectedSessionKey]);
 
   async function handleExportCsv() {
     await api.exportUsageRequestsCsv({
@@ -893,8 +902,59 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
             </Card>
           </div>
 
+          {/* Through Gateway: Agent Evaluation Cards */}
+          {ctxData?.agents && ctxData.agents.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[12.5px] font-semibold uppercase tracking-wide text-foreground">
+                    {locale === "zh" ? "经过网关的 Agent 评估" : "Through Gateway · Agent Evaluation"}
+                  </div>
+                  <p className="text-[12px] text-muted-foreground mt-0.5">
+                    {locale === "zh"
+                      ? "每个 Agent 的提示词里装了什么，由 Synapse 网关读取；评分和标签根据所选时间范围内的请求算出。"
+                      : "What each agent's prompts hold, as Synapse Gateway read them; scores and tags are computed over the selected range."}
+                  </p>
+                </div>
+                {selectedAgentFilter && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-[11.5px]"
+                    onClick={() => setSelectedAgentFilter(null)}
+                  >
+                    {locale === "zh"
+                      ? `已筛选: ${selectedAgentFilter} · 显示全部`
+                      : `Filtered: ${selectedAgentFilter} · Show all`}
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {ctxData.agents.map((ag) => (
+                  <AgentEvaluationCard
+                    key={ag.agent}
+                    evaluation={ag}
+                    selected={selectedAgentFilter === ag.agent}
+                    onSelect={() =>
+                      setSelectedAgentFilter((cur) => (cur === ag.agent ? null : ag.agent))
+                    }
+                    onInspectLatest={() => {
+                      setSelectedAgentFilter(ag.agent);
+                      const sessId = ag.latest_session_id || "default";
+                      setSelectedSessionKey(`${sessId}::${ag.agent}`);
+                      if (ag.latest_request_id) {
+                        setSelectedRequestId(ag.latest_request_id);
+                      }
+                      sessionDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Search Sessions */}
-          <div className="relative max-w-[320px]">
+          <div ref={sessionDetailRef} className="relative max-w-[320px]">
             <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
             <Input
               value={ctxSearch}
@@ -906,7 +966,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
             />
           </div>
 
-          {!ctxData || ctxData.sessions.length === 0 ? (
+          {!ctxData || visibleSessions.length === 0 ? (
             <Card className="p-10 text-center text-[13px] text-muted-foreground">
               {ctxLoading
                 ? locale === "zh"
@@ -920,7 +980,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               {/* Left Session List */}
               <div className="lg:col-span-4 space-y-2 max-h-[680px] overflow-y-auto pr-0.5">
-                {ctxData.sessions.map((s) => {
+                {visibleSessions.map((s) => {
                   const key = `${s.session_id}::${s.agent_name}`;
                   const isSelected =
                     activeSession &&
@@ -972,6 +1032,11 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                         <code className="font-mono truncate">{s.session_id}</code>
                         <span className="shrink-0 tabular-nums">
                           {s.request_count} {locale === "zh" ? "次" : "req"}
+                          {s.compacts && s.compacts > 0
+                            ? locale === "zh"
+                              ? ` · 压缩 ${s.compacts} 次`
+                              : ` · ${s.compacts} compact`
+                            : ""}
                         </span>
                       </div>
 

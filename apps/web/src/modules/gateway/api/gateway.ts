@@ -239,9 +239,11 @@ export type PromptPartKind =
   | 'files'
   | 'results'
   | 'chat'
+  | 'upstream'
 
 export interface PromptBreakdownItem {
   name: string
+  tag?: string
   tokens: number
   n: number
   role?: string
@@ -372,6 +374,44 @@ export interface ContextTurnPoint {
   prompt_breakdown: PromptBreakdown | null
 }
 
+export interface AgentScoreDimension {
+  key: 'cache' | 'lean' | 'pace' | 'reliable'
+  points: number
+  most: number
+}
+
+export interface AgentTag {
+  key: string
+  tone: 'good' | 'warn' | 'info'
+  value: number
+}
+
+export interface AgentEvaluation {
+  agent: string
+  requests: number
+  sessions: number
+  calls: number
+  errors: number
+  median_prompt: number
+  p90_prompt: number
+  baseline: number
+  growth: number
+  window: number
+  cache_hit_rate: number | null
+  peak_fill: number
+  compacts: number
+  mcp_tokens: number
+  shares: Record<string, number>
+  score: number
+  grade: 'excellent' | 'good' | 'fair' | 'needs_care'
+  scores: AgentScoreDimension[]
+  tags: AgentTag[]
+  models: string[]
+  latest_request_id: string | null
+  latest_session_id: string | null
+  latest_time: string | null
+}
+
 export interface ContextSession {
   session_id: string
   agent_name: string
@@ -380,6 +420,7 @@ export interface ContextSession {
   latest_model: string
   latest_provider_slug: string | null
   request_count: number
+  compacts?: number
   latest_prompt_tokens: number
   peak_prompt_tokens: number
   context_window: number
@@ -403,6 +444,7 @@ export interface UsageContextResponse {
   near_full_sessions: number
   avg_fill_ratio: number
   overall_cache_hit_rate: number | null
+  agents?: AgentEvaluation[]
   sessions: ContextSession[]
 }
 

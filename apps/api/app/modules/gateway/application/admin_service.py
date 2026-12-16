@@ -21,6 +21,9 @@ from app.modules.gateway.application.routing_service import (
     execute_non_stream_chat,
 )
 from app.modules.gateway.application.schemas import (
+    AgentEvaluationOut,
+    AgentScoreDimensionOut,
+    AgentTagOut,
     AlertConfigOut,
     AlertConfigUpdate,
     AlertLogOut,
@@ -62,9 +65,14 @@ from app.modules.gateway.application.schemas import (
     UsageSeriesPointOut,
     VendorCatalogOut,
 )
+from app.modules.gateway.domain.agent_evaluator import (
+    EvalRequestRecord,
+    evaluate_agents,
+)
 from app.modules.gateway.domain.balance import probe_provider_key_balance
 from app.modules.gateway.domain.context_analyzer import (
     compute_health,
+    effective_prompt_tokens,
     estimate_headroom_turns,
     lookup_context_window,
 )
@@ -1782,11 +1790,69 @@ def get_usage_context(
     _, rows = _filter_requests_rows(
         db, tenant_id, period=period, workspace_id=workspace_id, search=search
     )
+    eval_records: list[EvalRequestRecord] = []
     grouped: dict[tuple[str, str], list[GatewayRequest]] = defaultdict(list)
     for r in rows:
         sess = r.session_id or "default"
         agent = r.agent_name or r.api_key_name or "playground"
+        model_used = r.final_model or r.requested_model
+        win = r.context_window or lookup_context_window(model_used)
+        bd = r.prompt_breakdown if isinstance(r.prompt_breakdown, dict) else None
+        eval_records.append(
+            EvalRequestRecord(
+                request_id=r.id,
+                created_at=r.created_at or datetime.min.replace(tzinfo=UTC),
+                agent_name=agent,
+                session_id=sess,
+                model=model_used,
+                provider_slug=r.final_provider_slug,
+                status=r.status,
+                http_status=r.http_status or 200,
+                error_message=r.error_message,
+                prompt_tokens=r.prompt_tokens or 0,
+                cache_read_tokens=r.cache_read_tokens or 0,
+                cache_write_tokens=r.cache_write_tokens or 0,
+                context_window=win,
+                prompt_breakdown=bd,
+            )
+        )
         grouped[(sess, agent)].append(r)
+
+    eval_result = evaluate_agents(eval_records)
+    agents_out = [
+        AgentEvaluationOut(
+            agent=a.agent,
+            requests=a.requests,
+            sessions=a.sessions,
+            calls=a.calls,
+            errors=a.errors,
+            median_prompt=a.median_prompt,
+            p90_prompt=a.p90_prompt,
+            baseline=a.baseline,
+            growth=a.growth,
+            window=a.window,
+            cache_hit_rate=a.cache_hit_rate,
+            peak_fill=a.peak_fill,
+            compacts=a.compacts,
+            mcp_tokens=a.mcp_tokens,
+            shares=a.shares,
+            score=a.score,
+            grade=a.grade,
+            scores=[
+                AgentScoreDimensionOut(key=s.key, points=s.points, most=s.most)
+                for s in a.scores
+            ],
+            tags=[
+                AgentTagOut(key=t.key, tone=t.tone, value=t.value)
+                for t in a.tags
+            ],
+            models=a.models,
+            latest_request_id=a.latest_request_id,
+            latest_session_id=a.latest_session_id,
+            latest_time=a.latest_time,
+        )
+        for a in eval_result.agents
+    ]
 
     sessions_out: list[ContextSessionOut] = []
     total_cache_read_all = 0
@@ -1809,15 +1875,20 @@ def get_usage_context(
             model_used = r.final_model or r.requested_model
             win = r.context_window or lookup_context_window(model_used)
             bd = r.prompt_breakdown if isinstance(r.prompt_breakdown, dict) else None
-            p_toks = r.prompt_tokens or (int(bd.get("tokens") or 0) if bd else 0)
+            raw_p_toks = r.prompt_tokens or (int(bd.get("tokens") or 0) if bd else 0)
+            p_toks = effective_prompt_tokens(
+                raw_p_toks, r.cache_read_tokens or 0, r.cache_write_tokens or 0
+            )
             fill = round(p_toks / max(1, win), 4)
             health = compute_health(fill)
 
             series_tokens.append(p_toks)
             peak_tokens = max(peak_tokens, p_toks)
             peak_fill = max(peak_fill, fill)
-            sess_cache_read += r.cache_read_tokens or 0
-            sess_cache_write += r.cache_write_tokens or 0
+            cr = r.cache_read_tokens or 0
+            cw = r.cache_write_tokens or 0
+            sess_cache_read += min(cr, p_toks) if p_toks > 0 else cr
+            sess_cache_write += cw
             sess_prompt_total += p_toks
 
             points.append(
@@ -1826,8 +1897,8 @@ def get_usage_context(
                     created_at=r.created_at,
                     prompt_tokens=p_toks,
                     completion_tokens=r.completion_tokens or 0,
-                    cache_read_tokens=r.cache_read_tokens or 0,
-                    cache_write_tokens=r.cache_write_tokens or 0,
+                    cache_read_tokens=cr,
+                    cache_write_tokens=cw,
                     context_window=win,
                     fill_ratio=fill,
                     health=health,
@@ -1844,15 +1915,14 @@ def get_usage_context(
         free_tokens = max(0, latest_pt.context_window - latest_pt.prompt_tokens)
         headroom = estimate_headroom_turns(series_tokens, free_tokens)
 
-        sess_cache_denom = sess_prompt_total + sess_cache_read + sess_cache_write
         sess_cache_rate = (
-            round(sess_cache_read / sess_cache_denom, 4)
-            if (sess_cache_denom > 0 and (sess_cache_read > 0 or sess_cache_write > 0))
+            round(min(sess_cache_read, sess_prompt_total) / sess_prompt_total, 4)
+            if (sess_prompt_total > 0 and (sess_cache_read > 0 or sess_cache_write > 0))
             else None
         )
-        if sess_cache_read > 0 or sess_cache_write > 0:
-            total_cache_read_all += sess_cache_read
-            total_cache_denom_all += sess_cache_denom
+        if sess_prompt_total > 0 and (sess_cache_read > 0 or sess_cache_write > 0):
+            total_cache_read_all += min(sess_cache_read, sess_prompt_total)
+            total_cache_denom_all += sess_prompt_total
 
         sessions_out.append(
             ContextSessionOut(
@@ -1863,6 +1933,7 @@ def get_usage_context(
                 latest_model=latest_pt.model,
                 latest_provider_slug=latest.final_provider_slug,
                 request_count=len(chrono),
+                compacts=eval_result.session_compacts.get((agent_name, sess_id), 0),
                 latest_prompt_tokens=latest_pt.prompt_tokens,
                 peak_prompt_tokens=peak_tokens,
                 context_window=latest_pt.context_window,
@@ -1904,6 +1975,7 @@ def get_usage_context(
         near_full_sessions=near_full_n,
         avg_fill_ratio=avg_fill,
         overall_cache_hit_rate=overall_cache,
+        agents=agents_out,
         sessions=sessions_out[:100],
     )
 

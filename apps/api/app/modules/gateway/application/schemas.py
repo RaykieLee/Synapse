@@ -563,6 +563,44 @@ class ContextTurnPointOut(BaseModel):
     prompt_breakdown: dict[str, Any] | None = None
 
 
+class AgentScoreDimensionOut(BaseModel):
+    key: Literal["cache", "lean", "pace", "reliable"]
+    points: int
+    most: int
+
+
+class AgentTagOut(BaseModel):
+    key: str
+    tone: Literal["good", "warn", "info"]
+    value: float = 0.0
+
+
+class AgentEvaluationOut(BaseModel):
+    agent: str
+    requests: int
+    sessions: int
+    calls: int
+    errors: int
+    median_prompt: int
+    p90_prompt: int
+    baseline: int
+    growth: int
+    window: int
+    cache_hit_rate: float | None = None
+    peak_fill: float = 0.0
+    compacts: int = 0
+    mcp_tokens: int = 0
+    shares: dict[str, float] = Field(default_factory=dict)
+    score: int
+    grade: Literal["excellent", "good", "fair", "needs_care"]
+    scores: list[AgentScoreDimensionOut] = Field(default_factory=list)
+    tags: list[AgentTagOut] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)
+    latest_request_id: str | None = None
+    latest_session_id: str | None = None
+    latest_time: datetime | None = None
+
+
 class ContextSessionOut(BaseModel):
     session_id: str
     agent_name: str
@@ -571,6 +609,7 @@ class ContextSessionOut(BaseModel):
     latest_model: str
     latest_provider_slug: str | None = None
     request_count: int
+    compacts: int = 0
     latest_prompt_tokens: int
     peak_prompt_tokens: int
     context_window: int
@@ -594,6 +633,7 @@ class UsageContextOut(BaseModel):
     near_full_sessions: int
     avg_fill_ratio: float
     overall_cache_hit_rate: float | None = None
+    agents: list[AgentEvaluationOut] = Field(default_factory=list)
     sessions: list[ContextSessionOut] = Field(default_factory=list)
 
 

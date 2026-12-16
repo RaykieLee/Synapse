@@ -5,8 +5,20 @@ import math
 import re
 from typing import Any
 
-# Ordered 7-part prompt anatomy matching Magpie's context.js PARTS
-PART_KINDS = ("system", "tools", "skills", "memory", "files", "results", "chat")
+# Ordered 8-part prompt anatomy matching Magpie's context.js PARTS
+PART_KINDS = (
+    "system",
+    "tools",
+    "skills",
+    "memory",
+    "files",
+    "results",
+    "chat",
+    "upstream",
+)
+
+UPSTREAM_RATIO = 2.0
+UPSTREAM_MIN = 1024
 
 _MODEL_WINDOWS: list[tuple[str, int]] = [
     ("mock-", 32_768),
@@ -73,16 +85,44 @@ _MODEL_WINDOWS: list[tuple[str, int]] = [
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 _SKILL_RE = re.compile(
-    r"(<skills?\b|SKILL\.md|Available skills?:|<preactivated_skills)", re.IGNORECASE
+    r"(<skills?\b|<available_skills\b|<skills_instructions\b|SKILL\.md|Available skills?:|<preactivated_skills|The following skills are available for use with the Skill tool:)",
+    re.IGNORECASE,
 )
 _MEMORY_RE = re.compile(
-    r"(CLAUDE\.md|AGENTS\.md|GEMINI\.md|CURSOR\.md|<memory\b|<user_rules\b|<system-reminder|MEMORY\.md)",
+    r"(CLAUDE\.md|AGENTS\.md|GEMINI\.md|CURSOR\.md|<memory\b|<user_rules\b|<system-reminder|MEMORY\.md|Instructions from:|Contents of \S+ \()",
     re.IGNORECASE,
 )
 _FILE_BLOCK_RE = re.compile(
     r"(?:File Path:\s*`?([^\n`]+)`?|<file\s+path=[\"']([^\"']+)[\"']|```[\w.-]*\s+([\w./-]+\.[\w]+))",
     re.IGNORECASE,
 )
+
+_READ_TOOLS = frozenset(
+    {
+        "Read",
+        "read",
+        "read_file",
+        "ReadFile",
+        "view",
+        "View",
+        "NotebookRead",
+        "readFile",
+        "open_file",
+        "cat",
+    }
+)
+_PATH_KEYS = (
+    "file_path",
+    "path",
+    "filePath",
+    "target_file",
+    "notebook_path",
+    "file",
+    "filename",
+    "uri",
+)
+_READ_CMDS = frozenset({"cat", "head", "tail", "nl", "bat", "less", "more"})
+_SHELL_META_CHARS = set("|;&><`$")
 
 
 def lookup_context_window(model_id: str | None) -> int:
@@ -115,6 +155,106 @@ def estimate_tokens(text: str) -> int:
     return max(1, est)
 
 
+def effective_prompt_tokens(
+    prompt_tokens: int, cache_read: int = 0, cache_write: int = 0
+) -> int:
+    """Normalize total prompt tokens across OpenAI/DeepSeek (inclusive) and Anthropic (additive) shapes."""
+    p = max(0, int(prompt_tokens or 0))
+    cr = max(0, int(cache_read or 0))
+    cw = max(0, int(cache_write or 0))
+    if p >= cr + cw:
+        return p
+    return max(p, cr + cw)
+
+
+def is_compacted(prev_tokens: int, next_tokens: int) -> bool:
+    """Detect context compaction matching Magpie: drop to <60% from at least 20K tokens."""
+    return prev_tokens >= 20_000 and next_tokens < (prev_tokens * 6 // 10)
+
+
+def _files_of_command(cmd: str) -> list[str]:
+    """Extract file paths from a simple read-only shell command (cat/head/tail/nl/bat/sed -n)."""
+    s = cmd.strip()
+    for pre in ("bash -lc ", "bash -c ", "sh -c ", "zsh -lc "):
+        if s.startswith(pre):
+            s = s[len(pre) :].strip().strip("\"'")
+            break
+    if any(ch in _SHELL_META_CHARS for ch in s):
+        if "&&" in s and s.startswith("cd "):
+            after = s.split("&&", 1)[1]
+            if not any(ch in _SHELL_META_CHARS for ch in after):
+                s = after.strip()
+            else:
+                return []
+        else:
+            return []
+    fields = s.split()
+    if len(fields) < 2:
+        return []
+    is_sed = fields[0] == "sed" and "-n" in fields
+    if fields[0] not in _READ_CMDS and not is_sed:
+        return []
+    files: list[str] = []
+    i = 1
+    while i < len(fields):
+        arg = fields[i].strip("\"'")
+        if arg.startswith("-"):
+            if arg in ("-n", "-c") and not is_sed and i + 1 < len(fields):
+                i += 2
+                continue
+            i += 1
+            continue
+        if (
+            is_sed
+            and arg.endswith("p")
+            and any(ch in "0123456789," for ch in arg)
+            and "/" not in arg
+            and "." not in arg
+        ):
+            i += 1
+            continue
+        if arg.isdigit():
+            i += 1
+            continue
+        files.append(arg)
+        i += 1
+    return files
+
+
+def _call_of(name: str, raw_args: Any) -> tuple[str, list[str]]:
+    """Inspect a tool call's name and arguments to determine if it reads files."""
+    args: dict[str, Any] | None = None
+    if isinstance(raw_args, dict):
+        args = raw_args
+    elif isinstance(raw_args, str):
+        trimmed = raw_args.strip()
+        if trimmed.startswith("{"):
+            try:
+                parsed = json.loads(trimmed)
+                if isinstance(parsed, dict):
+                    args = parsed
+            except (ValueError, TypeError):
+                args = None
+    if not args:
+        return name, []
+
+    if name in _READ_TOOLS:
+        for pk in _PATH_KEYS:
+            val = args.get(pk)
+            if isinstance(val, str) and val.strip():
+                return name, [val.strip()]
+
+    cmd = ""
+    cmd_val = args.get("command") or args.get("cmd")
+    if isinstance(cmd_val, str):
+        cmd = cmd_val
+    elif isinstance(cmd_val, list) and all(isinstance(x, str) for x in cmd_val):
+        cmd = " ".join(cmd_val)
+    if cmd:
+        return name, _files_of_command(cmd)
+    return name, []
+
+
 def _stringify_content(content: Any) -> tuple[str, int, list[dict[str, Any]]]:
     if isinstance(content, str):
         return content, 0, []
@@ -134,6 +274,7 @@ def _stringify_content(content: Any) -> tuple[str, int, list[dict[str, Any]]]:
                 img_items.append(
                     {
                         "name": f"Image #{idx}",
+                        "tag": "image",
                         "tokens": 765,
                         "n": 1,
                         "preview": "[image attachment]",
@@ -184,10 +325,11 @@ def analyze_prompt_context(
     model_id: str | None = None,
     actual_prompt_tokens: int | None = None,
 ) -> dict[str, Any]:
-    """Break down a redacted OpenAI chat payload into 7-part prompt anatomy."""
+    """Break down a redacted OpenAI chat payload into Magpie-aligned prompt anatomy."""
     buckets: dict[str, list[dict[str, Any]]] = {k: [] for k in PART_KINDS}
 
     raw_tools = payload.get("tools") or payload.get("functions") or []
+    mcp_agg: dict[str, dict[str, Any]] = {}
     if isinstance(raw_tools, list):
         for idx, tool in enumerate(raw_tools, start=1):
             if not isinstance(tool, dict):
@@ -198,18 +340,38 @@ def analyze_prompt_context(
             serialized = json.dumps(tool, ensure_ascii=False)
             toks = estimate_tokens(serialized)
             desc = str(fn.get("description") or "")
-            buckets["tools"].append(
-                {
-                    "name": tname,
-                    "tokens": toks,
-                    "n": 1,
-                    "preview": _snippet(desc or serialized, 200),
-                }
-            )
+            if tname.startswith("mcp__"):
+                rest = tname[5:]
+                server = rest.split("__", 1)[0] if "__" in rest else rest
+                if server in mcp_agg:
+                    mcp_agg[server]["tokens"] += toks
+                    mcp_agg[server]["n"] += 1
+                else:
+                    mcp_agg[server] = {
+                        "name": server,
+                        "tag": "mcp",
+                        "tokens": toks,
+                        "n": 1,
+                        "preview": _snippet(desc or serialized, 200),
+                    }
+            else:
+                buckets["tools"].append(
+                    {
+                        "name": tname,
+                        "tag": "",
+                        "tokens": toks,
+                        "n": 1,
+                        "preview": _snippet(desc or serialized, 200),
+                    }
+                )
+    if mcp_agg:
+        buckets["tools"].extend(mcp_agg.values())
 
     messages = payload.get("messages") or []
     turns = 0
     tool_result_agg: dict[str, dict[str, Any]] = {}
+    file_read_agg: dict[tuple[str, str], dict[str, Any]] = {}
+    call_map: dict[str, tuple[str, list[str]]] = {}
     msg_index = 0
 
     if isinstance(messages, list):
@@ -227,6 +389,19 @@ def analyze_prompt_context(
             tool_calls_text = ""
             if isinstance(tool_calls, list) and tool_calls:
                 tool_calls_text = json.dumps(tool_calls, ensure_ascii=False)
+                for tc in tool_calls:
+                    if not isinstance(tc, dict):
+                        continue
+                    tc_id = str(tc.get("id") or "")
+                    fn_obj = tc.get("function")
+                    if isinstance(fn_obj, dict):
+                        tc_name = str(fn_obj.get("name") or "tool")
+                        tc_args = fn_obj.get("arguments")
+                    else:
+                        tc_name = str(tc.get("name") or "tool")
+                        tc_args = tc.get("arguments") or tc.get("input")
+                    if tc_id:
+                        call_map[tc_id] = _call_of(tc_name, tc_args)
 
             toks = estimate_tokens(text) + (
                 estimate_tokens(tool_calls_text) if tool_calls_text else 0
@@ -239,6 +414,7 @@ def analyze_prompt_context(
                     buckets["skills"].append(
                         {
                             "name": "Loaded skills",
+                            "tag": "skills",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
@@ -248,6 +424,7 @@ def analyze_prompt_context(
                     buckets["memory"].append(
                         {
                             "name": "Memory & rules",
+                            "tag": "memory",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
@@ -261,23 +438,54 @@ def analyze_prompt_context(
                                 if buckets["system"]
                                 else "System prompt"
                             ),
+                            "tag": "",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
                         }
                     )
             elif role in ("tool", "function"):
-                tname = str(msg.get("name") or msg.get("tool_call_id") or "tool_result")
-                if tname in tool_result_agg:
-                    tool_result_agg[tname]["tokens"] += toks
-                    tool_result_agg[tname]["n"] += 1
+                tc_id = str(msg.get("tool_call_id") or "")
+                mapped = call_map.get(tc_id)
+                if mapped and mapped[1]:
+                    tc_name, files = mapped
+                    tag = "read" if tc_name in _READ_TOOLS else "shell"
+                    each = toks // len(files)
+                    for fi, fname in enumerate(files):
+                        share = each + (toks - each * len(files) if fi == 0 else 0)
+                        if share <= 0:
+                            continue
+                        fkey = (fname, tag)
+                        if fkey in file_read_agg:
+                            file_read_agg[fkey]["tokens"] += share
+                            file_read_agg[fkey]["n"] += 1
+                        else:
+                            file_read_agg[fkey] = {
+                                "name": fname,
+                                "tag": tag,
+                                "tokens": share,
+                                "n": 1,
+                                "preview": _snippet(text),
+                            }
                 else:
-                    tool_result_agg[tname] = {
-                        "name": tname,
-                        "tokens": toks,
-                        "n": 1,
-                        "preview": _snippet(text),
-                    }
+                    tname = (
+                        mapped[0]
+                        if mapped
+                        else str(
+                            msg.get("name") or msg.get("tool_call_id") or "tool_result"
+                        )
+                    )
+                    if tname in tool_result_agg:
+                        tool_result_agg[tname]["tokens"] += toks
+                        tool_result_agg[tname]["n"] += 1
+                    else:
+                        tool_result_agg[tname] = {
+                            "name": tname,
+                            "tag": "result",
+                            "tokens": toks,
+                            "n": 1,
+                            "preview": _snippet(text),
+                        }
             else:
                 if role == "user":
                     turns += 1
@@ -287,6 +495,7 @@ def analyze_prompt_context(
                     buckets["skills"].append(
                         {
                             "name": f"Skill context #{msg_index}",
+                            "tag": "skills",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
@@ -296,6 +505,7 @@ def analyze_prompt_context(
                     buckets["memory"].append(
                         {
                             "name": f"Memory block #{msg_index}",
+                            "tag": "memory",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
@@ -308,6 +518,7 @@ def analyze_prompt_context(
                     buckets["files"].append(
                         {
                             "name": fname.strip(),
+                            "tag": "read",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text),
@@ -321,26 +532,54 @@ def analyze_prompt_context(
                         {
                             "name": label,
                             "role": role,
+                            "tag": "turn",
                             "tokens": toks,
                             "n": 1,
                             "preview": _snippet(text or tool_calls_text),
                         }
                     )
 
+    if file_read_agg:
+        buckets["files"].extend(file_read_agg.values())
     if tool_result_agg:
         buckets["results"].extend(tool_result_agg.values())
 
     est_total = sum(item["tokens"] for items in buckets.values() for item in items)
-    target_total = (
-        actual_prompt_tokens
-        if (actual_prompt_tokens and actual_prompt_tokens > 0)
-        else est_total
-    )
-    if est_total > 0 and target_total != est_total:
+    counted = bool(actual_prompt_tokens and actual_prompt_tokens > 0)
+    target_total = actual_prompt_tokens if counted else est_total
+
+    if (
+        counted
+        and est_total > 0
+        and target_total >= UPSTREAM_RATIO * est_total
+        and (target_total - est_total) >= UPSTREAM_MIN
+    ):
+        buckets["upstream"].append(
+            {
+                "name": "Added upstream",
+                "tag": "upstream",
+                "tokens": target_total - est_total,
+                "n": 1,
+                "preview": "",
+            }
+        )
+    elif est_total > 0 and target_total != est_total:
         scale = target_total / est_total
         for items in buckets.values():
             for it in items:
                 it["tokens"] = max(1, int(round(it["tokens"] * scale)))
+        scaled_sum = sum(
+            item["tokens"] for items in buckets.values() for item in items
+        )
+        diff = target_total - scaled_sum
+        if diff != 0:
+            largest_item = max(
+                (it for items in buckets.values() for it in items),
+                key=lambda x: x["tokens"],
+                default=None,
+            )
+            if largest_item is not None and largest_item["tokens"] + diff > 0:
+                largest_item["tokens"] += diff
         target_total = sum(
             item["tokens"] for items in buckets.values() for item in items
         )
@@ -354,7 +593,7 @@ def analyze_prompt_context(
                 {
                     "kind": kind,
                     "tokens": part_tokens,
-                    "items": items[:30],
+                    "items": [] if kind == "upstream" else items[:30],
                 }
             )
 
@@ -362,6 +601,7 @@ def analyze_prompt_context(
     return {
         "tokens": target_total,
         "window": window,
+        "counted": counted,
         "turns": max(turns, 1 if messages else 0),
         "parts": parts_out,
     }
