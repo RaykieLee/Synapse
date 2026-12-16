@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-16 网关 Key 模型请求头与余额请求头分离（`61d00c8`/`fc110a0`，主线程）
+
+按用户要求将 Key 级自定义请求头拆成两套独立配置：模型请求头与余额查询请求头，互不影响：
+
+- **后端**：`gateway.provider_keys` 新增 `balance_request_headers_encrypted`，迁移 `gateway_balance_request_headers` 接在 `gateway_provider_key_config` 之后并回填旧请求头；ProviderKey 创建/更新/输出新增 `balance_request_headers`，敏感值继续加密与掩码；模型调用路径只读取 `request_headers`，余额查询只读取 `balance_request_headers`。
+- **前端**：供应商页的 Key 配置拆为「模型请求头」与余额区内的「余额查询请求头」两个独立编辑器，支持分别新增/删除/保存与摘要展示；OpenAPI 类型与 edition manifest 已同步。
+- **本地验证**：Ruff 通过；网关定向 Pytest **`49 passed, 2 deselected`**；`apps/web` build（2607 模块）、Vitest（26 文件 / 133 passed / 7 skipped）、lint（0 errors / 97 warnings）与 `git diff --check` 均通过。
+- **提交与部署**：代码提交 `61d00c8`、清单提交 `fc110a0` 已推送 GitHub 与内网 Gitea；`langfuse-2` 已备份配置至 `/data/app/lgdg/synapse-release/backup-61d00c8-20261216-172923/`，替换为 `synapse/api|web|agent-service:61d00c8`，`prestart`/`agent-migrate` 退出码 `0`，迁移 head 为 `gateway_balance_request_headers`，核心服务全部健康。
+- **线上验证**：`longshu` 模型请求头仅保留 `New-Api-User`、余额请求头为 `New-Api-User + Authorization`（原始 Token 形式，加密且掩码回显）；真实余额查询返回 `ok=true`（快照 `394.23`）；真实模型调用 `deepseek-v4-1-flash-1214` 经 `longshu` 返回 `200 succeeded`。详见 [验证报告](verification/gateway-balance-request-headers.md)。
+
 ## 2026-12-16 网关 `/v1` Web 入口与调试台误登出修复（`7e2bff9`/`4d6e142`，主线程）
 
 解决线上前端展示模型地址 `http://172.16.28.5:5173/v1` 不可用、在线调试台发送请求后直接退出登录的问题：
