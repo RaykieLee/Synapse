@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-17 网关测试邮件 SMTP 主机配置修复与校验加固（`9a4ad25`/`10cfae3`，主线程）
+
+修复线上“发送测试邮件”报错 `SMTP server did not accept the message.`：
+
+- **根因**：线上邮件账户 `lizixi` 的 `mailaccount.host` 被保存为带协议前缀的 `https://172.16.198.129`，SMTP 客户端无法按该主机建立连接；同时 `send_mail` 仅返回泛化错误，未透出底层 SMTP 失败原因。
+- **线上数据修复与发信验证**：将 host 修正为 `172.16.198.129`（保留端口 `465`、SSL 开启、STARTTLS 关闭与既有凭据），配置备份于 `/data/app/lgdg/synapse-release/backup-9a4ad25-20261217-133318/`。SMTP_SSL 连接及账号登录成功（`LOGIN_OK`），通过线上 `GatewayAlertService.send_test_email` 实际发送测试邮件成功：`{'ok': True, 'status': 'sent', 'error': None}`；`maillog` 与 `gateway.alert_logs` 最新记录均为成功/已发送。
+- **代码加固**：`mail_models.py` 对创建/更新邮件账户的 host 去除首尾空白，并拒绝带 `http(s)://`、空格、`/?#` 的主机；`mail.py` 在 SMTP 失败时附带底层 `response.error` 详情（最多 300 字符）；前端 `mail-helpers.ts` 增加 `HOST_INVALID` 校验，`i18n-mail.ts` 增加中英文提示与占位说明；补充后端与前端测试。
+- **本地验证**：后端 Ruff 通过；新增 `tests/platform/test_mail_delivery.py` **`3 passed`**；前端 Vitest **`29 passed (29)` / `142 passed, 7 skipped`**；`pnpm build` 退出码 `0`（`2606 modules`）；`pnpm lint` **`0 errors / 97 warnings`**。API 路由新增 `test_create_mail_account_rejects_url_host`；本地离线环境无可用 PostgreSQL，TestClient 路由用例未在本地完成执行。
+- **提交与部署**：代码 `9a4ad25`、清单 `10cfae3` 已推送 GitHub 与内网 Gitea。构建并部署 `synapse/api:9a4ad25`、`synapse/web:9a4ad25`，`synapse/agent-service` 保持 `f62826e`；API 与 Web manifest 统一为 `9a4ad25a1c5b672514de525c07d57ed3d62fc3f8` / `sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`。`prestart`、`agent-migrate` 退出码 `0`；API、Model Gateway、Web、Worker、DB、Redis 与同机 supervision 均健康；未执行 `docker compose down -v`。详见 [验证报告](verification/gateway-smtp-mail-account-fix.md)。
+
 ## 2026-12-17 网关告警测试邮件自动保存收件人修复与部署（`dc6424c`，主线程）
 
 修复线上“发送测试邮件”报错 `Please save at least one recipient email address first.`：
