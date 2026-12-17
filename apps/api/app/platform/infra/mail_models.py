@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import EmailStr
+from pydantic import EmailStr, field_validator
 from sqlalchemy import DateTime, ForeignKeyConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -50,7 +50,10 @@ class MailAccount(MailAccountBase, table=True):
 
 
 class MailAccountCreate(MailAccountBase):
-    pass
+    @field_validator("host")
+    @classmethod
+    def validate_host(cls, value: str) -> str:
+        return _validate_smtp_host(value)
 
 
 class MailAccountUpdate(SQLModel):
@@ -66,6 +69,24 @@ class MailAccountUpdate(SQLModel):
     is_default: bool | None = None
     is_active: bool | None = None
     remark: str | None = Field(default=None, max_length=255)
+
+    @field_validator("host")
+    @classmethod
+    def validate_host(cls, value: str | None) -> str | None:
+        return None if value is None else _validate_smtp_host(value)
+
+
+def _validate_smtp_host(value: str) -> str:
+    host = value.strip()
+    if not host:
+        raise ValueError("SMTP host is required")
+    if "://" in host or any(char in host for char in "/?#") or any(
+        char.isspace() for char in host
+    ):
+        raise ValueError(
+            "SMTP host must be a hostname or IP address without a URL scheme or path"
+        )
+    return host
 
 
 class MailAccountPublic(MailAccountBase):

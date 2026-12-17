@@ -40,8 +40,8 @@ export const MAIL_MESSAGES: Record<string, readonly [zh: string, en: string]> =
     ],
     'mail.accounts.form.host': ['SMTP 主机', 'SMTP host'],
     'mail.accounts.form.hostPlaceholder': [
-      '如 smtp.example.com',
-      'e.g. smtp.example.com',
+      '如 smtp.example.com 或 172.16.198.129（不要带 http://）',
+      'e.g. smtp.example.com or 172.16.198.129 (no http://)',
     ],
     'mail.accounts.form.port': ['端口', 'Port'],
     'mail.accounts.form.ssl': ['启用 SSL', 'Enable SSL'],
@@ -194,6 +194,10 @@ export const MAIL_MESSAGES: Record<string, readonly [zh: string, en: string]> =
       'Enter a valid email address.',
     ],
     'mail.error.hostRequired': ['请填写 SMTP 主机。', 'SMTP host is required.'],
+    'mail.error.hostInvalid': [
+      '请填写主机名或 IP 地址，不要包含 http(s)://、空格或路径。',
+      'Enter a hostname or IP address without http(s)://, spaces, or a path.',
+    ],
     'mail.error.portRange': [
       '端口必须是 1–65535 之间的整数。',
       'Port must be an integer between 1 and 65535.',

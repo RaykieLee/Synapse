@@ -101,7 +101,9 @@ export function validateMailAccountDraft(draft: {
   if (!draft.code.trim()) return 'CODE_REQUIRED'
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.email.trim()))
     return 'EMAIL_INVALID'
-  if (!draft.host.trim()) return 'HOST_REQUIRED'
+  const host = draft.host.trim()
+  if (!host) return 'HOST_REQUIRED'
+  if (host.includes('://') || /[\s/?#]/.test(host)) return 'HOST_INVALID'
   const port = Number(draft.port)
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     return 'PORT_RANGE'

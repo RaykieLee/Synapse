@@ -62,6 +62,12 @@ describe('mail-helpers', () => {
     expect(validateMailAccountDraft({ ...base, host: '' })).toBe(
       'HOST_REQUIRED'
     )
+    expect(
+      validateMailAccountDraft({ ...base, host: 'https://smtp.example.test' })
+    ).toBe('HOST_INVALID')
+    expect(
+      validateMailAccountDraft({ ...base, host: 'smtp.example.test/path' })
+    ).toBe('HOST_INVALID')
     expect(validateMailAccountDraft({ ...base, port: '0' })).toBe('PORT_RANGE')
     expect(validateMailAccountDraft({ ...base, port: '70000' })).toBe(
       'PORT_RANGE'

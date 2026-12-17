@@ -110,3 +110,25 @@ def test_normal_user_cannot_access_mail_management(
         headers=normal_user_token_headers,
     )
     assert response.status_code == 403
+
+
+def test_create_mail_account_rejects_url_host(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    suffix = random_lower_string()[:8]
+    response = client.post(
+        f"{settings.API_V1_STR}/mail/accounts",
+        headers=superuser_token_headers,
+        json={
+            "name": f"URL 主机账号 {suffix}",
+            "code": f"url-host-{suffix}",
+            "email": f"sender-{suffix}@example.com",
+            "host": "https://smtp.example.com",
+            "port": 465,
+            "ssl_enable": True,
+            "starttls_enable": False,
+            "is_active": True,
+        },
+    )
+    assert response.status_code == 422

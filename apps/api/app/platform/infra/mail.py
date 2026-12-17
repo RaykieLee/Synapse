@@ -47,5 +47,10 @@ def send_mail(
 
     response = message.send(to=to_email, smtp=smtp_options)
     if not response.success:
-        raise RuntimeError("SMTP server did not accept the message.")
+        error = getattr(response, "error", None)
+        detail = str(error).strip() if error else ""
+        message_text = "SMTP server did not accept the message."
+        if detail:
+            message_text = f"{message_text} {detail}"
+        raise RuntimeError(message_text[:300])
     return getattr(response, "message_id", None)
