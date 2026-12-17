@@ -22,7 +22,7 @@ export interface BuildManifest {
 export const buildManifest: BuildManifest = {
   "schema_version": 2,
   "edition": "items",
-  "source_revision": "61d00c8d864332ab87b870d96592447591aa8aa2",
+  "source_revision": "f62826ebdccfa94066605c1a7f4c7f7e8154e9e5",
   "platform_contract_version": 1,
   "platform_version": "1.0.0",
   "modules": [
@@ -51,7 +51,7 @@ export const buildManifest: BuildManifest = {
       "migration_heads": [
         "gateway_balance_request_headers"
       ],
-      "openapi_sha256": "sha256:5d6a12896e4ef2619aa9c45fd064fc5df817e25c82f02f91909a6cbff3dea5c8"
+      "openapi_sha256": "sha256:e0904d47ac4f05560eb4e5cb5b5a642eb781422836ed7f76c489c73781e8095f"
     },
     {
       "code": "agentscope",
@@ -60,8 +60,8 @@ export const buildManifest: BuildManifest = {
       "migration_heads": [
         "agentscope_m2_5_knowledge"
       ],
-      "openapi_sha256": "sha256:799b8feeafe2820188c97950966d67843e81504b99418c6ed7a2ed28ca85012f"
+      "openapi_sha256": "sha256:9fb26266bf388f1fe5ab0cb0411d54b390d89e3d94583958564bbff129ffa259"
     }
   ],
-  "manifest_digest": "sha256:7a472fcb2b75c2768209a3fe2d8cd7982dcde798ab50ce0ee406e2f161bbb23a"
+  "manifest_digest": "sha256:e17781c149007a8440a238f21177d141707cc8bce769bcae84803d83d7dfd565"
 } as const
