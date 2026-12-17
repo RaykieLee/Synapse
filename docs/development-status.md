@@ -1,5 +1,17 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-17 网关 Agent 评估与路由组直连部署（`f62826e`/`4da7e75`，主线程）
+
+将用户提供的 `synapse-gateway-agent-eval-and-route-linkage.bundle.zip` 两个提交 cherry-pick 到当前分支，并完成验证修复、清单同步与 `langfuse-2` 部署：
+
+- **Agent 评估**：新增 Magpie 口径 100 分评分领域模型与 `AgentEvaluationCard`，在用量页展示缓存/起步/增速/可靠性四维评分、诊断标签、提示词构成和最新请求入口；`/internal/admin/usage/context` 返回 `agents` 与 `compacts`。
+- **路由组直连**：Agent 默认凭据可为空，`/api/v1/ai/models` 无凭据时返回 Gateway 路由组；会话、定时任务和 Agent 支持直接绑定路由组，执行前签发短期执行令牌，不保存用户长期 Key；模型选择器支持“网关路由组（免密钥）/自定义凭据密钥”切换。
+- **修复**：清理新增代码 Ruff 问题，校准 `WorkspaceContext` 测试夹具；修复前端 i18n 服务端 locale 快照与 `model-selector.tsx` effect 内同步 `setState` 的 ESLint 问题。
+- **本地验证**：Ruff 通过；Gateway/AgentScope 定向 Pytest **`90 passed, 2 deselected`**；前端 Vitest **`28 passed / 140 passed, 7 skipped`**；`pnpm build` **`2605 modules`**；`pnpm lint` **`0 errors / 97 warnings`**；`git diff --check` 通过。
+- **部署**：`f62826e` 镜像（api/web/agent-service）已部署到 `langfuse-2`，`prestart`/`agent-migrate` 退出码 `0`，配置备份在 `/data/app/lgdg/synapse-release/backup-f62826e-20261217-111451/`，核心容器与同机 supervision 均健康。
+- **线上验证**：runtime manifest 与 Web bundle 的 revision/digest 一致；真实用量数据返回 3 个 Agent、7 个会话及完整四维评分/标签；Workspace Route 短期执行令牌签发成功，`/v1/models` 返回路由组及 7 个模型。详见 [验证报告](verification/gateway-agent-eval-and-route-linkage.md)。
+- **局限**：未做真实浏览器点击验收与新的上游 LLM 对话；本次无新增数据库迁移。
+
 ## 2026-12-16 网关 Key 模型请求头与余额请求头分离（`61d00c8`/`fc110a0`，主线程）
 
 按用户要求将 Key 级自定义请求头拆成两套独立配置：模型请求头与余额查询请求头，互不影响：
