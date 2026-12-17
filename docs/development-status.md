@@ -1,5 +1,15 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-17 网关告警测试邮件自动保存收件人修复与部署（`dc6424c`，主线程）
+
+修复线上“发送测试邮件”报错 `Please save at least one recipient email address first.`：
+
+- **根因**：`AlertsPage` 的“发送测试邮件”按钮直接调用 `POST /api/v1/gateway/alerts/test`，没有先保存表单中当前填写的收件人；后端 `AlertConfig.to_emails` 为空时返回该英文错误。线上租户当前告警配置确认为 `to_emails=0`、`enabled=false`。
+- **修复**：新增 `apps/web/src/modules/gateway/lib/alert-config.ts` 统一解析逗号/分号/换行分隔的收件人与构建保存 payload；`AlertsPage` 保存与测试复用同一 payload，测试前若当前表单无收件人则直接给出中英文明确提示，否则先 `PUT /api/v1/gateway/alerts/config` 保存当前表单，再调用 `POST /api/v1/gateway/alerts/test` 并刷新配置。新增 `alert-config.test.ts` 覆盖解析与保存 payload。
+- **本地验证**：前端 Vitest **`29 passed (29)` / `142 passed, 7 skipped`**；`pnpm build` 退出码 `0`（`2606 modules`）；`pnpm lint` **`0 errors / 97 warnings`**。本次未改后端，未重跑后端测试。
+- **提交与部署**：代码提交 `dc6424c` 已推送 GitHub 与内网 Gitea。仅重建并替换 Web 镜像 `synapse/web:dc6424c`，API/Agent 保持 `f62826e`，Web/API runtime manifest 均保持 `f62826e` / `sha256:e17781c149007a8440a238f21177d141707cc8bce769bcae84803d83d7dfd565`，避免版本漂移提示；配置备份在 `/data/app/lgdg/synapse-release/backup-dc6424c-20261217-115955/`，未执行 `down -v`，未重启数据库、Redis、Worker 与同机 supervision。
+- **线上验证**：Web、API、Model Gateway 与同机 supervision 均健康；`WEB_HTTP=200`、`API_HEALTH=200`、`GW_HEALTH=200`；线上 `/assets/app-BJn_-oUh.js` 包含新提示文案及一致的 manifest revision/digest。详见 [验证报告](verification/gateway-alert-test-email-fix.md)。
+
 ## 2026-12-17 网关 Agent 评估与路由组直连部署（`f62826e`/`4da7e75`，主线程）
 
 将用户提供的 `synapse-gateway-agent-eval-and-route-linkage.bundle.zip` 两个提交 cherry-pick 到当前分支，并完成验证修复、清单同步与 `langfuse-2` 部署：
