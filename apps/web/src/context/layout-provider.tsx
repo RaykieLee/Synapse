@@ -1,12 +1,8 @@
 import { createContext, useContext, useState } from 'react'
-import { getCookie } from '@/lib/cookies'
-import {
-  stagePreferenceCookie,
-  type PreferenceCookieStage,
-} from '@/lib/preference-cookie'
+import { getCookie, setCookie } from '@/lib/cookies'
 
 export type Collapsible = 'offcanvas' | 'icon' | 'none'
-export type LayoutVariant = 'inset' | 'sidebar' | 'floating'
+type Variant = 'inset' | 'sidebar' | 'floating'
 
 // Cookie constants following the pattern from sidebar.tsx
 const LAYOUT_COLLAPSIBLE_COOKIE_NAME = 'layout_collapsible'
@@ -14,8 +10,8 @@ const LAYOUT_VARIANT_COOKIE_NAME = 'layout_variant'
 const LAYOUT_COOKIE_MAX_AGE = 60 * 60 * 24 * 7 // 7 days
 
 // Default values
-export const DEFAULT_VARIANT: LayoutVariant = 'inset'
-const DEFAULT_COLLAPSIBLE: Collapsible = 'icon'
+const DEFAULT_VARIANT = 'inset'
+const DEFAULT_COLLAPSIBLE = 'icon'
 
 type LayoutContextType = {
   resetLayout: () => void
@@ -23,14 +19,10 @@ type LayoutContextType = {
   defaultCollapsible: Collapsible
   collapsible: Collapsible
   setCollapsible: (collapsible: Collapsible) => void
-  stageCollapsible: (collapsible: Collapsible) => PreferenceCookieStage
-  applyCollapsible: (collapsible: Collapsible) => void
 
-  defaultVariant: LayoutVariant
-  variant: LayoutVariant
-  setVariant: (variant: LayoutVariant) => void
-  stageVariant: (variant: LayoutVariant) => PreferenceCookieStage
-  applyVariant: (variant: LayoutVariant) => void
+  defaultVariant: Variant
+  variant: Variant
+  setVariant: (variant: Variant) => void
 }
 
 const LayoutContext = createContext<LayoutContextType | null>(null)
@@ -45,41 +37,23 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     return (saved as Collapsible) || DEFAULT_COLLAPSIBLE
   })
 
-  const [variant, _setVariant] = useState<LayoutVariant>(() => {
+  const [variant, _setVariant] = useState<Variant>(() => {
     const saved = getCookie(LAYOUT_VARIANT_COOKIE_NAME)
-    return (saved as LayoutVariant) || DEFAULT_VARIANT
+    return (saved as Variant) || DEFAULT_VARIANT
   })
 
-  const stageCollapsible = (newCollapsible: Collapsible) =>
-    stagePreferenceCookie(
+  const setCollapsible = (newCollapsible: Collapsible) => {
+    _setCollapsible(newCollapsible)
+    setCookie(
       LAYOUT_COLLAPSIBLE_COOKIE_NAME,
       newCollapsible,
       LAYOUT_COOKIE_MAX_AGE
     )
-
-  const applyCollapsible = (newCollapsible: Collapsible) => {
-    _setCollapsible(newCollapsible)
   }
 
-  const setCollapsible = (newCollapsible: Collapsible) => {
-    stageCollapsible(newCollapsible)
-    applyCollapsible(newCollapsible)
-  }
-
-  const stageVariant = (newVariant: LayoutVariant) =>
-    stagePreferenceCookie(
-      LAYOUT_VARIANT_COOKIE_NAME,
-      newVariant,
-      LAYOUT_COOKIE_MAX_AGE
-    )
-
-  const applyVariant = (newVariant: LayoutVariant) => {
+  const setVariant = (newVariant: Variant) => {
     _setVariant(newVariant)
-  }
-
-  const setVariant = (newVariant: LayoutVariant) => {
-    stageVariant(newVariant)
-    applyVariant(newVariant)
+    setCookie(LAYOUT_VARIANT_COOKIE_NAME, newVariant, LAYOUT_COOKIE_MAX_AGE)
   }
 
   const resetLayout = () => {
@@ -92,13 +66,9 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     defaultCollapsible: DEFAULT_COLLAPSIBLE,
     collapsible,
     setCollapsible,
-    stageCollapsible,
-    applyCollapsible,
     defaultVariant: DEFAULT_VARIANT,
     variant,
     setVariant,
-    stageVariant,
-    applyVariant,
   }
 
   return <LayoutContext value={contextValue}>{children}</LayoutContext>
