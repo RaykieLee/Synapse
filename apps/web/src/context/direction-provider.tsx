@@ -1,10 +1,14 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { DirectionProvider as RdxDirProvider } from '@radix-ui/react-direction'
-import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
+import { getCookie, removeCookie } from '@/lib/cookies'
+import {
+  stagePreferenceCookie,
+  type PreferenceCookieStage,
+} from '@/lib/preference-cookie'
 
 export type Direction = 'ltr' | 'rtl'
 
-const DEFAULT_DIRECTION = 'ltr'
+export const DEFAULT_DIRECTION: Direction = 'ltr'
 const DIRECTION_COOKIE_NAME = 'dir'
 const DIRECTION_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 // 1 year
 
@@ -12,6 +16,8 @@ type DirectionContextType = {
   defaultDir: Direction
   dir: Direction
   setDir: (dir: Direction) => void
+  stageDir: (dir: Direction) => PreferenceCookieStage
+  applyDir: (dir: Direction) => void
   resetDir: () => void
 }
 
@@ -27,9 +33,20 @@ export function DirectionProvider({ children }: { children: React.ReactNode }) {
     htmlElement.setAttribute('dir', dir)
   }, [dir])
 
-  const setDir = (dir: Direction) => {
-    _setDir(dir)
-    setCookie(DIRECTION_COOKIE_NAME, dir, DIRECTION_COOKIE_MAX_AGE)
+  const stageDir = (newDir: Direction) =>
+    stagePreferenceCookie(
+      DIRECTION_COOKIE_NAME,
+      newDir,
+      DIRECTION_COOKIE_MAX_AGE
+    )
+
+  const applyDir = (newDir: Direction) => {
+    _setDir(newDir)
+  }
+
+  const setDir = (newDir: Direction) => {
+    stageDir(newDir)
+    applyDir(newDir)
   }
 
   const resetDir = () => {
@@ -43,6 +60,8 @@ export function DirectionProvider({ children }: { children: React.ReactNode }) {
         defaultDir: DEFAULT_DIRECTION,
         dir,
         setDir,
+        stageDir,
+        applyDir,
         resetDir,
       }}
     >

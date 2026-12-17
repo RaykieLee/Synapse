@@ -49,8 +49,6 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ConfigDrawer } from '@/components/config-drawer'
-import { LanguageSwitch } from '@/components/language-switch'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { NavGroup } from '@/components/layout/nav-group'
@@ -58,7 +56,6 @@ import { NavUser } from '@/components/layout/nav-user'
 import { type NavItem } from '@/components/layout/types'
 import { Search } from '@/components/search'
 import { SkipToMain } from '@/components/skip-to-main'
-import { ThemeSwitch } from '@/components/theme-switch'
 import { DualSwitcher } from './dual-switcher'
 import { resolveMenuIcon } from './icon-map'
 import { ManifestMismatchBanner } from './manifest-mismatch-banner'
@@ -607,11 +604,8 @@ function AppShellInner() {
             </ol>
           </nav>
 
-          <div className='ms-auto flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-4'>
+          <div className='ms-auto flex shrink-0 items-center'>
             <Search />
-            <LanguageSwitch />
-            <ThemeSwitch />
-            <ConfigDrawer />
           </div>
         </Header>
 

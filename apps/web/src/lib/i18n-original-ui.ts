@@ -119,53 +119,37 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
   'shell.quickNavCurrent': ['当前页面', 'Current'],
   'shell.quickNavClose': ['关闭快速导航', 'Close quick navigation'],
 
-  // Theme / Config drawer
-  'config.openSettings': ['打开外观与布局设置', 'Open theme settings'],
-  'config.title': ['主题与布局设置', 'Theme Settings'],
-  'config.description': [
-    '调整界面的外观风格与侧边栏布局以符合您的偏好。',
-    'Adjust the appearance and layout to suit your preferences.',
-  ],
-  'config.theme': ['主题', 'Theme'],
-  'config.themeDesc': [
-    '选择跟随系统、浅色模式或深色模式。',
-    'Choose between system preference, light mode, or dark mode.',
-  ],
-  'config.themeResetAria': ['重置主题为默认设置', 'Reset theme preference to default'],
-  'config.sidebar': ['侧边栏样式', 'Sidebar'],
+  // Appearance / layout options
+  'config.sidebar': ['侧边栏样式', 'Sidebar style'],
   'config.sidebarInset': ['内嵌', 'Inset'],
   'config.sidebarFloating': ['浮动', 'Floating'],
   'config.sidebarSidebar': ['标准侧栏', 'Sidebar'],
   'config.sidebarDesc': [
-    '选择内嵌、浮动或标准侧边栏样式。',
-    'Choose between inset, floating, or standard sidebar layout.',
+    '选择桌面端侧边栏的内嵌、浮动或标准侧栏样式。',
+    'Choose between inset, floating, or standard sidebar styles for the desktop sidebar.',
   ],
-  'config.sidebarResetAria': ['重置侧边栏样式为默认设置', 'Reset sidebar style to default'],
-  'config.layout': ['布局模式', 'Layout'],
+  'config.layout': ['布局模式', 'Layout mode'],
   'config.layoutDefault': ['默认展开', 'Default'],
   'config.layoutCompact': ['紧凑图标', 'Compact'],
   'config.layoutFull': ['全宽收起', 'Full layout'],
   'config.layoutDesc': [
-    '选择默认展开、紧凑图标栏或全宽收起模式。',
-    'Choose between default expanded, compact icon-only, or full layout mode.',
+    '选择桌面端侧边栏默认展开、紧凑图标或全宽收起模式。',
+    'Choose between the default expanded, compact icon-only, or full-width layout for the desktop sidebar.',
   ],
-  'config.layoutResetAria': ['重置布局选项为默认设置', 'Reset layout options to default'],
-  'config.direction': ['文字方向', 'Direction'],
+  'config.direction': ['文字方向', 'Text direction'],
   'config.dirLtr': ['从左到右', 'Left to Right'],
   'config.dirRtl': ['从右到左', 'Right to Left'],
   'config.dirDesc': [
     '选择从左到右或从右到左的界面排列方向。',
     'Choose between left-to-right or right-to-left site direction.',
   ],
-  'config.dirResetAria': ['重置文字方向为默认设置', 'Reset text direction to default'],
-  'config.resetAllAria': ['重置所有界面设置为默认值', 'Reset all settings to default values'],
 
   // Profile appearance tab
   'profile.tab.appearance': ['外观与显示', 'Appearance'],
   'profile.appearance.title': ['外观与显示', 'Appearance'],
   'profile.appearance.desc': [
-    '设置此浏览器中的主题风格与界面字体；仅保存在本机浏览器，不会同步至账号或其他设备。',
-    'Customize the theme and font for this browser. Settings are stored locally and not synced to your account.',
+    '设置此浏览器中的界面主题、字体与布局；修改后点击“应用到此浏览器”生效，仅保存在本机浏览器，不会同步至账号或其他设备。',
+    'Customize the theme, font, and layout for this browser. Click "Apply for this browser" to save; settings stay on this device and are not synced to your account or other devices.',
   ],
   'profile.appearance.font': ['界面字体', 'Font'],
   'profile.appearance.fontDesc': [
@@ -184,8 +168,30 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
     'Appearance applied in this browser only.',
   ],
   'profile.appearance.cookieError': [
-    '浏览器未能确认外观 Cookie 写入，变更未应用。',
-    'The browser could not confirm the appearance cookie. Your changes were not reported as applied.',
+    '浏览器未能确认外观与布局 Cookie 写入，变更未应用。',
+    'The browser could not confirm the appearance and layout cookies. Your changes were not reported as applied.',
+  ],
+  'profile.appearance.restoreDefaults': ['恢复默认设置', 'Restore defaults'],
+  'profile.appearance.sidebarOpen': ['侧边栏展开状态', 'Sidebar open state'],
+  'profile.appearance.rollbackRestored': [
+    '已恢复原值',
+    'restored to its previous value',
+  ],
+  'profile.appearance.rollbackUnconfirmed': [
+    '未能确认回滚，可能保留所选值',
+    'rollback unconfirmed; it may retain the selected value',
+  ],
+  'profile.appearance.rollbackUnreadable': [
+    '未能确认，且无法读取原值',
+    'unconfirmed; its previous value could not be read',
+  ],
+  'profile.appearance.failureNotApplied': [
+    '外观与布局设置未应用：{details}',
+    'Appearance and layout were not applied: {details}',
+  ],
+  'profile.appearance.failurePartial': [
+    '部分结果，无法确认全部回滚：{details}',
+    'Partial result; rollback could not be fully confirmed: {details}',
   ],
 
   // Error pages (source-text keys)
