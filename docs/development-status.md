@@ -1,5 +1,14 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-17 Web 顶栏精简与外观布局设置迁移部署（`7c9751e`，主线程）
+
+将明暗主题/语言切换按钮与旧 `ConfigDrawer` 从顶栏移除，并把界面字体、界面主题、侧边栏样式、布局模式、文字方向与恢复默认整合到「个人账户与安全 → 外观与显示」；偏好经 Cookie 暂存并读回确认后应用，失败时保留草稿并报告回滚结果。
+
+- **改动**：删除 `apps/web/src/components/config-drawer.tsx`，更新 `direction-provider.tsx`、`layout-provider.tsx`、`i18n-original-ui.ts`、`appearance-tab.tsx`、`app-shell.tsx`，新增 `preference-cookie.ts` 及测试；顶栏仅保留快速导航搜索，保留 i18n 与 `LanguageSwitch` 组件；未修改 `build-manifest.ts`，本次未运行 `build-edition.mjs`。
+- **本地验证**：`git diff --check` 通过；`apps/web` 的 `pnpm run test` **29 files / 142 passed, 7 skipped**；`pnpm run build` 退出码 `0`（`2606 modules`，生成 `app-BJDgsgIn.js`）。
+- **提交、镜像与部署**：代码提交 `7c9751e` 已推送 GitHub `origin` 与内网 Gitea。基于该提交干净源码构建 `synapse/web:7c9751e`（镜像 ID `sha256:209b09dd207e231d6b9943816dec2d36144352a897d78fa48c9220970a1ba6e1`），标签为 `org.opencontainers.image.revision=7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad`、`io.synapse.edition=items`、`io.synapse.manifest-digest=sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`；配置备份到 `/data/app/lgdg/synapse-release/backup-7c9751e-20261217-141015/`，仅更新实际部署目录 `/data/app/lgdg/dockercompose/synapse/.env` 的 `SYNAPSE_WEB_IMAGE=synapse/web:7c9751e`，并执行 `docker compose -f compose.yml -f compose.override.yml up -d --no-deps web`。API/Agent 镜像、数据库、Redis、Worker 与同机 supervision 未重启或修改。
+- **线上验证**：`synapse-web-1` 为 `synapse/web:7c9751e` 且 `healthy`；API/Model Gateway/Workers 保持 `9a4ad25`，`synapse-agent-service-1` 保持 `f62826e`，核心容器均健康。`GET /`、API health、Gateway health 均返回 `200`；线上首页引用 `/assets/app-BJDgsgIn.js`（HTTP `200`，SHA-256 `cdf34b733d32c401925955d8159fcf73a88cb3f4e3f71850032d7e76709513ea`），包含新增外观/布局 key 并移除 `config.openSettings`，内嵌 revision/digest 仍为 `9a4ad25a1c5b672514de525c07d57ed3d62fc3f8` / `sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`，与 API manifest 一致。未做真实浏览器交互验收。详见 [验证报告](verification/web-appearance-layout-migration.md)。
+
 ## 2026-12-17 网关测试邮件 SMTP 主机配置修复与校验加固（`9a4ad25`/`10cfae3`，主线程）
 
 修复线上“发送测试邮件”报错 `SMTP server did not accept the message.`：
