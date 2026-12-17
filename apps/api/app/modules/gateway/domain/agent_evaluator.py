@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal, Sequence
+from typing import Any, Literal
 
 from app.modules.gateway.domain.context_analyzer import (
     effective_prompt_tokens,
@@ -112,6 +113,12 @@ def _grade(score: int) -> GradeKey:
     if score >= 50:
         return "fair"
     return "needs_care"
+
+
+def _append_tag(
+    tags: list[AgentTag], key: str, tone: TagTone, value: float = 0.0
+) -> None:
+    tags.append(AgentTag(key=key, tone=tone, value=round(value, 4)))
 
 
 def _breakdown_parts(bd: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -368,39 +375,36 @@ def evaluate_agents(records: Sequence[EvalRequestRecord]) -> AgentEvalResult:
         # --- 13 diagnostic tags ---
         tags: list[AgentTag] = []
 
-        def add_tag(key: str, tone: TagTone, value: float = 0.0) -> None:
-            tags.append(AgentTag(key=key, tone=tone, value=round(value, 4)))
-
         if counted and cache_ratio >= 0.80:
-            add_tag("cache-friendly", "good", cache_ratio)
+            _append_tag(tags, "cache-friendly", "good", cache_ratio)
         elif counted and cache_ratio < 0.40 and acc.requests >= 5:
-            add_tag("cache-misses", "warn", cache_ratio)
+            _append_tag(tags, "cache-misses", "warn", cache_ratio)
 
         base_ratio = baseline / w
         if base_ratio <= 0.06:
-            add_tag("lean", "good", float(baseline))
+            _append_tag(tags, "lean", "good", float(baseline))
         elif base_ratio >= 0.20:
-            add_tag("heavy-start", "warn", float(baseline))
+            _append_tag(tags, "heavy-start", "warn", float(baseline))
 
         if mcp_tokens >= 5000 and mcp_tokens >= 0.30 * baseline:
-            add_tag("mcp-heavy", "info", float(mcp_tokens))
+            _append_tag(tags, "mcp-heavy", "info", float(mcp_tokens))
         if (s_res := shares.get("results", 0.0)) >= 0.30:
-            add_tag("tool-heavy", "info", s_res)
+            _append_tag(tags, "tool-heavy", "info", s_res)
         if (s_files := shares.get("files", 0.0)) >= 0.25:
-            add_tag("file-reader", "info", s_files)
+            _append_tag(tags, "file-reader", "info", s_files)
         if (s_mem := shares.get("memory", 0.0)) >= 0.10:
-            add_tag("memory-heavy", "info", s_mem)
+            _append_tag(tags, "memory-heavy", "info", s_mem)
         if (growth / w) >= 0.03:
-            add_tag("fills-fast", "warn", float(growth))
+            _append_tag(tags, "fills-fast", "warn", float(growth))
         if acc.peak_fill >= 0.85:
-            add_tag("near-full", "warn", acc.peak_fill)
+            _append_tag(tags, "near-full", "warn", acc.peak_fill)
         if acc.compacts > 0:
-            add_tag("compacts", "info", float(acc.compacts))
+            _append_tag(tags, "compacts", "info", float(acc.compacts))
 
         if acc.calls >= 20 and err_rate < 0.01:
-            add_tag("steady", "good", err_rate)
+            _append_tag(tags, "steady", "good", err_rate)
         elif acc.calls >= 5 and err_rate >= 0.10:
-            add_tag("flaky", "warn", err_rate)
+            _append_tag(tags, "flaky", "warn", err_rate)
 
         out_agents.append(
             AgentEvaluation(

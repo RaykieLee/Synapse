@@ -76,11 +76,7 @@ export function ModelSelector({
     null,
   )
 
-  useEffect(() => {
-    if (credentialId && mode !== 'credential') {
-      setMode('credential')
-    }
-  }, [credentialId, mode])
+  const effectiveMode: BindingMode = credentialId ? 'credential' : mode
 
   const routeGroupsQuery = useQuery({
     queryKey: synapseQueryKey(
@@ -92,7 +88,7 @@ export function ModelSelector({
       { source: 'route_group' },
     ),
     queryFn: ({ signal }) => listGatewayModels({ workspaceId, signal }),
-    enabled: Boolean(workspaceId && mode === 'route'),
+    enabled: Boolean(workspaceId && effectiveMode === 'route'),
     retry: false,
   })
 
@@ -107,12 +103,14 @@ export function ModelSelector({
     ),
     queryFn: ({ signal }) =>
       listGatewayModels({ workspaceId, credentialId, signal }),
-    enabled: Boolean(workspaceId && mode === 'credential' && credentialId),
+    enabled: Boolean(
+      workspaceId && effectiveMode === 'credential' && credentialId,
+    ),
     retry: false,
   })
 
   const isNotFound =
-    mode === 'credential' &&
+    effectiveMode === 'credential' &&
     credModelsQuery.isError &&
     credModelsQuery.error instanceof ApiError &&
     credModelsQuery.error.status === 404
@@ -130,9 +128,11 @@ export function ModelSelector({
     })
   }, [isNotFound, queryClient, user?.id, tenantId, workspaceId])
 
-  const activeQuery = mode === 'route' ? routeGroupsQuery : credModelsQuery
+  const activeQuery =
+    effectiveMode === 'route' ? routeGroupsQuery : credModelsQuery
   const models = activeQuery.data?.models ?? []
-  const isQueryActive = mode === 'route' ? true : Boolean(credentialId)
+  const isQueryActive =
+    effectiveMode === 'route' ? true : Boolean(credentialId)
   const modelStillAvailable =
     !model ||
     !activeQuery.isSuccess ||
@@ -150,7 +150,7 @@ export function ModelSelector({
   }, [isQueryActive, activeQuery.isSuccess, model, modelStillAvailable, onModelChange])
 
   const handleSwitchMode = (nextMode: BindingMode) => {
-    if (nextMode === mode || disabled) return
+    if (nextMode === effectiveMode || disabled) return
     setClearedInvalidModel(null)
     setMode(nextMode)
     if (nextMode === 'route') {
@@ -177,11 +177,11 @@ export function ModelSelector({
           <button
             type='button'
             role='tab'
-            aria-selected={mode === 'route'}
+            aria-selected={effectiveMode === 'route'}
             disabled={disabled}
             onClick={() => handleSwitchMode('route')}
             className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
-              mode === 'route'
+              effectiveMode === 'route'
                 ? 'bg-background text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
@@ -192,11 +192,11 @@ export function ModelSelector({
           <button
             type='button'
             role='tab'
-            aria-selected={mode === 'credential'}
+            aria-selected={effectiveMode === 'credential'}
             disabled={disabled}
             onClick={() => handleSwitchMode('credential')}
             className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
-              mode === 'credential'
+              effectiveMode === 'credential'
                 ? 'bg-background text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
@@ -222,7 +222,7 @@ export function ModelSelector({
         </Button>
       </div>
 
-      {mode === 'route' ? (
+      {effectiveMode === 'route' ? (
         <div className='space-y-3'>
           <div className='space-y-1.5 min-w-0'>
             <Label htmlFor={routeSelectId}>模型路由</Label>
@@ -413,7 +413,9 @@ export function ModelSelector({
         <Alert variant='destructive' role='alert'>
           <AlertCircle className='size-4' aria-hidden='true' />
           <AlertTitle>
-            {mode === 'route' ? '获取模型路由组失败' : '获取可用模型失败'}
+            {effectiveMode === 'route'
+              ? '获取模型路由组失败'
+              : '获取可用模型失败'}
           </AlertTitle>
           <AlertDescription className='space-y-2'>
             <p>

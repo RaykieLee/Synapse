@@ -158,7 +158,10 @@ def _sample_workspace() -> WorkspaceContext:
     return WorkspaceContext(
         tenant_id=uuid.uuid4(),
         workspace_id=uuid.uuid4(),
+        workspace_slug="ws",
+        workspace_status="active",
         user_id=uuid.uuid4(),
+        workspace_role="owner",
     )
 
 

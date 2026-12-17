@@ -14,7 +14,6 @@ from app.modules.agentscope.application.credential_service import (
     decode_bound_gateway_key,
     ensure_workspace_route_credential,
     get_actor_runtime_owner,
-    is_workspace_route_credential,
     push_short_lived_execution_token,
     resolve_visible_credential_in_uow,
 )

@@ -68,7 +68,7 @@ export function useLocale(): Locale {
       return () => listeners.delete(listener)
     },
     getLocale,
-    (): Locale => 'zh-CN'
+    getLocale
   )
 }
 
