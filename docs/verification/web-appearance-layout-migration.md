@@ -1,5 +1,7 @@
 # Web 顶栏精简与外观布局设置迁移部署验证（`7c9751e`）
 
+> **已被回退**：用户不接受本次 UI 调整，`7c9751e` 已由提交 `6cd4d03` 回退，线上 Web 已恢复调整前效果；详见 [回退验证报告](web-appearance-layout-revert.md)。
+
 - **日期**：2026-12-17
 - **分支**：`feat/fast-vben-on-synapse-ui`
 - **代码提交**：`7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad`（`feat(web): move theme and layout settings into profile appearance`）

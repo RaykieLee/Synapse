@@ -1,5 +1,14 @@
 # Synapse 开发与独立验收台账
 
+## 2026-12-17 Web 顶栏精简与外观布局设置迁移回退部署（`6cd4d03`，主线程）
+
+用户不接受 `7c9751e` 的 UI 调整，要求回退该提交的 8 个 UI 文件并恢复线上调整前效果。
+
+- **回退**：`git revert --no-edit 7c9751e` 生成提交 `6cd4d03`（`Revert "feat(web): move theme and layout settings into profile appearance"`），仅涉及该提交的 8 个文件，内容与 `7c9751e^` 逐字节一致：恢复 `config-drawer.tsx`、移除 `preference-cookie.ts` 及测试、复原 `appearance-tab.tsx`/`app-shell.tsx`/`direction-provider.tsx`/`layout-provider.tsx`/`i18n-original-ui.ts`；未修改 `build-manifest.ts`，未运行 `build-edition.mjs`。回退提交已推送 `origin` 与内网 Gitea（`b86cc6d..6cd4d03`）。
+- **本地验证**：`git show --check 6cd4d03` 与 `git diff --check 7c9751e^ HEAD` 通过；`apps/web` 的 `pnpm run test` **28 files / 137 passed, 7 skipped**；`pnpm run build` 退出码 `0`（`2609 modules`，生成 `dist/assets/app-BUSchu8C.js`，2,553,513 字节，SHA-256 `7a4fa0b282d034e9874e63b3543dc1a26b62532100f784916696cdde7204ee8d`，与调整前 `synapse/web:9a4ad25` 内 bundle 一致）。
+- **镜像与部署**：基于 `6cd4d03` 干净源码构建 `synapse/web:6cd4d03`（镜像 ID `sha256:7d10cf9b559a400e7dd1f4a0ef3eddbe15981fa9d907a8865d19ce280f1271a5`，标签 `org.opencontainers.image.revision=6cd4d034fc9bba7aa39149b3aae8520657dbf09a`、`io.synapse.edition=items`、`io.synapse.manifest-digest=sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`）；配置备份至 `/data/app/lgdg/synapse-release/backup-6cd4d03-20261217-145050/`，仅将 `/data/app/lgdg/dockercompose/synapse/.env` 的 `SYNAPSE_WEB_IMAGE` 由 `synapse/web:7c9751e` 改为 `synapse/web:6cd4d03`，执行 `docker compose -f compose.yml -f compose.override.yml up -d --no-deps web`。API/Agent 镜像、数据库、Redis、Worker 与同机 supervision 未重启或修改。
+- **线上验证**：`synapse-web-1` 为 `synapse/web:6cd4d03` 且 `healthy`；API/Model Gateway/Workers 保持 `synapse/api:9a4ad25`，`synapse-agent-service-1` 保持 `f62826e`，核心容器均健康；`GET /`、API health、Gateway health 均返回 `200`；首页引用 `/assets/app-BUSchu8C.js`（HTTP `200`，SHA-256 `7a4fa0b2…`，与旧镜像 `synapse/web:9a4ad25` 一致），旧标记 `config.openSettings`、`config.themeResetAria`、`config.layoutResetAria`、`config.resetAllAria`、`common.switchLanguage`、`common.toggleTheme` 均重新出现，`profile.appearance.*` 回滚/恢复键全部为 0；内嵌 revision/digest 仍为 `9a4ad25a1c5b672514de525c07d57ed3d62fc3f8` / `sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`，与 API manifest 一致。未做真实浏览器交互验收。详见 [验证报告](verification/web-appearance-layout-revert.md)。
+
 ## 2026-12-17 Web 顶栏精简与外观布局设置迁移部署（`7c9751e`，主线程）
 
 将明暗主题/语言切换按钮与旧 `ConfigDrawer` 从顶栏移除，并把界面字体、界面主题、侧边栏样式、布局模式、文字方向与恢复默认整合到「个人账户与安全 → 外观与显示」；偏好经 Cookie 暂存并读回确认后应用，失败时保留草稿并报告回滚结果。
