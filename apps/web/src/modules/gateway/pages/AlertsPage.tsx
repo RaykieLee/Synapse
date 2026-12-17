@@ -16,6 +16,11 @@ import {
   type AlertLogItem,
 } from '@/modules/gateway/api/gateway'
 import { useI18n } from '@/modules/gateway/lib/i18n'
+import {
+  buildAlertConfigUpdate,
+  parseAlertRecipients,
+  type AlertConfigFormValues,
+} from '@/modules/gateway/lib/alert-config'
 import { PageHeader } from '@/modules/gateway/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -79,26 +84,23 @@ export function AlertsPage({ config, logs, onRefresh }: AlertsPageProps) {
     }
   }
 
+  function currentFormValues(): AlertConfigFormValues {
+    return {
+      enabled,
+      mailAccountId,
+      toEmailsText,
+      cooldownMinutes,
+      alertOnFailover,
+      alertOnAllFailed,
+      alertOnLowBalance,
+    }
+  }
+
   async function handleSave() {
     setSaving(true)
     setNotice(null)
     try {
-      const recipients = toEmailsText
-        .split(/[\n,;]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-
-      const useDefault = mailAccountId === '__default__'
-      await api.updateAlertConfig({
-        enabled,
-        mail_account_id: useDefault ? null : mailAccountId,
-        clear_mail_account: useDefault,
-        to_emails: recipients,
-        cooldown_minutes: Number(cooldownMinutes) || 15,
-        alert_on_failover: alertOnFailover,
-        alert_on_all_failed: alertOnAllFailed,
-        alert_on_low_balance: alertOnLowBalance,
-      })
+      await api.updateAlertConfig(buildAlertConfigUpdate(currentFormValues()))
       await onRefresh()
       setNotice({
         ok: true,
@@ -115,9 +117,20 @@ export function AlertsPage({ config, logs, onRefresh }: AlertsPageProps) {
   }
 
   async function handleTestEmail() {
-    setTesting(true)
     setNotice(null)
+    const recipients = parseAlertRecipients(toEmailsText)
+    if (recipients.length === 0) {
+      setNotice({
+        ok: false,
+        msg: zh
+          ? '请先填写至少一个收件人邮箱'
+          : 'Please enter at least one recipient email address first.',
+      })
+      return
+    }
+    setTesting(true)
     try {
+      await api.updateAlertConfig(buildAlertConfigUpdate(currentFormValues()))
       const res = await api.testAlertEmail()
       await onRefresh()
       if (res.ok) {
