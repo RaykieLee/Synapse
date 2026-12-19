@@ -267,11 +267,16 @@ async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONR
 async def validation_exception_handler(
     _request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    errors = exc.errors()
+    if _request.url.path.startswith("/api/v1/ai/channels"):
+        errors = [{"type": error["type"], "msg": "Invalid channel request field"} for error in errors]
+    if _request.url.path.startswith(("/api/v1/ai/hub/", "/api/v1/ai/resources/", "/api/v1/ai/internal/mounts/", "/api/v1/ai/audio/", "/api/v1/ai/sessions/")):
+        errors = [{k: value for k, value in error.items() if k not in {"input", "ctx"}} for error in errors]
     return error_response(
         status_code=422,
         code="VALIDATION_ERROR",
         message="Request validation failed",
-        details={"errors": jsonable_encoder(exc.errors())},
+        details={"errors": jsonable_encoder(errors)},
     )
 
 

@@ -41,8 +41,9 @@ def validate_stdio_command(command: str) -> str:
         )
     allowed = get_allowed_stdio_commands()
     if cleaned not in allowed:
+        choices = ", ".join(sorted(allowed)) or "无"
         raise AgentScopeValidationError(
-            "该 stdio 命令未在平台白名单（AGENTSCOPE_ALLOWED_STDIO_COMMANDS）内；默认安全策略禁止未受控本地命令，请优先使用远端 HTTP/SSE MCP",
+            f"该 stdio 命令未在平台白名单内。允许的命令：{choices}。也可以使用 HTTP 或 SSE MCP。",
             code="STDIO_COMMAND_NOT_ALLOWED",
         )
     return cleaned
@@ -89,6 +90,17 @@ def validate_remote_mcp_url(
             code="MCP_URL_REQUIRED",
         )
     parsed = urlsplit(cleaned)
+    if (
+        os.getenv("AGENTSCOPE_TRUSTED_LOCAL") == "true"
+        and cleaned == os.getenv("AGENTSCOPE_DEV_MCP_URL")
+        and parsed.hostname == "127.0.0.1"
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+        and parsed.scheme == "http"
+    ):
+        return cleaned
     scheme = parsed.scheme.lower()
     if scheme not in {"http", "https"}:
         raise AgentScopeValidationError(

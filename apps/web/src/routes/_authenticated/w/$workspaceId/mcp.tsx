@@ -13,7 +13,7 @@ export const Route = createFileRoute('/_authenticated/w/$workspaceId/mcp')({
   },
   validateSearch: (search: Record<string, unknown>): McpSearchParams => {
     const raw = search.tab
-    if (raw === 'governance' || raw === 'endpoints') {
+    if (raw === 'governance' || raw === 'endpoints' || raw === 'marketplace') {
       return { tab: raw }
     }
     return {}

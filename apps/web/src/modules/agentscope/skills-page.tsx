@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   FileText,
@@ -48,6 +49,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { AgentPagesNav } from './agent-pages-nav'
+import { ResourceMountBadges, ResourceToggle } from './resource-mount-badges'
 import {
   createClientRequestId,
   extractErrorRequestId,
@@ -313,6 +315,11 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
   return (
     <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
+      <nav aria-label='资源注册表' className='flex flex-wrap gap-2'>
+        <Button variant='ghost' asChild><Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>MCP 服务器</Link></Button>
+        <Button variant='secondary' aria-current='page'>Skill 技能</Button>
+        <Button variant='ghost' asChild><Link to='/w/$workspaceId/mcp' params={{ workspaceId }} search={{ tab: 'marketplace' }}>Hub 市场</Link></Button>
+      </nav>
 
       <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
         <div className='space-y-1 min-w-0'>
@@ -461,6 +468,7 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
                 </CardDescription>
               </CardHeader>
               <CardContent className='space-y-3'>
+                <ResourceMountBadges item={item} />
                 {item.description && (
                   <p className='text-xs text-muted-foreground line-clamp-2'>
                     {item.description}
@@ -492,6 +500,7 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
                       <span>编辑</span>
                     </Button>
                   )}
+                  <ResourceToggle item={item} />
                   {item.can_delete && (
                     <Button
                       type='button'

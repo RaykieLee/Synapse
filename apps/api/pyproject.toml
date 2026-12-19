@@ -29,6 +29,8 @@ dependencies = [
     "pillow>=11.0.0,<13.0.0",
     "pyyaml>=6.0.3,<7.0.0",
     "litellm>=1.60.0",
+    "croniter>=6,<7",
+    "tzdata>=2025.2",
 ]
 
 [dependency-groups]

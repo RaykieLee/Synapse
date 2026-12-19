@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class AgentServiceConfig:
-    """Validated runtime settings for AgentScope 2.0.12 data plane."""
+    """Validated runtime settings for AgentScope 2.0.13 data plane."""
 
     internal_token: str
     signature_max_skew_seconds: int
@@ -23,6 +23,19 @@ class AgentServiceConfig:
     enable_scheduler: bool = False
     enable_index_worker: bool = False
     enable_channel_worker: bool = False
+    qdrant_url: str = ""
+    qdrant_api_key: str | None = None
+    mcp_hub_url: str = "https://api.mcp.github.com"
+    skill_hub_url: str = "https://clawhub.ai"
+    mcp_hub_token: str | None = None
+    skill_hub_token: str | None = None
+    workspace_text_bytes: int = 256 * 1024
+    workspace_download_bytes: int = 16 * 1024 * 1024
+    enable_teams: bool = True
+    enable_tracing: bool = True
+    enable_reply_budget: bool = True
+    reme_root: str = ""
+    gateway_url: str = ""
 
     @classmethod
     def from_env(cls) -> AgentServiceConfig:
@@ -44,6 +57,10 @@ class AgentServiceConfig:
             raw_disable_local == "true"
             or (ws_backend != "k8s" and raw_disable_local != "false")
         )
+        text_limit = int(os.getenv("AGENTSCOPE_WORKSPACE_TEXT_BYTES", str(256 * 1024)))
+        download_limit = int(os.getenv("AGENTSCOPE_WORKSPACE_DOWNLOAD_BYTES", str(16 * 1024 * 1024)))
+        if not 0 < text_limit <= 1024 * 1024 or not text_limit <= download_limit <= 32 * 1024 * 1024:
+            raise RuntimeError("Invalid AgentScope workspace file limits")
         return cls(
             internal_token=token,
             signature_max_skew_seconds=raw_skew,
@@ -55,8 +72,21 @@ class AgentServiceConfig:
             workspace_backend=ws_backend,
             disable_local_dangerous_tools=disable_local_dangerous,
             synapse_internal_api_url=os.getenv("AGENTSCOPE_SYNAPSE_API_URL", "").strip().rstrip("/"),
-            # Strictly keep scheduler and async workers disabled inside agent-service.
+            # Business schedules and channel workers stay disabled here.
             enable_scheduler=False,
-            enable_index_worker=False,
+            enable_index_worker=bool(os.getenv("QDRANT_URL", "").strip()),
             enable_channel_worker=False,
+            qdrant_url=os.getenv("QDRANT_URL", "").strip(),
+            qdrant_api_key=os.getenv("QDRANT_API_KEY") or None,
+            mcp_hub_url=os.getenv("AGENTSCOPE_MCP_HUB_URL", "https://api.mcp.github.com"),
+            skill_hub_url=os.getenv("AGENTSCOPE_SKILL_HUB_URL", "https://clawhub.ai"),
+            mcp_hub_token=os.getenv("AGENTSCOPE_MCP_HUB_TOKEN") or None,
+            skill_hub_token=os.getenv("AGENTSCOPE_SKILL_HUB_TOKEN") or None,
+            workspace_text_bytes=text_limit,
+            workspace_download_bytes=download_limit,
+            enable_teams=os.getenv("AGENTSCOPE_ENABLE_TEAMS", "true") == "true",
+            enable_tracing=os.getenv("AGENTSCOPE_ENABLE_TRACING", "true") == "true",
+            enable_reply_budget=os.getenv("AGENTSCOPE_ENABLE_REPLY_BUDGET", "true") == "true",
+            reme_root=os.getenv("AGENTSCOPE_REME_ROOT", "").strip(),
+            gateway_url=os.getenv("AGENTSCOPE_MODEL_BASE_URL", "").strip().rstrip("/"),
         )

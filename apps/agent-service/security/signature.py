@@ -143,6 +143,8 @@ def verify_signed_request(
     request_id = headers_lower.get("x-synapse-request-id", "")
     if not all((tenant_id, workspace_id, actor_user_id, request_id)):
         raise SignatureVerificationError(403, "Missing Synapse identity context")
+    if headers_lower.get("x-tenant-id", tenant_id) != tenant_id:
+        raise SignatureVerificationError(403, "Tenant header does not match signed scope")
 
     raw_ts = headers_lower.get("x-synapse-timestamp", "")
     try:

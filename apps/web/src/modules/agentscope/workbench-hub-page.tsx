@@ -29,7 +29,8 @@ import {
 import { AgentPagesNav } from './agent-pages-nav'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
-import { listKnowledgeBases } from './api/knowledge'
+import { nativeKnowledge } from './api/native-knowledge'
+import { useKnowledgeKey } from './native-knowledge-page'
 import { listManagedResources } from './api/resources'
 import { listSchedules } from './api/schedules'
 import { listSessions } from './api/sessions'
@@ -130,16 +131,16 @@ export function WorkbenchHubPage({ workspaceId }: { workspaceId: string }) {
     enabled: Boolean(workspaceId && perms.canRead),
   })
 
+  const knowledgeKey = useKnowledgeKey(workspaceId)
   const knowledgeBasesQuery = useQuery({
-    queryKey: synapseQueryKey(
-      user?.id,
-      tenantId,
-      workspaceId,
-      'agentscope',
-      'knowledge-bases',
-      {},
-    ),
-    queryFn: () => listKnowledgeBases({ workspaceId }),
+    queryKey: [...knowledgeKey, 'summary'],
+    queryFn: async () => {
+      const [all, shared] = await Promise.all([
+        nativeKnowledge.list(workspaceId, undefined, 1, 1),
+        nativeKnowledge.list(workspaceId, 'workspace', 1, 1),
+      ])
+      return { total: all.total, shared: shared.total }
+    },
     enabled: Boolean(workspaceId && perms.canRead),
   })
 
@@ -164,10 +165,10 @@ export function WorkbenchHubPage({ workspaceId }: { workspaceId: string }) {
   const activeSchedulesCount = scheduleItems.filter(
     (s) => s.status === 'active',
   ).length
-  const knowledgeItems = knowledgeBasesQuery.data?.items ?? []
+  const knowledgeCount = knowledgeBasesQuery.data?.total ?? 0
   const sharedAgentsCount = agents.filter((a) => a.scope === 'workspace').length
   const sharedCredsCount = credentials.filter((c) => c.scope === 'workspace').length
-  const sharedKbsCount = knowledgeItems.filter((k) => k.scope === 'workspace').length
+  const sharedKbsCount = knowledgeBasesQuery.data?.shared ?? 0
 
   return (
     <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
@@ -345,13 +346,13 @@ export function WorkbenchHubPage({ workspaceId }: { workspaceId: string }) {
           <CardHeader className='pb-2'>
             <CardDescription className='flex items-center gap-1.5'>
               <BookOpen className='size-4' aria-hidden='true' />
-              <span>权限知识库</span>
+                <span>向量知识库</span>
             </CardDescription>
-            <CardTitle className='text-2xl'>{knowledgeItems.length}</CardTitle>
+            <CardTitle className='text-2xl'>{knowledgeBasesQuery.isError ? '—' : knowledgeCount}</CardTitle>
           </CardHeader>
           <CardContent className='space-y-3 text-xs text-muted-foreground'>
             <p>
-              其中空间共享 {sharedKbsCount} 个 · 个人私有 {knowledgeItems.length - sharedKbsCount} 个
+              其中空间共享 {sharedKbsCount} 个 · 个人私有 {Math.max(0, knowledgeCount - sharedKbsCount)} 个
             </p>
             <Button variant='outline' size='sm' asChild className='min-h-11 gap-1.5'>
               <Link to='/w/$workspaceId/knowledge' params={{ workspaceId }}>

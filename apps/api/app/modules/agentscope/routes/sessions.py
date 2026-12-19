@@ -7,9 +7,15 @@ import uuid
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
+from app.core.bounded_request import BoundedRequestRoute
+from app.modules.agentscope.application.chat_interactions_service import (
+    ChatInteractionsService,
+)
 from app.modules.agentscope.application.session_service import SessionService
 from app.modules.agentscope.application.tool_policy_service import ToolPolicyService
-from app.modules.agentscope.domain.resource_scope import AgentScopeError
+from app.modules.agentscope.application.workspace_assembly import sync_registry
+from app.modules.agentscope.domain.media import image_from_block, scrub_native_media
+from app.modules.agentscope.domain.resource_scope import AgentScopeError, ResourceNotFoundError
 from app.modules.agentscope.routes.dependencies import (
     GatewayModelClientDep,
     RequestIdDep,
@@ -19,12 +25,20 @@ from app.modules.agentscope.routes.dependencies import (
     resolve_actor_display_name,
 )
 from app.modules.agentscope.routes.schemas import (
+    AskUserResultRequest,
+    AskUserResultResponse,
+    ChatQueueItemPublic,
+    ChatQueueReorderRequest,
+    ChatQueueResponse,
+    ChatQueueSteerRequest,
+    ChatQueueUpdateRequest,
     SessionCreateRequest,
     SessionInterruptResponse,
     SessionListResponse,
     SessionMessageAcceptedResponse,
     SessionMessageCreateRequest,
     SessionMessagePublic,
+    MessageAttachmentPublic,
     SessionMessagesResponse,
     SessionPublic,
     SessionStreamRequest,
@@ -41,6 +55,7 @@ from app.platform.web_api import (
 
 router = APIRouter(
     prefix="/ai/sessions",
+    route_class=BoundedRequestRoute,
     tags=["agentscope"],
     dependencies=[Depends(require_module_access("agentscope", "agent:read"))],
 )
@@ -103,6 +118,7 @@ async def create_session(
             owner_display_name=owner_name,
             request_id=request_id,
         )
+        await sync_registry(session, workspace, request_id, runtime)
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return SessionPublic.model_validate(view, from_attributes=True)
@@ -192,6 +208,7 @@ async def delete_session(
 @router.get("/{session_id}/messages", response_model=SessionMessagesResponse)
 async def list_session_messages(
     session_id: uuid.UUID,
+    response: Response,
     workspace: CurrentWorkspace,
     session: SessionDep,
     runtime: RuntimePortDep,
@@ -207,20 +224,53 @@ async def list_session_messages(
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
+    response.headers["Cache-Control"] = "no-store"
     return SessionMessagesResponse(
         session_id=session_id,
         items=[
             SessionMessagePublic(
                 id=msg.id,
                 role=msg.role,
-                content=msg.content,
+                content=scrub_native_media([block for block in msg.content if block.get("type") != "data"]),
+                attachments=[
+                    MessageAttachmentPublic(index=index, name=image.name, media_type=image.media_type,
+                                            size_bytes=len(image.decoded()))
+                    for index, block in enumerate(msg.content)
+                    if msg.role == "user" and (image := image_from_block(block)) is not None
+                ],
                 name=msg.name,
                 created_at=msg.created_at,
-                metadata=msg.metadata,
+                metadata=scrub_native_media(msg.metadata),
             )
             for msg in messages
         ],
     )
+
+
+@router.get(
+    "/{session_id}/messages/{message_id}/attachments/{index}",
+    responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}}
+                                for mime in ("image/png", "image/jpeg", "image/webp", "image/gif")}}},
+)
+async def get_session_image(
+    session_id: uuid.UUID, message_id: str, index: int, workspace: CurrentWorkspace,
+    session: SessionDep, runtime: RuntimePortDep, request_id: RequestIdDep,
+) -> Response:
+    service = SessionService(runtime=runtime)
+    try:
+        messages = await service.list_messages(
+            session, workspace=workspace, session_id=session_id, request_id=request_id
+        )
+        for message in messages:
+            if message.id == message_id and message.role == "user" and 0 <= index < len(message.content):
+                image = image_from_block(message.content[index])
+                if image:
+                    return Response(image.decoded(), media_type=image.media_type, headers={
+                        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                    })
+        raise ResourceNotFoundError("图片附件不存在", code="SESSION_ATTACHMENT_NOT_FOUND")
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
 
 
 @router.post(
@@ -252,6 +302,7 @@ async def send_session_message(
             workspace=workspace,
             session_id=session_id,
             content=body.content,
+            attachments=body.attachments,
             sender_name=sender_name,
             request_id=request_id,
         )
@@ -326,6 +377,7 @@ async def stream_session_post(
             request_id=request_id,
             last_event_id=last_event_id,
             content=body.content if body else None,
+            attachments=body.attachments if body else None,
             sender_name=sender_name,
         )
     except AgentScopeError as exc:
@@ -401,6 +453,9 @@ async def submit_session_tool_approval(
             session_id=session_id,
             approval_id=approval_id,
             approved=body.approved,
+            decision=body.decision,
+            reply_id=body.reply_id,
+            tool_calls=[call.model_dump(by_alias=False) for call in body.tool_calls],
             reason=body.reason,
             request_id=request_id,
             runtime=runtime,
@@ -409,3 +464,207 @@ async def submit_session_tool_approval(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return ToolApprovalResponse.model_validate(outcome, from_attributes=True)
+
+
+@router.post(
+    "/{session_id}/external-results",
+    status_code=202,
+    response_model=AskUserResultResponse,
+)
+async def submit_session_external_result(
+    session_id: uuid.UUID,
+    body: AskUserResultRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    gateway: GatewayModelClientDep,
+    request_id: RequestIdDep,
+) -> AskUserResultResponse:
+    """Submit a client-side tool answer (``AskUser``) via native 2.0.13.
+
+    Builds an ``ExternalExecutionResultEvent`` whose single
+    ``ToolResultBlock`` carries the ``AskUserMetadata`` answers and posts it
+    to ``POST /chat/``; the resumed assistant turn streams on the session SSE.
+    """
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = ChatInteractionsService(runtime=runtime, gateway=gateway)
+    try:
+        result = await service.submit_external_result(
+            session,
+            workspace=workspace,
+            session_id=session_id,
+            reply_id=body.reply_id,
+            tool_call_id=body.tool_call_id,
+            tool_name=body.tool_name,
+            answers=[answer.model_dump() for answer in body.answers],
+            output=body.output,
+            request_id=request_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return AskUserResultResponse.model_validate(result, from_attributes=True)
+
+
+@router.get("/{session_id}/queue", response_model=ChatQueueResponse)
+async def get_session_chat_queue(
+    session_id: uuid.UUID,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
+) -> ChatQueueResponse:
+    service = ChatInteractionsService(runtime=runtime)
+    try:
+        items = await service.get_queue(
+            session, workspace=workspace, session_id=session_id, request_id=request_id
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ChatQueueResponse(
+        session_id=session_id,
+        items=[ChatQueueItemPublic.model_validate(item) for item in items],
+        request_id=request_id,
+    )
+
+
+@router.patch("/{session_id}/queue/order", response_model=ChatQueueResponse)
+async def reorder_session_chat_queue(
+    session_id: uuid.UUID,
+    body: ChatQueueReorderRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
+) -> ChatQueueResponse:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = ChatInteractionsService(runtime=runtime)
+    try:
+        items = await service.reorder_queue(
+            session,
+            workspace=workspace,
+            session_id=session_id,
+            item_ids=body.item_ids,
+            request_id=request_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ChatQueueResponse(
+        session_id=session_id,
+        items=[ChatQueueItemPublic.model_validate(item) for item in items],
+        request_id=request_id,
+    )
+
+
+@router.post("/{session_id}/queue/{item_id}/steer", response_model=ChatQueueResponse)
+async def steer_session_chat_queue_item(
+    session_id: uuid.UUID,
+    item_id: str,
+    body: ChatQueueSteerRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
+) -> ChatQueueResponse:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = ChatInteractionsService(runtime=runtime)
+    try:
+        items = await service.steer_queue_item(
+            session,
+            workspace=workspace,
+            session_id=session_id,
+            item_id=item_id,
+            reply_id=body.reply_id,
+            request_id=request_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ChatQueueResponse(
+        session_id=session_id,
+        items=[ChatQueueItemPublic.model_validate(item) for item in items],
+        request_id=request_id,
+    )
+
+
+@router.patch("/{session_id}/queue/{item_id}", response_model=ChatQueueResponse)
+async def update_session_chat_queue_item(
+    session_id: uuid.UUID,
+    item_id: str,
+    body: ChatQueueUpdateRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    user_directory: UserDirectoryDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
+) -> ChatQueueResponse:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = ChatInteractionsService(runtime=runtime)
+    try:
+        items = await service.update_queue_item(
+            session,
+            workspace=workspace,
+            session_id=session_id,
+            item_id=item_id,
+            content=body.content,
+            sender_name=resolve_actor_display_name(user_directory, workspace) or None,
+            request_id=request_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ChatQueueResponse(
+        session_id=session_id,
+        items=[ChatQueueItemPublic.model_validate(item) for item in items],
+        request_id=request_id,
+    )
+
+
+@router.delete("/{session_id}/queue/{item_id}", response_model=ChatQueueResponse)
+async def delete_session_chat_queue_item(
+    session_id: uuid.UUID,
+    item_id: str,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
+) -> ChatQueueResponse:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = ChatInteractionsService(runtime=runtime)
+    try:
+        items = await service.delete_queue_item(
+            session,
+            workspace=workspace,
+            session_id=session_id,
+            item_id=item_id,
+            request_id=request_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ChatQueueResponse(
+        session_id=session_id,
+        items=[ChatQueueItemPublic.model_validate(item) for item in items],
+        request_id=request_id,
+    )

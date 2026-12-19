@@ -1,4 +1,4 @@
-"""Upstream AgentScope 2.0.12 compatibility contract tests."""
+"""Upstream AgentScope 2.0.13 compatibility contract tests."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ def test_create_app_accepts_synapse_extension_parameters() -> None:
         "enable_scheduler",
         "enable_index_worker",
         "enable_channel_worker",
+        "allowed_stdio_commands",
     ):
         assert param_name in sig.parameters
 
@@ -56,12 +57,16 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import main
+    from extensions.agent_features import TeamPolicy, TurnObservability
     from extensions.knowledge_tool import SynapseKnowledgeSearchTool
+    from extensions.run_scope import SynapseRunScopeMiddleware
     from extensions.tool_guard import SynapseToolGuardMiddleware
 
     monkeypatch.setenv("AGENTSCOPE_INTERNAL_TOKEN", "t" * 40)
     monkeypatch.setenv("AGENTSCOPE_WORKSPACE_BACKEND", "k8s")
     monkeypatch.setenv("AGENTSCOPE_SYNAPSE_API_URL", "http://api:8000")
+    monkeypatch.setenv("AGENTSCOPE_ALLOWED_STDIO_COMMANDS", "uvx,npx")
+    monkeypatch.setenv("AGENTSCOPE_MODEL_BASE_URL", "")
 
     captured: dict[str, object] = {}
 
@@ -71,6 +76,13 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
 
         def middleware(self, *_args, **_kwargs):
             return lambda fn: fn
+
+        def include_router(self, _router):
+            pass
+
+    class _FakeBus:
+        async def registry_get(self, *_args):
+            return None
 
     def _fake_create_app(
         *,
@@ -83,6 +95,7 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
         enable_channel_worker,
         extra_agent_middlewares,
         extra_agent_tools,
+        allowed_stdio_commands,
         **_kwargs,
     ):
         captured.update(
@@ -96,13 +109,14 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
                 "enable_channel_worker": enable_channel_worker,
                 "extra_agent_middlewares": extra_agent_middlewares,
                 "extra_agent_tools": extra_agent_tools,
+                "allowed_stdio_commands": allowed_stdio_commands,
             }
         )
         return _FakeApp()
 
     monkeypatch.setattr(main, "create_app", _fake_create_app)
     monkeypatch.setattr(main, "storage", lambda: object())
-    monkeypatch.setattr(main, "RedisMessageBus", lambda **_kwargs: object())
+    monkeypatch.setattr(main, "RedisMessageBus", lambda **_kwargs: _FakeBus())
     monkeypatch.setattr(main, "workspace_manager", lambda: object())
 
     main.build_app()
@@ -118,10 +132,14 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
         return middlewares, tools
 
     middlewares, tools = asyncio.run(_resolve())
-    assert len(middlewares) == 1
-    assert isinstance(middlewares[0], SynapseToolGuardMiddleware)
+    assert [type(middleware) for middleware in middlewares] == [
+        SynapseRunScopeMiddleware, TurnObservability, TeamPolicy, SynapseToolGuardMiddleware,
+    ]
+    assert middlewares[2].denied("TeamCreate")
+    assert middlewares[1].tracing is False
     assert len(tools) == 1
     assert isinstance(tools[0], SynapseKnowledgeSearchTool)
     assert captured["enable_scheduler"] is False
     assert captured["enable_index_worker"] is False
     assert captured["enable_channel_worker"] is False
+    assert captured["allowed_stdio_commands"] == ["uvx", "npx"]

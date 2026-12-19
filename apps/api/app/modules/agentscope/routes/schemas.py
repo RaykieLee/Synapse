@@ -6,7 +6,11 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.modules.agentscope.domain.agent_config import AgentBehavior, AgentBehaviorPatch
+from app.modules.agentscope.domain.media import IMAGE_COUNT, ImageAttachment
+from app.modules.agentscope.domain.native_rag import RagBinding
 
 ScopeLiteral = Literal["personal", "workspace"]
 
@@ -63,7 +67,7 @@ class GatewayModelsResponse(BaseModel):
     models: list[GatewayModelPublic]
 
 
-class AgentCreateRequest(BaseModel):
+class AgentCreateRequest(AgentBehavior):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=120)
@@ -72,9 +76,10 @@ class AgentCreateRequest(BaseModel):
     scope: ScopeLiteral = "personal"
     default_credential_id: uuid.UUID | None = None
     default_model: str | None = Field(default=None, max_length=160)
+    rag_binding: RagBinding | None = None
 
 
-class AgentUpdateRequest(BaseModel):
+class AgentUpdateRequest(AgentBehaviorPatch):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
@@ -83,9 +88,10 @@ class AgentUpdateRequest(BaseModel):
     scope: ScopeLiteral | None = None
     default_credential_id: uuid.UUID | None = None
     default_model: str | None = Field(default=None, max_length=160)
+    rag_binding: RagBinding | None = None
 
 
-class AgentPublic(BaseModel):
+class AgentPublic(AgentBehavior):
     id: uuid.UUID
     tenant_id: uuid.UUID
     workspace_id: uuid.UUID
@@ -99,6 +105,7 @@ class AgentPublic(BaseModel):
     default_credential_name: str | None = None
     default_credential_available: bool = True
     default_model: str | None = None
+    rag_binding: RagBinding = Field(default_factory=RagBinding)
     status: str
     version: int
     can_edit: bool
@@ -161,7 +168,14 @@ class SessionListResponse(BaseModel):
 class SessionMessageCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    content: str = Field(min_length=1, max_length=32000)
+    content: str = Field(default="", max_length=32000)
+    attachments: list[ImageAttachment] = Field(default_factory=list, max_length=IMAGE_COUNT)
+
+    @model_validator(mode="after")
+    def require_content(self) -> "SessionMessageCreateRequest":
+        if not self.content.strip() and not self.attachments:
+            raise ValueError("请输入消息或添加图片")
+        return self
 
 
 class SessionMessageAcceptedResponse(BaseModel):
@@ -170,10 +184,18 @@ class SessionMessageAcceptedResponse(BaseModel):
     request_id: str
 
 
+class MessageAttachmentPublic(BaseModel):
+    index: int
+    name: str
+    media_type: str
+    size_bytes: int
+
+
 class SessionMessagePublic(BaseModel):
     id: str
     role: str
     content: list[dict[str, Any]]
+    attachments: list[MessageAttachmentPublic] = Field(default_factory=list)
     name: str | None = None
     created_at: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -188,6 +210,7 @@ class SessionStreamRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str | None = Field(default=None, max_length=32000)
+    attachments: list[ImageAttachment] = Field(default_factory=list, max_length=IMAGE_COUNT)
 
 
 class SessionInterruptResponse(BaseModel):
@@ -196,10 +219,25 @@ class SessionInterruptResponse(BaseModel):
     interrupted: bool
 
 
+class ToolApprovalCallItem(BaseModel):
+    """Native AgentScope ToolCallBlock fields echoed back on HITL resume."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=160)
+    input: str = ""
+    state: str = "asking"
+    suggested_rules: list[dict[str, Any]] | None = None
+
+
 class ToolApprovalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     approved: bool
+    decision: Literal["approve", "reject", "allow_always"] = "approve"
+    reply_id: str = Field(min_length=1, max_length=128)
+    tool_calls: list[ToolApprovalCallItem] = Field(min_length=1, max_length=16)
     reason: str = Field(default="", max_length=500)
 
 
@@ -208,6 +246,92 @@ class ToolApprovalResponse(BaseModel):
     approval_id: str
     approved: bool
     status: str
+    request_id: str
+    reply_id: str | None = None
+    tool_names: list[str] = Field(default_factory=list)
+    rules_saved: bool = False
+
+
+class AskUserAnswerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2000)
+    selected: list[str] = Field(default_factory=list, max_length=16)
+    other: str | None = Field(default=None, max_length=4000)
+
+
+class AskUserResultRequest(BaseModel):
+    """Answer payload shaped as native ``AskUserMetadata`` for 2.0.13."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reply_id: str = Field(min_length=1, max_length=128)
+    tool_call_id: str = Field(min_length=1, max_length=128)
+    tool_name: Literal["AskUser"] = "AskUser"
+    answers: list[AskUserAnswerItem] = Field(min_length=1, max_length=4)
+    output: str = Field(default="", max_length=16000)
+
+
+class AskUserResultResponse(BaseModel):
+    session_id: uuid.UUID
+    reply_id: str
+    status: str
+    request_id: str
+
+
+class ChatQueueItemPublic(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    created_at: str | None = None
+    state: str = "queued"
+    error: str | None = None
+    input: dict[str, Any] | list[dict[str, Any]] | None = None
+
+
+class ChatQueueResponse(BaseModel):
+    session_id: uuid.UUID
+    items: list[ChatQueueItemPublic]
+    request_id: str
+
+
+class ChatQueueReorderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_ids: list[str] = Field(min_length=1, max_length=64)
+
+
+class ChatQueueSteerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reply_id: str = Field(min_length=1, max_length=128)
+
+
+class ChatQueueUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=32000)
+
+
+class BackgroundTaskPublic(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    task_id: str
+    session_id: str | None = None
+    agent_id: str | None = None
+    tool_name: str = ""
+    summary: str = ""
+    status: str = "running"
+    started_at: str | None = None
+    execution_started_at: str | None = None
+    completed_at: str | None = None
+    error_summary: str | None = None
+    output: str | None = None
+
+
+class BackgroundTaskListResponse(BaseModel):
+    tasks: list[BackgroundTaskPublic]
+    total: int
     request_id: str
 
 
@@ -243,6 +367,7 @@ class ManagedResourceUpdateRequest(BaseModel):
     auth_header: str | None = Field(default=None, max_length=1024)
     clear_auth_header: bool = False
     instructions: str | None = Field(default=None, max_length=16000)
+    enabled: bool | None = None
 
 
 class ManagedResourcePublic(BaseModel):
@@ -268,6 +393,12 @@ class ManagedResourcePublic(BaseModel):
     can_delete: bool
     created_at: datetime
     updated_at: datetime
+    enabled: bool = True
+    mount_state: Literal["pending", "synced", "failed"] = "pending"
+    source: Literal["custom", "hub"] = "custom"
+    hub_id: str | None = None
+    hub_card_id: str | None = None
+    hub_version: str | None = None
 
 
 class ManagedResourceListResponse(BaseModel):
@@ -330,6 +461,9 @@ class ScheduleCreateRequest(BaseModel):
     model: str = Field(min_length=1, max_length=160)
     prompt: str = Field(min_length=1, max_length=16000)
     interval_minutes: int = Field(default=60, ge=1, le=43200)
+    cron_expr: str | None = Field(default=None, min_length=1, max_length=120)
+    timezone: str = Field(default="UTC", min_length=1, max_length=128)
+    session_mode: Literal["stateful", "stateless"] = "stateless"
     enabled: bool = True
 
 
@@ -343,6 +477,9 @@ class ScheduleUpdateRequest(BaseModel):
     model: str | None = Field(default=None, max_length=160)
     prompt: str | None = Field(default=None, min_length=1, max_length=16000)
     interval_minutes: int | None = Field(default=None, ge=1, le=43200)
+    cron_expr: str | None = Field(default=None, min_length=1, max_length=120)
+    timezone: str | None = Field(default=None, min_length=1, max_length=128)
+    session_mode: Literal["stateful", "stateless"] | None = None
     enabled: bool | None = None
 
 
@@ -361,6 +498,10 @@ class SchedulePublic(BaseModel):
     model: str
     prompt: str
     interval_minutes: int
+    cron_expr: str | None = None
+    timezone: str = "UTC"
+    session_mode: Literal["stateful", "stateless"] = "stateless"
+    bound_session_id: uuid.UUID | None = None
     enabled: bool
     status: str
     status_reason: str = ""
@@ -371,6 +512,10 @@ class SchedulePublic(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+class SchedulePreviewResponse(BaseModel):
+    next_run_at: datetime
 
 
 class ScheduleListResponse(BaseModel):
@@ -384,6 +529,7 @@ class ScheduleDispatchPublic(BaseModel):
     status: str
     request_id: str
     runtime_session_id: str | None = None
+    session_id: uuid.UUID | None = None
     error_message: str | None = None
     started_at: datetime
     finished_at: datetime | None = None

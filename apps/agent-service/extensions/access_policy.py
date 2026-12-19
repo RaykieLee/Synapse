@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import inspect
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from security.signature import get_current_synapse_context
+from security.signature import SynapseRequestContext, get_current_synapse_context
 
 try:  # pragma: no cover - verified explicitly by test_create_app_contract
     from agentscope.app.access import (
@@ -91,6 +92,15 @@ def _build_read_ref(
 class SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase):
     """Grants READ-only visibility to workspace-shared agents and credentials."""
 
+    def __init__(
+        self,
+        resolve_context: Callable[[str], Awaitable[SynapseRequestContext | None]] | None = None,
+        *,
+        visible_knowledge: Callable[[SynapseRequestContext], Awaitable[list[str]]] | None = None,
+    ) -> None:
+        self._resolve_context = resolve_context
+        self._visible_knowledge = visible_knowledge
+
     async def list_accessible(
         self,
         viewer_id: str,
@@ -98,6 +108,8 @@ class SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase):
         storage: Any,
     ) -> list[ResourceRef]:
         ctx = get_current_synapse_context()
+        if ctx is None and self._resolve_context is not None:
+            ctx = await self._resolve_context(viewer_id)
         if ctx is None:
             return []
         if ctx.runtime_owner_id != viewer_id:
@@ -105,6 +117,11 @@ class SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase):
         if ctx.workspace_owner_id == viewer_id:
             # Already operating as the workspace owner; no secondary shared grant needed.
             return []
+        if kind is ResourceKind.KNOWLEDGE_BASE and self._visible_knowledge is not None:
+            return [
+                _build_read_ref(kind=kind, owner_id=ctx.workspace_owner_id, resource_id=resource_id)
+                for resource_id in await self._visible_knowledge(ctx)
+            ]
         if kind not in (ResourceKind.AGENT, ResourceKind.CREDENTIAL):
             return []
 

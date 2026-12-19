@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from app.modules.agentscope.domain.agent_config import AgentChatConfig
 from app.modules.gateway.public_api.execution_tokens import GatewayExecutionToken
 
 
@@ -29,6 +30,7 @@ class RuntimeAgentPayload:
 
     name: str
     system_prompt: str = ""
+    chat_config: AgentChatConfig | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +86,7 @@ class RuntimeMessageRecord:
     name: str | None = None
     created_at: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    finished_reason: str | None = None
 
 
 @dataclass(slots=True)
@@ -93,6 +96,37 @@ class RuntimeStreamHandle:
     chunks: AsyncIterator[bytes]
     headers: dict[str, str] = field(default_factory=dict)
     aclose: Callable[[], Awaitable[None]] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeToolCallPayload:
+    """Native AgentScope ToolCallBlock echoed back inside a HITL result event."""
+
+    id: str
+    name: str
+    input: str
+    state: str = "asking"
+    suggested_rules: list[dict[str, Any]] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeConfirmResult:
+    """One ``ConfirmResult`` entry of a native UserConfirmResultEvent."""
+
+    confirmed: bool
+    tool_call: RuntimeToolCallPayload
+    rules: list[dict[str, Any]] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeToolExecutionResult:
+    """One ``ToolResultBlock`` entry of a native ExternalExecutionResultEvent."""
+
+    id: str
+    name: str
+    output: str
+    state: str = "success"
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +156,11 @@ class GatewayRouteGroupItem:
 
 class AgentRuntimePort(Protocol):
     """Port isolating Synapse business services from concrete agent engines."""
+
+    async def read_agent_features(
+        self, ctx: RuntimeRequestContext, binding: tuple[str, str] | None, resource: str,
+        query: dict[str, str] | None = None,
+    ) -> dict[str, Any]: ...
 
     async def create_agent(
         self,
@@ -200,6 +239,11 @@ class AgentRuntimePort(Protocol):
         runtime_agent_id: str,
     ) -> str: ...
 
+    async def get_session_input_result(
+        self, ctx: RuntimeRequestContext, runtime_session_id: str, message_id: str,
+        *, runtime_agent_id: str,
+    ) -> dict[str, Any]: ...
+
     async def send_message(
         self,
         ctx: RuntimeRequestContext,
@@ -208,6 +252,97 @@ class AgentRuntimePort(Protocol):
         runtime_session_id: str,
         content: str,
         sender_name: str | None = None,
+    ) -> dict[str, Any]: ...
+
+    async def send_chat_input(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        input_payload: dict[str, Any],
+        client_builtin_tools: Sequence[str] | None = None,
+    ) -> dict[str, Any]: ...
+
+    async def submit_user_confirm_result(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        reply_id: str,
+        confirm_results: Sequence[RuntimeConfirmResult],
+    ) -> dict[str, Any]: ...
+
+    async def submit_external_execution_result(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        reply_id: str,
+        execution_results: Sequence[RuntimeToolExecutionResult],
+    ) -> dict[str, Any]: ...
+
+    async def get_chat_queue(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+    ) -> list[dict[str, Any]]: ...
+
+    async def reorder_chat_queue(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_ids: Sequence[str],
+    ) -> list[dict[str, Any]]: ...
+
+    async def steer_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+        reply_id: str,
+    ) -> list[dict[str, Any]]: ...
+
+    async def update_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+        input_payload: dict[str, Any],
+    ) -> list[dict[str, Any]]: ...
+
+    async def delete_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+    ) -> list[dict[str, Any]]: ...
+
+    async def list_background_tasks(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        session_id: str | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+    async def get_background_task(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        task_id: str,
+        cancel: bool = False,
     ) -> dict[str, Any]: ...
 
     async def interrupt_session(
@@ -226,17 +361,6 @@ class AgentRuntimePort(Protocol):
         runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle: ...
-
-    async def submit_tool_approval(
-        self,
-        ctx: RuntimeRequestContext,
-        runtime_session_id: str,
-        approval_id: str,
-        *,
-        approved: bool,
-        reason: str = "",
-    ) -> dict[str, Any]: ...
-
 
 class GatewayModelClient(Protocol):
     """Port validating credentials and discovering models via Model Gateway."""

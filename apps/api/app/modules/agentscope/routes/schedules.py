@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.modules.agentscope.application.schedule_service import ScheduleService
 from app.modules.agentscope.domain.resource_scope import AgentScopeError
+from app.modules.agentscope.domain.schedule_timing import next_schedule_run
 from app.modules.agentscope.routes.dependencies import (
     GatewayModelClientDep,
     RequestIdDep,
@@ -22,6 +25,7 @@ from app.modules.agentscope.routes.schemas import (
     ScheduleDispatchPublic,
     ScheduleListResponse,
     SchedulePublic,
+    SchedulePreviewResponse,
     ScheduleUpdateRequest,
 )
 from app.platform.web_api import (
@@ -54,6 +58,22 @@ def list_schedules(
     )
 
 
+@router.get("/preview", response_model=SchedulePreviewResponse)
+def preview_schedule(
+    workspace: CurrentWorkspace,
+    request_id: RequestIdDep,
+    cron_expr: Annotated[str, Query(min_length=1, max_length=120)],
+    timezone: Annotated[str, Query(min_length=1, max_length=128)] = "UTC",
+) -> SchedulePreviewResponse:
+    try:
+        next_run = next_schedule_run(
+            datetime.now(UTC), interval_minutes=60, cron_expr=cron_expr, timezone=timezone
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return SchedulePreviewResponse(next_run_at=next_run)
+
+
 @router.post("", status_code=201, response_model=SchedulePublic)
 async def create_schedule(
     body: ScheduleCreateRequest,
@@ -82,6 +102,9 @@ async def create_schedule(
             model=body.model,
             prompt=body.prompt,
             interval_minutes=body.interval_minutes,
+            cron_expr=body.cron_expr,
+            timezone=body.timezone,
+            session_mode=body.session_mode,
             enabled=body.enabled,
             owner_display_name=owner_name,
             runtime=runtime,
@@ -120,6 +143,9 @@ async def update_schedule(
             model=body.model,
             prompt=body.prompt,
             interval_minutes=body.interval_minutes,
+            cron_expr=body.cron_expr,
+            timezone=body.timezone,
+            session_mode=body.session_mode,
             enabled=body.enabled,
             fields_set=set(body.model_fields_set),
             runtime=runtime,
@@ -184,6 +210,7 @@ async def run_schedule_now(
 
 
 @router.get("/{schedule_id}/dispatches", response_model=ScheduleDispatchListResponse)
+@router.get("/{schedule_id}/runs", response_model=ScheduleDispatchListResponse)
 def list_schedule_dispatches(
     schedule_id: uuid.UUID,
     workspace: CurrentWorkspace,

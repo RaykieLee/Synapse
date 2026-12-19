@@ -7,6 +7,7 @@ import {
 } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
 import type { NativeSseEnvelope } from '../chat/stream-reducer'
+import type { ImageAttachment } from './media'
 import { createClientRequestId } from './request-meta'
 
 export const RECONNECT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000] as const
@@ -27,6 +28,8 @@ export interface StreamSessionOptions {
   signal: AbortSignal
   lastEventId?: string | null
   initialContent?: string | null
+  attachments?: ImageAttachment[]
+  keepOpen?: boolean
   requestId?: string
   onOpen?: (requestId: string) => void
   onEvent: (envelope: NativeSseEnvelope, requestId: string) => void
@@ -110,6 +113,8 @@ export async function streamSessionEvents(
     sessionId,
     signal,
     initialContent,
+    attachments,
+    keepOpen = false,
     onOpen,
     onEvent,
     onReconnecting,
@@ -122,7 +127,7 @@ export async function streamSessionEvents(
   const baseRequestId = options.requestId ?? createClientRequestId()
   let cursorEventId = options.lastEventId ?? null
   let attempt = 0
-  let sendInitialTurn = Boolean(initialContent && initialContent.trim())
+  let sendInitialTurn = Boolean(initialContent?.trim() || attachments?.length)
 
   while (!signal.aborted) {
     const attemptRequestId =
@@ -152,7 +157,7 @@ export async function streamSessionEvents(
           method: usePost ? 'POST' : 'GET',
           headers,
           body: usePost
-            ? JSON.stringify({ content: initialContent?.trim() })
+            ? JSON.stringify({ content: initialContent?.trim(), ...(attachments?.length ? { attachments } : {}) })
             : undefined,
           signal,
         },
@@ -234,7 +239,7 @@ export async function streamSessionEvents(
       return
     }
 
-    onOpen?.(responseRequestId)
+    if (attempt === 0) onOpen?.(responseRequestId)
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
     let buffer = ''
@@ -264,9 +269,11 @@ export async function streamSessionEvents(
             envelope.event || envelope.data.type || envelope.data.event || '',
           ).toUpperCase()
           if (eventName === 'REPLY_END') {
-            sawTerminalEvent = true
             onComplete()
-            return
+            if (!keepOpen) {
+              sawTerminalEvent = true
+              return
+            }
           }
           if (eventName === 'ERROR') {
             sawTerminalEvent = true
@@ -287,7 +294,8 @@ export async function streamSessionEvents(
           if (eventName === 'REPLY_END' || eventName === 'ERROR') {
             sawTerminalEvent = true
             if (eventName === 'REPLY_END') onComplete()
-            return
+            if (!keepOpen || eventName === 'ERROR') return
+            sawTerminalEvent = false
           }
         }
       }

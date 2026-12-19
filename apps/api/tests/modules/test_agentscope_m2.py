@@ -323,19 +323,20 @@ class _FakeRuntime(AgentRuntimePort):
         )
         return True
 
-    async def submit_tool_approval(
+    async def submit_user_confirm_result(
         self,
         ctx: RuntimeRequestContext,
-        runtime_session_id: str,
-        approval_id: str,
         *,
-        approved: bool,
-        reason: str = "",
+        runtime_session_id: str,
+        runtime_agent_id: str,
+        reply_id: str,
+        confirm_results,
     ) -> dict[str, Any]:
         if self.spy_session is not None:
-            self.db_closed_on_upstream["submit_tool_approval"] = (
+            self.db_closed_on_upstream["submit_user_confirm_result"] = (
                 self.spy_session.closed
             )
+        self.calls.append(("submit_user_confirm_result", ctx, runtime_agent_id, runtime_session_id, reply_id, confirm_results))
         self.tool_policy_headers.append(ctx.tool_policy_json)
         if self.approval_behavior == "expired":
             raise ApprovalExpiredError("Approval expired", code="APPROVAL_EXPIRED")
@@ -378,6 +379,11 @@ def _build_m2_app(
     app.include_router(credentials_router, prefix="/api/v1")
     app.include_router(models_router, prefix="/api/v1")
     app.include_router(sessions_router, prefix="/api/v1")
+    from app.modules.agentscope.routes.background_tasks import (
+        router as background_tasks_router,
+    )
+
+    app.include_router(background_tasks_router, prefix="/api/v1")
     app.include_router(resources_router, prefix="/api/v1")
     app.include_router(tool_policies_router, prefix="/api/v1")
     app.include_router(schedules_router, prefix="/api/v1")
@@ -818,25 +824,30 @@ def test_tool_policy_header_hitl_approval_audit_and_db_close(monkeypatch) -> Non
         # HITL approvals: 200 approved refreshes short-lived Gateway token first;
         # also cover 410 expired and 409 conflict
         runtime.credential_updates.clear()
+        native = {"reply_id": "r1", "tool_calls": [{"id": "call-1", "name": "P0Echo", "input": "{}"}]}
         apr_ok = client.post(
             f"/api/v1/ai/sessions/{sess['id']}/approvals/apr-100",
-            json={"approved": True, "reason": "operator confirmed"},
+            json={**native, "approved": True, "reason": "operator confirmed"},
         )
         assert apr_ok.status_code == 200
-        assert runtime.db_closed_on_upstream["submit_tool_approval"] is True
+        assert runtime.db_closed_on_upstream["submit_user_confirm_result"] is True
+        confirm = next(call for call in runtime.calls if call[0] == "submit_user_confirm_result")
+        assert confirm[-2] == "r1"
+        assert confirm[-1][0].confirmed is True
+        assert confirm[-1][0].tool_call.id == "call-1"
         assert any(tok.startswith("syn_exec_v1.") for tok in runtime.credential_updates)
 
         runtime.approval_behavior = "expired"
         apr_exp = client.post(
             f"/api/v1/ai/sessions/{sess['id']}/approvals/apr-410",
-            json={"approved": True},
+            json={**native, "approved": True},
         )
         assert apr_exp.status_code == 410
 
         runtime.approval_behavior = "conflict"
         apr_conf = client.post(
             f"/api/v1/ai/sessions/{sess['id']}/approvals/apr-409",
-            json={"approved": False, "reason": "late deny"},
+            json={**native, "approved": False, "decision": "reject", "reason": "late deny"},
         )
         assert apr_conf.status_code == 409
 
@@ -850,6 +861,76 @@ def test_tool_policy_header_hitl_approval_audit_and_db_close(monkeypatch) -> Non
             "expired",
             "conflict",
         }
+
+
+
+
+def test_native_interaction_routes_keep_personal_workspace_and_write_scope(monkeypatch):
+    from dataclasses import replace
+
+    engine = _sqlite_m2_engine()
+    tenant, workspace_id, other_workspace, user = (uuid.uuid4() for _ in range(4))
+    _seed_workspaces(engine, tenant, workspace_id, other_workspace)
+    workspace = WorkspaceContext(
+        tenant_id=tenant, workspace_id=workspace_id, workspace_slug="ws",
+        workspace_status="active", user_id=user, workspace_role="member",
+    )
+    actor = {"workspace": workspace, "permissions": {"agent:read", "agent:configure", "agent:execute"}}
+
+    class InteractionRuntime(_FakeRuntime):
+        async def get_chat_queue(self, ctx, **kwargs):
+            self.calls.append(("queue", ctx, kwargs))
+            return [{"id": "q1", "input": {"role": "user", "content": [{"type": "text", "text": "hello"}]}}]
+
+        async def submit_external_execution_result(self, ctx, **kwargs):
+            self.calls.append(("external", ctx, kwargs))
+            return {"status": "started"}
+
+        async def list_background_tasks(self, ctx, **kwargs):
+            self.calls.append(("background", ctx, kwargs))
+            return [{"task_id": "task-1", "tool_name": "Echo", "status": "running"}]
+
+        async def get_background_task(self, ctx, **kwargs):
+            self.calls.append(("task", ctx, kwargs))
+            if ctx.actor_user_id != user or ctx.workspace_id != workspace_id:
+                raise ResourceNotFoundError("Background task not found")
+            return {"task_id": "task-1", "tool_name": "Echo", "status": "running"}
+
+    from app.modules.agentscope.domain.resource_scope import ResourceNotFoundError
+
+    runtime = InteractionRuntime()
+    app = _build_m2_app(engine, actor, runtime, _FakeGateway())
+    with _patch_permission_helpers(monkeypatch, actor):
+        client = TestClient(app)
+        agent = client.post("/api/v1/ai/agents", json={"name": "Test", "scope": "personal"}).json()
+        credential = client.post("/api/v1/ai/credentials", json={"name": "Fixture", "api_key": "fixture-only-key"}).json()
+        response = client.post("/api/v1/ai/sessions", json={"agent_id": agent["id"], "credential_id": credential["id"], "model": "gpt-4o-mini"})
+        assert response.status_code == 201
+        session_id = response.json()["id"]
+        path = f"/api/v1/ai/sessions/{session_id}"
+        answer = {"reply_id": "reply-1", "tool_call_id": "call-1", "answers": [{"question": "Where?", "other": "Home"}]}
+        assert client.get(f"{path}/queue").json()["items"][0]["id"] == "q1"
+        assert client.post(f"{path}/external-results", json=answer).status_code == 202
+        result = runtime.calls[-1][2]["execution_results"][0]
+        assert result.metadata == {"answers": [{"question": "Where?", "selected": [], "other": "Home"}]}
+        assert client.get(f"/api/v1/ai/background-tasks?session_id={session_id}").json()["total"] == 1
+        assert client.post("/api/v1/ai/background-tasks/task-1/cancel").status_code == 202
+        assert runtime.calls[-1][2]["cancel"] is True
+
+        actor["workspace"] = replace(workspace, workspace_role="viewer")
+        assert client.get(f"{path}/queue").status_code == 200
+        assert client.post(f"{path}/external-results", json=answer).status_code == 403
+        assert client.post("/api/v1/ai/background-tasks/task-1/cancel").status_code == 403
+
+        for changed in (replace(workspace, user_id=uuid.uuid4()), replace(workspace, workspace_id=other_workspace)):
+            actor["workspace"] = changed
+            count = len(runtime.calls)
+            assert client.get(f"{path}/queue").status_code == 404
+            assert client.post(f"{path}/external-results", json=answer).status_code == 404
+            assert client.get(f"/api/v1/ai/background-tasks?session_id={session_id}").status_code == 404
+            assert len(runtime.calls) == count
+            assert client.get("/api/v1/ai/background-tasks/task-1").status_code == 404
+            assert runtime.calls[-1][1].runtime_owner_id != next(call[1].runtime_owner_id for call in runtime.calls if call[0] == "queue")
 
 
 def test_schedule_lease_concurrency_manual_run_and_revocation_cascade(monkeypatch) -> None:

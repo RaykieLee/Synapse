@@ -115,6 +115,7 @@ def build_signed_headers(
         "Authorization": f"Bearer {secret}",
         "X-User-ID": runtime_owner_id,
         "X-Synapse-Tenant-ID": tenant_id,
+        "X-Tenant-ID": tenant_id,
         "X-Synapse-Workspace-ID": workspace_id,
         "X-Synapse-Workspace-Owner-ID": workspace_owner_id,
         "X-Synapse-Actor-ID": actor_user_id,

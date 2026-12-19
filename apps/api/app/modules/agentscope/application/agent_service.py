@@ -11,12 +11,14 @@ from sqlmodel import Session, col, select
 from app.modules.agentscope.application.credential_service import (
     resolve_visible_credential_in_uow,
 )
+from app.modules.agentscope.application.native_knowledge import authorize_binding
 from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
     GatewayModelClient,
     RuntimeAgentPayload,
     RuntimeRequestContext,
 )
+from app.modules.agentscope.domain.agent_config import AgentBehavior, AgentBehaviorPatch
 from app.modules.agentscope.domain.resource_scope import (
     VALID_SCOPES,
     AgentScopeValidationError,
@@ -26,6 +28,7 @@ from app.modules.agentscope.domain.resource_scope import (
     resolve_runtime_owner_id,
     workspace_owner_id,
 )
+from app.modules.agentscope.domain.native_rag import RagBinding
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeCredential,
     RuntimeResource,
@@ -51,6 +54,8 @@ class AgentView:
     default_credential_name: str | None
     default_credential_available: bool
     default_model: str | None
+    rag_binding: RagBinding
+    behavior: AgentBehavior
     status: str
     version: int
     can_edit: bool
@@ -143,6 +148,8 @@ class AgentService:
                 True if default_cred_id is None else cred is not None
             ),
             default_model=default_model,
+            rag_binding=RagBinding.model_validate(cfg.get("rag_binding") or {}),
+            behavior=AgentBehavior.from_resource(cfg),
             status=record.status,
             version=record.version,
             can_edit=writable,
@@ -356,7 +363,10 @@ class AgentService:
         request_id: str,
         has_configure: bool,
         is_workspace_writable: bool,
+        rag_binding: RagBinding | None = None,
+        behavior: AgentBehavior | None = None,
     ) -> AgentView:
+        behavior = behavior or AgentBehavior()
         cleaned_name = name.strip()
         if not cleaned_name or len(cleaned_name) > 120:
             raise AgentScopeValidationError(
@@ -372,6 +382,8 @@ class AgentService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
+            if rag_binding is not None:
+                authorize_binding(db_session, workspace, rag_binding, shared_agent=scope == "workspace")
             cred, cleaned_model = self._validate_default_binding(
                 db_session,
                 workspace=workspace,
@@ -402,15 +414,17 @@ class AgentService:
         )
         runtime_res = await self._runtime.create_agent(
             ctx,
-            RuntimeAgentPayload(name=cleaned_name, system_prompt=system_prompt),
+            RuntimeAgentPayload(name=cleaned_name, system_prompt=system_prompt, chat_config=behavior.chat_config),
         )
 
         now = datetime.now(UTC)
-        config_json: dict[str, str | None] = {
+        config_json = {
+            **behavior.model_dump(mode="json"),
             "system_prompt": system_prompt,
             "default_credential_id": str(cred.id) if cred is not None else None,
             "default_credential_name": cred.name if cred is not None else None,
             "default_model": cleaned_model,
+            "rag_binding": rag_binding.model_dump(mode="json") if rag_binding else {},
         }
         record = RuntimeResource(
             tenant_id=workspace.tenant_id,
@@ -474,6 +488,8 @@ class AgentService:
         request_id: str,
         has_configure: bool,
         is_workspace_writable: bool,
+        rag_binding: RagBinding | None = None,
+        behavior: AgentBehaviorPatch | None = None,
     ) -> AgentView:
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -483,6 +499,8 @@ class AgentService:
             record = self._get_visible_agent_record(
                 db_session, workspace=workspace, agent_id=agent_id
             )
+            if rag_binding is not None:
+                authorize_binding(db_session, workspace, rag_binding, shared_agent=record.resource_scope == "workspace")
             if scope is not None and scope != record.resource_scope:
                 raise AgentScopeValidationError(
                     "智能体作用域创建后不可修改", code="AGENT_SCOPE_IMMUTABLE"
@@ -547,7 +565,8 @@ class AgentService:
         await self._runtime.update_agent(
             ctx,
             runtime_agent_id,
-            RuntimeAgentPayload(name=new_name, system_prompt=new_prompt),
+            RuntimeAgentPayload(name=new_name, system_prompt=new_prompt,
+                                chat_config=behavior.chat_config if behavior else None),
         )
 
         with WorkspaceUnitOfWork(
@@ -561,10 +580,13 @@ class AgentService:
             refreshed.name = new_name
             refreshed.description = new_description
             refreshed.config_json = {
+                **refreshed.config_json,
+                **(behavior.model_dump(mode="json", exclude_none=True) if behavior else {}),
                 "system_prompt": new_prompt,
                 "default_credential_id": str(cred.id) if cred is not None else None,
                 "default_credential_name": cred.name if cred is not None else None,
                 "default_model": cleaned_model,
+                **({"rag_binding": rag_binding.model_dump(mode="json")} if rag_binding is not None else {}),
             }
             refreshed.version += 1
             refreshed.updated_at = datetime.now(UTC)

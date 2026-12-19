@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { isModuleEnabled } from '@/modules/registry'
-import { KnowledgePage } from '@/modules/agentscope/knowledge-page'
+import { NativeKnowledgePage } from '@/modules/agentscope/native-knowledge-page'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute(
@@ -17,7 +17,7 @@ function KnowledgeRoute() {
   const userId = useAuthStore((state) => state.user?.id)
   const tenantId = useAuthStore((state) => state.tenantId)
   return (
-    <KnowledgePage
+    <NativeKnowledgePage
       key={`${tenantId}/${workspaceId}/${userId}`}
       workspaceId={workspaceId}
     />

@@ -19,18 +19,13 @@ export interface UnsupportedFeatureMeta {
 }
 
 export const DEFERRED_AGENT_FEATURES: Record<
-  'sop' | 'channel' | 'voice-profile',
+  'sop' | 'voice-profile',
   UnsupportedFeatureMeta
 > = {
   sop: {
     title: '标准作业流程（SOP）',
     milestone: 'M2.5',
     reason: '标准作业流程（SOP）编排尚未纳入当前交付范围，现已开放智能体、对话审批、权限知识库、MCP/技能与定时任务。',
-  },
-  channel: {
-    title: '外部消息渠道',
-    milestone: 'M2.5',
-    reason: '外部消息渠道接入尚未完成多租户凭据与回调隔离验收，暂不开放。',
   },
   'voice-profile': {
     title: '语音配置',

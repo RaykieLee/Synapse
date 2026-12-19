@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 from fastapi import APIRouter, Depends, Query, Response
 
 from app.modules.agentscope.application.resource_service import ResourceService
+from app.modules.agentscope.application.workspace_assembly import scoped, sync_registry
 from app.modules.agentscope.domain.resource_scope import AgentScopeError
 from app.modules.agentscope.routes.dependencies import (
     RequestIdDep,
+    RuntimePortDep,
     check_workspace_configure,
     enforce_write_permission,
     raise_domain_http_error,
@@ -68,13 +71,14 @@ def list_managed_resources(
 
 
 @router.post("/{kind}", status_code=201, response_model=ManagedResourcePublic)
-def create_managed_resource(
+async def create_managed_resource(
     kind: ManagedResourceKindLiteral,
     body: ManagedResourceCreateRequest,
     workspace: CurrentWorkspace,
     session: SessionDep,
     user_directory: UserDirectoryDep,
     request_id: RequestIdDep,
+    runtime: RuntimePortDep,
 ) -> ManagedResourcePublic:
     enforce_write_permission(
         session,
@@ -102,19 +106,21 @@ def create_managed_resource(
             has_configure=True,
             is_workspace_writable=True,
         )
+        view = await _sync_view(session, workspace, request_id, runtime, view)
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return ManagedResourcePublic.model_validate(view, from_attributes=True)
 
 
 @router.patch("/{kind}/{resource_id}", response_model=ManagedResourcePublic)
-def update_managed_resource(
+async def update_managed_resource(
     kind: ManagedResourceKindLiteral,
     resource_id: uuid.UUID,
     body: ManagedResourceUpdateRequest,
     workspace: CurrentWorkspace,
     session: SessionDep,
     request_id: RequestIdDep,
+    runtime: RuntimePortDep,
 ) -> ManagedResourcePublic:
     enforce_write_permission(
         session,
@@ -139,21 +145,24 @@ def update_managed_resource(
             auth_header=body.auth_header,
             clear_auth_header=body.clear_auth_header,
             instructions=body.instructions,
+            enabled=body.enabled,
             has_configure=True,
             is_workspace_writable=True,
         )
+        view = await _sync_view(session, workspace, request_id, runtime, view)
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return ManagedResourcePublic.model_validate(view, from_attributes=True)
 
 
 @router.delete("/{kind}/{resource_id}", status_code=204)
-def delete_managed_resource(
+async def delete_managed_resource(
     kind: ManagedResourceKindLiteral,
     resource_id: uuid.UUID,
     workspace: CurrentWorkspace,
     session: SessionDep,
     request_id: RequestIdDep,
+    runtime: RuntimePortDep,
 ) -> Response:
     enforce_write_permission(
         session,
@@ -169,6 +178,14 @@ def delete_managed_resource(
             kind=kind,
             resource_id=resource_id,
         )
+        await sync_registry(session, workspace, request_id, runtime)
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return Response(status_code=204)
+
+
+async def _sync_view(session, workspace, request_id, runtime, view):
+    await sync_registry(session, workspace, request_id, runtime)
+    with scoped(session, workspace):
+        row = ResourceService()._get_visible_record(session, workspace=workspace, kind=view.kind, resource_id=view.id)
+        return replace(view, mount_state=row.config_json.get("mount_state", "pending"))

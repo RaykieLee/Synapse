@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.modules.agentscope.application.agent_service import AgentService
+from app.modules.agentscope.application.agent_service import AgentService, AgentView
+from app.modules.agentscope.domain.agent_config import AgentBehavior, AgentBehaviorPatch
 from app.modules.agentscope.domain.resource_scope import AgentScopeError
 from app.modules.agentscope.routes.dependencies import (
     GatewayModelClientDep,
@@ -38,6 +40,12 @@ router = APIRouter(
 )
 
 
+def _public(view: AgentView) -> AgentPublic:
+    fields = asdict(view)
+    fields.pop("behavior")
+    return AgentPublic.model_validate({**fields, **view.behavior.model_dump()})
+
+
 @router.get("", response_model=AgentListResponse)
 def list_agents(
     workspace: CurrentWorkspace,
@@ -61,7 +69,7 @@ def list_agents(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return AgentListResponse(
-        items=[AgentPublic.model_validate(v, from_attributes=True) for v in views]
+        items=[_public(v) for v in views]
     )
 
 
@@ -93,6 +101,8 @@ async def create_agent(
             scope=body.scope,
             default_credential_id=body.default_credential_id,
             default_model=body.default_model,
+            rag_binding=body.rag_binding,
+            behavior=AgentBehavior.model_validate(body.model_dump(include=set(AgentBehavior.model_fields))),
             owner_display_name=owner_name,
             request_id=request_id,
             has_configure=True,
@@ -100,7 +110,7 @@ async def create_agent(
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
-    return AgentPublic.model_validate(view, from_attributes=True)
+    return _public(view)
 
 
 @router.get("/{agent_id}", response_model=AgentPublic)
@@ -123,7 +133,7 @@ def get_agent(
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
-    return AgentPublic.model_validate(view, from_attributes=True)
+    return _public(view)
 
 
 @router.patch("/{agent_id}", response_model=AgentPublic)
@@ -154,14 +164,16 @@ async def update_agent(
             scope=body.scope,
             default_credential_id=body.default_credential_id,
             default_model=body.default_model,
+            rag_binding=body.rag_binding,
             fields_set=set(body.model_fields_set),
+            behavior=AgentBehaviorPatch.model_validate(body.model_dump(include=set(AgentBehaviorPatch.model_fields))),
             request_id=request_id,
             has_configure=True,
             is_workspace_writable=True,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
-    return AgentPublic.model_validate(view, from_attributes=True)
+    return _public(view)
 
 
 @router.delete("/{agent_id}", status_code=204)

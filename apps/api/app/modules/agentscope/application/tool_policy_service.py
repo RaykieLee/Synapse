@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -19,7 +20,9 @@ from app.modules.agentscope.application.credential_service import (
 from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
     GatewayModelClient,
+    RuntimeConfirmResult,
     RuntimeRequestContext,
+    RuntimeToolCallPayload,
 )
 from app.modules.agentscope.domain.resource_scope import (
     AgentScopeError,
@@ -79,6 +82,9 @@ class ToolApprovalOutcome:
     approved: bool
     status: str
     request_id: str
+    reply_id: str | None = None
+    tool_names: tuple[str, ...] = ()
+    rules_saved: bool = False
 
 
 def build_tool_policy_header_in_uow(db_session: Session) -> str:
@@ -302,17 +308,71 @@ class ToolPolicyService:
         approval_id: str,
         approved: bool,
         reason: str,
+        decision: str,
+        reply_id: str,
+        tool_calls: Sequence[dict[str, Any]],
         request_id: str,
         runtime: AgentRuntimePort,
         gateway: GatewayModelClient | None = None,
     ) -> ToolApprovalOutcome:
+        """Submit a native AgentScope 2.0.13 ``UserConfirmResultEvent``.
+
+        AgentScope 2.0.13 exposes no per-approval endpoint. The decision is
+        sent as a ``UserConfirmResultEvent`` input to ``POST /chat/`` which
+        the WakeupDispatcher routes to the owning session and resumes.
+        """
         cleaned_approval = approval_id.strip()
         if not cleaned_approval or len(cleaned_approval) > 128:
             raise AgentScopeValidationError(
                 "审批标识无效", code="INVALID_APPROVAL_ID"
             )
+        cleaned_reply_id = (reply_id or "").strip()
+        if not cleaned_reply_id or len(cleaned_reply_id) > 128:
+            raise AgentScopeValidationError(
+                "HITL 审批缺少 reply_id，无法恢复原生工具调用",
+                code="INVALID_REPLY_ID",
+            )
+        if decision not in {"approve", "reject", "allow_always"}:
+            raise AgentScopeValidationError(
+                "不支持的工具审批决策类型", code="INVALID_APPROVAL_DECISION"
+            )
+        is_allow_always = decision == "allow_always"
+        if is_allow_always and not approved:
+            raise AgentScopeValidationError(
+                "allow_always 仅适用于允许执行", code="INVALID_APPROVAL_DECISION"
+            )
         cleaned_reason = reason.strip()[:500]
+
+        normalized_calls: list[dict[str, Any]] = []
+        for raw in tool_calls:
+            if not isinstance(raw, dict):
+                continue
+            call_id = str(raw.get("id") or "").strip()
+            call_name = str(raw.get("name") or "").strip()
+            if not call_id or not call_name:
+                continue
+            raw_rules = raw.get("suggested_rules")
+            normalized_calls.append(
+                {
+                    "id": call_id[:128],
+                    "name": call_name[:160],
+                    "input": str(raw.get("input") or ""),
+                    "state": "asking",
+                    "suggested_rules": (
+                        [rule for rule in raw_rules if isinstance(rule, dict)]
+                        if isinstance(raw_rules, list)
+                        else None
+                    ),
+                }
+            )
+        if not normalized_calls:
+            raise AgentScopeValidationError(
+                "HITL 审批缺少工具调用，无法恢复原生工具调用",
+                code="INVALID_TOOL_CALLS",
+            )
+
         cred_refresh: tuple[str, str, str, str] | None = None
+        rules_saved = False
 
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -334,10 +394,18 @@ class ToolPolicyService:
                     "该会话不存在、已被删除，或不属于当前账号与工作空间",
                     code="SESSION_NOT_FOUND",
                 )
+            cfg = record.config_json if isinstance(record.config_json, dict) else {}
+            runtime_agent_id = str(cfg.get("runtime_agent_id") or "").strip()
+            if not runtime_agent_id:
+                raise ResourceNotFoundError(
+                    "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
+                )
             runtime_session_id = record.runtime_resource_id
             policy_header = build_tool_policy_header_in_uow(db_session)
             if gateway is not None and isinstance(record.config_json, dict):
-                raw_cred_id = record.config_json.get("credential_id") or record.config_json.get("managed_credential_id")
+                raw_cred_id = record.config_json.get("credential_id") or record.config_json.get(
+                    "managed_credential_id"
+                )
                 parsed_cred_id: uuid.UUID | None = None
                 if raw_cred_id:
                     try:
@@ -389,18 +457,47 @@ class ToolPolicyService:
             tool_policy_json=policy_header,
         )
 
-        decision_label = "approved" if approved else "denied"
-        tool_name_from_upstream = "unknown_tool"
+        decision_label = "approved_always" if is_allow_always else (
+            "approved" if approved else "denied"
+        )
+        tool_names = tuple(
+            dict.fromkeys(str(call["name"]) for call in normalized_calls)
+        )
+        tool_name_from_upstream = tool_names[0][:160]
         try:
-            upstream = await runtime.submit_tool_approval(
+            confirm_results = [
+                RuntimeConfirmResult(
+                    confirmed=approved,
+                    tool_call=RuntimeToolCallPayload(
+                        id=str(call["id"]),
+                        name=str(call["name"]),
+                        input=str(call["input"]),
+                        state=str(call["state"]),
+                        suggested_rules=(
+                            list(call["suggested_rules"])
+                            if call.get("suggested_rules") is not None
+                            else None
+                        ),
+                    ),
+                    rules=(
+                        [
+                            rule
+                            for rule in (call.get("suggested_rules") or [])
+                            if isinstance(rule, dict) and rule.get("behavior") == "allow"
+                        ]
+                        if is_allow_always
+                        else None
+                    ),
+                )
+                for call in normalized_calls
+            ]
+            await runtime.submit_user_confirm_result(
                 ctx,
-                runtime_session_id,
-                cleaned_approval,
-                approved=approved,
-                reason=cleaned_reason,
+                runtime_agent_id=runtime_agent_id,
+                runtime_session_id=runtime_session_id,
+                reply_id=cleaned_reply_id,
+                confirm_results=confirm_results,
             )
-            if isinstance(upstream, dict) and upstream.get("tool_name"):
-                tool_name_from_upstream = str(upstream["tool_name"])[:160]
         except AgentScopeError as exc:
             audit_decision = (
                 "expired"
@@ -426,6 +523,9 @@ class ToolPolicyService:
                         request_id=request_id,
                         detail_json={
                             "requested_approved": approved,
+                            "decision": decision,
+                            "reply_id": cleaned_reply_id,
+                            "tool_names": list(tool_names),
                             "reason": cleaned_reason,
                             "error_code": exc.code,
                         },
@@ -451,6 +551,10 @@ class ToolPolicyService:
                     request_id=request_id,
                     detail_json={
                         "approved": approved,
+                        "decision": decision,
+                        "reply_id": cleaned_reply_id,
+                        "tool_names": list(tool_names),
+                        "rules_saved": rules_saved,
                         "reason": cleaned_reason,
                     },
                 )
@@ -463,4 +567,7 @@ class ToolPolicyService:
             approved=approved,
             status=decision_label,
             request_id=request_id,
+            reply_id=cleaned_reply_id,
+            tool_names=tool_names,
+            rules_saved=rules_saved,
         )

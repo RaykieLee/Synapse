@@ -86,10 +86,16 @@ export async function listScheduleDispatches(params: {
   scheduleId: string
 }): Promise<ScheduleDispatchListResponse> {
   return apiRequest<ScheduleDispatchListResponse>(
-    `/ai/schedules/${params.scheduleId}/dispatches`,
+    `/ai/schedules/${params.scheduleId}/runs`,
     {
       workspaceId: params.workspaceId,
       headers: { 'X-Request-ID': createClientRequestId() },
     },
   )
+}
+
+export function previewSchedule(workspaceId: string, cron: string, timezone: string, signal: AbortSignal) {
+  return apiRequest<{ next_run_at: string }>('/ai/schedules/preview', {
+    workspaceId, query: { cron_expr: cron, timezone }, signal,
+  })
 }

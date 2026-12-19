@@ -16,30 +16,23 @@ from sqlmodel import Session, col, select
 
 from app.modules.agentscope.application.credential_service import (
     WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME,
-    decode_bound_gateway_key,
     ensure_workspace_route_credential,
     is_workspace_route_credential,
-    push_short_lived_execution_token,
     resolve_visible_credential_in_uow,
 )
 from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
     GatewayModelClient,
-    RuntimeRequestContext,
-    RuntimeSessionPayload,
 )
-from app.modules.agentscope.application.tool_policy_service import (
-    build_tool_policy_header_in_uow,
-)
+from app.modules.agentscope.application.session_service import SessionService
+from app.modules.agentscope.domain.schedule_timing import next_schedule_run
 from app.modules.agentscope.domain.resource_scope import (
     AgentScopeValidationError,
     PermissionDeniedError,
     ResourceConflictError,
     ResourceNotFoundError,
-    actor_owner_id,
     can_read_scoped_resource,
     resolve_request_id,
-    workspace_owner_id,
 )
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeCredential,
@@ -78,6 +71,10 @@ class ScheduleView:
     model: str
     prompt: str
     interval_minutes: int
+    cron_expr: str | None
+    timezone: str
+    session_mode: str
+    bound_session_id: uuid.UUID | None
     enabled: bool
     status: str
     status_reason: str
@@ -101,6 +98,7 @@ class ScheduleDispatchView:
     error_message: str | None
     started_at: datetime
     finished_at: datetime | None
+    session_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,15 +108,16 @@ class _PreparedExecution:
     tenant_id: uuid.UUID
     workspace_id: uuid.UUID
     owner_user_id: uuid.UUID
-    interval_minutes: int
+    name: str
+    owner_display_name: str
     prompt: str
     model: str
+    agent_id: uuid.UUID
     runtime_agent_id: str
-    raw_api_key: str
-    cred_runtime_owner_id: str
-    cred_runtime_id: str
-    cred_name: str
-    tool_policy_json: str
+    credential_id: uuid.UUID
+    bound_session_id: uuid.UUID | None
+    session_mode: str
+    lease_owner: str
     request_id: str
     trigger_kind: str = "scheduled"
 
@@ -134,7 +133,11 @@ class ScheduleService:
         schedule_id: uuid.UUID,
     ) -> RuntimeSchedule:
         record = db_session.exec(
-            select(RuntimeSchedule).where(RuntimeSchedule.id == schedule_id)
+            select(RuntimeSchedule).where(
+                RuntimeSchedule.id == schedule_id,
+                RuntimeSchedule.tenant_id == workspace.tenant_id,
+                RuntimeSchedule.workspace_id == workspace.workspace_id,
+            )
         ).first()
         if record is None or record.owner_user_id != workspace.user_id:
             raise ResourceNotFoundError(
@@ -142,6 +145,11 @@ class ScheduleService:
                 code="SCHEDULE_NOT_FOUND",
             )
         return record
+
+    @staticmethod
+    def _lease_active(record: RuntimeSchedule, now: datetime) -> bool:
+        until = record.lease_until
+        return until is not None and (until if until.tzinfo else until.replace(tzinfo=UTC)) > now
 
     def _resolve_bindings(
         self,
@@ -207,6 +215,10 @@ class ScheduleService:
             model=record.model,
             prompt=record.prompt,
             interval_minutes=record.interval_minutes,
+            cron_expr=record.cron_expr,
+            timezone=record.timezone,
+            session_mode=record.session_mode,
+            bound_session_id=record.bound_session_id,
             enabled=record.enabled,
             status=record.status,
             status_reason=record.status_reason,
@@ -273,7 +285,11 @@ class ScheduleService:
             rows = list(
                 db_session.exec(
                     select(RuntimeSchedule)
-                    .where(RuntimeSchedule.owner_user_id == workspace.user_id)
+                    .where(
+                        RuntimeSchedule.owner_user_id == workspace.user_id,
+                        RuntimeSchedule.tenant_id == workspace.tenant_id,
+                        RuntimeSchedule.workspace_id == workspace.workspace_id,
+                    )
                     .order_by(col(RuntimeSchedule.updated_at).desc())
                 ).all()
             )
@@ -299,6 +315,9 @@ class ScheduleService:
         interval_minutes: int,
         enabled: bool,
         owner_display_name: str,
+        cron_expr: str | None = None,
+        timezone: str = "UTC",
+        session_mode: str = "stateless",
         runtime: AgentRuntimePort | None = None,
         request_id: str = "",
     ) -> ScheduleView:
@@ -317,6 +336,10 @@ class ScheduleService:
                 "执行间隔需在 1 至 43200 分钟之间",
                 code="INVALID_SCHEDULE_INTERVAL",
             )
+        now = datetime.now(UTC)
+        next_run_at = next_schedule_run(
+            now, interval_minutes=interval_minutes, cron_expr=cron_expr, timezone=timezone
+        )
         effective_cred_id = credential_id
         if effective_cred_id is None:
             rt = runtime or HttpAgentScopeRuntimeClient()
@@ -328,7 +351,6 @@ class ScheduleService:
             )
             effective_cred_id = managed.id
 
-        now = datetime.now(UTC)
         with WorkspaceUnitOfWork(
             session=db_session,
             tenant_id=workspace.tenant_id,
@@ -356,7 +378,10 @@ class ScheduleService:
                 enabled=enabled,
                 status="active" if enabled else "paused",
                 status_reason="",
-                next_run_at=now + timedelta(minutes=interval_minutes),
+                cron_expr=cron_expr,
+                timezone=timezone,
+                session_mode=session_mode,
+                next_run_at=next_run_at,
                 version=1,
                 created_at=now,
                 updated_at=now,
@@ -382,6 +407,9 @@ class ScheduleService:
         prompt: str | None = None,
         interval_minutes: int | None = None,
         enabled: bool | None = None,
+        cron_expr: str | None = None,
+        timezone: str | None = None,
+        session_mode: str | None = None,
         fields_set: set[str] | None = None,
         runtime: AgentRuntimePort | None = None,
         request_id: str = "",
@@ -405,6 +433,10 @@ class ScheduleService:
             record = self._get_personal_schedule(
                 db_session, workspace=workspace, schedule_id=schedule_id
             )
+            db_session.refresh(record, with_for_update=True)
+            now = datetime.now(UTC)
+            if self._lease_active(record, now):
+                raise ResourceConflictError("任务正在执行", code="PREVIOUS_RUN_ACTIVE")
             next_name = record.name if name is None else name.strip()
             if not next_name or len(next_name) > 120:
                 raise AgentScopeValidationError(
@@ -440,13 +472,24 @@ class ScheduleService:
                 model=next_model,
             )
 
-            now = datetime.now(UTC)
+            next_cron = cron_expr if cron_expr is not None or "cron_expr" in (fields_set or ()) else record.cron_expr
+            next_zone = timezone if timezone is not None else record.timezone
+            next_mode = session_mode or record.session_mode
+            timing_changed = (next_cron, next_zone, next_interval) != (record.cron_expr, record.timezone, record.interval_minutes)
+            if timing_changed or enabled is True:
+                record.next_run_at = next_schedule_run(
+                    now, interval_minutes=next_interval, cron_expr=next_cron, timezone=next_zone
+                )
+            if (next_mode, agent.id, cred.id, cleaned_model) != (record.session_mode, record.agent_id, record.credential_id, record.model):
+                record.bound_session_id = None
+            record.cron_expr = next_cron
+            record.timezone = next_zone
+            record.session_mode = next_mode
             if enabled is not None:
                 record.enabled = enabled
                 record.status = "active" if enabled else "paused"
                 if enabled:
                     record.status_reason = ""
-                    record.next_run_at = now + timedelta(minutes=next_interval)
             elif record.status != "paused_revoked":
                 record.status = "active" if record.enabled else "paused"
 
@@ -482,6 +525,9 @@ class ScheduleService:
             record = self._get_personal_schedule(
                 db_session, workspace=workspace, schedule_id=schedule_id
             )
+            db_session.refresh(record, with_for_update=True)
+            if self._lease_active(record, datetime.now(UTC)):
+                raise ResourceConflictError("任务正在执行", code="PREVIOUS_RUN_ACTIVE")
             db_session.delete(record)
             db_session.commit()
 
@@ -514,6 +560,7 @@ class ScheduleService:
                     status=r.status,
                     request_id=r.request_id,
                     runtime_session_id=r.runtime_session_id,
+                    session_id=r.session_id,
                     error_message=r.error_message,
                     started_at=r.started_at,
                     finished_at=r.finished_at,
@@ -533,7 +580,7 @@ class ScheduleService:
     ) -> ScheduleDispatchView:
         now = datetime.now(UTC)
         lease_until = now + timedelta(seconds=DEFAULT_LEASE_SECONDS)
-        worker_id = f"manual:{workspace.user_id}"
+        worker_id = f"manual:{uuid.uuid4()}"
 
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -570,6 +617,7 @@ class ScheduleService:
                     | (RuntimeSchedule.lease_until <= now),
                 )
                 .values(lease_owner=worker_id, lease_until=lease_until, updated_at=now)
+                .execution_options(synchronize_session=False)
             )
             claim_res = db_session.execute(claim_stmt)
             if (claim_res.rowcount or 0) != 1:
@@ -585,8 +633,6 @@ class ScheduleService:
                 credential_id=record.credential_id,
                 model=record.model,
             )
-            raw_key = decode_bound_gateway_key(cred)
-            policy_header = build_tool_policy_header_in_uow(db_session)
             dispatch = RuntimeScheduleDispatch(
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
@@ -606,15 +652,16 @@ class ScheduleService:
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
                 owner_user_id=workspace.user_id,
-                interval_minutes=record.interval_minutes,
+                name=record.name,
+                owner_display_name=record.owner_display_name,
                 prompt=record.prompt,
                 model=cleaned_model,
+                agent_id=agent.id,
                 runtime_agent_id=agent.runtime_resource_id,
-                raw_api_key=raw_key,
-                cred_runtime_owner_id=cred.runtime_owner_id,
-                cred_runtime_id=cred.runtime_credential_id,
-                cred_name=cred.name,
-                tool_policy_json=policy_header,
+                credential_id=cred.id,
+                bound_session_id=record.bound_session_id,
+                session_mode=record.session_mode,
+                lease_owner=worker_id,
                 request_id=request_id,
                 trigger_kind="manual",
             )
@@ -644,56 +691,76 @@ async def _execute_prepared_schedule(
         user_id=prepared.owner_user_id,
         workspace_role="member",
     )
-    owner_key = actor_owner_id(
-        prepared.tenant_id, prepared.workspace_id, prepared.owner_user_id
-    )
-    ctx = RuntimeRequestContext(
-        tenant_id=prepared.tenant_id,
-        workspace_id=prepared.workspace_id,
-        actor_user_id=prepared.owner_user_id,
-        runtime_owner_id=owner_key,
-        workspace_owner_id=workspace_owner_id(
-            prepared.tenant_id, prepared.workspace_id
-        ),
-        request_id=prepared.request_id,
-        tool_policy_json=prepared.tool_policy_json,
-    )
-
+    sessions = SessionService(runtime=runtime, gateway=gateway)
     runtime_session_id: str | None = None
+    session_id = prepared.bound_session_id if prepared.session_mode == "stateful" else None
     error_message: str | None = None
     final_status = "succeeded"
-
     try:
-        await push_short_lived_execution_token(
-            runtime=runtime,
-            gateway=gateway,
-            workspace=workspace,
-            runtime_owner_id=prepared.cred_runtime_owner_id,
-            runtime_credential_id=prepared.cred_runtime_id,
-            credential_name=prepared.cred_name,
-            raw_api_key=prepared.raw_api_key,
-            request_id=prepared.request_id,
-        )
-        sess = await runtime.create_session(
-            ctx,
-            RuntimeSessionPayload(
-                runtime_agent_id=prepared.runtime_agent_id,
-                name=f"定时任务 ({prepared.request_id[:8]})",
-                runtime_credential_id=prepared.cred_runtime_id,
-                model=prepared.model,
-            ),
-        )
-        runtime_session_id = sess.runtime_session_id
-        await runtime.send_message(
-            ctx,
-            runtime_agent_id=prepared.runtime_agent_id,
-            runtime_session_id=runtime_session_id,
-            content=prepared.prompt,
-            sender_name="schedule",
-        )
+        if session_id is not None:
+            with WorkspaceUnitOfWork(db_session, tenant_id=workspace.tenant_id, workspace_id=workspace.workspace_id):
+                bound = db_session.exec(select(RuntimeResource).where(
+                    RuntimeResource.id == session_id,
+                    RuntimeResource.tenant_id == workspace.tenant_id,
+                    RuntimeResource.workspace_id == workspace.workspace_id,
+                    RuntimeResource.resource_type == "session",
+                    RuntimeResource.resource_scope == "personal",
+                    RuntimeResource.owner_user_id == workspace.user_id,
+                    RuntimeResource.status == "active",
+                )).first()
+                binding = bound.config_json if bound else {}
+                if (binding.get("agent_id"), binding.get("credential_id") or binding.get("managed_credential_id"), binding.get("model")) != (
+                    str(prepared.agent_id), str(prepared.credential_id), prepared.model,
+                ):
+                    session_id = None
+                elif bound:
+                    runtime_session_id = bound.runtime_resource_id
+            db_session.close()
+        if session_id is None:
+            view = await sessions.create_session(
+                db_session, workspace=workspace, name=prepared.name,
+                agent_id=prepared.agent_id, credential_id=prepared.credential_id,
+                model=prepared.model, owner_display_name=prepared.owner_display_name,
+                request_id=prepared.request_id,
+            )
+            session_id = view.id
+            runtime_session_id, _, _, _ = sessions._prepare_runtime_session_call(
+                db_session, workspace=workspace, session_id=session_id
+            )
+        ctx = sessions._runtime_ctx(workspace=workspace, request_id=prepared.request_id)
+        async with asyncio.timeout(120):
+            result = await sessions.send_message(
+                db_session, workspace=workspace, session_id=session_id,
+                content=prepared.prompt, sender_name="schedule", request_id=prepared.request_id,
+            )
+            if result.get("status") == "queued":
+                input_id = result["input_message_id"]
+                while True:
+                    await asyncio.sleep(0.35)
+                    receipt = await runtime.get_session_input_result(
+                        ctx, runtime_session_id, input_id, runtime_agent_id=prepared.runtime_agent_id
+                    )
+                    if receipt.get("state") == "finished":
+                        reply_id = receipt.get("reply_id")
+                        history = await runtime.list_session_messages(
+                            ctx, runtime_session_id, runtime_agent_id=prepared.runtime_agent_id
+                        )
+                        reply = next((m for m in history if m.id == reply_id and m.role == "assistant"), None)
+                        if reply is None or reply.finished_reason != "completed":
+                            raise RuntimeError("Scheduled reply did not complete")
+                        break
+                    if receipt.get("state") == "reply":
+                        status = await runtime.get_session_status(
+                            ctx, runtime_session_id, runtime_agent_id=prepared.runtime_agent_id
+                        )
+                        if status in {"awaiting_permission", "awaiting_external_result"}:
+                            raise RuntimeError("Scheduled session requires attention")
     except Exception as exc:
+        logger.warning("Schedule %s run %s failed (%s)", prepared.schedule_id, prepared.request_id, type(exc).__name__)
         final_status = "failed"
-        error_message = str(exc)[:500] or "Scheduled execution failed"
+        error_message = "定时执行失败或需要人工处理。请查看关联会话。"
+    finally:
+        db_session.close()
 
     finished_at = datetime.now(UTC)
     with WorkspaceUnitOfWork(
@@ -703,13 +770,16 @@ async def _execute_prepared_schedule(
     ):
         dispatch = db_session.get(RuntimeScheduleDispatch, prepared.dispatch_id)
         schedule = db_session.get(RuntimeSchedule, prepared.schedule_id)
-        if schedule is not None:
+        if schedule is not None and schedule.lease_owner == prepared.lease_owner:
+            if schedule.session_mode == "stateful" and runtime_session_id is not None:
+                schedule.bound_session_id = session_id
             schedule.last_run_at = finished_at
             schedule.last_run_status = final_status
             schedule.last_error = error_message
             if prepared.trigger_kind == "scheduled" and schedule.status == "active":
-                schedule.next_run_at = finished_at + timedelta(
-                    minutes=schedule.interval_minutes
+                schedule.next_run_at = next_schedule_run(
+                    finished_at, interval_minutes=schedule.interval_minutes,
+                    cron_expr=schedule.cron_expr, timezone=schedule.timezone,
                 )
             schedule.lease_owner = None
             schedule.lease_until = None
@@ -718,6 +788,7 @@ async def _execute_prepared_schedule(
         if dispatch is not None:
             dispatch.status = final_status
             dispatch.runtime_session_id = runtime_session_id
+            dispatch.session_id = session_id if runtime_session_id is not None else None
             dispatch.error_message = error_message
             dispatch.finished_at = finished_at
             db_session.add(dispatch)
@@ -731,6 +802,7 @@ async def _execute_prepared_schedule(
                 status=dispatch.status,
                 request_id=dispatch.request_id,
                 runtime_session_id=dispatch.runtime_session_id,
+                session_id=dispatch.session_id,
                 error_message=dispatch.error_message,
                 started_at=dispatch.started_at,
                 finished_at=dispatch.finished_at,
@@ -763,7 +835,6 @@ async def claim_and_run_due_schedules(
 ) -> list[ScheduleDispatchView]:
     """Claim due schedules via atomic DB leases and verify permission before running."""
     current_ts = now or datetime.now(UTC)
-    lease_until = current_ts + timedelta(seconds=DEFAULT_LEASE_SECONDS)
     target_workspaces = (
         list(workspace_ids)
         if workspace_ids is not None
@@ -792,6 +863,8 @@ async def claim_and_run_due_schedules(
 
     for schedule_id, workspace_id in due_rows:
         trace_id = resolve_request_id(None)
+        lease_owner = f"{worker_id}:{uuid.uuid4().hex}"
+        lease_until = datetime.now(UTC) + timedelta(seconds=DEFAULT_LEASE_SECONDS)
         prepared: _PreparedExecution | None = None
 
         with WorkspaceUnitOfWork(
@@ -816,11 +889,13 @@ async def claim_and_run_due_schedules(
                     RuntimeSchedule.workspace_id == workspace_id,
                     RuntimeSchedule.status == "active",
                     RuntimeSchedule.enabled.is_(True),
+                    RuntimeSchedule.next_run_at <= current_ts,
                     (RuntimeSchedule.lease_until.is_(None))
                     | (RuntimeSchedule.lease_until <= current_ts),
                 )
+                .execution_options(synchronize_session=False)
                 .values(
-                    lease_owner=worker_id,
+                    lease_owner=lease_owner,
                     lease_until=lease_until,
                     updated_at=current_ts,
                 )
@@ -956,8 +1031,6 @@ async def claim_and_run_due_schedules(
                 )
                 continue
 
-            raw_api_key = decode_bound_gateway_key(cred)
-            policy_header = build_tool_policy_header_in_uow(db_session)
             dispatch = RuntimeScheduleDispatch(
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
@@ -977,15 +1050,16 @@ async def claim_and_run_due_schedules(
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
                 owner_user_id=sched.owner_user_id,
-                interval_minutes=sched.interval_minutes,
+                name=sched.name,
+                owner_display_name=sched.owner_display_name,
                 prompt=sched.prompt,
                 model=sched.model,
+                agent_id=agent.id,
                 runtime_agent_id=agent.runtime_resource_id,
-                raw_api_key=raw_api_key,
-                cred_runtime_owner_id=cred.runtime_owner_id,
-                cred_runtime_id=cred.runtime_credential_id,
-                cred_name=cred.name,
-                tool_policy_json=policy_header,
+                credential_id=cred.id,
+                bound_session_id=sched.bound_session_id,
+                session_mode=sched.session_mode,
+                lease_owner=lease_owner,
                 request_id=trace_id,
                 trigger_kind="scheduled",
             )

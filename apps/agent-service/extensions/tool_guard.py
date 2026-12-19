@@ -86,11 +86,10 @@ def is_stdio_command_allowed(command: str, allowlist: Sequence[str]) -> bool:
     return cleaned in allowed_set
 
 
-def evaluate_runtime_tool_decision(
+def _explicit_policy(
     tool_name: str,
     rules: dict[str, str],
-) -> str:
-    """Resolve exact -> longest prefix:* -> global * -> high-risk ask -> allow."""
+) -> str | None:
     normalized = tool_name.strip().lower()
     if not normalized:
         return "deny"
@@ -113,7 +112,16 @@ def evaluate_runtime_tool_decision(
 
     if "*" in rules and rules["*"] in VALID_TOOL_ACTIONS:
         return rules["*"]
+    return None
 
+
+def evaluate_runtime_tool_decision(tool_name: str, rules: dict[str, str]) -> str:
+    """Resolve exact rules, prefix rules, global rules, and built-in defaults."""
+    configured = _explicit_policy(tool_name, rules)
+    if configured is not None:
+        return configured
+
+    normalized = tool_name.strip().lower()
     if (
         normalized in DEFAULT_HIGH_RISK_TOOLS
         or normalized.startswith("mcp:")
@@ -183,17 +191,21 @@ class SynapseToolGuardMiddleware(MiddlewareBase):
         *,
         allowed_stdio_commands: Sequence[str] = (),
         disable_local_dangerous_tools: bool = False,
+        external_channel: bool = False,
     ) -> None:
         self._allowed_stdio = tuple(
             item.strip() for item in allowed_stdio_commands if item and item.strip()
         )
         self._disable_local_dangerous = disable_local_dangerous_tools
+        self._external_channel = external_channel
 
     def _evaluate(
         self,
         resolved_name: str,
         resolved_args: Any,
     ) -> tuple[str, str, str]:
+        if self._external_channel:
+            return ("deny", "external_channel", "IM sessions do not execute tools")
         ctx = get_current_synapse_context()
         if ctx is None:
             logger.warning(
@@ -313,6 +325,13 @@ class SynapseToolGuardMiddleware(MiddlewareBase):
                 message="权限校验失败，工具执行已被拒绝。",
                 reason="permission_engine_error",
             )
-        if _normalized_value(getattr(core_decision, "behavior", None)) == "deny":
+        core_behavior = _normalized_value(getattr(core_decision, "behavior", None))
+        if core_behavior == "deny":
+            return core_decision
+        ctx = get_current_synapse_context()
+        explicitly_allowed = ctx is not None and _explicit_policy(resolved_name, ctx.tool_policy) == "allow"
+        if core_behavior == "ask" and (
+            core_decision.bypass_immune or (core_decision.suggested_rules and not explicitly_allowed)
+        ):
             return core_decision
         return _permission_decision("allow", message=message, reason=reason)

@@ -64,7 +64,10 @@ import {
   extractErrorRequestId,
   formatApiErrorMessage,
 } from './api/request-meta'
+import { AgentConfigFields, agentSettings } from './agent-config-fields'
 import { ModelSelector } from './model-selector'
+import { RagBindingFields, defaultRagBinding } from './rag-binding'
+import type { RagBinding } from './api/generated'
 import {
   computeAgentScopePermissions,
   type ResourceScope,
@@ -87,6 +90,8 @@ interface AgentFormState {
   scope: ResourceScope
   defaultCredentialId: string
   defaultModel: string
+  behavior: ReturnType<typeof agentSettings>
+  ragBinding: RagBinding
   errorMessage: string | null
   errorRequestId: string | null
 }
@@ -100,6 +105,8 @@ function emptyAgentForm(): AgentFormState {
     scope: 'personal',
     defaultCredentialId: '',
     defaultModel: '',
+    behavior: agentSettings(),
+    ragBinding: defaultRagBinding,
     errorMessage: null,
     errorRequestId: null,
   }
@@ -187,6 +194,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
               scope: current.scope,
               default_credential_id: credId,
               default_model: modelId,
+              ...current.behavior,
+              rag_binding: current.ragBinding,
             },
           })
         }
@@ -200,6 +209,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
             system_prompt: current.systemPrompt,
             default_credential_id: credId,
             default_model: modelId,
+            ...current.behavior,
+            rag_binding: current.ragBinding,
           },
         })
       } catch (err) {
@@ -304,6 +315,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
       scope: agent.scope,
       defaultCredentialId: agent.default_credential_id ?? '',
       defaultModel: agent.default_model ?? '',
+      behavior: agentSettings(agent),
+      ragBinding: agent.rag_binding ?? defaultRagBinding,
       errorMessage: null,
       errorRequestId: null,
     })
@@ -626,6 +639,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                   </pre>
                 </div>
               </div>
+              <AgentConfigFields settings={agentSettings(inspectTarget)} readOnly />
               <DialogFooter>
                 <Button
                   type='button'
@@ -803,6 +817,12 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                 }
               />
             </div>
+
+            <RagBindingFields workspaceId={workspaceId} binding={form.ragBinding} shared={form.scope === 'workspace'}
+              change={(ragBinding) => setForm((previous) => ({ ...previous, ragBinding }))} />
+
+            <AgentConfigFields settings={form.behavior}
+              change={(behavior) => setForm((previous) => ({ ...previous, behavior }))} />
 
             <DialogFooter className='gap-2 sm:gap-0'>
               <Button

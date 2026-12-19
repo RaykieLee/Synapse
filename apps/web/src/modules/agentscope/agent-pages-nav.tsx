@@ -11,6 +11,7 @@ export const ACTIVE_M2_PAGES = [
   { to: '/w/$workspaceId/mcp', suffix: '/mcp', label: 'MCP' },
   { to: '/w/$workspaceId/skills', suffix: '/skills', label: '技能' },
   { to: '/w/$workspaceId/schedule', suffix: '/schedule', label: '定时任务' },
+  { to: '/w/$workspaceId/channel', suffix: '/channel', label: '外部渠道' },
 ] as const
 
 export function AgentPagesNav({ workspaceId }: { workspaceId: string }) {

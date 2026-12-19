@@ -118,6 +118,7 @@ export interface ApiRequestOptions {
   skipAuth?: boolean
   skipAuthRedirect?: boolean
   signal?: AbortSignal
+  responseType?: 'blob'
   credentials?: RequestCredentials
 }
 
@@ -155,6 +156,7 @@ export async function apiRequest<T>(
     skipAuthRedirect = false,
     signal,
     credentials,
+    responseType,
   } = options
 
   const headers = new Headers(customHeaders)
@@ -206,6 +208,8 @@ export async function apiRequest<T>(
   if (response.status === 204) {
     return undefined as T
   }
+
+  if (response.ok && responseType === 'blob') return await response.blob() as T
 
   const contentType = response.headers.get('content-type') ?? ''
   const isJson = contentType.includes('application/json')

@@ -85,6 +85,8 @@ services:
       APP_EDITION: ${APP_EDITION:-items}
       SOURCE_REVISION: ${SOURCE_REVISION:-}
       AGENTSCOPE_SERVICE_URL: http://agent-service:8080
+      AGENTSCOPE_CHANNEL_WORKER_URL: http://channel-worker:8080
+      AGENTSCOPE_CHANNEL_INTERNAL_TOKEN: ${AGENTSCOPE_CHANNEL_INTERNAL_TOKEN:-}
       AGENTSCOPE_INTERNAL_TOKEN: ${AGENTSCOPE_INTERNAL_TOKEN:-}
       AGENTSCOPE_MODEL_BASE_URL: http://model-gateway:8000/v1
       GATEWAY_MODE: proxy
@@ -247,6 +249,25 @@ services:
       timeout: 3s
       retries: 20
 
+  qdrant:
+    profiles: ["agentscope"]
+    image: qdrant/qdrant:v1.20.4
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - agentscope-qdrant-data:/qdrant/storage
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -ec 'exec 3<>/dev/tcp/127.0.0.1/6333;
+          printf "GET /readyz HTTP/1.0\r\n\r\n" >&3;
+          read -r line <&3; [[ $$line == *" 200 "* ]]'
+      interval: 10s
+      timeout: 4s
+      retries: 15
+
   agent-migrate:
     profiles: ["agentscope"]
     build:
@@ -273,9 +294,15 @@ services:
       AGENTSCOPE_ALLOWED_STDIO_COMMANDS: ${AGENTSCOPE_ALLOWED_STDIO_COMMANDS:-}
       AGENTSCOPE_DISABLE_LOCAL_DANGEROUS_TOOLS: "true"
       AGENTSCOPE_ENABLE_SCHEDULER: "false"
+      AGENTSCOPE_ROLE: chat
+      AGENTSCOPE_ENABLE_CHANNELS: "false"
       AGENTSCOPE_SYNAPSE_API_URL: http://api:8000
+      AGENTSCOPE_MODEL_BASE_URL: http://model-gateway:8000/v1
+      AGENTSCOPE_BLOB_ROOT: /data/blobs
+      QDRANT_URL: http://qdrant:6333
     volumes:
       - agentscope-workspace-data:/data/workspaces
+      - agentscope-blob-data:/data/blobs
     depends_on:
       agent-migrate:
         condition: service_completed_successfully
@@ -283,7 +310,28 @@ services:
         condition: service_healthy
       model-gateway:
         condition: service_healthy
+      qdrant:
+        condition: service_healthy
     # Internal only: no host port and no Docker socket.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  channel-worker:
+    profiles: ["agentscope"]
+    build:
+      context: apps/agent-service
+    command: ["uvicorn", "channel_worker:create", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+    restart: unless-stopped
+    environment:
+      AGENTSCOPE_ROLE: channel-worker
+      AGENTSCOPE_ENABLE_CHANNELS: "true"
+      AGENTSCOPE_CHANNEL_INTERNAL_TOKEN: ${AGENTSCOPE_CHANNEL_INTERNAL_TOKEN:-}
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=3)"]
       interval: 10s
@@ -326,3 +374,5 @@ volumes:
   agentscope-db-data:
   agentscope-redis-data:
   agentscope-workspace-data:
+  agentscope-blob-data:
+  agentscope-qdrant-data:

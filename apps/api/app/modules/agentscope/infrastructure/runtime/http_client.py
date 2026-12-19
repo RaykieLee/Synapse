@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
@@ -17,6 +18,7 @@ from app.modules.agentscope.application.runtime_port import (
     GatewayRouteGroupItem,
     RuntimeAgentPayload,
     RuntimeAgentResult,
+    RuntimeConfirmResult,
     RuntimeCredentialPayload,
     RuntimeCredentialResult,
     RuntimeMessageRecord,
@@ -24,8 +26,12 @@ from app.modules.agentscope.application.runtime_port import (
     RuntimeSessionPayload,
     RuntimeSessionResult,
     RuntimeStreamHandle,
+    RuntimeToolExecutionResult,
 )
+from app.modules.agentscope.application.workspace_assembly import MountOutcome, MountSnapshot
+from app.modules.agentscope.domain.media import scrub_native_media
 from app.modules.agentscope.domain.resource_scope import (
+    AgentScopeError,
     AgentScopeValidationError,
     ApprovalExpiredError,
     CredentialValidationError,
@@ -71,7 +77,7 @@ def _extract_error_message(response: httpx.Response, fallback: str) -> str:
 
 
 class HttpAgentScopeRuntimeClient(AgentRuntimePort):
-    """Anti-corruption HTTP+SSE adapter targeting official AgentScope 2.0.12."""
+    """Anti-corruption HTTP+SSE adapter targeting official AgentScope 2.0.13."""
 
     def _service_config(self) -> tuple[str, str]:
         url = os.environ.get("AGENTSCOPE_SERVICE_URL", "").strip().rstrip("/")
@@ -94,6 +100,69 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                 code="GATEWAY_NOT_CONFIGURED",
             )
         return gateway_v1
+
+    async def reconcile_workspace(self, ctx: RuntimeRequestContext, agent: str, session: str, desired: MountSnapshot) -> MountOutcome:
+        data = await self._request_json(
+            ctx=ctx, method="PUT", path="/synapse/workspace/mounts",
+            query={"agent_id": agent, "session_id": session}, payload=desired.model_dump(mode="json"),
+            redact_errors=True, timeout_seconds=45,
+        )
+        return MountOutcome.model_validate(data)
+
+    @staticmethod
+    def _file_error(response: httpx.Response) -> AgentScopeError:
+        try:
+            detail = response.json().get("detail", {})
+        except (ValueError, AttributeError):
+            detail = {}
+        if not isinstance(detail, dict):
+            detail = {}
+        return AgentScopeError(
+            detail.get("message", "Workspace file operation rejected"),
+            status_code=response.status_code, code=detail.get("code", "WORKSPACE_FILE_ERROR"),
+        )
+
+    async def workspace_file_json(self, ctx: RuntimeRequestContext, method: str, suffix: str, binding: tuple[str, str], path: str, payload: dict | None = None):
+        return await self._request_json(
+            ctx=ctx, method=method, path="/synapse/workspace/files" + suffix,
+            query={"agent_id": binding[0], "session_id": binding[1], "path": path}, payload=payload,
+        )
+
+    async def open_workspace_download(self, ctx: RuntimeRequestContext, binding: tuple[str, str], name: str):
+        base_url, secret = self._service_config()
+        path = "/synapse/workspace/files/download"
+        query = {"agent_id": binding[0], "session_id": binding[1], "path": name}
+        headers = self._signed_headers(secret=secret, ctx=ctx, method="GET", path=path, query=query)
+        client = httpx.AsyncClient(timeout=35, trust_env=False, follow_redirects=False)
+        try:
+            response = await client.send(client.build_request("GET", base_url + path, params=query, headers=headers), stream=True)
+            if not response.is_success:
+                await response.aread()
+                raise self._file_error(response)
+        except httpx.HTTPError:
+            await client.aclose()
+            raise UpstreamUnavailableError("Workspace download unavailable") from None
+        except BaseException:
+            await client.aclose()
+            raise
+
+        async def chunks():
+            try:
+                async for chunk in response.aiter_raw():
+                    yield chunk
+            finally:
+                await client.aclose()
+
+        return chunks(), response.headers.get("Content-Length")
+
+    async def hub_read(self, ctx: RuntimeRequestContext, path: str, query: dict | None = None):
+        return await self._request_json(ctx=ctx, method="GET", path="/hub/" + path, query=query, redact_errors=True)
+
+    async def hub_render_mcp(self, ctx: RuntimeRequestContext, payload: dict):
+        return await self._request_json(ctx=ctx, method="POST", path="/synapse/workspace/hub/render-mcp", payload=payload, redact_errors=True)
+
+    async def hub_skill_package(self, ctx: RuntimeRequestContext, payload: dict):
+        return await self._request_json(ctx=ctx, method="POST", path="/synapse/workspace/hub/skill-package", payload=payload, redact_errors=True, timeout_seconds=45)
 
     def _signed_headers(
         self,
@@ -133,11 +202,17 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         redact_errors: bool = False,
         allow_404_on_delete: bool = False,
         timeout_seconds: float = 30.0,
+        multipart: tuple[str, bytes, str] | None = None,
     ) -> Any:
         base_url, secret = self._service_config()
         body_bytes = _encode_json(payload)
         extra: dict[str, str] = {"Accept": "application/json"}
-        if payload is not None:
+        if multipart is not None:
+            request = httpx.Request(method, base_url + path, files={"file": multipart},
+                                    data={"content_type": multipart[2]})
+            body_bytes = request.read()
+            extra["Content-Type"] = request.headers["Content-Type"]
+        elif payload is not None:
             extra["Content-Type"] = "application/json"
         headers = self._signed_headers(
             secret=secret,
@@ -159,7 +234,7 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                     f"{base_url}{path}",
                     headers=headers,
                     params=query,
-                    content=body_bytes if payload is not None else None,
+                    content=body_bytes if payload is not None or multipart is not None else None,
                 )
         except httpx.HTTPError as exc:
             raise UpstreamUnavailableError(
@@ -173,6 +248,8 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                 status_code=502,
                 details={"request_id": ctx.request_id},
             )
+        if path.startswith("/synapse/workspace/files") and response.status_code in {400, 404, 409, 413, 415, 422}:
+            raise self._file_error(response)
         if allow_404_on_delete and response.status_code == 404:
             return None
         if response.status_code == 404:
@@ -226,6 +303,25 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                 details={"request_id": ctx.request_id},
             ) from exc
 
+    async def read_agent_features(self, ctx, binding, resource, query=None):
+        params = dict(query or {})
+        if binding is None and resource == "memory":
+            path = "/synapse/agent-features/memory"
+        elif binding and resource in {"team", "observations", "messages"}:
+            agent, session = binding
+            params["agent_id"] = agent
+            path = f"/synapse/agent-features/sessions/{session}"
+            if resource == "messages":
+                member = params.pop("member_id", "")
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", member):
+                    raise AgentScopeValidationError("Invalid team session identifier", code="INVALID_TEAM_SESSION_ID")
+                path += f"/team/{member}/messages"
+            else:
+                path += f"/{resource}"
+        else:
+            raise ValueError("Invalid AgentScope feature binding")
+        return await self._request_json(ctx=ctx, method="GET", path=path, query=params, redact_errors=True)
+
     async def create_agent(
         self,
         ctx: RuntimeRequestContext,
@@ -235,7 +331,10 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             ctx=ctx,
             method="POST",
             path="/agent/",
-            payload={"name": payload.name, "system_prompt": payload.system_prompt},
+            payload={
+                "name": payload.name, "system_prompt": payload.system_prompt,
+                **({"chat_config": payload.chat_config.model_dump(exclude_none=True)} if payload.chat_config is not None else {}),
+            },
         )
         runtime_id = (
             str(data.get("id") or data.get("agent_id") or "")
@@ -259,7 +358,10 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             ctx=ctx,
             method="PATCH",
             path=f"/agent/{runtime_agent_id}",
-            payload={"name": payload.name, "system_prompt": payload.system_prompt},
+            payload={
+                "name": payload.name, "system_prompt": payload.system_prompt,
+                **({"chat_config": payload.chat_config.model_dump(exclude_none=True)} if payload.chat_config is not None else {}),
+            },
         )
         return RuntimeAgentResult(
             runtime_resource_id=runtime_agent_id,
@@ -486,6 +588,7 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
                     created_at=(
                         str(item["created_at"]) if item.get("created_at") else None
                     ),
+                    finished_reason=item.get("finished_reason"),
                     metadata=(
                         dict(item["metadata"])
                         if isinstance(item.get("metadata"), dict)
@@ -512,6 +615,16 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             return str(data["status"])
         return "idle"
 
+    async def get_session_input_result(
+        self, ctx: RuntimeRequestContext, runtime_session_id: str, message_id: str,
+        *, runtime_agent_id: str,
+    ) -> dict[str, Any]:
+        result = await self._request_json(
+            ctx=ctx, method="GET", path=f"/sessions/{runtime_session_id}/inputs/{message_id}/result",
+            query={"agent_id": runtime_agent_id},
+        )
+        return result if isinstance(result, dict) else {}
+
     async def send_message(
         self,
         ctx: RuntimeRequestContext,
@@ -521,21 +634,43 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
         content: str,
         sender_name: str | None = None,
     ) -> dict[str, Any]:
+        message_id = uuid.uuid4().hex
         input_msg: dict[str, Any] = {
+            "id": message_id,
             "role": "user",
+            "name": sender_name or "User",
             "content": [{"type": "text", "text": content}],
         }
-        if sender_name:
-            input_msg["name"] = sender_name
+        result = await self.send_chat_input(
+            ctx,
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            input_payload=input_msg,
+            client_builtin_tools=["AskUser"],
+        )
+        return {**result, "input_message_id": message_id}
+
+    async def send_chat_input(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        input_payload: dict[str, Any],
+        client_builtin_tools: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "agent_id": runtime_agent_id,
+            "session_id": runtime_session_id,
+            "input": input_payload,
+        }
+        if client_builtin_tools:
+            payload["client_builtin_tools"] = list(client_builtin_tools)
         data = await self._request_json(
             ctx=ctx,
             method="POST",
             path="/chat/",
-            payload={
-                "agent_id": runtime_agent_id,
-                "session_id": runtime_session_id,
-                "input": input_msg,
-            },
+            payload=payload,
             timeout_seconds=60.0,
         )
         return data if isinstance(data, dict) else {}
@@ -635,8 +770,17 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
 
         async def _iter_chunks() -> AsyncIterator[bytes]:
             try:
-                async for chunk in upstream.aiter_bytes():
-                    yield chunk
+                async for line in upstream.aiter_lines():
+                    if line.startswith("data: "):
+                        try:
+                            event = json.loads(line[6:])
+                        except ValueError:
+                            pass
+                        else:
+                            safe = scrub_native_media(event)
+                            if safe != event:
+                                line = "data: " + json.dumps(safe, ensure_ascii=False, separators=(",", ":"))
+                    yield (line + "\n").encode("utf-8")
             finally:
                 await _close()
 
@@ -648,23 +792,241 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             aclose=_close,
         )
 
-    async def submit_tool_approval(
+    @staticmethod
+    def _tool_call_block(call: dict[str, Any]) -> dict[str, Any]:
+        """Serialize a ToolCallBlock exactly as agentscope 2.0.13 expects."""
+        block: dict[str, Any] = {
+            "type": "tool_call",
+            "id": str(call["id"]),
+            "name": str(call["name"]),
+            "input": str(call.get("input") or ""),
+        }
+        if call.get("state"):
+            block["state"] = str(call["state"])
+        if call.get("suggested_rules") is not None:
+            block["suggested_rules"] = call["suggested_rules"]
+        return block
+
+    async def submit_user_confirm_result(
         self,
         ctx: RuntimeRequestContext,
-        runtime_session_id: str,
-        approval_id: str,
         *,
-        approved: bool,
-        reason: str = "",
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        reply_id: str,
+        confirm_results: Sequence[RuntimeConfirmResult],
     ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"approved": approved}
-        if reason.strip():
-            payload["reason"] = reason.strip()
+        """Resume a parked tool call via native ``POST /chat/``.
+
+        AgentScope 2.0.13 has no ``/sessions/{id}/approvals/{approval_id}``
+        route; HITL results are submitted as a ``UserConfirmResultEvent``
+        input that the WakeupDispatcher routes to the owning session.
+        """
+        results: list[dict[str, Any]] = []
+        for result in confirm_results:
+            entry: dict[str, Any] = {
+                "confirmed": bool(result.confirmed),
+                "tool_call": self._tool_call_block(
+                    {
+                        "id": result.tool_call.id,
+                        "name": result.tool_call.name,
+                        "input": result.tool_call.input,
+                        "state": result.tool_call.state,
+                        "suggested_rules": result.tool_call.suggested_rules,
+                    }
+                ),
+            }
+            if result.rules is not None:
+                entry["rules"] = list(result.rules)
+            results.append(entry)
+        input_event: dict[str, Any] = {
+            "type": "USER_CONFIRM_RESULT",
+            "reply_id": reply_id,
+            "confirm_results": results,
+        }
+        data = await self.send_chat_input(
+            ctx,
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            input_payload=input_event,
+            client_builtin_tools=["AskUser"],
+        )
+        return data if isinstance(data, dict) else {}
+
+    async def submit_external_execution_result(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        reply_id: str,
+        execution_results: Sequence[RuntimeToolExecutionResult],
+    ) -> dict[str, Any]:
+        """Submit a client-side tool answer via ``ExternalExecutionResultEvent``."""
+        results: list[dict[str, Any]] = []
+        for result in execution_results:
+            block: dict[str, Any] = {
+                "type": "tool_result",
+                "id": result.id,
+                "name": result.name,
+                "output": result.output,
+                "state": result.state,
+            }
+            if result.metadata:
+                block["metadata"] = dict(result.metadata)
+            results.append(block)
+        input_event: dict[str, Any] = {
+            "type": "EXTERNAL_EXECUTION_RESULT",
+            "reply_id": reply_id,
+            "execution_results": results,
+        }
+        data = await self.send_chat_input(
+            ctx,
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            input_payload=input_event,
+            client_builtin_tools=["AskUser"],
+        )
+        return data if isinstance(data, dict) else {}
+
+    async def get_chat_queue(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+    ) -> list[dict[str, Any]]:
         data = await self._request_json(
             ctx=ctx,
+            method="GET",
+            path="/chat/queue",
+            query={"agent_id": runtime_agent_id, "session_id": runtime_session_id},
+        )
+        items = data.get("items") if isinstance(data, dict) else None
+        return [item for item in (items or []) if isinstance(item, dict)]
+
+    async def reorder_chat_queue(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_ids: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        return await self._chat_queue_mutation(
+            ctx,
+            method="PATCH",
+            path="/chat/queue/order",
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            extra_payload={"item_ids": list(item_ids)},
+        )
+
+    async def steer_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+        reply_id: str,
+    ) -> list[dict[str, Any]]:
+        return await self._chat_queue_mutation(
+            ctx,
             method="POST",
-            path=f"/sessions/{runtime_session_id}/approvals/{approval_id}",
+            path=f"/chat/queue/{item_id}/steer",
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            extra_payload={"reply_id": reply_id},
+        )
+
+    async def update_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+        input_payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        return await self._chat_queue_mutation(
+            ctx,
+            method="PATCH",
+            path=f"/chat/queue/{item_id}",
+            runtime_agent_id=runtime_agent_id,
+            runtime_session_id=runtime_session_id,
+            extra_payload={"input": input_payload},
+        )
+
+    async def delete_chat_queue_item(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        item_id: str,
+    ) -> list[dict[str, Any]]:
+        data = await self._request_json(
+            ctx=ctx,
+            method="DELETE",
+            path=f"/chat/queue/{item_id}",
+            query={"agent_id": runtime_agent_id, "session_id": runtime_session_id},
+        )
+        items = data.get("items") if isinstance(data, dict) else None
+        return [item for item in (items or []) if isinstance(item, dict)]
+
+    async def _chat_queue_mutation(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        method: str,
+        path: str,
+        runtime_agent_id: str,
+        runtime_session_id: str,
+        extra_payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        payload = {
+            "agent_id": runtime_agent_id,
+            "session_id": runtime_session_id,
+            **extra_payload,
+        }
+        data = await self._request_json(
+            ctx=ctx,
+            method=method,
+            path=path,
             payload=payload,
+        )
+        items = data.get("items") if isinstance(data, dict) else None
+        return [item for item in (items or []) if isinstance(item, dict)]
+
+    async def list_background_tasks(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        session_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        query = {"session_id": session_id} if session_id else None
+        data = await self._request_json(
+            ctx=ctx,
+            method="GET",
+            path="/background-tasks",
+            query=query,
+        )
+        tasks = data.get("tasks") if isinstance(data, dict) else None
+        return [task for task in (tasks or []) if isinstance(task, dict)]
+
+    async def get_background_task(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        task_id: str,
+        cancel: bool = False,
+    ) -> dict[str, Any]:
+        action = "cancel" if cancel else "detail"
+        data = await self._request_json(
+            ctx=ctx,
+            method="POST" if cancel else "GET",
+            path=f"/background-tasks/{task_id}/{action}",
         )
         return data if isinstance(data, dict) else {}
 

@@ -28,6 +28,7 @@ from app.modules.agentscope.application.runtime_port import (
 from app.modules.agentscope.application.tool_policy_service import (
     build_tool_policy_header_in_uow,
 )
+from app.modules.agentscope.domain.media import ImageAttachment
 from app.modules.agentscope.domain.resource_scope import (
     AgentScopeValidationError,
     ResourceNotFoundError,
@@ -417,6 +418,7 @@ class SessionService:
         model: str | None,
         owner_display_name: str,
         request_id: str,
+        channel_id: uuid.UUID | None = None,
     ) -> SessionView:
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -504,6 +506,7 @@ class SessionService:
             runtime_resource_id=runtime_res.runtime_session_id,
             status="active",
             config_json={
+                **({"external_channel_id": str(channel_id)} if channel_id else {}),
                 "agent_id": str(agent.id),
                 "agent_name": agent_name,
                 "agent_scope": agent_scope,
@@ -576,6 +579,8 @@ class SessionService:
                 if isinstance(record.config_json, dict)
                 else {}
             )
+            if cfg.get("external_channel_id"):
+                raise AgentScopeValidationError("IM session bindings are read-only", code="CHANNEL_SESSION_READ_ONLY")
             new_name = record.name if name is None else name.strip()
             if not new_name or len(new_name) > 120:
                 raise AgentScopeValidationError(
@@ -681,6 +686,7 @@ class SessionService:
             )
             refreshed.name = new_name
             refreshed.config_json = {
+                **refreshed.config_json,
                 "agent_id": str(agent.id),
                 "agent_name": agent_name,
                 "agent_scope": agent_scope,
@@ -760,6 +766,7 @@ class SessionService:
         session_id: uuid.UUID,
         require_active_bindings: bool = False,
         touch_title: str | None = None,
+        channel_id: uuid.UUID | None = None,
     ) -> tuple[str, str, _PreparedCredentialBinding | None, str]:
         cred_binding: _PreparedCredentialBinding | None = None
         tool_policy_json = ""
@@ -781,6 +788,8 @@ class SessionService:
             tool_policy_json = build_tool_policy_header_in_uow(db_session)
 
             if require_active_bindings:
+                if cfg.get("external_channel_id") != (str(channel_id) if channel_id else None):
+                    raise AgentScopeValidationError("IM session input requires a verified channel", code="CHANNEL_SESSION_READ_ONLY")
                 agent_id = _parse_uuid(cfg.get("agent_id"))
                 if agent_id is None:
                     raise ResourceNotFoundError(
@@ -801,6 +810,8 @@ class SessionService:
                 cred = resolve_visible_credential_in_uow(
                     db_session, workspace=workspace, credential_id=cred_id
                 )
+                if channel_id is not None and (agent.resource_scope != "workspace" or cred.scope != "workspace"):
+                    raise AgentScopeValidationError("IM requires Workspace bindings", code="CHANNEL_BINDING_INVALID")
                 cred_binding = _PreparedCredentialBinding(
                     raw_api_key=decode_bound_gateway_key(cred),
                     runtime_owner_id=cred.runtime_owner_id,
@@ -849,9 +860,11 @@ class SessionService:
         content: str,
         sender_name: str | None,
         request_id: str,
+        attachments: list[ImageAttachment] | None = None,
+        channel_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         cleaned = content.strip()
-        if not cleaned:
+        if not cleaned and not attachments:
             raise AgentScopeValidationError(
                 "消息内容不能为空", code="EMPTY_MESSAGE"
             )
@@ -862,6 +875,7 @@ class SessionService:
                 session_id=session_id,
                 require_active_bindings=True,
                 touch_title=cleaned,
+                channel_id=channel_id,
             )
         )
         if cred_binding is not None and self._gateway is not None:
@@ -880,6 +894,25 @@ class SessionService:
             request_id=request_id,
             tool_policy_json=tool_policy_json,
         )
+        if channel_id is not None:
+            input_id = uuid.uuid4().hex
+            result = await self._runtime.send_chat_input(
+                ctx, runtime_agent_id=runtime_agent_id, runtime_session_id=runtime_session_id,
+                input_payload={"id": input_id, "role": "user", "name": "IM", "content": [{"type": "text", "text": cleaned}]},
+            )
+            return {**result, "input_message_id": input_id}
+        if attachments:
+            return await self._runtime.send_chat_input(
+                ctx,
+                runtime_agent_id=runtime_agent_id,
+                runtime_session_id=runtime_session_id,
+                input_payload={
+                    "role": "user", "name": sender_name or "User",
+                    "content": ([{"type": "text", "text": cleaned}] if cleaned else [])
+                    + [item.runtime_block() for item in attachments],
+                },
+                client_builtin_tools=["AskUser"],
+            )
         return await self._runtime.send_message(
             ctx,
             runtime_agent_id=runtime_agent_id,
@@ -924,7 +957,15 @@ class SessionService:
         last_event_id: str | None = None,
         content: str | None = None,
         sender_name: str | None = None,
+        attachments: list[ImageAttachment] | None = None,
     ) -> RuntimeStreamHandle:
+        if attachments:
+            await self.send_message(
+                db_session, workspace=workspace, session_id=session_id,
+                content=content or "", sender_name=sender_name, request_id=request_id,
+                attachments=attachments,
+            )
+            content = None
         require_bindings = bool(content and content.strip())
         runtime_session_id, runtime_agent_id, cred_binding, tool_policy_json = (
             self._prepare_runtime_session_call(

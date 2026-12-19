@@ -13,7 +13,7 @@ import {
 import { DEFERRED_AGENT_FEATURES } from '../unsupported-notice'
 
 describe('M2 and M2.5 navigation, governance, and knowledge helper contracts', () => {
-  it('exposes 9 active pages including /knowledge and keeps 3 M2.5 features deferred', () => {
+  it('exposes /knowledge and /channel and keeps SOP and voice profiles deferred', () => {
     expect(ACTIVE_M2_PAGES.map((p) => p.suffix)).toEqual([
       '/agents',
       '/agent-library',
@@ -24,10 +24,10 @@ describe('M2 and M2.5 navigation, governance, and knowledge helper contracts', (
       '/mcp',
       '/skills',
       '/schedule',
+      '/channel',
     ])
     expect(Object.keys(DEFERRED_AGENT_FEATURES)).toEqual([
       'sop',
-      'channel',
       'voice-profile',
     ])
     for (const meta of Object.values(DEFERRED_AGENT_FEATURES)) {

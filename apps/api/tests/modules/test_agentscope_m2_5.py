@@ -262,14 +262,14 @@ class _FakeRuntime(AgentRuntimePort):
     ) -> bool:
         return True
 
-    async def submit_tool_approval(
+    async def submit_user_confirm_result(
         self,
         ctx: RuntimeRequestContext,
-        runtime_session_id: str,
-        approval_id: str,
         *,
-        approved: bool,
-        reason: str = "",
+        runtime_session_id: str,
+        runtime_agent_id: str,
+        reply_id: str,
+        confirm_results,
     ) -> dict[str, Any]:
         return {"status": "ok", "tool_name": "bash"}
 
@@ -376,7 +376,9 @@ def test_alembic_m2_5_single_head_and_dual_rls_migration() -> None:
     )
     cfg.set_main_option("script_location", str(migrations_dir))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["agentscope_m2_5_knowledge"]
+    assert script.get_heads() == ["agentscope_p4_cron"]
+    assert script.get_revision("agentscope_p4_cron").down_revision == "agentscope_p1_native_rag"
+    assert script.get_revision("agentscope_p1_native_rag").down_revision == "agentscope_m2_5_knowledge"
     rev = script.get_revision("agentscope_m2_5_knowledge")
     assert rev is not None
     assert rev.down_revision == "agentscope_m2_governance"
@@ -910,8 +912,10 @@ def test_deployment_manifests_and_schedule_handler_session_release(monkeypatch) 
             "workspace_actor_has_module_access",
             lambda *_a, **_k: True,
         )
+        from app.modules.agentscope.application import session_service
+
         monkeypatch.setattr(
-            schedule_service,
+            session_service,
             "decode_bound_gateway_key",
             lambda _cred: "sk-test-sched",
         )

@@ -1,3 +1,4 @@
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -69,6 +70,7 @@ import {
   createSchedule,
   deleteSchedule,
   listScheduleDispatches,
+  previewSchedule,
   listSchedules,
   runScheduleNow,
   updateSchedule,
@@ -104,6 +106,10 @@ interface ScheduleFormState {
   model: string
   prompt: string
   intervalMinutes: number
+  trigger: 'cron' | 'interval'
+  cron: string
+  timezone: string
+  sessionMode: 'stateful' | 'stateless'
   enabled: boolean
   fieldErrorName: string | null
   fieldErrorInterval: string | null
@@ -122,6 +128,10 @@ function emptyScheduleForm(defaultAgentId = '', defaultCredId = '', defaultModel
     model: defaultModel,
     prompt: '',
     intervalMinutes: 60,
+    trigger: 'cron',
+    cron: '0 9 * * *',
+    timezone: 'Asia/Shanghai',
+    sessionMode: 'stateless',
     enabled: true,
     fieldErrorName: null,
     fieldErrorInterval: null,
@@ -276,6 +286,13 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
     enabled: Boolean(workspaceId && perms.canRead && historyTarget),
   })
 
+  const preview = useQuery({
+    queryKey: synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'schedule-preview', form.cron, form.timezone),
+    queryFn: ({ signal }) => previewSchedule(workspaceId, form.cron.trim(), form.timezone.trim(), signal),
+    enabled: dialogOpen && form.trigger === 'cron' && Boolean(form.cron.trim() && form.timezone.trim()),
+    retry: false,
+  })
+
   const invalidateSchedules = async () => {
     await queryClient.invalidateQueries({
       queryKey: synapseQueryKey(
@@ -303,6 +320,9 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
             model: current.model,
             prompt: current.prompt.trim(),
             interval_minutes: current.intervalMinutes,
+          cron_expr: current.trigger === 'cron' ? current.cron.trim() : null,
+          timezone: current.timezone.trim(),
+          session_mode: current.sessionMode,
             enabled: current.enabled,
           },
         })
@@ -319,6 +339,9 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
           model: current.model,
           prompt: current.prompt.trim(),
           interval_minutes: current.intervalMinutes,
+          cron_expr: current.trigger === 'cron' ? current.cron.trim() : null,
+          timezone: current.timezone.trim(),
+          session_mode: current.sessionMode,
           enabled: current.enabled,
         },
       })
@@ -392,11 +415,8 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       })
     },
     onSuccess: async (dispatch, schedule) => {
-      toast.success(
-        dispatch.status === 'succeeded'
-          ? '已立即触发并完成本次执行'
-          : '已派发立即执行任务',
-      )
+      if (dispatch.status === 'succeeded') toast.success('已完成本次执行')
+      else toast.error(dispatch.error_message ?? '本次执行未完成，请查看执行记录')
       setCardNotice((prev) => {
         const next = { ...prev }
         delete next[schedule.id]
@@ -529,6 +549,10 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       model: item.model,
       prompt: item.prompt,
       intervalMinutes: item.interval_minutes,
+      trigger: item.cron_expr ? 'cron' : 'interval',
+      cron: item.cron_expr ?? '0 9 * * *',
+      timezone: item.timezone || 'UTC',
+      sessionMode: item.session_mode ?? 'stateless',
       enabled: item.enabled,
       fieldErrorName: null,
       fieldErrorInterval: null,
@@ -565,7 +589,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       }))
       return
     }
-    if (!isValidScheduleInterval(form.intervalMinutes)) {
+    if (form.trigger === 'interval' && !isValidScheduleInterval(form.intervalMinutes)) {
       setForm((prev) => ({
         ...prev,
         fieldErrorInterval: '执行间隔需为 1 至 43200 分钟之间的整数',
@@ -694,10 +718,12 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                         {item.name}
                       </CardTitle>
                       {renderScheduleStatusBadge(item.status)}
+                      <Badge variant='outline'>{item.session_mode === 'stateful' ? '有状态会话' : '无状态会话'}</Badge>
                     </div>
                     <span className='text-xs text-muted-foreground'>
-                      每 {item.interval_minutes} 分钟 · 下次预计：
-                      {new Date(item.next_run_at).toLocaleString()}
+                      {item.cron_expr ? <code>{item.cron_expr}</code> : '每 ' + item.interval_minutes + ' 分钟'}
+                      {' · ' + item.timezone + ' · '}
+                      {item.enabled ? '下次 ' + new Date(item.next_run_at).toLocaleString('zh-CN', { timeZone: item.timezone }) : '已暂停'}
                     </span>
                   </div>
                   <CardDescription className='text-xs'>
@@ -708,6 +734,10 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                 </CardHeader>
 
                 <CardContent className='space-y-3'>
+                  {item.last_run_at && <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+                    <span>上次执行 {new Date(item.last_run_at).toLocaleString('zh-CN', { timeZone: item.timezone })}</span>
+                    {renderDispatchStatusBadge(item.last_run_status ?? '')}
+                  </div>}
                   {item.description && (
                     <p className='text-xs text-muted-foreground'>
                       {item.description}
@@ -795,7 +825,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                           ) : (
                             <Play className='size-3.5' aria-hidden='true' />
                           )}
-                          <span>{isRunningNow ? '正在触发…' : '立即运行'}</span>
+                          <span>{isRunningNow ? '正在触发…' : '立即执行'}</span>
                         </Button>
                         <Button
                           type='button'
@@ -962,7 +992,34 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
               }
             />
 
-            <div className='space-y-2'>
+            <Label className='grid gap-2'>触发方式
+              <select value={form.trigger} onChange={e => setForm({ ...form, trigger: e.target.value as ScheduleFormState['trigger'] })}
+                className='border-input bg-background min-h-11 rounded-md border px-3 text-sm'>
+                <option value='cron'>Cron</option><option value='interval'>固定间隔</option>
+              </select>
+            </Label>
+            <Label className='grid gap-2'>IANA 时区
+              <Input value={form.timezone} maxLength={128} list='schedule-timezones' onChange={e => setForm({ ...form, timezone: e.target.value })} />
+            </Label>
+            <datalist id='schedule-timezones'>
+              {['Asia/Shanghai', 'UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo'].map(zone => <option key={zone} value={zone} />)}
+            </datalist>
+            {form.trigger === 'cron' ? <div className='space-y-2'>
+              <Label className='grid gap-2'>Cron 表达式
+                <Input value={form.cron} maxLength={120} placeholder='分 时 日 月 星期' onChange={e => setForm({ ...form, cron: e.target.value })}
+                  aria-invalid={preview.isError} />
+              </Label>
+              <div className='flex flex-wrap gap-2'>
+                {([['每天上午 9 点', '0 9 * * *'], ['每小时', '0 * * * *'], ['工作日上午 9 点', '0 9 * * 1-5']] as const).map(([label, expression]) => (
+                  <Button key={expression} type='button' variant='outline' size='sm' aria-pressed={form.cron === expression} onClick={() => setForm({ ...form, cron: expression })}>{label}</Button>
+                ))}
+              </div>
+              <p className='text-xs' aria-live='polite'>
+                {preview.isError ? <span className='text-destructive'>{formatApiErrorMessage(preview.error, '无法计算下次执行时间')}</span>
+                  : preview.isFetching ? '正在计算下次执行时间…' : preview.data ? '下次执行 ' + new Date(preview.data.next_run_at).toLocaleString('zh-CN', { timeZone: form.timezone.trim(), timeZoneName: 'short' })
+                    : '依次输入分钟、小时、日期、月份和星期。'}
+              </p>
+            </div> : <div className='space-y-2'>
               <Label htmlFor={intervalInputId}>执行周期（分钟）</Label>
               <div className='flex flex-wrap gap-1.5'>
                 {SCHEDULE_INTERVAL_PRESETS.map((preset) => (
@@ -1015,7 +1072,15 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                   {form.fieldErrorInterval}
                 </p>
               )}
-            </div>
+            </div>}
+
+            <Label className='grid gap-2'>会话模式
+              <select value={form.sessionMode} onChange={e => setForm({ ...form, sessionMode: e.target.value as ScheduleFormState['sessionMode'] })}
+                className='border-input bg-background min-h-11 rounded-md border px-3 text-sm'>
+                <option value='stateful'>有状态会话</option><option value='stateless'>无状态会话</option>
+              </select>
+            </Label>
+            <p className='text-xs text-muted-foreground'>有状态会话复用固定会话上下文。无状态会话每次触发都创建独立的新会话。</p>
 
             <div className='space-y-1.5'>
               <Label htmlFor={promptInputId}>执行提示词</Label>
@@ -1083,21 +1148,21 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
       </Dialog>
 
       {/* Dispatches History Dialog */}
-      <Dialog
+      <Sheet
         open={Boolean(historyTarget)}
         onOpenChange={(open) => {
           if (!open) setHistoryTarget(null)
         }}
       >
-        <DialogContent className='max-w-[calc(100vw-1rem)] max-h-[90dvh] overflow-y-auto sm:max-w-xl'>
-          <DialogHeader>
-            <DialogTitle>{historyTarget?.name} · 执行记录</DialogTitle>
-            <DialogDescription>
+        <SheetContent className='w-[calc(100%-1rem)] overflow-y-auto p-5 sm:max-w-xl'>
+          <SheetHeader>
+            <SheetTitle>{historyTarget?.name} · 执行记录</SheetTitle>
+            <SheetDescription>
               展示每次周期调度或手动触发的派发结果与权限复检拦截记录。
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
-          <div className='space-y-3'>
+          <div className='space-y-3' aria-live='polite'>
             <div className='flex justify-end'>
               <Button
                 type='button'
@@ -1157,7 +1222,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                         说明：{dispatch.error_message}
                       </p>
                     )}
-                    {dispatch.status === 'succeeded' && dispatch.runtime_session_id && (
+                    {dispatch.session_id && (
                       <div className='pt-1'>
                         <Button
                           variant='outline'
@@ -1166,10 +1231,11 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                           className='min-h-11'
                         >
                           <Link
-                            to='/w/$workspaceId/sessions'
+                            to='/w/$workspaceId/chat'
+                            search={{ sessionId: dispatch.session_id }}
                             params={{ workspaceId }}
                           >
-                            前往个人会话记录
+                            打开本次会话
                           </Link>
                         </Button>
                       </div>
@@ -1180,8 +1246,8 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
               </div>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Schedule AlertDialog */}
       <AlertDialog

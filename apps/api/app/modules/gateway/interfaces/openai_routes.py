@@ -5,17 +5,23 @@ import logging
 import re
 import time
 import uuid
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.bounded_request import BoundedRequestRoute
 from app.core.config import settings
+from app.core.media_validation import AUDIO_BYTES, validate_media
+from app.modules.gateway.application.audio_routing import AudioUpload, forward_audio
 from app.modules.gateway.application.routing_service import (
     execute_embeddings,
     execute_non_stream_chat,
     prepare_stream_chat,
+    resolve_candidates,
 )
 from app.modules.gateway.domain.crypto import hash_api_key
 from app.modules.gateway.domain.errors import GatewayHttpError
@@ -33,6 +39,7 @@ from app.modules.gateway.infrastructure.redis_store import gateway_runtime_state
 from app.modules.gateway.public_api.chat import KEY_TENANT_HEADER, KEY_WORKSPACE_HEADER
 
 router = APIRouter(tags=["gateway-openai"])
+audio_router = APIRouter(route_class=BoundedRequestRoute)
 logger = logging.getLogger(__name__)
 _SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
@@ -409,3 +416,63 @@ async def v1_embeddings(
             "X-Gateway-Model": model_id,
         },
     )
+
+
+class GatewaySpeechRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    input: str = Field(min_length=1, max_length=4096)
+    model: str = Field(min_length=1, max_length=160)
+    voice: str = Field(default="alloy", min_length=1, max_length=120)
+    response_format: Literal["mp3", "wav"] = "mp3"
+
+
+def _audio_candidates(tenant_id: uuid.UUID, key_hash: str, model: str):
+    with gateway_tenant_session(tenant_id) as db:
+        key = _load_api_key(db, tenant_id, key_hash)
+        return resolve_candidates(db, tenant_id, model, key)[1]
+
+
+async def _execute_audio(request: Request, payload: dict[str, str], upload: AudioUpload | None = None):
+    auth = request.headers.get("Authorization")
+    try:
+        tenant = uuid.UUID(value) if (value := request.headers.get(KEY_TENANT_HEADER)) else None
+        workspace = uuid.UUID(value) if (value := request.headers.get(KEY_WORKSPACE_HEADER)) else None
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid tenant or workspace header") from exc
+    effective_workspace = _resolve_execution_token_workspace(auth, workspace)
+    tenant_id, key_hash = await asyncio.to_thread(_resolve_tenant_and_key_hash, auth, tenant)
+    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, effective_workspace)
+    request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
+    headers = {"Cache-Control": "no-store", "X-Request-ID": request_id, "X-Content-Type-Options": "nosniff"}
+    try:
+        candidates = await asyncio.to_thread(_audio_candidates, tenant_id, key_hash, payload["model"])
+        result = await forward_audio(candidates, payload=payload, upload=upload)
+    except GatewayHttpError as exc:
+        return JSONResponse({"error": {"message": exc.message, "type": exc.error_type}}, status_code=exc.status_code, headers=headers)
+    if isinstance(result, bytes):
+        return Response(result, media_type="audio/wav" if payload["response_format"] == "wav" else "audio/mpeg", headers=headers)
+    return JSONResponse(result, headers=headers)
+
+
+@audio_router.post("/v1/audio/transcriptions")
+async def v1_audio_transcriptions(
+    request: Request, file: Annotated[UploadFile, File()],
+    model: Annotated[str, Form(min_length=1, max_length=160)],
+) -> Response:
+    try:
+        name, mime = file.filename or "", file.content_type or ""
+        data = await file.read(AUDIO_BYTES + 1)
+        validate_media(name, mime, data, audio=True)
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid audio upload") from exc
+    finally:
+        await file.close()
+    return await _execute_audio(request, {"model": model, "response_format": "verbose_json"}, AudioUpload(name, mime, data))
+
+
+@audio_router.post("/v1/audio/speech", response_class=Response)
+async def v1_audio_speech(request: Request, body: GatewaySpeechRequest) -> Response:
+    return await _execute_audio(request, body.model_dump())
+
+
+router.include_router(audio_router)

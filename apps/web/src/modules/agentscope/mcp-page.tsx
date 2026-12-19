@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2,
@@ -86,7 +86,10 @@ import {
   WorkspaceReadOnlyBanner,
 } from './shared-badges'
 
-export type McpPageTab = 'endpoints' | 'governance'
+import { Marketplace } from './marketplace'
+import { ResourceMountBadges, ResourceToggle } from './resource-mount-badges'
+
+export type McpPageTab = 'endpoints' | 'governance' | 'marketplace'
 type McpTransport = 'http' | 'sse' | 'stdio'
 type ToolAction = 'allow' | 'ask' | 'deny'
 type ScopeFilter = 'all' | ResourceScope
@@ -692,8 +695,14 @@ export function McpPage({
           className='min-h-11 gap-1.5'
         >
           <Plug className='size-4' aria-hidden='true' />
-          <span>MCP 服务</span>
+          <span>MCP 服务器</span>
         </Button>
+        <Button variant='ghost' asChild className='min-h-11'>
+          <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>Skill 技能</Link>
+        </Button>
+        <Button type='button' role='tab' id='tab-marketplace' aria-selected={activeTab === 'marketplace'}
+          aria-controls='panel-marketplace' variant={activeTab === 'marketplace' ? 'secondary' : 'ghost'}
+          onClick={() => switchTab('marketplace')} className='min-h-11'>Hub 市场</Button>
         <Button
           type='button'
           role='tab'
@@ -709,7 +718,11 @@ export function McpPage({
         </Button>
       </div>
 
-      {activeTab === 'endpoints' ? (
+      {activeTab === 'marketplace' ? (
+        <div id='panel-marketplace' role='tabpanel' aria-labelledby='tab-marketplace'>
+          <Marketplace workspaceId={workspaceId} />
+        </div>
+      ) : activeTab === 'endpoints' ? (
         <div
           id='panel-endpoints'
           role='tabpanel'
@@ -848,7 +861,7 @@ export function McpPage({
                           : '仅自己可见'}
                       </p>
                       <p className='font-mono break-all text-foreground'>
-                        [{(item.transport ?? 'http').toUpperCase()}]{' '}
+                        [{item.transport === 'http' ? 'streamable-http' : item.transport ?? '—'}]{' '}
                         {item.transport === 'stdio'
                           ? `${item.command ?? ''} ${(item.args ?? []).join(' ')}`.trim()
                           : item.url}
@@ -863,6 +876,7 @@ export function McpPage({
                     )}
 
                     <div className='flex flex-wrap items-center gap-2 text-xs'>
+                      <ResourceMountBadges item={item} />
                       <Badge variant='outline' className='gap-1 font-normal'>
                         <ShieldCheck className='size-3.5' aria-hidden='true' />
                         <span>
@@ -884,7 +898,8 @@ export function McpPage({
                         <FileText className='size-3.5' aria-hidden='true' />
                         <span>查看详情</span>
                       </Button>
-                      {item.can_edit && (
+                      <ResourceToggle item={item} />
+                      {item.can_edit && item.source !== 'hub' && (
                         <Button
                           type='button'
                           size='sm'

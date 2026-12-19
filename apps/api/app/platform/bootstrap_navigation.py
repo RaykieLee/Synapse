@@ -640,7 +640,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
             ("MCP", "mcp", "WorkspaceAgentMcp", "plug", 17, True),
             ("技能", "skills", "WorkspaceAgentSkills", "layers", 18, True),
             ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 19, True),
-            ("渠道", "channel", "WorkspaceAgentChannel", "send", 20, False),
+            ("外部渠道", "channel", "WorkspaceAgentChannel", "send", 20, True),
             ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 21, False),
         )
     ]

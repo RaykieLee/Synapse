@@ -264,7 +264,7 @@ class KnowledgeService:
         kb_id: uuid.UUID,
     ) -> RuntimeKnowledgeBase:
         record = db_session.exec(
-            select(RuntimeKnowledgeBase).where(RuntimeKnowledgeBase.id == kb_id)
+            select(RuntimeKnowledgeBase).where(RuntimeKnowledgeBase.id == kb_id, col(RuntimeKnowledgeBase.native_id).is_(None))
         ).first()
         if record is None or not can_read_scoped_resource(
             record.resource_scope,
@@ -296,7 +296,7 @@ class KnowledgeService:
             workspace_id=workspace.workspace_id,
         ):
             stmt = select(RuntimeKnowledgeBase).where(
-                RuntimeKnowledgeBase.status == "active"
+                RuntimeKnowledgeBase.status == "active", col(RuntimeKnowledgeBase.native_id).is_(None)
             )
             if scope == "workspace":
                 stmt = stmt.where(RuntimeKnowledgeBase.resource_scope == "workspace")
@@ -751,6 +751,7 @@ class KnowledgeService:
         ):
             base_stmt = select(RuntimeKnowledgeBase).where(
                 RuntimeKnowledgeBase.status == "active",
+                col(RuntimeKnowledgeBase.native_id).is_(None),
                 (RuntimeKnowledgeBase.resource_scope == "workspace")
                 | (
                     (RuntimeKnowledgeBase.resource_scope == "personal")

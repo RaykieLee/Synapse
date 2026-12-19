@@ -1,3 +1,5 @@
+import { transcribeAudio, type ImageAttachment } from '../api/media'
+import { ComposerMedia, DEFAULT_MEDIA_SETTINGS, HistoryImage, MAX_AUDIO_BYTES, MAX_IMAGES, imageDataUrl, readImage, useSpeechPlayback } from './media'
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -59,12 +61,17 @@ import {
   interruptSession,
   listSessionMessages,
   listSessions,
-  submitToolApproval,
+  sendSessionMessage,
   updateSession,
   type SessionPublic,
 } from '../api/sessions'
 import { streamSessionEvents } from '../api/stream'
+import { InteractionCard } from './interaction-card'
+import { AgentFeaturePanels, featureKey } from './agent-feature-panels'
+import { BackgroundTasks, QueueBar } from './queue-and-tasks'
 import { ModelSelector } from '../model-selector'
+import { ChatRagSettings } from '../rag-binding'
+import { WorkspaceFileExplorer } from './workspace-file-explorer'
 import { computeAgentScopePermissions } from '../permissions'
 import {
   MissingReadPermissionCard,
@@ -75,7 +82,7 @@ import {
 import {
   chatStreamReducer,
   createInitialChatStreamState,
-  hasPendingToolApproval,
+  readKnowledgeReferences,
   type ChatTimelineMessage,
   type HistoryMessageInput,
   type ToolApprovalContentBlock,
@@ -99,6 +106,8 @@ function historyToTimeline(
 
 function ToolCallCard({ block }: { block: ToolCallContentBlock }) {
   const [open, setOpen] = useState(false)
+  const retrieval = block.name === 'search_knowledge'
+  const references = retrieval ? readKnowledgeReferences(block.resultText) : []
 
   const statusLabel =
     block.status === 'running'
@@ -121,7 +130,7 @@ function ToolCallCard({ block }: { block: ToolCallContentBlock }) {
         >
           <span className='flex min-w-0 items-center gap-2 font-medium'>
             <Wrench className='size-3.5 shrink-0' aria-hidden='true' />
-            <span className='truncate font-mono'>{block.name}</span>
+            <span className='truncate font-mono'>{retrieval ? '知识库检索 · ' : ''}{block.name}</span>
           </span>
           <span className='flex shrink-0 items-center gap-1.5'>
             <Badge
@@ -153,7 +162,8 @@ function ToolCallCard({ block }: { block: ToolCallContentBlock }) {
             </pre>
           </div>
         )}
-        {block.resultText && (
+        {references.length > 0 && <div><p className='font-medium'>检索命中</p><KnowledgeReferences references={references} /></div>}
+        {block.resultText && references.length === 0 && (
           <div>
             <p className='mb-1 font-medium text-muted-foreground'>输出</p>
             <pre className='max-h-56 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all'>
@@ -167,6 +177,15 @@ function ToolCallCard({ block }: { block: ToolCallContentBlock }) {
       </CollapsibleContent>
     </Collapsible>
   )
+}
+
+function KnowledgeReferences({ references }: { references: { source: string; text: string }[] }) {
+  return <ol className='space-y-2 p-2 text-xs'>
+    {references.map((reference, index) => <li key={index} className='space-y-1 border-l pl-2'>
+      <p className='break-all font-medium'>{reference.source}</p>
+      <p className='whitespace-pre-wrap break-words text-muted-foreground'>{reference.text}</p>
+    </li>)}
+  </ol>
 }
 
 function ToolApprovalCard({
@@ -406,6 +425,27 @@ export function ChatPage({
   )
   const [liveOwnerKey, setLiveOwnerKey] = useState<string | null>(null)
   const [draftInput, setDraftInput] = useState('')
+  const [attachments, setAttachments] = useState<ImageAttachment[]>([])
+  const [mediaSettings, setMediaSettings] = useState(DEFAULT_MEDIA_SETTINGS)
+  const [mediaError, setMediaError] = useState('')
+  const [readingImages, setReadingImages] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const mediaAbort = useRef<AbortController | null>(null)
+  const mediaScope = useRef('')
+  const scope = [workspaceId, sessionId ?? '', perms.canExecute].join('/')
+  const renderSpeech = useSpeechPlayback(workspaceId, scope)
+  useEffect(() => {
+    mediaScope.current = scope
+    setAttachments([])
+    setMediaError('')
+    setReadingImages(false)
+    setTranscribing(false)
+    return () => {
+      mediaAbort.current?.abort()
+      mediaAbort.current = null
+      mediaScope.current = ''
+    }
+  }, [scope])
   const [isConnectingSend, setIsConnectingSend] = useState(false)
   const [submitError, setSubmitError] = useState<{
     message: string
@@ -424,7 +464,6 @@ export function ChatPage({
   const nearBottomRef = useRef(true)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const inFlightApprovalsRef = useRef<Set<string>>(new Set())
 
   const agentSelectId = useId()
   const messageInputId = useId()
@@ -620,7 +659,7 @@ export function ChatPage({
     const el = scrollContainerRef.current
     if (!el || !nearBottomRef.current) return
     el.scrollTop = el.scrollHeight
-  }, [renderedMessages.length, streamState.messages])
+  }, [renderedMessages.length, streamState.messages, streamState.interactions])
 
   const handleTimelineScroll = () => {
     const el = scrollContainerRef.current
@@ -747,6 +786,7 @@ export function ChatPage({
     async (params: {
       targetSessionId: string
       initialContent?: string
+      attachments?: ImageAttachment[]
       resumeLastEventId?: string | null
       onStreamOpen?: () => void
     }) => {
@@ -756,11 +796,15 @@ export function ChatPage({
       streamSessionIdRef.current = params.targetSessionId
       let opened = false
 
-      await streamSessionEvents({
+      const queueKey = synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'queue', params.targetSessionId)
+      try {
+        await streamSessionEvents({
         workspaceId,
         sessionId: params.targetSessionId,
         signal: controller.signal,
         initialContent: params.initialContent,
+        attachments: params.attachments,
+        keepOpen: true,
         lastEventId: params.resumeLastEventId,
         onOpen: () => {
           if (controller.signal.aborted) return
@@ -769,6 +813,12 @@ export function ChatPage({
         },
         onEvent: (envelope, requestId) => {
           if (controller.signal.aborted) return
+          if (envelope.data.type === 'CUSTOM' && envelope.data.name === 'chat_queue_changed') {
+            void queryClient.invalidateQueries({ queryKey: queueKey })
+          }
+          if (envelope.data.type === 'CUSTOM' && envelope.data.name === 'synapse_agent_observation') {
+            void queryClient.invalidateQueries({ queryKey: featureKey(user?.id, tenantId, workspaceId) })
+          }
           dispatch({ type: 'SSE_EVENT', envelope, requestId })
         },
         onReconnecting: (attempt, maxAttempts) => {
@@ -810,7 +860,7 @@ export function ChatPage({
               ),
             })
           }
-          if (!opened && params.initialContent) {
+          if (!opened && (params.initialContent || params.attachments?.length)) {
             setSubmitError({
               message: err.message,
               requestId: err.requestId,
@@ -828,6 +878,8 @@ export function ChatPage({
           if (controller.signal.aborted) return
           setIsConnectingSend(false)
           await Promise.all([
+            queryClient.invalidateQueries({ queryKey: queueKey }),
+            queryClient.invalidateQueries({ queryKey: featureKey(user?.id, tenantId, workspaceId) }),
             queryClient.invalidateQueries({
               queryKey: synapseQueryKey(
                 user?.id,
@@ -859,7 +911,13 @@ export function ChatPage({
             }),
           ])
         },
-      })
+        })
+      } finally {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null
+          streamSessionIdRef.current = null
+        }
+      }
     },
     [
       abortActiveStream,
@@ -871,16 +929,56 @@ export function ChatPage({
     ],
   )
 
-  const hasPendingApproval = hasPendingToolApproval(renderedMessages)
+  const addImages = async (files: File[]) => {
+    if (readingImages || isConnectingSend || !perms.canExecute) return
+    setMediaError('')
+    if (files.length + attachments.length > MAX_IMAGES) {
+      setMediaError('每条消息最多添加 4 张图片。')
+      return
+    }
+    setReadingImages(true)
+    try {
+      const images = await Promise.all(files.map(readImage))
+      if (mediaScope.current === scope) setAttachments(current => [...current, ...images])
+    } catch (err) {
+      if (mediaScope.current === scope) setMediaError(formatApiErrorMessage(err, '无法读取图片。'))
+    } finally {
+      if (mediaScope.current === scope) setReadingImages(false)
+    }
+  }
+
+  const addTranscription = async (file: File) => {
+    if (mediaAbort.current || !perms.canExecute) return
+    setMediaError('')
+    if (!file.size || file.size > MAX_AUDIO_BYTES || !/\.(wav|mp3|m4a|webm|ogg)$/i.test(file.name)) {
+      setMediaError('请选择不超过 10 MiB 的 WAV、MP3、M4A、WebM 或 OGG 音频。')
+      return
+    }
+    const cancel = new AbortController()
+    mediaAbort.current = cancel
+    setTranscribing(true)
+    try {
+      const result = await transcribeAudio(workspaceId, file, mediaSettings.asrModel.trim(), resolvedCredentialId, cancel.signal)
+      if (!cancel.signal.aborted) {
+        if (!result.text.trim()) setMediaError('没有识别出可用的语音文字。')
+        else setDraftInput(current => [current, result.text].filter(Boolean).join('\n').slice(0, 32000))
+      }
+    } catch (err) {
+      if (!cancel.signal.aborted) setMediaError(formatApiErrorMessage(err, '转写失败，请检查音频或模型设置。'))
+    } finally {
+      if (!cancel.signal.aborted) {
+        mediaAbort.current = null
+        setTranscribing(false)
+      }
+    }
+  }
 
   const handleSend = async () => {
     const trimmed = draftInput.trim()
     if (
-      !trimmed ||
+      (!trimmed && !attachments.length) || readingImages || transcribing ||
       !perms.canExecute ||
-      isStreaming ||
       isConnectingSend ||
-      hasPendingApproval ||
       !resolvedAgentId ||
       !resolvedModel
     ) {
@@ -892,6 +990,23 @@ export function ChatPage({
     setIsConnectingSend(true)
     const requestId = createClientRequestId()
 
+    if (sessionId && streamSessionIdRef.current === sessionId && streamAbortRef.current) {
+      try {
+        await sendSessionMessage({ workspaceId, sessionId, body: { content: trimmed, attachments }, requestId })
+        setDraftInput((current) => current.trim() === trimmed ? '' : current)
+        setAttachments([])
+        if (!isStreaming || attachments.length) {
+          dispatch({ type: 'APPEND_OPTIMISTIC_USER', id: 'local-user-' + requestId, text: trimmed, images: attachments, createdAt: new Date().toISOString() })
+        }
+        void queryClient.invalidateQueries({ queryKey: synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'queue', sessionId) })
+      } catch (error) {
+        setSubmitError({ message: formatApiErrorMessage(error, '无法发送消息，请重试。'), requestId: extractErrorRequestId(error, requestId) })
+      } finally {
+        setIsConnectingSend(false)
+      }
+      return
+    }
+
     let targetSessionId = sessionId
     if (!targetSessionId) {
       try {
@@ -902,7 +1017,7 @@ export function ChatPage({
             agent_id: resolvedAgentId,
             credential_id: resolvedCredentialId || null,
             model: resolvedModel,
-            name: trimmed.slice(0, 48),
+            name: trimmed.slice(0, 48) || attachments[0]?.name.slice(0, 48) || '图片对话',
           },
         })
         targetSessionId = created.id
@@ -935,6 +1050,7 @@ export function ChatPage({
     await openSseSubscription({
       targetSessionId: ensuredSessionId,
       initialContent: trimmed,
+      attachments,
       onStreamOpen: () => {
         setIsConnectingSend(false)
         if (!hasLiveOverlay && messagesQuery.data?.items) {
@@ -948,9 +1064,11 @@ export function ChatPage({
           type: 'APPEND_OPTIMISTIC_USER',
           id: `local-user-${Date.now()}`,
           text: trimmed,
+          images: attachments,
           createdAt: new Date().toISOString(),
         })
-        setDraftInput('')
+        setDraftInput((current) => current.trim() === trimmed ? '' : current)
+        setAttachments([])
         nearBottomRef.current = true
       },
     })
@@ -977,166 +1095,6 @@ export function ChatPage({
       }
       dispatch({ type: 'INTERRUPT_FAILED' })
       toast.error(formatApiErrorMessage(err, '停止生成失败'))
-    }
-  }
-
-  const handleSubmitApproval = async (
-    approvalId: string,
-    approved: boolean,
-    reason: string,
-  ) => {
-    const activeId = streamSessionIdRef.current ?? sessionId
-    if (!activeId || !perms.canExecute) return
-    if (inFlightApprovalsRef.current.has(approvalId)) return
-    inFlightApprovalsRef.current.add(approvalId)
-
-    if (!hasLiveOverlay && messagesQuery.data?.items) {
-      dispatch({ type: 'LOAD_HISTORY', messages: messagesQuery.data.items })
-      setLiveOwnerKey(activeId)
-    }
-    dispatch({
-      type: 'APPROVAL_SUBMIT_START',
-      approvalId,
-      decision: approved ? 'approve' : 'deny',
-    })
-
-    const requestId = createClientRequestId()
-    try {
-      await submitToolApproval({
-        workspaceId,
-        sessionId: activeId,
-        approvalId,
-        body: { approved, reason: reason.trim() },
-        requestId,
-      })
-      dispatch({
-        type: 'APPROVAL_SUBMIT_SUCCESS',
-        approvalId,
-        approved,
-        reason,
-      })
-      await queryClient.invalidateQueries({
-        queryKey: [
-          'synapse',
-          user?.id ?? 'anonymous',
-          tenantId ?? 'global',
-          workspaceId ?? 'tenant',
-          'agentscope',
-          'tool-audits',
-        ],
-      })
-    } catch (err) {
-      const rid = extractErrorRequestId(err, requestId)
-      if (err instanceof ApiError && err.status === 410) {
-        dispatch({
-          type: 'APPROVAL_SUBMIT_EXPIRED',
-          approvalId,
-          message:
-            '该工具审批已超时失效，系统已自动取消本次执行；您可以重新发送请求。',
-          requestId: rid,
-        })
-      } else if (err instanceof ApiError && err.status === 409) {
-        dispatch({
-          type: 'APPROVAL_SUBMIT_CONFLICT',
-          approvalId,
-          message:
-            '该审批已由其他操作完成或工作空间状态已变更，正在同步最新状态。',
-          requestId: rid,
-        })
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: synapseQueryKey(
-              user?.id,
-              tenantId,
-              workspaceId,
-              'agentscope',
-              'session-messages',
-              activeId,
-            ),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: synapseQueryKey(
-              user?.id,
-              tenantId,
-              workspaceId,
-              'workspace-detail',
-            ),
-          }),
-        ])
-        if (!streamAbortRef.current) {
-          try {
-            const refreshed = await listSessionMessages({
-              workspaceId,
-              sessionId: activeId,
-            })
-            const stillPendingInServer = refreshed.items.some((msg) =>
-              msg.content.some((raw) => {
-                const rawType = typeof raw.type === 'string' ? raw.type : ''
-                if (
-                  rawType !== 'tool_approval' &&
-                  rawType !== 'confirmation' &&
-                  rawType !== 'permission_request'
-                ) {
-                  return false
-                }
-                const rawId = String(raw.approval_id || raw.id || '')
-                if (rawId !== approvalId) return false
-                const rawStatus = String(
-                  raw.status ?? raw.decision ?? '',
-                ).toLowerCase()
-                return (
-                  raw.approved === undefined &&
-                  rawStatus !== 'approved' &&
-                  rawStatus !== 'denied' &&
-                  rawStatus !== 'rejected' &&
-                  rawStatus !== 'expired' &&
-                  rawStatus !== 'timeout'
-                )
-              }),
-            )
-            if (!stillPendingInServer) {
-              dispatch({ type: 'LOAD_HISTORY', messages: refreshed.items })
-            }
-          } catch {
-            // Keep terminal conflict state if background history refresh fails.
-          }
-        }
-      } else if (err instanceof ApiError && err.status === 403) {
-        abortActiveStream()
-        dispatch({
-          type: 'APPROVAL_SUBMIT_ERROR',
-          approvalId,
-          message: formatApiErrorMessage(err, '当前账号无权提交工具审批决策'),
-          requestId: rid,
-        })
-        await queryClient.invalidateQueries({
-          queryKey: synapseQueryKey(
-            user?.id,
-            tenantId,
-            workspaceId,
-            'workspace-detail',
-          ),
-        })
-      } else if (err instanceof ApiError && err.status === 404) {
-        abortActiveStream()
-        setLiveOwnerKey(null)
-        setNotFoundSessionNotice('会话或审批请求不存在，或无权访问。')
-        void navigate({
-          to: '/w/$workspaceId/chat',
-          params: { workspaceId },
-          search: {},
-          replace: true,
-        })
-      } else {
-        dispatch({
-          type: 'APPROVAL_SUBMIT_ERROR',
-          approvalId,
-          message: formatApiErrorMessage(err, '提交审批失败，请稍后重试'),
-          requestId: rid,
-        })
-      }
-    } finally {
-      inFlightApprovalsRef.current.delete(approvalId)
     }
   }
 
@@ -1169,6 +1127,9 @@ export function ChatPage({
           </Button>
         )}
       </div>
+
+      {sessionId && activeSession && <ChatRagSettings key={sessionId} workspaceId={workspaceId} sessionId={sessionId}
+        defaultBinding={selectedAgentObj?.rag_binding} disabled={!perms.canExecute || streamState.phase !== 'idle'} />}
 
       <div className='flex-1 space-y-1.5 overflow-y-auto pr-1'>
         {sessionsQuery.isLoading ? (
@@ -1209,10 +1170,9 @@ export function ChatPage({
 
   const canSend =
     perms.canExecute &&
-    !isStreaming &&
     !isConnectingSend &&
-    !hasPendingApproval &&
-    Boolean(draftInput.trim()) &&
+    !readingImages && !transcribing &&
+    Boolean(draftInput.trim() || attachments.length) &&
     Boolean(resolvedAgentId) &&
     Boolean(resolvedModel)
 
@@ -1254,6 +1214,16 @@ export function ChatPage({
           </Badge>
         </div>
 
+        {sessionId && activeSession && <WorkspaceFileExplorer key={'files-' + sessionId}
+          workspaceId={workspaceId} sessionId={sessionId} canConfigure={perms.canConfigure} />}
+        {perms.canRead && <BackgroundTasks
+          key={workspaceId + ':' + (sessionId ?? '')}
+          workspaceId={workspaceId}
+          sessionId={sessionId}
+          canExecute={perms.canExecute}
+          scopeKey={synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'background-tasks', sessionId ?? 'workspace')}
+        />}
+
         <Button
           type='button'
           variant='outline'
@@ -1270,6 +1240,10 @@ export function ChatPage({
       </div>
 
       {/* Dedicated discrete screen-reader announcement region (never per-delta) */}
+      {perms.canRead && <AgentFeaturePanels key={JSON.stringify([user?.id, tenantId, workspaceId, sessionId])}
+        workspaceId={workspaceId} sessionId={activeSession?.id}
+        queryKey={featureKey(user?.id, tenantId, workspaceId)} />}
+
       <div className='sr-only' aria-live='polite' aria-atomic='true'>
         {streamState.a11yAnnouncement}
       </div>
@@ -1410,6 +1384,10 @@ export function ChatPage({
                           : 'bg-muted/60 text-foreground border w-full sm:w-auto'
                       }`}
                     >
+                      {(Boolean(msg.attachments?.length) || Boolean(msg.pendingImages?.length)) && <div className='flex flex-wrap gap-2'>
+                        {sessionId && msg.attachments?.map(attachment => <HistoryImage key={attachment.index} workspaceId={workspaceId} sessionId={sessionId} messageId={msg.id} attachment={attachment} />)}
+                        {msg.pendingImages?.map((image, index) => <img key={index} src={imageDataUrl(image)} alt={image.name} className='size-24 rounded object-cover' />)}
+                      </div>}
                       {msg.blocks.map((block) =>
                         block.type === 'text' ? (
                           <div
@@ -1428,16 +1406,22 @@ export function ChatPage({
                           <ToolApprovalCard
                             key={block.blockId}
                             block={block}
-                            canExecute={perms.canExecute}
+                            canExecute={false}
                             readOnlyReason={perms.chatReadOnlyReason}
-                            onSubmitDecision={(id, ok, note) =>
-                              void handleSubmitApproval(id, ok, note)
-                            }
+                            onSubmitDecision={() => undefined}
                           />
                         ) : (
                           <ToolCallCard key={block.blockId} block={block} />
                         ),
                       )}
+
+                      {perms.canExecute && msg.role === 'assistant' && msg.status === 'completed' && msg.blocks.some(block => block.type === 'text' && block.text.trim()) &&
+                        renderSpeech(msg.id, msg.blocks.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n'), mediaSettings, resolvedCredentialId)}
+
+                      {Boolean(msg.references?.length) && <details className='rounded-md border bg-background/80 text-xs'>
+                        <summary className='cursor-pointer p-2'>参考来源（{msg.references?.length}）</summary>
+                        <KnowledgeReferences references={msg.references ?? []} />
+                      </details>}
 
                       {msg.status === 'streaming' && msg.blocks.length === 0 && (
                         <p className='text-xs text-muted-foreground'>
@@ -1499,6 +1483,9 @@ export function ChatPage({
                   </div>
                 ))
               )}
+              {hasLiveOverlay && sessionId && streamState.interactions.map((item) => (
+                <InteractionCard key={item.id} item={item} workspaceId={workspaceId} sessionId={sessionId} canExecute={perms.canExecute} />
+              ))}
             </div>
 
             {showScrollBottom && (
@@ -1529,6 +1516,15 @@ export function ChatPage({
 
           {/* Composer footer */}
           <div className='border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2'>
+            {sessionId && <QueueBar
+              key={sessionId}
+              workspaceId={workspaceId}
+              sessionId={sessionId}
+              queryKey={synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'queue', sessionId)}
+              canExecute={perms.canExecute}
+              replyId={streamState.interactions.length ? null : streamState.activeReplyId}
+              active={isStreaming}
+            />}
             {displayedComposerError && (
               <Alert variant='destructive' role='alert'>
                 <AlertDescription>
@@ -1547,14 +1543,9 @@ export function ChatPage({
               </p>
             ) : (
               <div className='space-y-2'>
-                {hasPendingApproval && (
-                  <div
-                    role='status'
-                    className='rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300'
-                  >
-                    当前有待审批的工具调用，请先在对话卡片中完成“允许/拒绝”或点击“停止生成”。
-                  </div>
-                )}
+                <ComposerMedia attachments={attachments} onImages={files => void addImages(files)} remove={index => setAttachments(items => items.filter((_, i) => i !== index))}
+                  onAudio={file => void addTranscription(file)} busy={readingImages || isConnectingSend} transcribing={transcribing} settings={mediaSettings} setSettings={setMediaSettings} />
+                <p className='text-xs text-destructive' aria-live='polite'>{mediaError}</p>
                 <div className='flex flex-col gap-2 sm:flex-row sm:items-end'>
                   <div className='flex-1 min-w-0'>
                     <Label htmlFor={messageInputId} className='sr-only'>
@@ -1564,7 +1555,7 @@ export function ChatPage({
                       id={messageInputId}
                       rows={2}
                       value={draftInput}
-                      disabled={hasPendingApproval}
+                      maxLength={32000}
                       onChange={(e) => setDraftInput(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.nativeEvent.isComposing) return
@@ -1593,7 +1584,7 @@ export function ChatPage({
                           : '停止生成'}
                       </span>
                     </Button>
-                  ) : (
+                  ) : null}
                     <Button
                       type='button'
                       disabled={!canSend}
@@ -1601,9 +1592,8 @@ export function ChatPage({
                       className='min-h-11 shrink-0 gap-1.5'
                     >
                       <Send className='size-4' aria-hidden='true' />
-                      <span>发送</span>
+                      <span>{isStreaming ? '加入队列' : '发送'}</span>
                     </Button>
-                  )}
                 </div>
               </div>
             )}

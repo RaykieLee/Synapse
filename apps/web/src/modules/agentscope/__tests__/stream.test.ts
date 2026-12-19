@@ -28,6 +28,59 @@ function createReadableChunkStream(chunks: string[]): ReadableStream<Uint8Array>
 }
 
 describe('agentscope native SSE parser and reducer', () => {
+  it('shows all native automatic references in SSE and rehydrated history', () => {
+    const source = JSON.stringify({ label: 'KnowledgeBase' })
+    const hint = '<content>[1] (source: manual.md · Library · score 1.0000)\nFirst fact\n\n[2] (source: guide.pdf · Library · score 0.7500, page: 1)\nSecond fact</content></system-reminder>'
+    const initial = createInitialChatStreamState()
+    const live = chatStreamReducer(initial, { type: 'SSE_EVENT', envelope: { id: 'hint', event: 'HINT_BLOCK', data: { reply_id: 'reply', source, hint } } })
+    const history = chatStreamReducer(initial, { type: 'LOAD_HISTORY', messages: [{ id: 'reply', role: 'assistant', content: [{ type: 'hint', source, hint }] }] })
+    expect(live.messages[0].references).toEqual([{ source: 'manual.md · Library · score 1.0000', text: 'First fact' }, { source: 'guide.pdf · Library · score 0.7500, page: 1', text: 'Second fact' }])
+    expect(history.messages[0].references).toEqual(live.messages[0].references)
+  })
+
+  it('keeps native retrieval arguments and output on the same tool card', () => {
+    const data = { reply_id: 'reply', tool_call_id: 'call' }
+    const events = [
+      { event: 'TOOL_CALL_START', data: { ...data, tool_call_name: 'search_knowledge' } },
+      { event: 'TOOL_CALL_DELTA', data: { ...data, delta: '{"query":"granite"}' } },
+      { event: 'TOOL_CALL_END', data },
+      { event: 'TOOL_RESULT_START', data: { ...data, tool_call_name: 'search_knowledge' } },
+      { event: 'TOOL_RESULT_TEXT_DELTA', data: { ...data, delta: 'seven copper gates' } },
+      { event: 'TOOL_RESULT_END', data: { ...data, state: 'success' } },
+    ]
+    const result = events.reduce((state, envelope) => chatStreamReducer(state, { type: 'SSE_EVENT', envelope }), createInitialChatStreamState())
+    expect(result.messages[0].blocks).toMatchObject([{ name: 'search_knowledge', argumentsText: '{"query":"granite"}', resultText: 'seven copper gates', status: 'completed' }])
+    const fromHistory = chatStreamReducer(createInitialChatStreamState(), { type: 'LOAD_HISTORY', messages: [{
+      id: 'reply', role: 'assistant', content: [
+        { type: 'tool_call', id: 'call', name: 'search_knowledge', input: '{"query":"granite"}' },
+        { type: 'tool_result', id: 'call', name: 'search_knowledge', output: [{ type: 'text', text: 'seven copper gates' }], state: 'success' },
+      ],
+    }] })
+    expect(fromHistory.messages[0].blocks).toEqual(result.messages[0].blocks)
+  })
+
+  it('preserves native pending tool calls, suggested rules, and AskUser input until the reply ends', () => {
+    const base = createInitialChatStreamState()
+    const call = {
+      id: 'call-1', name: 'Echo', input: '{"text":"hello"}', state: 'asking',
+      suggested_rules: [{ tool_name: 'Echo', behavior: 'allow', rule_content: 'hello', source: 'suggested' }],
+    }
+    const approval = chatStreamReducer(base, { type: 'SSE_EVENT', envelope: { id: 'a', data: {
+      type: 'REQUIRE_USER_CONFIRM', id: 'approval-1', reply_id: 'reply-1', tool_calls: [call],
+    } } })
+    expect(approval.interactions).toEqual([{ id: 'approval-1', replyId: 'reply-1', kind: 'approval', calls: [call] }])
+    expect(approval.activeReplyId).toBe('reply-1')
+    const external = chatStreamReducer(approval, { type: 'SSE_EVENT', envelope: { id: 'b', data: {
+      type: 'REQUIRE_EXTERNAL_EXECUTION', reply_id: 'reply-1', tool_calls: [{ ...call, name: 'AskUser' }],
+    } } })
+    expect(external.interactions[1]?.kind).toBe('external')
+    const done = chatStreamReducer(external, { type: 'SSE_EVENT', envelope: { id: 'c', data: {
+      type: 'REPLY_END', reply_id: 'reply-1', finished_reason: 'completed',
+    } } })
+    expect(done.interactions).toEqual([])
+    expect(done.activeReplyId).toBeNull()
+  })
+
   it('parses chunked SSE frames and preserves interleaved text + tool blocks', () => {
     const parsed = parseSseFrame(
       'id: evt-1\nevent: TEXT_BLOCK_DELTA\ndata: {"block_id":"b1","delta":"你好"}',

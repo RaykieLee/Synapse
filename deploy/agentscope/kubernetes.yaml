@@ -1,5 +1,5 @@
-# Cluster-mode deployment manifest for the independent AgentScope 2.0.12 data plane.
-# Apply after provisioning secrets (`agentscope-runtime`) and PostgreSQL/Redis clusters.
+# Cluster-mode deployment manifest for the independent AgentScope 2.0.13 data plane.
+# Provision agentscope-runtime, PostgreSQL, Redis, and a shared S3-compatible blob bucket first.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -41,7 +41,7 @@ roleRef:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: agentscope-migrate-v2-0-12
+  name: agentscope-migrate-v2-0-13
 spec:
   backoffLimit: 1
   template:
@@ -53,7 +53,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: migrate
-          image: synapse-agent-service:2.0.12
+          image: synapse-agent-service:2.0.13
           command: ["python", "migrate.py"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -88,7 +88,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: agent-service
-          image: synapse-agent-service:2.0.12
+          image: synapse-agent-service:2.0.13
           ports:
             - containerPort: 8080
           securityContext:
@@ -110,8 +110,16 @@ spec:
               value: ""
             - name: AGENTSCOPE_ENABLE_SCHEDULER
               value: "false"
+            - name: AGENTSCOPE_ROLE
+              value: chat
+            - name: AGENTSCOPE_ENABLE_CHANNELS
+              value: "false"
             - name: AGENTSCOPE_SYNAPSE_API_URL
               value: http://synapse-api:8000
+            - name: AGENTSCOPE_MODEL_BASE_URL
+              value: http://model-gateway:8000/v1
+            - name: QDRANT_URL
+              value: http://qdrant:6333
           volumeMounts:
             - name: tmp-scratch
               mountPath: /tmp
@@ -212,8 +220,124 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agentscope-qdrant
+      ports:
+        - protocol: TCP
+          port: 6333
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agentscope-blob-store
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 9000
     - ports:
         - protocol: UDP
           port: 53
+---
+# Synapse API env must reference the same dedicated Secret key and use
+# AGENTSCOPE_CHANNEL_WORKER_URL=http://channel-worker:8080.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: channel-worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: channel-worker
+  template:
+    metadata:
+      labels:
+        app: channel-worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: channel-worker
+          image: synapse-agent-service:2.0.13
+          command: ["uvicorn", "channel_worker:create", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+          ports:
+            - containerPort: 8080
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: AGENTSCOPE_ROLE
+              value: channel-worker
+            - name: AGENTSCOPE_ENABLE_CHANNELS
+              value: "true"
+            - name: AGENTSCOPE_CHANNEL_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agentscope-channel-worker
+                  key: AGENTSCOPE_CHANNEL_INTERNAL_TOKEN
+          readinessProbe:
+            httpGet: {path: /livez, port: 8080}
+          livenessProbe:
+            httpGet: {path: /livez, port: 8080}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: channel-worker
+spec:
+  selector:
+    app: channel-worker
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: channel-worker-isolation
+spec:
+  podSelector:
+    matchLabels:
+      app: channel-worker
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: synapse-api
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Platform DNS names are enforced in the worker. CNI policy must also limit
+    # HTTPS to the three platform hosts when FQDN policies are available.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
         - protocol: TCP
           port: 53
