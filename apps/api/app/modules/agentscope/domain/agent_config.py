@@ -26,7 +26,9 @@ class ChatContextConfig(ConfigModel):
     @model_validator(mode="after")
     def valid_ratios(self):
         if max(self.reserve_ratio, self.context_buffer_ratio) >= self.trigger_ratio:
-            raise ValueError("Reserve and buffer ratios must be below the trigger ratio")
+            raise ValueError(
+                "Reserve and buffer ratios must be below the trigger ratio"
+            )
         return self
 
 
@@ -34,7 +36,9 @@ class ChatReactConfig(ConfigModel):
     max_iters: int = Field(default=50, ge=0, le=500)
     structured_output_grace_iters: int = Field(default=5, gt=0, le=50)
     stop_on_reject: bool = False
-    interruption_message: str = Field(default="I notice the interruption. How can I help you?", max_length=2000)
+    interruption_message: str = Field(
+        default="I notice the interruption. How can I help you?", max_length=2000
+    )
     interruption_raise_cancelled_error: bool = False
 
 
@@ -83,7 +87,9 @@ class AgentBehavior(ConfigModel):
 
     @classmethod
     def from_resource(cls, config: dict):
-        return cls.model_validate({key: config[key] for key in cls.model_fields if key in config})
+        return cls.model_validate(
+            {key: config[key] for key in cls.model_fields if key in config}
+        )
 
 
 class AgentBehaviorPatch(ConfigModel):

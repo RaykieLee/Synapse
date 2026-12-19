@@ -25,7 +25,6 @@ from app.modules.agentscope.application.runtime_port import (
     GatewayModelClient,
 )
 from app.modules.agentscope.application.session_service import SessionService
-from app.modules.agentscope.domain.schedule_timing import next_schedule_run
 from app.modules.agentscope.domain.resource_scope import (
     AgentScopeValidationError,
     PermissionDeniedError,
@@ -34,6 +33,7 @@ from app.modules.agentscope.domain.resource_scope import (
     can_read_scoped_resource,
     resolve_request_id,
 )
+from app.modules.agentscope.domain.schedule_timing import next_schedule_run
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeCredential,
     RuntimeResource,
@@ -149,7 +149,10 @@ class ScheduleService:
     @staticmethod
     def _lease_active(record: RuntimeSchedule, now: datetime) -> bool:
         until = record.lease_until
-        return until is not None and (until if until.tzinfo else until.replace(tzinfo=UTC)) > now
+        return (
+            until is not None
+            and (until if until.tzinfo else until.replace(tzinfo=UTC)) > now
+        )
 
     def _resolve_bindings(
         self,
@@ -338,7 +341,10 @@ class ScheduleService:
             )
         now = datetime.now(UTC)
         next_run_at = next_schedule_run(
-            now, interval_minutes=interval_minutes, cron_expr=cron_expr, timezone=timezone
+            now,
+            interval_minutes=interval_minutes,
+            cron_expr=cron_expr,
+            timezone=timezone,
         )
         effective_cred_id = credential_id
         if effective_cred_id is None:
@@ -415,7 +421,11 @@ class ScheduleService:
         request_id: str = "",
     ) -> ScheduleView:
         managed_cred_id: uuid.UUID | None = None
-        if fields_set is not None and "credential_id" in fields_set and credential_id is None:
+        if (
+            fields_set is not None
+            and "credential_id" in fields_set
+            and credential_id is None
+        ):
             rt = runtime or HttpAgentScopeRuntimeClient()
             managed = await ensure_workspace_route_credential(
                 db_session,
@@ -472,15 +482,31 @@ class ScheduleService:
                 model=next_model,
             )
 
-            next_cron = cron_expr if cron_expr is not None or "cron_expr" in (fields_set or ()) else record.cron_expr
+            next_cron = (
+                cron_expr
+                if cron_expr is not None or "cron_expr" in (fields_set or ())
+                else record.cron_expr
+            )
             next_zone = timezone if timezone is not None else record.timezone
             next_mode = session_mode or record.session_mode
-            timing_changed = (next_cron, next_zone, next_interval) != (record.cron_expr, record.timezone, record.interval_minutes)
+            timing_changed = (next_cron, next_zone, next_interval) != (
+                record.cron_expr,
+                record.timezone,
+                record.interval_minutes,
+            )
             if timing_changed or enabled is True:
                 record.next_run_at = next_schedule_run(
-                    now, interval_minutes=next_interval, cron_expr=next_cron, timezone=next_zone
+                    now,
+                    interval_minutes=next_interval,
+                    cron_expr=next_cron,
+                    timezone=next_zone,
                 )
-            if (next_mode, agent.id, cred.id, cleaned_model) != (record.session_mode, record.agent_id, record.credential_id, record.model):
+            if (next_mode, agent.id, cred.id, cleaned_model) != (
+                record.session_mode,
+                record.agent_id,
+                record.credential_id,
+                record.model,
+            ):
                 record.bound_session_id = None
             record.cron_expr = next_cron
             record.timezone = next_zone
@@ -693,24 +719,39 @@ async def _execute_prepared_schedule(
     )
     sessions = SessionService(runtime=runtime, gateway=gateway)
     runtime_session_id: str | None = None
-    session_id = prepared.bound_session_id if prepared.session_mode == "stateful" else None
+    session_id = (
+        prepared.bound_session_id if prepared.session_mode == "stateful" else None
+    )
     error_message: str | None = None
     final_status = "succeeded"
     try:
         if session_id is not None:
-            with WorkspaceUnitOfWork(db_session, tenant_id=workspace.tenant_id, workspace_id=workspace.workspace_id):
-                bound = db_session.exec(select(RuntimeResource).where(
-                    RuntimeResource.id == session_id,
-                    RuntimeResource.tenant_id == workspace.tenant_id,
-                    RuntimeResource.workspace_id == workspace.workspace_id,
-                    RuntimeResource.resource_type == "session",
-                    RuntimeResource.resource_scope == "personal",
-                    RuntimeResource.owner_user_id == workspace.user_id,
-                    RuntimeResource.status == "active",
-                )).first()
+            with WorkspaceUnitOfWork(
+                db_session,
+                tenant_id=workspace.tenant_id,
+                workspace_id=workspace.workspace_id,
+            ):
+                bound = db_session.exec(
+                    select(RuntimeResource).where(
+                        RuntimeResource.id == session_id,
+                        RuntimeResource.tenant_id == workspace.tenant_id,
+                        RuntimeResource.workspace_id == workspace.workspace_id,
+                        RuntimeResource.resource_type == "session",
+                        RuntimeResource.resource_scope == "personal",
+                        RuntimeResource.owner_user_id == workspace.user_id,
+                        RuntimeResource.status == "active",
+                    )
+                ).first()
                 binding = bound.config_json if bound else {}
-                if (binding.get("agent_id"), binding.get("credential_id") or binding.get("managed_credential_id"), binding.get("model")) != (
-                    str(prepared.agent_id), str(prepared.credential_id), prepared.model,
+                if (
+                    binding.get("agent_id"),
+                    binding.get("credential_id")
+                    or binding.get("managed_credential_id"),
+                    binding.get("model"),
+                ) != (
+                    str(prepared.agent_id),
+                    str(prepared.credential_id),
+                    prepared.model,
                 ):
                     session_id = None
                 elif bound:
@@ -718,9 +759,13 @@ async def _execute_prepared_schedule(
             db_session.close()
         if session_id is None:
             view = await sessions.create_session(
-                db_session, workspace=workspace, name=prepared.name,
-                agent_id=prepared.agent_id, credential_id=prepared.credential_id,
-                model=prepared.model, owner_display_name=prepared.owner_display_name,
+                db_session,
+                workspace=workspace,
+                name=prepared.name,
+                agent_id=prepared.agent_id,
+                credential_id=prepared.credential_id,
+                model=prepared.model,
+                owner_display_name=prepared.owner_display_name,
                 request_id=prepared.request_id,
             )
             session_id = view.id
@@ -730,33 +775,59 @@ async def _execute_prepared_schedule(
         ctx = sessions._runtime_ctx(workspace=workspace, request_id=prepared.request_id)
         async with asyncio.timeout(120):
             result = await sessions.send_message(
-                db_session, workspace=workspace, session_id=session_id,
-                content=prepared.prompt, sender_name="schedule", request_id=prepared.request_id,
+                db_session,
+                workspace=workspace,
+                session_id=session_id,
+                content=prepared.prompt,
+                sender_name="schedule",
+                request_id=prepared.request_id,
             )
             if result.get("status") == "queued":
                 input_id = result["input_message_id"]
                 while True:
                     await asyncio.sleep(0.35)
                     receipt = await runtime.get_session_input_result(
-                        ctx, runtime_session_id, input_id, runtime_agent_id=prepared.runtime_agent_id
+                        ctx,
+                        runtime_session_id,
+                        input_id,
+                        runtime_agent_id=prepared.runtime_agent_id,
                     )
                     if receipt.get("state") == "finished":
                         reply_id = receipt.get("reply_id")
                         history = await runtime.list_session_messages(
-                            ctx, runtime_session_id, runtime_agent_id=prepared.runtime_agent_id
+                            ctx,
+                            runtime_session_id,
+                            runtime_agent_id=prepared.runtime_agent_id,
                         )
-                        reply = next((m for m in history if m.id == reply_id and m.role == "assistant"), None)
+                        reply = next(
+                            (
+                                m
+                                for m in history
+                                if m.id == reply_id and m.role == "assistant"
+                            ),
+                            None,
+                        )
                         if reply is None or reply.finished_reason != "completed":
                             raise RuntimeError("Scheduled reply did not complete")
                         break
                     if receipt.get("state") == "reply":
                         status = await runtime.get_session_status(
-                            ctx, runtime_session_id, runtime_agent_id=prepared.runtime_agent_id
+                            ctx,
+                            runtime_session_id,
+                            runtime_agent_id=prepared.runtime_agent_id,
                         )
-                        if status in {"awaiting_permission", "awaiting_external_result"}:
+                        if status in {
+                            "awaiting_permission",
+                            "awaiting_external_result",
+                        }:
                             raise RuntimeError("Scheduled session requires attention")
     except Exception as exc:
-        logger.warning("Schedule %s run %s failed (%s)", prepared.schedule_id, prepared.request_id, type(exc).__name__)
+        logger.warning(
+            "Schedule %s run %s failed (%s)",
+            prepared.schedule_id,
+            prepared.request_id,
+            type(exc).__name__,
+        )
         final_status = "failed"
         error_message = "定时执行失败或需要人工处理。请查看关联会话。"
     finally:
@@ -778,8 +849,10 @@ async def _execute_prepared_schedule(
             schedule.last_error = error_message
             if prepared.trigger_kind == "scheduled" and schedule.status == "active":
                 schedule.next_run_at = next_schedule_run(
-                    finished_at, interval_minutes=schedule.interval_minutes,
-                    cron_expr=schedule.cron_expr, timezone=schedule.timezone,
+                    finished_at,
+                    interval_minutes=schedule.interval_minutes,
+                    cron_expr=schedule.cron_expr,
+                    timezone=schedule.timezone,
                 )
             schedule.lease_owner = None
             schedule.lease_until = None
@@ -872,9 +945,7 @@ async def claim_and_run_due_schedules(
             tenant_id=tenant_id,
             workspace_id=workspace_id,
         ):
-            lock_stmt = select(RuntimeSchedule).where(
-                RuntimeSchedule.id == schedule_id
-            )
+            lock_stmt = select(RuntimeSchedule).where(RuntimeSchedule.id == schedule_id)
             if db_session.get_bind().dialect.name == "postgresql":
                 lock_stmt = lock_stmt.with_for_update(skip_locked=True)
             locked = db_session.exec(lock_stmt).first()
@@ -1084,9 +1155,7 @@ async def claim_and_run_due_schedules(
 def run_due_schedule_handler(session: Any, tenant_id: Any) -> None:
     """Synchronous ScheduleHandler entrypoint invoked by Synapse schedule worker."""
     resolved_tenant = (
-        tenant_id
-        if isinstance(tenant_id, uuid.UUID)
-        else uuid.UUID(str(tenant_id))
+        tenant_id if isinstance(tenant_id, uuid.UUID) else uuid.UUID(str(tenant_id))
     )
     asyncio.run(
         claim_and_run_due_schedules(

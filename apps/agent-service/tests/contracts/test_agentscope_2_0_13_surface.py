@@ -164,8 +164,7 @@ def test_chat_queue_and_background_task_routes_exist() -> None:
     assert "POST" in session_routes["/sessions/{session_id}/interrupt"]
     # Native HITL has no per-approval endpoint; resume goes via POST /chat/.
     assert not any(
-        path.startswith("/sessions/{session_id}/approvals")
-        for path in session_routes
+        path.startswith("/sessions/{session_id}/approvals") for path in session_routes
     )
 
 

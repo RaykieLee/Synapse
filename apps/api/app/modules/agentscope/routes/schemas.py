@@ -169,10 +169,12 @@ class SessionMessageCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str = Field(default="", max_length=32000)
-    attachments: list[ImageAttachment] = Field(default_factory=list, max_length=IMAGE_COUNT)
+    attachments: list[ImageAttachment] = Field(
+        default_factory=list, max_length=IMAGE_COUNT
+    )
 
     @model_validator(mode="after")
-    def require_content(self) -> "SessionMessageCreateRequest":
+    def require_content(self) -> SessionMessageCreateRequest:
         if not self.content.strip() and not self.attachments:
             raise ValueError("请输入消息或添加图片")
         return self
@@ -210,7 +212,9 @@ class SessionStreamRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str | None = Field(default=None, max_length=32000)
-    attachments: list[ImageAttachment] = Field(default_factory=list, max_length=IMAGE_COUNT)
+    attachments: list[ImageAttachment] = Field(
+        default_factory=list, max_length=IMAGE_COUNT
+    )
 
 
 class SessionInterruptResponse(BaseModel):

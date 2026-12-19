@@ -77,10 +77,16 @@ class ReplyCompletion(ObservationBase):
 
 
 class SessionObservations(BaseModel):
-    items: list[Annotated[
-        TeamMessage | ReplyTrace | ReplyBudgetUsage | ReplyMemoryActivity | ReplyCompletion,
-        Field(discriminator="kind"),
-    ]]
+    items: list[
+        Annotated[
+            TeamMessage
+            | ReplyTrace
+            | ReplyBudgetUsage
+            | ReplyMemoryActivity
+            | ReplyCompletion,
+            Field(discriminator="kind"),
+        ]
+    ]
 
 
 class MemoryCard(BaseModel):

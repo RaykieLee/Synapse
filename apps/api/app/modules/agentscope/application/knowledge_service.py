@@ -140,7 +140,9 @@ class KnowledgeService:
         credential_id: uuid.UUID | None,
         model: str | None,
     ) -> tuple[uuid.UUID | None, RuntimeCredential | None, str | None]:
-        cleaned_model = model.strip() if isinstance(model, str) and model.strip() else None
+        cleaned_model = (
+            model.strip() if isinstance(model, str) and model.strip() else None
+        )
         if credential_id is None:
             return None, None, None
         cred = db_session.exec(
@@ -264,7 +266,10 @@ class KnowledgeService:
         kb_id: uuid.UUID,
     ) -> RuntimeKnowledgeBase:
         record = db_session.exec(
-            select(RuntimeKnowledgeBase).where(RuntimeKnowledgeBase.id == kb_id, col(RuntimeKnowledgeBase.native_id).is_(None))
+            select(RuntimeKnowledgeBase).where(
+                RuntimeKnowledgeBase.id == kb_id,
+                col(RuntimeKnowledgeBase.native_id).is_(None),
+            )
         ).first()
         if record is None or not can_read_scoped_resource(
             record.resource_scope,
@@ -296,7 +301,8 @@ class KnowledgeService:
             workspace_id=workspace.workspace_id,
         ):
             stmt = select(RuntimeKnowledgeBase).where(
-                RuntimeKnowledgeBase.status == "active", col(RuntimeKnowledgeBase.native_id).is_(None)
+                RuntimeKnowledgeBase.status == "active",
+                col(RuntimeKnowledgeBase.native_id).is_(None),
             )
             if scope == "workspace":
                 stmt = stmt.where(RuntimeKnowledgeBase.resource_scope == "workspace")
@@ -327,7 +333,9 @@ class KnowledgeService:
             cred_names: dict[uuid.UUID, str] = {}
             if cred_ids:
                 creds = db_session.exec(
-                    select(RuntimeCredential).where(col(RuntimeCredential.id).in_(cred_ids))
+                    select(RuntimeCredential).where(
+                        col(RuntimeCredential.id).in_(cred_ids)
+                    )
                 ).all()
                 cred_names = {c.id: c.name for c in creds}
             doc_counts: dict[uuid.UUID, int] = {}
@@ -474,7 +482,9 @@ class KnowledgeService:
                 else record.embedding_credential_id
             )
             next_model = (
-                embedding_model if embedding_model is not None else record.embedding_model
+                embedding_model
+                if embedding_model is not None
+                else record.embedding_model
             )
             cred_id, cred_row, cleaned_model = self._validate_embedding_binding(
                 db_session,
@@ -781,10 +791,7 @@ class KnowledgeService:
                     (RuntimeKnowledgeDocument.resource_scope == "workspace")
                     | (
                         (RuntimeKnowledgeDocument.resource_scope == "personal")
-                        & (
-                            RuntimeKnowledgeDocument.owner_user_id
-                            == workspace.user_id
-                        )
+                        & (RuntimeKnowledgeDocument.owner_user_id == workspace.user_id)
                     ),
                 )
             ).all()

@@ -45,7 +45,10 @@ def list_tool_policies(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return ToolPolicyListResponse(
-        items=[ToolPolicyPublic.model_validate(item, from_attributes=True) for item in items],
+        items=[
+            ToolPolicyPublic.model_validate(item, from_attributes=True)
+            for item in items
+        ],
         default_high_risk_tools=default_high_risk,
     )
 
@@ -105,7 +108,9 @@ def list_tool_audits(
     request_id: RequestIdDep,
     tool_name: str | None = Query(default=None, max_length=160),
     decision: str | None = Query(default=None, max_length=32),
-    audit_request_id: str | None = Query(default=None, alias="request_id", max_length=128),
+    audit_request_id: str | None = Query(
+        default=None, alias="request_id", max_length=128
+    ),
     from_dt: datetime | None = Query(default=None),
     to_dt: datetime | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -127,7 +132,9 @@ def list_tool_audits(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return ToolAuditListResponse(
-        items=[ToolAuditPublic.model_validate(item, from_attributes=True) for item in items],
+        items=[
+            ToolAuditPublic.model_validate(item, from_attributes=True) for item in items
+        ],
         total=total,
         page=resolved_page,
         page_size=resolved_page_size,

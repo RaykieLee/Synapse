@@ -13,15 +13,15 @@ AGENT_SERVICE_DIR = Path(__file__).resolve().parents[2]
 if str(AGENT_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_SERVICE_DIR))
 
-from config import AgentServiceConfig  # noqa: E402
-from extensions.tool_guard import (  # noqa: E402
+from config import AgentServiceConfig
+from extensions.tool_guard import (
     MiddlewareBase,
     PermissionBehavior,
     PermissionDecision,
     SynapseToolGuardMiddleware,
     is_stdio_command_allowed,
 )
-from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext  # noqa: E402
+from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext
 
 OWNER_HEX = hashlib.sha256(b"actor-1").hexdigest()
 WS_HEX = hashlib.sha256(b"ws-1").hexdigest()

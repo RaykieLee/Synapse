@@ -39,13 +39,17 @@ class SynapseLocalWorkspaceManager(WorkspaceManagerBase):
 
     async def get_workspace(self, user_id, agent_id, session_id, workspace_id=None):
         delimiter = "\x00"
-        key = hashlib.sha256(delimiter.join((user_id, agent_id, session_id, workspace_id or "")).encode()).hexdigest()
+        key = hashlib.sha256(
+            delimiter.join((user_id, agent_id, session_id, workspace_id or "")).encode()
+        ).hexdigest()
         async with self.lock:
             if key not in self.workspaces:
                 path = self.root / key
                 if path.resolve() != path:
                     raise RuntimeError("Invalid local workspace root")
-                workspace = SynapseLocalWorkspace(workdir=os.fspath(path), workspace_id=workspace_id or key)
+                workspace = SynapseLocalWorkspace(
+                    workdir=os.fspath(path), workspace_id=workspace_id or key
+                )
                 await workspace.initialize()
                 self.workspaces[key] = workspace
             return self.workspaces[key]

@@ -122,10 +122,8 @@ def evaluate_runtime_tool_decision(tool_name: str, rules: dict[str, str]) -> str
         return configured
 
     normalized = tool_name.strip().lower()
-    if (
-        normalized in DEFAULT_HIGH_RISK_TOOLS
-        or normalized.startswith("mcp:")
-        or normalized.startswith("mcp__")
+    if normalized in DEFAULT_HIGH_RISK_TOOLS or normalized.startswith(
+        ("mcp:", "mcp__")
     ):
         return "ask"
     return "allow"
@@ -152,11 +150,7 @@ def _normalized_value(value: Any) -> str:
 
 
 def _tool_name(tool_call: Any, tool: Any) -> str:
-    return str(
-        _field(tool_call, "name")
-        or _field(tool, "name")
-        or ""
-    ).strip()
+    return str(_field(tool_call, "name") or _field(tool, "name") or "").strip()
 
 
 def _already_user_approved(tool_call: Any) -> bool:
@@ -222,8 +216,7 @@ class SynapseToolGuardMiddleware(MiddlewareBase):
         stdio_cmd = _extract_stdio_command(resolved_args)
         if self._disable_local_dangerous and (
             stdio_cmd is not None
-            or lowered_name
-            in DEFAULT_HIGH_RISK_TOOLS - {"http_request", "mcp_call"}
+            or lowered_name in DEFAULT_HIGH_RISK_TOOLS - {"http_request", "mcp_call"}
         ):
             logger.warning(
                 "agentscope.tool_guard.decision request_id=%s tenant_id=%s workspace_id=%s actor_user_id=%s tool=%s decision=deny reason=no_sandbox_local_tools_disabled",
@@ -329,9 +322,13 @@ class SynapseToolGuardMiddleware(MiddlewareBase):
         if core_behavior == "deny":
             return core_decision
         ctx = get_current_synapse_context()
-        explicitly_allowed = ctx is not None and _explicit_policy(resolved_name, ctx.tool_policy) == "allow"
+        explicitly_allowed = (
+            ctx is not None
+            and _explicit_policy(resolved_name, ctx.tool_policy) == "allow"
+        )
         if core_behavior == "ask" and (
-            core_decision.bypass_immune or (core_decision.suggested_rules and not explicitly_allowed)
+            core_decision.bypass_immune
+            or (core_decision.suggested_rules and not explicitly_allowed)
         ):
             return core_decision
         return _permission_decision("allow", message=message, reason=reason)

@@ -187,5 +187,7 @@ async def delete_managed_resource(
 async def _sync_view(session, workspace, request_id, runtime, view):
     await sync_registry(session, workspace, request_id, runtime)
     with scoped(session, workspace):
-        row = ResourceService()._get_visible_record(session, workspace=workspace, kind=view.kind, resource_id=view.id)
+        row = ResourceService()._get_visible_record(
+            session, workspace=workspace, kind=view.kind, resource_id=view.id
+        )
         return replace(view, mount_state=row.config_json.get("mount_state", "pending"))

@@ -15,7 +15,10 @@ from app.modules.agentscope.application.session_service import SessionService
 from app.modules.agentscope.application.tool_policy_service import ToolPolicyService
 from app.modules.agentscope.application.workspace_assembly import sync_registry
 from app.modules.agentscope.domain.media import image_from_block, scrub_native_media
-from app.modules.agentscope.domain.resource_scope import AgentScopeError, ResourceNotFoundError
+from app.modules.agentscope.domain.resource_scope import (
+    AgentScopeError,
+    ResourceNotFoundError,
+)
 from app.modules.agentscope.routes.dependencies import (
     GatewayModelClientDep,
     RequestIdDep,
@@ -32,13 +35,13 @@ from app.modules.agentscope.routes.schemas import (
     ChatQueueResponse,
     ChatQueueSteerRequest,
     ChatQueueUpdateRequest,
+    MessageAttachmentPublic,
     SessionCreateRequest,
     SessionInterruptResponse,
     SessionListResponse,
     SessionMessageAcceptedResponse,
     SessionMessageCreateRequest,
     SessionMessagePublic,
-    MessageAttachmentPublic,
     SessionMessagesResponse,
     SessionPublic,
     SessionStreamRequest,
@@ -231,12 +234,19 @@ async def list_session_messages(
             SessionMessagePublic(
                 id=msg.id,
                 role=msg.role,
-                content=scrub_native_media([block for block in msg.content if block.get("type") != "data"]),
+                content=scrub_native_media(
+                    [block for block in msg.content if block.get("type") != "data"]
+                ),
                 attachments=[
-                    MessageAttachmentPublic(index=index, name=image.name, media_type=image.media_type,
-                                            size_bytes=len(image.decoded()))
+                    MessageAttachmentPublic(
+                        index=index,
+                        name=image.name,
+                        media_type=image.media_type,
+                        size_bytes=len(image.decoded()),
+                    )
                     for index, block in enumerate(msg.content)
-                    if msg.role == "user" and (image := image_from_block(block)) is not None
+                    if msg.role == "user"
+                    and (image := image_from_block(block)) is not None
                 ],
                 name=msg.name,
                 created_at=msg.created_at,
@@ -249,12 +259,23 @@ async def list_session_messages(
 
 @router.get(
     "/{session_id}/messages/{message_id}/attachments/{index}",
-    responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}}
-                                for mime in ("image/png", "image/jpeg", "image/webp", "image/gif")}}},
+    responses={
+        200: {
+            "content": {
+                mime: {"schema": {"type": "string", "format": "binary"}}
+                for mime in ("image/png", "image/jpeg", "image/webp", "image/gif")
+            }
+        }
+    },
 )
 async def get_session_image(
-    session_id: uuid.UUID, message_id: str, index: int, workspace: CurrentWorkspace,
-    session: SessionDep, runtime: RuntimePortDep, request_id: RequestIdDep,
+    session_id: uuid.UUID,
+    message_id: str,
+    index: int,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    runtime: RuntimePortDep,
+    request_id: RequestIdDep,
 ) -> Response:
     service = SessionService(runtime=runtime)
     try:
@@ -262,13 +283,24 @@ async def get_session_image(
             session, workspace=workspace, session_id=session_id, request_id=request_id
         )
         for message in messages:
-            if message.id == message_id and message.role == "user" and 0 <= index < len(message.content):
+            if (
+                message.id == message_id
+                and message.role == "user"
+                and 0 <= index < len(message.content)
+            ):
                 image = image_from_block(message.content[index])
                 if image:
-                    return Response(image.decoded(), media_type=image.media_type, headers={
-                        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                    })
-        raise ResourceNotFoundError("图片附件不存在", code="SESSION_ATTACHMENT_NOT_FOUND")
+                    return Response(
+                        image.decoded(),
+                        media_type=image.media_type,
+                        headers={
+                            "Cache-Control": "no-store",
+                            "X-Content-Type-Options": "nosniff",
+                        },
+                    )
+        raise ResourceNotFoundError(
+            "图片附件不存在", code="SESSION_ATTACHMENT_NOT_FOUND"
+        )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
 

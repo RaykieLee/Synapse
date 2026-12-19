@@ -15,14 +15,14 @@ API_DIR = AGENT_SERVICE_DIR.parent / "api"
 if str(AGENT_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_SERVICE_DIR))
 
-from security.signature import (  # noqa: E402
+from security.signature import (
     CONTEXT_HEADER_NAMES as VERIFIER_HEADERS,
 )
-from security.signature import (  # noqa: E402
+from security.signature import (
     SignatureVerificationError,
     verify_signed_request,
 )
-from security.signature import (  # noqa: E402
+from security.signature import (
     canonical_request_string as verifier_canonical,
 )
 
@@ -94,7 +94,9 @@ def test_signature_parity_accepts_valid_request() -> None:
     assert ctx.workspace_owner_id == WS_OWNER_HEX
     assert ctx.request_id == "req-contract-1"
     assert verifier_canonical("POST", "/sessions/", "a=1&b=2", "abcd", headers) == (
-        _API_SIG.canonical_request_string("POST", "/sessions/", "a=1&b=2", "abcd", headers)
+        _API_SIG.canonical_request_string(
+            "POST", "/sessions/", "a=1&b=2", "abcd", headers
+        )
     )
 
 

@@ -5,7 +5,6 @@ from agentscope.app._router import _asr, _session, _tts_model, _voice_profile
 from agentscope.app._router._schema._chat import ChatRequest
 from agentscope.app._router._schema._schedule import CreateScheduleRequest
 from agentscope.message import Base64Source, DataBlock, Msg, URLSource
-
 from extensions.chat_media import IMAGE_BYTES, validate_chat_media
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfixture").decode()
@@ -91,7 +90,9 @@ def test_native_audio_and_scheduler_surface():
     assert "/tts-model/" in paths(_tts_model.tts_model_router)
     assert "/voice-profile/" in paths(_voice_profile.voice_profile_router)
     assert "/asr/transcriptions" in paths(_asr.asr_router)
-    assert "/sessions/{session_id}/inputs/{message_id}/result" in paths(_session.session_router)
+    assert "/sessions/{session_id}/inputs/{message_id}/result" in paths(
+        _session.session_router
+    )
     assert "finished_reason" in Msg.model_fields
     fields = CreateScheduleRequest.model_fields
     assert fields["cron_expression"].is_required()

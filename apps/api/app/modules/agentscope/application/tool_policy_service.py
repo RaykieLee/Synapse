@@ -242,18 +242,12 @@ class ToolPolicyService:
             filters: list[Any] = []
             if tool_name and tool_name.strip():
                 filters.append(
-                    col(RuntimeToolAudit.tool_name).ilike(
-                        f"%{tool_name.strip()}%"
-                    )
+                    col(RuntimeToolAudit.tool_name).ilike(f"%{tool_name.strip()}%")
                 )
             if decision and decision.strip():
-                filters.append(
-                    RuntimeToolAudit.decision == decision.strip().lower()
-                )
+                filters.append(RuntimeToolAudit.decision == decision.strip().lower())
             if request_id and request_id.strip():
-                filters.append(
-                    RuntimeToolAudit.request_id == request_id.strip()
-                )
+                filters.append(RuntimeToolAudit.request_id == request_id.strip())
             if from_dt is not None:
                 filters.append(RuntimeToolAudit.created_at >= from_dt)
             if to_dt is not None:
@@ -261,9 +255,7 @@ class ToolPolicyService:
 
             total = int(
                 db_session.exec(
-                    select(func.count())
-                    .select_from(RuntimeToolAudit)
-                    .where(*filters)
+                    select(func.count()).select_from(RuntimeToolAudit).where(*filters)
                 ).one()
             )
             rows = db_session.exec(
@@ -323,9 +315,7 @@ class ToolPolicyService:
         """
         cleaned_approval = approval_id.strip()
         if not cleaned_approval or len(cleaned_approval) > 128:
-            raise AgentScopeValidationError(
-                "审批标识无效", code="INVALID_APPROVAL_ID"
-            )
+            raise AgentScopeValidationError("审批标识无效", code="INVALID_APPROVAL_ID")
         cleaned_reply_id = (reply_id or "").strip()
         if not cleaned_reply_id or len(cleaned_reply_id) > 128:
             raise AgentScopeValidationError(
@@ -403,9 +393,9 @@ class ToolPolicyService:
             runtime_session_id = record.runtime_resource_id
             policy_header = build_tool_policy_header_in_uow(db_session)
             if gateway is not None and isinstance(record.config_json, dict):
-                raw_cred_id = record.config_json.get("credential_id") or record.config_json.get(
-                    "managed_credential_id"
-                )
+                raw_cred_id = record.config_json.get(
+                    "credential_id"
+                ) or record.config_json.get("managed_credential_id")
                 parsed_cred_id: uuid.UUID | None = None
                 if raw_cred_id:
                     try:
@@ -457,8 +447,10 @@ class ToolPolicyService:
             tool_policy_json=policy_header,
         )
 
-        decision_label = "approved_always" if is_allow_always else (
-            "approved" if approved else "denied"
+        decision_label = (
+            "approved_always"
+            if is_allow_always
+            else ("approved" if approved else "denied")
         )
         tool_names = tuple(
             dict.fromkeys(str(call["name"]) for call in normalized_calls)
@@ -483,7 +475,8 @@ class ToolPolicyService:
                         [
                             rule
                             for rule in (call.get("suggested_rules") or [])
-                            if isinstance(rule, dict) and rule.get("behavior") == "allow"
+                            if isinstance(rule, dict)
+                            and rule.get("behavior") == "allow"
                         ]
                         if is_allow_always
                         else None

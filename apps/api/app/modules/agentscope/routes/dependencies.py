@@ -49,9 +49,7 @@ def get_gateway_model_client() -> GatewayModelClient:
 
 
 RuntimePortDep = Annotated[AgentRuntimePort, Depends(get_runtime_port)]
-GatewayModelClientDep = Annotated[
-    GatewayModelClient, Depends(get_gateway_model_client)
-]
+GatewayModelClientDep = Annotated[GatewayModelClient, Depends(get_gateway_model_client)]
 
 
 def get_request_id(request: Request, response: Response) -> str:
@@ -70,8 +68,7 @@ def check_workspace_configure(
 ) -> tuple[bool, bool]:
     """Return (has_configure, is_workspace_writable) for UI action flags."""
     is_writable = (
-        workspace.workspace_status == "active"
-        and workspace.workspace_role != "viewer"
+        workspace.workspace_status == "active" and workspace.workspace_role != "viewer"
     )
     if not is_writable:
         return False, False

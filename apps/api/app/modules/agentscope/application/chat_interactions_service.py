@@ -42,7 +42,9 @@ ASK_USER_TOOL_NAME = "AskUser"
 
 def _queue_item_id(item_id: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", item_id):
-        raise AgentScopeValidationError("Invalid queued message identifier", code="INVALID_QUEUE_ITEM_ID")
+        raise AgentScopeValidationError(
+            "Invalid queued message identifier", code="INVALID_QUEUE_ITEM_ID"
+        )
     return item_id
 
 
@@ -209,14 +211,19 @@ class ChatInteractionsService:
             tool_policy_json,
             cred_binding,
         ) = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id, for_resume=True,
+            db_session,
+            workspace=workspace,
+            session_id=session_id,
+            for_resume=True,
         )
         db_session.close()
         await self._refresh_credential(
             workspace=workspace, cred_binding=cred_binding, request_id=request_id
         )
         ctx = self._ctx(
-            workspace=workspace, request_id=request_id, tool_policy_json=tool_policy_json
+            workspace=workspace,
+            request_id=request_id,
+            tool_policy_json=tool_policy_json,
         )
         await self._runtime.submit_external_execution_result(
             ctx,
@@ -250,8 +257,14 @@ class ChatInteractionsService:
             selected = [str(item) for item in (raw.get("selected") or [])]
             other_raw = raw.get("other")
             other = other_raw.strip() or None if isinstance(other_raw, str) else None
-            if not question.strip() or not (selected or other) or any(not label.strip() for label in selected):
-                raise AgentScopeValidationError("请回答所有问题。", code="EMPTY_ASK_USER_ANSWER")
+            if (
+                not question.strip()
+                or not (selected or other)
+                or any(not label.strip() for label in selected)
+            ):
+                raise AgentScopeValidationError(
+                    "请回答所有问题。", code="EMPTY_ASK_USER_ANSWER"
+                )
             normalized.append(
                 {"question": question, "selected": selected, "other": other}
             )

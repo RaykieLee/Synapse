@@ -66,14 +66,16 @@ def _best_effort_interrupt_sessions(
 
     async def _interrupt_all() -> None:
         ws_owner = workspace_owner_id(tenant_id, workspace_id)
-        for owner_user_id, runtime_session_id, runtime_agent_id in sessions_to_interrupt:
+        for (
+            owner_user_id,
+            runtime_session_id,
+            runtime_agent_id,
+        ) in sessions_to_interrupt:
             ctx = RuntimeRequestContext(
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
                 actor_user_id=owner_user_id,
-                runtime_owner_id=actor_owner_id(
-                    tenant_id, workspace_id, owner_user_id
-                ),
+                runtime_owner_id=actor_owner_id(tenant_id, workspace_id, owner_user_id),
                 workspace_owner_id=ws_owner,
                 request_id=request_id,
             )
@@ -173,9 +175,7 @@ def handle_workspace_member_revoked(
         for sched in schedules:
             sched.status = "paused_revoked"
             sched.enabled = False
-            sched.status_reason = (
-                f"执行成员空间权限已变更或撤销（{reason}），定时任务已自动停用，需手动核对后重新启用"
-            )
+            sched.status_reason = f"执行成员空间权限已变更或撤销（{reason}），定时任务已自动停用，需手动核对后重新启用"
             sched.lease_owner = None
             sched.lease_until = None
             sched.updated_at = now

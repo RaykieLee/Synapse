@@ -158,7 +158,10 @@ class AgentRuntimePort(Protocol):
     """Port isolating Synapse business services from concrete agent engines."""
 
     async def read_agent_features(
-        self, ctx: RuntimeRequestContext, binding: tuple[str, str] | None, resource: str,
+        self,
+        ctx: RuntimeRequestContext,
+        binding: tuple[str, str] | None,
+        resource: str,
         query: dict[str, str] | None = None,
     ) -> dict[str, Any]: ...
 
@@ -240,8 +243,12 @@ class AgentRuntimePort(Protocol):
     ) -> str: ...
 
     async def get_session_input_result(
-        self, ctx: RuntimeRequestContext, runtime_session_id: str, message_id: str,
-        *, runtime_agent_id: str,
+        self,
+        ctx: RuntimeRequestContext,
+        runtime_session_id: str,
+        message_id: str,
+        *,
+        runtime_agent_id: str,
     ) -> dict[str, Any]: ...
 
     async def send_message(
@@ -361,6 +368,7 @@ class AgentRuntimePort(Protocol):
         runtime_agent_id: str,
         last_event_id: str | None = None,
     ) -> RuntimeStreamHandle: ...
+
 
 class GatewayModelClient(Protocol):
     """Port validating credentials and discovering models via Model Gateway."""

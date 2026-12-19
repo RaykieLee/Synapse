@@ -36,10 +36,15 @@ async def get_task_detail(
         for message in reversed(session.state.context):
             for block in message.get_content_blocks("hint"):
                 hint = block.hint
-                content = hint if isinstance(hint, str) else "\n".join(
-                    item.text for item in hint if item.type == "text"
+                content = (
+                    hint
+                    if isinstance(hint, str)
+                    else "\n".join(item.text for item in hint if item.type == "text")
                 )
-                if content.startswith("<system-notification>Tool '") and marker in content:
+                if (
+                    content.startswith("<system-notification>Tool '")
+                    and marker in content
+                ):
                     _, separator, result = content.partition("\n\nResult:\n\n")
                     if separator:
                         output = result.removesuffix("</system-notification>")[:32768]

@@ -16,14 +16,26 @@ from app.modules.agentscope.routes import (
     sessions_router,
     tool_policies_router,
 )
+from app.modules.agentscope.routes.agent_observations import (
+    router as agent_observations_router,
+)
 from app.modules.agentscope.routes.audio import router as audio_router
-from app.modules.agentscope.routes.channels import ingress as channel_ingress, router as channels_router
-from app.modules.agentscope.routes.native_knowledge import router as native_knowledge_router
 from app.modules.agentscope.routes.hub import router as hub_router
-from app.modules.agentscope.routes.workspace_files import router as workspace_files_router
-from app.modules.agentscope.routes.workspace_mounts import router as workspace_mounts_router
-from app.modules.agentscope.routes.agent_observations import router as agent_observations_router
-from app.modules.agentscope.routes.rag_runtime import internal_router as rag_internal_router, session_router as session_rag_router
+from app.modules.agentscope.routes.native_knowledge import (
+    router as native_knowledge_router,
+)
+from app.modules.agentscope.routes.rag_runtime import (
+    internal_router as rag_internal_router,
+)
+from app.modules.agentscope.routes.rag_runtime import (
+    session_router as session_rag_router,
+)
+from app.modules.agentscope.routes.workspace_files import (
+    router as workspace_files_router,
+)
+from app.modules.agentscope.routes.workspace_mounts import (
+    router as workspace_mounts_router,
+)
 from app.modules.contracts import (
     EventContract,
     LifecycleHooks,
@@ -59,8 +71,6 @@ definition = ModuleDefinition(
         workspace_files_router,
         workspace_mounts_router,
         agent_observations_router,
-        channels_router,
-        channel_ingress,
     ),
     api_prefix="/api/v1/ai",
     permission_prefix="agent",
@@ -85,9 +95,6 @@ definition = ModuleDefinition(
             "runtime_tool_audit",
             "runtime_knowledge_base",
             "runtime_knowledge_document",
-            "runtime_channel",
-            "runtime_channel_route",
-            "runtime_channel_event",
         ),
     ),
     menus=("agent:read", "agent:configure", "agent:execute"),

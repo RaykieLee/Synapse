@@ -58,7 +58,6 @@ export const buildManifest: BuildManifest = {
       "version": "2.0.0",
       "migration_namespace": "agentscope",
       "migration_heads": [
-        "agentscope_p5_channels"
       ],
       "openapi_sha256": "sha256:213402a271773cb51c941d0688d9e02be4a4a5a0d1efb7177e9bb504289a02d9"
     }

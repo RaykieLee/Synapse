@@ -94,12 +94,8 @@ def upgrade() -> None:
         ],
         schema="agentscope",
     )
-    op.execute(
-        "ALTER TABLE agentscope.runtime_resource ENABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE agentscope.runtime_resource FORCE ROW LEVEL SECURITY"
-    )
+    op.execute("ALTER TABLE agentscope.runtime_resource ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE agentscope.runtime_resource FORCE ROW LEVEL SECURITY")
     op.execute("""
         CREATE POLICY workspace_isolation ON agentscope.runtime_resource
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
@@ -169,12 +165,8 @@ def upgrade() -> None:
         ["tenant_id", "workspace_id", "scope", "owner_user_id", "updated_at"],
         schema="agentscope",
     )
-    op.execute(
-        "ALTER TABLE agentscope.runtime_credential ENABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE agentscope.runtime_credential FORCE ROW LEVEL SECURITY"
-    )
+    op.execute("ALTER TABLE agentscope.runtime_credential ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE agentscope.runtime_credential FORCE ROW LEVEL SECURITY")
     op.execute("""
         CREATE POLICY workspace_isolation ON agentscope.runtime_credential
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid

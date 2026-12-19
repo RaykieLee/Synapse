@@ -94,9 +94,11 @@ class SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase):
 
     def __init__(
         self,
-        resolve_context: Callable[[str], Awaitable[SynapseRequestContext | None]] | None = None,
+        resolve_context: Callable[[str], Awaitable[SynapseRequestContext | None]]
+        | None = None,
         *,
-        visible_knowledge: Callable[[SynapseRequestContext], Awaitable[list[str]]] | None = None,
+        visible_knowledge: Callable[[SynapseRequestContext], Awaitable[list[str]]]
+        | None = None,
     ) -> None:
         self._resolve_context = resolve_context
         self._visible_knowledge = visible_knowledge
@@ -119,7 +121,9 @@ class SynapseWorkspaceReadOnlyPolicy(ResourceAccessPolicyBase):
             return []
         if kind is ResourceKind.KNOWLEDGE_BASE and self._visible_knowledge is not None:
             return [
-                _build_read_ref(kind=kind, owner_id=ctx.workspace_owner_id, resource_id=resource_id)
+                _build_read_ref(
+                    kind=kind, owner_id=ctx.workspace_owner_id, resource_id=resource_id
+                )
                 for resource_id in await self._visible_knowledge(ctx)
             ]
         if kind not in (ResourceKind.AGENT, ResourceKind.CREDENTIAL):

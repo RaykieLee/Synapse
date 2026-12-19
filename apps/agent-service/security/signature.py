@@ -127,7 +127,9 @@ def verify_signed_request(
 
     supplied_auth = headers_lower.get("authorization", "")
     expected_auth = f"Bearer {secret}"
-    if not hmac.compare_digest(supplied_auth.encode("utf-8"), expected_auth.encode("utf-8")):
+    if not hmac.compare_digest(
+        supplied_auth.encode("utf-8"), expected_auth.encode("utf-8")
+    ):
         raise SignatureVerificationError(401, "Unauthorized")
 
     runtime_owner_id = headers_lower.get("x-user-id", "")
@@ -144,7 +146,9 @@ def verify_signed_request(
     if not all((tenant_id, workspace_id, actor_user_id, request_id)):
         raise SignatureVerificationError(403, "Missing Synapse identity context")
     if headers_lower.get("x-tenant-id", tenant_id) != tenant_id:
-        raise SignatureVerificationError(403, "Tenant header does not match signed scope")
+        raise SignatureVerificationError(
+            403, "Tenant header does not match signed scope"
+        )
 
     raw_ts = headers_lower.get("x-synapse-timestamp", "")
     try:
@@ -188,9 +192,7 @@ def verify_signed_request(
             or parsed_policy.get("v") != 1
             or not isinstance(parsed_policy.get("rules"), dict)
         ):
-            raise SignatureVerificationError(
-                403, "Invalid Synapse tool policy header"
-            )
+            raise SignatureVerificationError(403, "Invalid Synapse tool policy header")
         normalized_rules: dict[str, str] = {}
         for key, value in parsed_policy["rules"].items():
             if (

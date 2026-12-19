@@ -24,8 +24,8 @@ from app.modules.agentscope.routes.schemas import (
     ScheduleDispatchListResponse,
     ScheduleDispatchPublic,
     ScheduleListResponse,
-    SchedulePublic,
     SchedulePreviewResponse,
+    SchedulePublic,
     ScheduleUpdateRequest,
 )
 from app.platform.web_api import (
@@ -60,14 +60,17 @@ def list_schedules(
 
 @router.get("/preview", response_model=SchedulePreviewResponse)
 def preview_schedule(
-    workspace: CurrentWorkspace,
+    _workspace: CurrentWorkspace,
     request_id: RequestIdDep,
     cron_expr: Annotated[str, Query(min_length=1, max_length=120)],
     timezone: Annotated[str, Query(min_length=1, max_length=128)] = "UTC",
 ) -> SchedulePreviewResponse:
     try:
         next_run = next_schedule_run(
-            datetime.now(UTC), interval_minutes=60, cron_expr=cron_expr, timezone=timezone
+            datetime.now(UTC),
+            interval_minutes=60,
+            cron_expr=cron_expr,
+            timezone=timezone,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
@@ -171,9 +174,7 @@ def delete_schedule(
     )
     service = ScheduleService()
     try:
-        service.delete_schedule(
-            session, workspace=workspace, schedule_id=schedule_id
-        )
+        service.delete_schedule(session, workspace=workspace, schedule_id=schedule_id)
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return Response(status_code=204)

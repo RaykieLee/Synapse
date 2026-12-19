@@ -1,9 +1,9 @@
 """Typed FastAPI routes for Synapse AgentScope v2 (/api/v1/ai/*)."""
 
+from app.modules.agentscope.routes.agents import router as agents_router
 from app.modules.agentscope.routes.background_tasks import (
     router as background_tasks_router,
 )
-from app.modules.agentscope.routes.agents import router as agents_router
 from app.modules.agentscope.routes.credentials import (
     credentials_router,
     models_router,

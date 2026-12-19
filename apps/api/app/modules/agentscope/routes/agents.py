@@ -68,9 +68,7 @@ def list_agents(
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
-    return AgentListResponse(
-        items=[_public(v) for v in views]
-    )
+    return AgentListResponse(items=[_public(v) for v in views])
 
 
 @router.post("", status_code=201, response_model=AgentPublic)
@@ -102,7 +100,9 @@ async def create_agent(
             default_credential_id=body.default_credential_id,
             default_model=body.default_model,
             rag_binding=body.rag_binding,
-            behavior=AgentBehavior.model_validate(body.model_dump(include=set(AgentBehavior.model_fields))),
+            behavior=AgentBehavior.model_validate(
+                body.model_dump(include=set(AgentBehavior.model_fields))
+            ),
             owner_display_name=owner_name,
             request_id=request_id,
             has_configure=True,
@@ -166,7 +166,9 @@ async def update_agent(
             default_model=body.default_model,
             rag_binding=body.rag_binding,
             fields_set=set(body.model_fields_set),
-            behavior=AgentBehaviorPatch.model_validate(body.model_dump(include=set(AgentBehaviorPatch.model_fields))),
+            behavior=AgentBehaviorPatch.model_validate(
+                body.model_dump(include=set(AgentBehaviorPatch.model_fields))
+            ),
             request_id=request_id,
             has_configure=True,
             is_workspace_writable=True,

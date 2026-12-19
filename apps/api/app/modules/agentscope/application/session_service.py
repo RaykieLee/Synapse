@@ -291,14 +291,10 @@ class SessionService:
                 cred.name
                 if cred is not None
                 else (
-                    str(cfg["credential_name"])
-                    if cfg.get("credential_name")
-                    else None
+                    str(cfg["credential_name"]) if cfg.get("credential_name") else None
                 )
             ),
-            credential_available=(
-                True if cred_id is None else cred is not None
-            ),
+            credential_available=(True if cred_id is None else cred is not None),
             model=str(raw_model) if isinstance(raw_model, str) and raw_model else None,
             status=record.status,
             runtime_status=runtime_status,
@@ -380,9 +376,7 @@ class SessionService:
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
-            view = self._to_view(
-                record, agents_map=agents_map, creds_map=creds_map
-            )
+            view = self._to_view(record, agents_map=agents_map, creds_map=creds_map)
 
         db_session.close()
 
@@ -428,9 +422,7 @@ class SessionService:
             agent = self._resolve_visible_agent(
                 db_session, workspace=workspace, agent_id=agent_id
             )
-            agent_cfg = (
-                agent.config_json if isinstance(agent.config_json, dict) else {}
-            )
+            agent_cfg = agent.config_json if isinstance(agent.config_json, dict) else {}
             resolved_cred_id = (
                 credential_id
                 if credential_id is not None
@@ -515,7 +507,9 @@ class SessionService:
                 "managed_credential_id": (
                     str(managed_cred.id) if managed_cred is not None else None
                 ),
-                "binding_mode": "gateway_route" if managed_cred is not None else "credential",
+                "binding_mode": "gateway_route"
+                if managed_cred is not None
+                else "credential",
                 "credential_name": cred_name,
                 "model": resolved_model,
             },
@@ -575,12 +569,13 @@ class SessionService:
                 db_session, workspace=workspace, session_id=session_id
             )
             cfg = (
-                dict(record.config_json)
-                if isinstance(record.config_json, dict)
-                else {}
+                dict(record.config_json) if isinstance(record.config_json, dict) else {}
             )
             if cfg.get("external_channel_id"):
-                raise AgentScopeValidationError("IM session bindings are read-only", code="CHANNEL_SESSION_READ_ONLY")
+                raise AgentScopeValidationError(
+                    "IM session bindings are read-only",
+                    code="CHANNEL_SESSION_READ_ONLY",
+                )
             new_name = record.name if name is None else name.strip()
             if not new_name or len(new_name) > 120:
                 raise AgentScopeValidationError(
@@ -695,7 +690,9 @@ class SessionService:
                 "managed_credential_id": (
                     str(managed_cred.id) if managed_cred is not None else None
                 ),
-                "binding_mode": "gateway_route" if managed_cred is not None else "credential",
+                "binding_mode": "gateway_route"
+                if managed_cred is not None
+                else "credential",
                 "credential_name": cred_name,
                 "model": next_model,
             }
@@ -779,17 +776,20 @@ class SessionService:
                 db_session, workspace=workspace, session_id=session_id
             )
             cfg = (
-                dict(record.config_json)
-                if isinstance(record.config_json, dict)
-                else {}
+                dict(record.config_json) if isinstance(record.config_json, dict) else {}
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
             tool_policy_json = build_tool_policy_header_in_uow(db_session)
 
             if require_active_bindings:
-                if cfg.get("external_channel_id") != (str(channel_id) if channel_id else None):
-                    raise AgentScopeValidationError("IM session input requires a verified channel", code="CHANNEL_SESSION_READ_ONLY")
+                if cfg.get("external_channel_id") != (
+                    str(channel_id) if channel_id else None
+                ):
+                    raise AgentScopeValidationError(
+                        "IM session input requires a verified channel",
+                        code="CHANNEL_SESSION_READ_ONLY",
+                    )
                 agent_id = _parse_uuid(cfg.get("agent_id"))
                 if agent_id is None:
                     raise ResourceNotFoundError(
@@ -803,15 +803,24 @@ class SessionService:
                     cfg.get("managed_credential_id")
                 )
                 model_name = cfg.get("model")
-                if cred_id is None or not isinstance(model_name, str) or not model_name.strip():
+                if (
+                    cred_id is None
+                    or not isinstance(model_name, str)
+                    or not model_name.strip()
+                ):
                     raise AgentScopeValidationError(
-                        "请先为当前会话选择有效模型路由或凭据", code="MODEL_BINDING_INCOMPLETE"
+                        "请先为当前会话选择有效模型路由或凭据",
+                        code="MODEL_BINDING_INCOMPLETE",
                     )
                 cred = resolve_visible_credential_in_uow(
                     db_session, workspace=workspace, credential_id=cred_id
                 )
-                if channel_id is not None and (agent.resource_scope != "workspace" or cred.scope != "workspace"):
-                    raise AgentScopeValidationError("IM requires Workspace bindings", code="CHANNEL_BINDING_INVALID")
+                if channel_id is not None and (
+                    agent.resource_scope != "workspace" or cred.scope != "workspace"
+                ):
+                    raise AgentScopeValidationError(
+                        "IM requires Workspace bindings", code="CHANNEL_BINDING_INVALID"
+                    )
                 cred_binding = _PreparedCredentialBinding(
                     raw_api_key=decode_bound_gateway_key(cred),
                     runtime_owner_id=cred.runtime_owner_id,
@@ -865,9 +874,7 @@ class SessionService:
     ) -> dict[str, Any]:
         cleaned = content.strip()
         if not cleaned and not attachments:
-            raise AgentScopeValidationError(
-                "消息内容不能为空", code="EMPTY_MESSAGE"
-            )
+            raise AgentScopeValidationError("消息内容不能为空", code="EMPTY_MESSAGE")
         runtime_session_id, runtime_agent_id, cred_binding, tool_policy_json = (
             self._prepare_runtime_session_call(
                 db_session,
@@ -897,8 +904,15 @@ class SessionService:
         if channel_id is not None:
             input_id = uuid.uuid4().hex
             result = await self._runtime.send_chat_input(
-                ctx, runtime_agent_id=runtime_agent_id, runtime_session_id=runtime_session_id,
-                input_payload={"id": input_id, "role": "user", "name": "IM", "content": [{"type": "text", "text": cleaned}]},
+                ctx,
+                runtime_agent_id=runtime_agent_id,
+                runtime_session_id=runtime_session_id,
+                input_payload={
+                    "id": input_id,
+                    "role": "user",
+                    "name": "IM",
+                    "content": [{"type": "text", "text": cleaned}],
+                },
             )
             return {**result, "input_message_id": input_id}
         if attachments:
@@ -907,7 +921,8 @@ class SessionService:
                 runtime_agent_id=runtime_agent_id,
                 runtime_session_id=runtime_session_id,
                 input_payload={
-                    "role": "user", "name": sender_name or "User",
+                    "role": "user",
+                    "name": sender_name or "User",
                     "content": ([{"type": "text", "text": cleaned}] if cleaned else [])
                     + [item.runtime_block() for item in attachments],
                 },
@@ -961,8 +976,12 @@ class SessionService:
     ) -> RuntimeStreamHandle:
         if attachments:
             await self.send_message(
-                db_session, workspace=workspace, session_id=session_id,
-                content=content or "", sender_name=sender_name, request_id=request_id,
+                db_session,
+                workspace=workspace,
+                session_id=session_id,
+                content=content or "",
+                sender_name=sender_name,
+                request_id=request_id,
                 attachments=attachments,
             )
             content = None

@@ -96,11 +96,17 @@ async def cancel_background_task(
     request_id: RequestIdDep,
 ) -> BackgroundTaskPublic:
     enforce_write_permission(
-        session, workspace, permission_code="agent:execute", request_id=request_id,
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
     )
     try:
         task = await ChatInteractionsService(runtime=runtime).get_background_task(
-            session, workspace=workspace, task_id=task_id, request_id=request_id,
+            session,
+            workspace=workspace,
+            task_id=task_id,
+            request_id=request_id,
             cancel=True,
         )
     except AgentScopeError as exc:

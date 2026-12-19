@@ -11,12 +11,12 @@ AGENT_SERVICE_DIR = Path(__file__).resolve().parents[2]
 if str(AGENT_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_SERVICE_DIR))
 
-from extensions.access_policy import (  # noqa: E402
+from extensions.access_policy import (
     ResourceKind,
     ResourcePermission,
     SynapseWorkspaceReadOnlyPolicy,
 )
-from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext  # noqa: E402
+from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext
 
 USER_A = hashlib.sha256(b"user-a").hexdigest()
 USER_B = hashlib.sha256(b"user-b").hexdigest()
@@ -102,7 +102,9 @@ def test_can_edit_only_allows_exact_owner_match() -> None:
         policy.can_edit(USER_A, ResourceKind.AGENT, USER_A, "agent-personal-a", storage)
     )
     assert not asyncio.run(
-        policy.can_edit(USER_A, ResourceKind.AGENT, WS_SHARED, "agent-shared-1", storage)
+        policy.can_edit(
+            USER_A, ResourceKind.AGENT, WS_SHARED, "agent-shared-1", storage
+        )
     )
     assert not asyncio.run(
         policy.can_edit(USER_A, ResourceKind.AGENT, USER_B, "agent-personal-b", storage)

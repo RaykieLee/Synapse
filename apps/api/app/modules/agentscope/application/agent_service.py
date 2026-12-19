@@ -19,6 +19,7 @@ from app.modules.agentscope.application.runtime_port import (
     RuntimeRequestContext,
 )
 from app.modules.agentscope.domain.agent_config import AgentBehavior, AgentBehaviorPatch
+from app.modules.agentscope.domain.native_rag import RagBinding
 from app.modules.agentscope.domain.resource_scope import (
     VALID_SCOPES,
     AgentScopeValidationError,
@@ -28,7 +29,6 @@ from app.modules.agentscope.domain.resource_scope import (
     resolve_runtime_owner_id,
     workspace_owner_id,
 )
-from app.modules.agentscope.domain.native_rag import RagBinding
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeCredential,
     RuntimeResource,
@@ -126,7 +126,9 @@ class AgentService:
             "workspace" if record.resource_scope == "workspace" else "personal"
         )
         raw_model = cfg.get("default_model")
-        default_model = str(raw_model) if isinstance(raw_model, str) and raw_model else None
+        default_model = (
+            str(raw_model) if isinstance(raw_model, str) and raw_model else None
+        )
         fallback_cred_name = cfg.get("default_credential_name")
         return AgentView(
             id=record.id,
@@ -383,7 +385,12 @@ class AgentService:
             workspace_id=workspace.workspace_id,
         ):
             if rag_binding is not None:
-                authorize_binding(db_session, workspace, rag_binding, shared_agent=scope == "workspace")
+                authorize_binding(
+                    db_session,
+                    workspace,
+                    rag_binding,
+                    shared_agent=scope == "workspace",
+                )
             cred, cleaned_model = self._validate_default_binding(
                 db_session,
                 workspace=workspace,
@@ -414,7 +421,11 @@ class AgentService:
         )
         runtime_res = await self._runtime.create_agent(
             ctx,
-            RuntimeAgentPayload(name=cleaned_name, system_prompt=system_prompt, chat_config=behavior.chat_config),
+            RuntimeAgentPayload(
+                name=cleaned_name,
+                system_prompt=system_prompt,
+                chat_config=behavior.chat_config,
+            ),
         )
 
         now = datetime.now(UTC)
@@ -456,9 +467,7 @@ class AgentService:
         except Exception:
             db_session.rollback()
             try:
-                await self._runtime.delete_agent(
-                    ctx, runtime_res.runtime_resource_id
-                )
+                await self._runtime.delete_agent(ctx, runtime_res.runtime_resource_id)
             except Exception:
                 pass
             raise
@@ -500,7 +509,12 @@ class AgentService:
                 db_session, workspace=workspace, agent_id=agent_id
             )
             if rag_binding is not None:
-                authorize_binding(db_session, workspace, rag_binding, shared_agent=record.resource_scope == "workspace")
+                authorize_binding(
+                    db_session,
+                    workspace,
+                    rag_binding,
+                    shared_agent=record.resource_scope == "workspace",
+                )
             if scope is not None and scope != record.resource_scope:
                 raise AgentScopeValidationError(
                     "智能体作用域创建后不可修改", code="AGENT_SCOPE_IMMUTABLE"
@@ -514,9 +528,7 @@ class AgentService:
                 record.description if description is None else description.strip()
             )
             cfg = (
-                dict(record.config_json)
-                if isinstance(record.config_json, dict)
-                else {}
+                dict(record.config_json) if isinstance(record.config_json, dict) else {}
             )
             new_prompt = (
                 str(cfg.get("system_prompt") or "")
@@ -565,8 +577,11 @@ class AgentService:
         await self._runtime.update_agent(
             ctx,
             runtime_agent_id,
-            RuntimeAgentPayload(name=new_name, system_prompt=new_prompt,
-                                chat_config=behavior.chat_config if behavior else None),
+            RuntimeAgentPayload(
+                name=new_name,
+                system_prompt=new_prompt,
+                chat_config=behavior.chat_config if behavior else None,
+            ),
         )
 
         with WorkspaceUnitOfWork(
@@ -581,12 +596,20 @@ class AgentService:
             refreshed.description = new_description
             refreshed.config_json = {
                 **refreshed.config_json,
-                **(behavior.model_dump(mode="json", exclude_none=True) if behavior else {}),
+                **(
+                    behavior.model_dump(mode="json", exclude_none=True)
+                    if behavior
+                    else {}
+                ),
                 "system_prompt": new_prompt,
                 "default_credential_id": str(cred.id) if cred is not None else None,
                 "default_credential_name": cred.name if cred is not None else None,
                 "default_model": cleaned_model,
-                **({"rag_binding": rag_binding.model_dump(mode="json")} if rag_binding is not None else {}),
+                **(
+                    {"rag_binding": rag_binding.model_dump(mode="json")}
+                    if rag_binding is not None
+                    else {}
+                ),
             }
             refreshed.version += 1
             refreshed.updated_at = datetime.now(UTC)

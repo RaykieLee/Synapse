@@ -205,7 +205,9 @@ class RuntimeSchedule(SQLModel, table=True):
         nullable=True,
     )
     last_run_status: str | None = Field(default=None, max_length=32, nullable=True)
-    last_error: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
+    last_error: str | None = Field(
+        default=None, sa_column=Column(Text(), nullable=True)
+    )
     lease_owner: str | None = Field(default=None, max_length=120, nullable=True)
     lease_until: datetime | None = Field(
         default=None,

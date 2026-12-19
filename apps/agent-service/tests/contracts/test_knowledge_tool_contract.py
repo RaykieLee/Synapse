@@ -14,18 +14,20 @@ AGENT_SERVICE_DIR = Path(__file__).resolve().parents[2]
 if str(AGENT_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_SERVICE_DIR))
 
-from extensions.knowledge_tool import (  # noqa: E402
+from extensions.knowledge_tool import (
     SynapseKnowledgeSearchTool,
     ToolBase,
 )
-from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext  # noqa: E402
+from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext
 
 OWNER_HEX = hashlib.sha256(b"actor-kb").hexdigest()
 WS_HEX = hashlib.sha256(b"ws-kb").hexdigest()
 
 
 def test_knowledge_tool_fail_closed_without_context() -> None:
-    tool = SynapseKnowledgeSearchTool(synapse_api_url="http://api:8000", internal_token="s" * 36)
+    tool = SynapseKnowledgeSearchTool(
+        synapse_api_url="http://api:8000", internal_token="s" * 36
+    )
     result = asyncio.run(tool.search("postgres rls policy"))
     assert result["error"] == "PERMISSION_DENIED"
     assert result["hits"] == []
@@ -47,7 +49,9 @@ def test_knowledge_tool_forwards_scoped_headers_and_returns_hits() -> None:
             json={
                 "query": "rls",
                 "total": 1,
-                "hits": [{"document_id": "doc-1", "title": "RLS Guide", "snippet": "..."}],
+                "hits": [
+                    {"document_id": "doc-1", "title": "RLS Guide", "snippet": "..."}
+                ],
             },
         )
 
@@ -67,9 +71,7 @@ def test_knowledge_tool_forwards_scoped_headers_and_returns_hits() -> None:
     )
     token = SYNAPSE_CONTEXT.set(ctx)
     try:
-        res = asyncio.run(
-            tool.search("rls", knowledge_base_id="kb-1", top_k=3)
-        )
+        res = asyncio.run(tool.search("rls", knowledge_base_id="kb-1", top_k=3))
     finally:
         SYNAPSE_CONTEXT.reset(token)
 

@@ -70,7 +70,10 @@ def _native_tar(mount: Mount) -> bytes:
         entry.size = len(text)
         archive.addfile(entry, io.BytesIO(text))
         for path, encoded in mount.files.items():
-            if any(not p or p.startswith(".") or chr(92) in p or ":" in p for p in path.split("/")):
+            if any(
+                not p or p.startswith(".") or chr(92) in p or ":" in p
+                for p in path.split("/")
+            ):
                 raise ValueError("Invalid skill package entry")
             content = base64.b64decode(encoded, validate=True)
             entry = tarfile.TarInfo(f"{mount.skill_name}/{path}")
@@ -101,13 +104,22 @@ class WorkspaceAssembly:
             or config.cwd is not None
         ):
             commands = ", ".join(sorted(self.allowed)) or "none"
-            raise HTTPException(422, f"stdio requires an allowlisted executable in a sandbox. Allowed commands: {commands}")
+            raise HTTPException(
+                422,
+                f"stdio requires an allowlisted executable in a sandbox. Allowed commands: {commands}",
+            )
 
-    async def reconcile(self, workspace, service, agent_id: str, session_id: str, body: DesiredMounts) -> MountResult:
+    async def reconcile(
+        self, workspace, service, agent_id: str, session_id: str, body: DesiredMounts
+    ) -> MountResult:
         native_ids = {"agent_id": agent_id, "session_id": session_id}
         async with self.locks.setdefault(workspace, asyncio.Lock()):
-            revisions = self.revisions.setdefault(workspace, {}).setdefault((agent_id, session_id), {})
-            skills = {skill.name for skill in await workspace.list_skills(agent_id=agent_id)}
+            revisions = self.revisions.setdefault(workspace, {}).setdefault(
+                (agent_id, session_id), {}
+            )
+            skills = {
+                skill.name for skill in await workspace.list_skills(agent_id=agent_id)
+            }
             desired_skills = {m.skill_name for m in body.items if m.kind == "skill"}
             desired_mcps = {m.key: m for m in body.items if m.kind == "mcp"}
             # Abort if an outdated mount cannot be removed.
@@ -125,15 +137,23 @@ class WorkspaceAssembly:
             for mount in body.items:
                 try:
                     if mount.kind == "mcp" and mount.key not in revisions:
-                        client = MCPClient.model_validate({**(mount.mcp_config or {}), "name": mount.key})
+                        client = MCPClient.model_validate(
+                            {**(mount.mcp_config or {}), "name": mount.key}
+                        )
                         self.validate_mcp(client)
-                        await asyncio.wait_for(workspace.add_mcp(client, **native_ids), timeout=12)
+                        await asyncio.wait_for(
+                            workspace.add_mcp(client, **native_ids), timeout=12
+                        )
                         revisions[mount.key] = mount.revision
                     elif mount.kind == "skill" and mount.skill_name not in skills:
                         await service.install_skill(
-                            workspace, _chunks(_native_tar(mount)), "tar", mount.skill_name, agent_id=agent_id,
+                            workspace,
+                            _chunks(_native_tar(mount)),
+                            "tar",
+                            mount.skill_name,
+                            agent_id=agent_id,
                         )
-                except Exception:
+                except (OSError, RuntimeError, ValueError):
                     # Transport and validation errors may include credentials.
                     failed.append(mount.id)
             return MountResult(failed=failed)
@@ -149,11 +169,17 @@ async def reconcile_workspace(
     service=Depends(get_workspace_service),
 ) -> MountResult:
     workspace = await service.resolve(user_id, agent_id, session_id)
-    return await request.app.state.synapse_workspace_assembly.reconcile(workspace, service, agent_id, session_id, body)
+    return await request.app.state.synapse_workspace_assembly.reconcile(
+        workspace, service, agent_id, session_id, body
+    )
 
 
 @router.post("/hub/render-mcp")
-async def render_hub_mcp(body: HubRenderRequest, request: Request, user_id: str = Depends(get_current_user_id)):
+async def render_hub_mcp(
+    body: HubRenderRequest,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+):
     hub = request.app.state.mcp_hubs.get(body.hub_id)
     if hub is None:
         raise HTTPException(404, "Hub not found")
@@ -163,6 +189,8 @@ async def render_hub_mcp(body: HubRenderRequest, request: Request, user_id: str 
     except KeyError:
         raise HTTPException(404, "Hub item not found") from None
     except MCPRenderError:
-        raise HTTPException(422, "The MCP card inputs do not match its configuration") from None
+        raise HTTPException(
+            422, "The MCP card inputs do not match its configuration"
+        ) from None
     request.app.state.synapse_workspace_assembly.validate_mcp(client)
     return client.model_dump(mode="json")

@@ -1,4 +1,5 @@
 """Authenticated, fail-closed HTTP bridge to the native AgentScope service."""
+
 import hashlib
 import json
 import os
@@ -47,7 +48,17 @@ RULES = (
     (r"chat/queue", {"GET": "read"}),
     (rf"chat/queue/{ID}", {"DELETE": "execute"}),
 )
-QUERY_KEYS = {"agent_id", "session_id", "before", "limit", "offset", "page", "page_size", "cursor", "after"}
+QUERY_KEYS = {
+    "agent_id",
+    "session_id",
+    "before",
+    "limit",
+    "offset",
+    "page",
+    "page_size",
+    "cursor",
+    "after",
+}
 
 
 def scoped_identity(workspace: WorkspaceContext) -> str:
@@ -71,7 +82,9 @@ def normalize_payload(path: str, payload: object) -> dict:
         if isinstance(value, dict):
             for key, item in value.items():
                 if key in {"workspace_id", "owner_id", "user_id", "cwd"}:
-                    raise HTTPException(422, "Explicit resource ownership/binding is forbidden")
+                    raise HTTPException(
+                        422, "Explicit resource ownership/binding is forbidden"
+                    )
                 reject_fields(item)
         elif isinstance(value, list):
             for item in value:
@@ -104,7 +117,8 @@ def normalize_payload(path: str, payload: object) -> dict:
         if config is not None:
             if (
                 not isinstance(config, dict)
-                or set(config) - {"type", "credential_id", "model", "model_class", "parameters"}
+                or set(config)
+                - {"type", "credential_id", "model", "model_class", "parameters"}
                 or config.get("type") != "openai_credential"
                 or config.get("model_class", "openai_chat") != "openai_chat"
                 or config.get("parameters", {}) != {}
@@ -132,7 +146,10 @@ def normalize_payload(path: str, payload: object) -> dict:
 
 
 async def bounded_json(request: Request) -> dict:
-    if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
+    if (
+        request.headers.get("content-type", "").split(";")[0].lower()
+        != "application/json"
+    ):
         raise HTTPException(415, "JSON required")
     body = bytearray()
     async for chunk in request.stream():
@@ -239,6 +256,7 @@ async def native_proxy(
         await client.aclose()
         raise HTTPException(502, "Unexpected AgentScope redirect")
     if content_type.startswith("text/event-stream") and upstream.is_success:
+
         async def events() -> AsyncIterator[bytes]:
             try:
                 async for chunk in upstream.aiter_bytes():

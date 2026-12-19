@@ -96,9 +96,7 @@ def _encrypt_auth_header(
 class ResourceService:
     """Manages SSRF-guarded MCP endpoints and Skills inside WorkspaceUnitOfWork."""
 
-    def __init__(
-        self, *, dns_resolver: Callable[..., list[Any]] | None = None
-    ) -> None:
+    def __init__(self, *, dns_resolver: Callable[..., list[Any]] | None = None) -> None:
         self._dns_resolver = dns_resolver
 
     def _validate_kind(self, kind: str) -> ManagedResourceKind:
@@ -124,24 +122,16 @@ class ResourceService:
             has_write_permission=has_configure,
             is_workspace_writable=is_workspace_writable,
         )
-        kind: ManagedResourceKind = (
-            "mcp" if record.resource_type == "mcp" else "skill"
-        )
+        kind: ManagedResourceKind = "mcp" if record.resource_type == "mcp" else "skill"
         scope: ResourceScope = (
             "workspace" if record.resource_scope == "workspace" else "personal"
         )
         raw_transport = cfg.get("transport")
         transport: McpTransport | None = (
-            raw_transport
-            if raw_transport in {"http", "sse", "stdio"}
-            else None
+            raw_transport if raw_transport in {"http", "sse", "stdio"} else None
         )
         raw_args = cfg.get("args")
-        args = (
-            [str(item) for item in raw_args]
-            if isinstance(raw_args, list)
-            else []
-        )
+        args = [str(item) for item in raw_args] if isinstance(raw_args, list) else []
         encrypted_header = cfg.get("encrypted_auth_header") or cfg.get("encrypted_mcp")
         return ManagedResourceView(
             id=record.id,
@@ -158,11 +148,7 @@ class ResourceService:
             command=str(cfg["command"]) if cfg.get("command") else None,
             args=args if kind == "mcp" else [],
             has_auth_header=bool(encrypted_header),
-            auth_header_masked=(
-                "••••••"
-                if encrypted_header
-                else None
-            ),
+            auth_header_masked=("••••••" if encrypted_header else None),
             instructions=(
                 str(cfg.get("instructions") or "") if kind == "skill" else ""
             ),
@@ -292,10 +278,16 @@ class ResourceService:
             )
             parsed_url = urlsplit(validated_url)
             if parsed_url.query or parsed_url.fragment:
-                raise AgentScopeValidationError("MCP 地址不能包含查询参数或片段。请通过请求头提供凭据。", code="MCP_URL_SECRET")
+                raise AgentScopeValidationError(
+                    "MCP 地址不能包含查询参数或片段。请通过请求头提供凭据。",
+                    code="MCP_URL_SECRET",
+                )
             sse_path = parsed_url.path.lower().endswith(("/sse", "/messages/"))
             if (normalized_transport == "sse") != sse_path:
-                raise AgentScopeValidationError("SSE MCP 地址需以 /sse 或 /messages/ 结尾。", code="INVALID_MCP_TRANSPORT")
+                raise AgentScopeValidationError(
+                    "SSE MCP 地址需以 /sse 或 /messages/ 结尾。",
+                    code="INVALID_MCP_TRANSPORT",
+                )
             cleaned_header = auth_header.strip() if auth_header is not None else ""
             if clear_auth_header:
                 encrypted_header = None
@@ -376,10 +368,17 @@ class ResourceService:
         if rendered_mcp is not None and validated_kind == "mcp" and hub is not None:
             config_json = {
                 "transport": transport,
-                "encrypted_mcp": get_sensitive_value_protector().encrypt(json.dumps({
-                    "v": 1, "tenant_id": str(workspace.tenant_id), "workspace_id": str(workspace.workspace_id),
-                    "resource_id": str(resource_id), "mcp": rendered_mcp,
-                })),
+                "encrypted_mcp": get_sensitive_value_protector().encrypt(
+                    json.dumps(
+                        {
+                            "v": 1,
+                            "tenant_id": str(workspace.tenant_id),
+                            "workspace_id": str(workspace.workspace_id),
+                            "resource_id": str(resource_id),
+                            "mcp": rendered_mcp,
+                        }
+                    )
+                ),
             }
         elif validated_kind == "mcp":
             config_json = self._build_mcp_config(
@@ -515,13 +514,19 @@ class ResourceService:
                     )
 
             prev_cfg = (
-                dict(record.config_json)
-                if isinstance(record.config_json, dict)
-                else {}
+                dict(record.config_json) if isinstance(record.config_json, dict) else {}
             )
             if validated_kind == "mcp" and prev_cfg.get("encrypted_mcp"):
-                if any(v is not None for v in (transport, url, command, args, auth_header)) or clear_auth_header:
-                    raise AgentScopeValidationError("Reinstall the Hub MCP to change its connection settings")
+                if (
+                    any(
+                        v is not None
+                        for v in (transport, url, command, args, auth_header)
+                    )
+                    or clear_auth_header
+                ):
+                    raise AgentScopeValidationError(
+                        "Reinstall the Hub MCP to change its connection settings"
+                    )
                 next_cfg = dict(prev_cfg)
             elif validated_kind == "mcp":
                 next_cfg = self._build_mcp_config(
@@ -553,7 +558,9 @@ class ResourceService:
             for key in ("hub_id", "hub_card_id", "hub_version", "skill_files"):
                 if key in prev_cfg:
                     next_cfg[key] = prev_cfg[key]
-            next_cfg["enabled"] = prev_cfg.get("enabled", True) if enabled is None else enabled
+            next_cfg["enabled"] = (
+                prev_cfg.get("enabled", True) if enabled is None else enabled
+            )
             next_cfg["mount_state"] = "pending"
 
             record.name = new_name

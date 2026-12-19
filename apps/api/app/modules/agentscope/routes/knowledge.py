@@ -88,7 +88,10 @@ def list_knowledge_bases(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return KnowledgeBaseListResponse(
-        items=[KnowledgeBasePublic.model_validate(item, from_attributes=True) for item in items]
+        items=[
+            KnowledgeBasePublic.model_validate(item, from_attributes=True)
+            for item in items
+        ]
     )
 
 

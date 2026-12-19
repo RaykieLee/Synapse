@@ -22,19 +22,28 @@ def parts_for(path):
     if not path:
         return []
     parts = path.split("/")
-    if len(path) > 512 or len(parts) > 24 or any(
-        not part or len(part.encode()) > 255 or part.startswith((".", "~"))
-        or part.endswith((".", " ")) or re.search(r'[\\:%<>"|?*\x00-\x1f\x7f]', part)
-        or part.split(".")[0].lower() in _RESERVED
-        or re.fullmatch(r"(?i)(com|lpt)[0-9¹²³]", part.split(".")[0])
-        for part in parts
+    if (
+        len(path) > 512
+        or len(parts) > 24
+        or any(
+            not part
+            or len(part.encode()) > 255
+            or part.startswith((".", "~"))
+            or part.endswith((".", " "))
+            or re.search(r'[\\:%<>"|?*\x00-\x1f\x7f]', part)
+            or part.split(".")[0].lower() in _RESERVED
+            or re.fullmatch(r"(?i)(com|lpt)[0-9¹²³]", part.split(".")[0])
+            for part in parts
+        )
     ):
         raise FileFault("invalid_path")
     return parts
 
 
 def linked(info):
-    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & 0x400
+    )
 
 
 @contextmanager
@@ -73,7 +82,12 @@ def inspect_file(name, fd):
 
 def bounded_read(name, fd, limit):
     inspect_file(name, fd)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
     with os.fdopen(os.open(name, flags, dir_fd=fd), "rb") as stream:
         info = os.fstat(stream.fileno())
         if not valid_regular(info):
@@ -101,7 +115,10 @@ def operate(root, operation, path, limit, revision=None, content=b""):
     if operation != "list" and not parts:
         raise FileFault("invalid_path")
     try:
-        with parent_dir(root, parts if operation == "list" else parts[:-1]) as (parent, fd):
+        with parent_dir(root, parts if operation == "list" else parts[:-1]) as (
+            parent,
+            fd,
+        ):
             if operation == "list":
                 entries = []
                 scanned = 0
@@ -113,13 +130,26 @@ def operate(root, operation, path, limit, revision=None, content=b""):
                         try:
                             parts_for(entry.name)
                             # Windows DirEntry.stat() does not report the link count.
-                            info = os.lstat(entry.path) if fd is None else entry.stat(follow_symlinks=False)
+                            info = (
+                                os.lstat(entry.path)
+                                if fd is None
+                                else entry.stat(follow_symlinks=False)
+                            )
                         except (FileFault, FileNotFoundError):
                             continue
                         is_dir = stat.S_ISDIR(info.st_mode) and not linked(info)
                         if is_dir or valid_regular(info):
-                            entries.append({"name": entry.name, "is_dir": is_dir, "size": None if is_dir else info.st_size})
-                return sorted(entries, key=lambda item: (not item["is_dir"], item["name"].casefold()))
+                            entries.append(
+                                {
+                                    "name": entry.name,
+                                    "is_dir": is_dir,
+                                    "size": None if is_dir else info.st_size,
+                                }
+                            )
+                return sorted(
+                    entries,
+                    key=lambda item: (not item["is_dir"], item["name"].casefold()),
+                )
 
             name = os.path.join(parent, parts[-1]) if fd is None else parts[-1]
             if operation == "metadata":
@@ -134,7 +164,10 @@ def operate(root, operation, path, limit, revision=None, content=b""):
                 return bounded_read(name, fd, limit)
             if operation == "text":
                 data = bounded_read(name, fd, limit)
-                return {"text": decode_text(data), "revision": hashlib.sha256(data).hexdigest()}
+                return {
+                    "text": decode_text(data),
+                    "revision": hashlib.sha256(data).hexdigest(),
+                }
             if operation not in {"create", "write"}:
                 raise FileFault("invalid_path")
             if len(content) > limit:
@@ -158,7 +191,13 @@ def operate(root, operation, path, limit, revision=None, content=b""):
                         if fd is None:
                             os.rename(temp, name)
                         else:
-                            os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+                            os.link(
+                                temp,
+                                name,
+                                src_dir_fd=fd,
+                                dst_dir_fd=fd,
+                                follow_symlinks=False,
+                            )
                     else:
                         os.replace(temp, name, src_dir_fd=fd, dst_dir_fd=fd)
                 finally:
@@ -178,7 +217,14 @@ def operate(root, operation, path, limit, revision=None, content=b""):
 if __name__ == "__main__":
     operation, root, path, raw_limit, revision, raw_size = sys.argv[1:]
     try:
-        result = operate(root, operation, path, int(raw_limit), revision, sys.stdin.buffer.read(int(raw_size)))
+        result = operate(
+            root,
+            operation,
+            path,
+            int(raw_limit),
+            revision,
+            sys.stdin.buffer.read(int(raw_size)),
+        )
     except FileFault as fault:
         print("SYNAPSE_FILE_ERROR=" + fault.code, file=sys.stderr)
         sys.exit(2)

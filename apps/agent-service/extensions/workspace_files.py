@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 import re
 from pathlib import Path
 
@@ -36,10 +35,25 @@ async def _run(workspace, operation, path, limit, revision=None, content=b""):
         parts_for(path)
         backend = workspace.get_backend()
         if isinstance(backend, LocalBackend):
-            return await asyncio.to_thread(operate, workspace.workdir, operation, path, limit, revision, content)
-        command = ["python3", "-I", "-c", _HELPER, operation, workspace.workdir, path, str(limit), revision or "", str(len(content))]
+            return await asyncio.to_thread(
+                operate, workspace.workdir, operation, path, limit, revision, content
+            )
+        command = [
+            "python3",
+            "-I",
+            "-c",
+            _HELPER,
+            operation,
+            workspace.workdir,
+            path,
+            str(limit),
+            revision or "",
+            str(len(content)),
+        ]
         if operation in {"write", "create"}:
-            await asyncio.wait_for(backend._exec_ws_stdin(command, [content], path), timeout=25)
+            await asyncio.wait_for(
+                backend._exec_ws_stdin(command, [content], path), timeout=25
+            )
             return None
         result = await backend.exec_shell(command, cwd="/", timeout=25)
         if not result.ok():
@@ -50,14 +64,19 @@ async def _run(workspace, operation, path, limit, revision=None, content=b""):
     except (ValueError, RuntimeError, OSError) as error:
         found = re.search(r"SYNAPSE_FILE_ERROR=([a-z_]+)", str(error))
         code = found[1] if found else "unavailable"
-    status, message = _ERRORS.get(code, (503, "Workspace files are temporarily unavailable"))
+    status, message = _ERRORS.get(
+        code, (503, "Workspace files are temporarily unavailable")
+    )
     raise HTTPException(status, {"code": code, "message": message})
 
 
 class FileScope:
     def __init__(
-        self, request: Request, agent_id: str = Query(max_length=128),
-        session_id: str = Query(max_length=128), user_id: str = Depends(get_current_user_id),
+        self,
+        request: Request,
+        agent_id: str = Query(max_length=128),
+        session_id: str = Query(max_length=128),
+        user_id: str = Depends(get_current_user_id),
         service=Depends(get_workspace_service),
     ):
         self.ids = user_id, agent_id, session_id
@@ -71,7 +90,9 @@ class FileScope:
 
 
 @router.get("")
-async def list_files(scope: FileScope = Depends(), path: str = Query(default="", max_length=512)):
+async def list_files(
+    scope: FileScope = Depends(), path: str = Query(default="", max_length=512)
+):
     return {"entries": await scope.run("list", path)}
 
 
@@ -81,7 +102,9 @@ async def read_text(path: str = Query(max_length=512), scope: FileScope = Depend
 
 
 @router.put("/text", status_code=204)
-async def write_text(body: FileWrite, path: str = Query(max_length=512), scope: FileScope = Depends()):
+async def write_text(
+    body: FileWrite, path: str = Query(max_length=512), scope: FileScope = Depends()
+):
     operation = "write" if body.revision is not None else "create"
     await scope.run(operation, path, revision=body.revision, content=body.text.encode())
 
@@ -92,16 +115,24 @@ async def delete_file(path: str = Query(max_length=512), scope: FileScope = Depe
 
 
 @router.get("/metadata", status_code=204)
-async def check_download(path: str = Query(max_length=512), scope: FileScope = Depends()):
+async def check_download(
+    path: str = Query(max_length=512), scope: FileScope = Depends()
+):
     await scope.run("metadata", path)
 
 
 @router.get("/download")
-async def file_download(path: str = Query(max_length=512), scope: FileScope = Depends()):
+async def file_download(
+    path: str = Query(max_length=512), scope: FileScope = Depends()
+):
     data = await scope.run("download", path)
 
     async def chunks():
         for start in range(0, len(data), 65536):
-            yield data[start:start + 65536]
+            yield data[start : start + 65536]
 
-    return StreamingResponse(chunks(), media_type="application/octet-stream", headers={"Content-Length": str(len(data))})
+    return StreamingResponse(
+        chunks(),
+        media_type="application/octet-stream",
+        headers={"Content-Length": str(len(data))},
+    )

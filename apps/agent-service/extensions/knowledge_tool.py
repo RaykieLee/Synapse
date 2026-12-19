@@ -7,14 +7,15 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
-from extensions.tool_guard import PermissionBehavior, PermissionDecision
 from security.signature import get_current_synapse_context
 
+from extensions.tool_guard import PermissionBehavior, PermissionDecision
+
 try:  # pragma: no cover - verified when agentscope is installed
-    from agentscope.tool import FunctionTool, ToolChunk, ToolBase
+    from agentscope.tool import FunctionTool, ToolBase, ToolChunk
 
     HAS_AGENTSCOPE_TOOL = True
 except ImportError:  # pragma: no cover - offline contract testing fallback
@@ -37,7 +38,7 @@ except ImportError:  # pragma: no cover - offline contract testing fallback
 
         name: str = ""
         description: str = ""
-        input_schema: dict[str, Any] = {}
+        input_schema: ClassVar[dict[str, Any]] = {}
         is_concurrency_safe: bool = True
         is_read_only: bool = False
         is_external_tool: bool = False
@@ -102,6 +103,7 @@ except ImportError:  # pragma: no cover - offline contract testing fallback
                 else json.dumps(result, ensure_ascii=False)
             )
             return ToolChunk(content=[TextBlock(text=text)])
+
 
 logger = logging.getLogger(__name__)
 

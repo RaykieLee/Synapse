@@ -133,7 +133,10 @@ def test_build_app_wires_agent_middleware_and_tools_factories(
 
     middlewares, tools = asyncio.run(_resolve())
     assert [type(middleware) for middleware in middlewares] == [
-        SynapseRunScopeMiddleware, TurnObservability, TeamPolicy, SynapseToolGuardMiddleware,
+        SynapseRunScopeMiddleware,
+        TurnObservability,
+        TeamPolicy,
+        SynapseToolGuardMiddleware,
     ]
     assert middlewares[2].denied("TeamCreate")
     assert middlewares[1].tracing is False
