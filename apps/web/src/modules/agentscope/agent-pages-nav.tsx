@@ -10,6 +10,7 @@ import {
   Plug,
   Radio,
   Sparkles,
+  Workflow,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,7 @@ export const ACTIVE_M2_PAGES = [
   { to: '/w/$workspaceId/mcp', suffix: '/mcp', label: 'MCP', icon: Plug },
   { to: '/w/$workspaceId/skills', suffix: '/skills', label: '技能', icon: Sparkles },
   { to: '/w/$workspaceId/schedule', suffix: '/schedule', label: '定时任务', icon: CalendarClock },
+  { to: '/w/$workspaceId/sop', suffix: '/sop', label: 'SOP 流程', icon: Workflow },
   { to: '/w/$workspaceId/channel', suffix: '/channel', label: '外部渠道', icon: Radio },
 ] as const
 

@@ -314,6 +314,7 @@ export function AgentStudioPage({
             <TabsContent value='capabilities' className='mt-0'>
               <CapabilitiesTab
                 workspaceId={workspaceId}
+                agentId={agentId}
                 draft={draft}
                 readOnly={readOnly}
                 onChange={updateDraft}

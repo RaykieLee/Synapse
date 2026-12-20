@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Cpu, Layers, Users } from 'lucide-react'
+import { ChevronDown, Clock, Cpu, Layers, Users } from 'lucide-react'
 import {
   Card,
   CardContent,
@@ -114,8 +114,18 @@ export function AdvancedTab({
   onChange,
 }: AdvancedTabProps) {
   const [openReasoning, setOpenReasoning] = useState(true)
+  const [openAwareness, setOpenAwareness] = useState(true)
   const [openContext, setOpenContext] = useState(false)
   const [openCollaboration, setOpenCollaboration] = useState(false)
+
+  const awareness = draft.behavior.injection_config ?? {
+    enabled: true,
+    timezone: 'Asia/Shanghai',
+    time_interval: 0.5,
+    tool_retries_limit: 3,
+    context_buffer_ratio: null,
+    emit_hint_event: true,
+  }
 
   const chat = draft.behavior.chat_config ?? {}
   const react = chat.react_config ?? {}
@@ -251,6 +261,128 @@ export function AdvancedTab({
                   }
                 />
               </div>
+            </CardContent>
+          </CollapsibleContent>
+        </Card>
+      </Collapsible>
+
+      {/* 1.5. Environment Awareness & Offloading (P0.1 & P0.3) */}
+      <Collapsible open={openAwareness} onOpenChange={setOpenAwareness}>
+        <Card>
+          <CollapsibleTrigger asChild>
+            <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
+              <div className='flex items-center justify-between gap-2'>
+                <div className='flex items-center gap-2'>
+                  <Clock className='size-4 text-muted-foreground' aria-hidden='true' />
+                  <div>
+                    <CardTitle className='text-sm font-semibold'>
+                      环境感知注入与上下文卸载
+                    </CardTitle>
+                    <CardDescription className='text-xs'>
+                      通过 HintBlock 注入时间、待办任务与工具重试熔断提醒，不破坏 Prompt Cache。
+                    </CardDescription>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`size-4 text-muted-foreground transition-transform ${openAwareness ? 'rotate-180' : ''}`}
+                  aria-hidden='true'
+                />
+              </div>
+            </CardHeader>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <CardContent className='space-y-4 border-t border-border/60 pt-4'>
+              <SwitchRow
+                id='awareness-enabled'
+                title='启用环境感知注入（InjectionConfig）'
+                description='自动感知当前时间/时区、规划任务进度与连续工具失败提醒。'
+                checked={awareness.enabled}
+                disabled={readOnly}
+                onCheckedChange={(enabled) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    behavior: {
+                      ...prev.behavior,
+                      injection_config: { ...awareness, enabled },
+                    },
+                  }))
+                }
+              />
+              {awareness.enabled && (
+                <div className='grid gap-4 sm:grid-cols-3'>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='awareness-tz' className='text-xs'>
+                      时区
+                    </Label>
+                    <Input
+                      id='awareness-tz'
+                      disabled={readOnly}
+                      value={awareness.timezone}
+                      placeholder='Asia/Shanghai'
+                      onChange={(e) =>
+                        onChange((prev) => ({
+                          ...prev,
+                          behavior: {
+                            ...prev.behavior,
+                            injection_config: {
+                              ...awareness,
+                              timezone: e.target.value,
+                            },
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <ControlledNumberField
+                    id='awareness-interval'
+                    label='时间刷新间隔（小时）'
+                    value={awareness.time_interval}
+                    min={0}
+                    max={168}
+                    step={0.5}
+                    disabled={readOnly}
+                    onChange={(time_interval) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        behavior: {
+                          ...prev.behavior,
+                          injection_config: { ...awareness, time_interval },
+                        },
+                      }))
+                    }
+                  />
+                  <ControlledNumberField
+                    id='awareness-retries'
+                    label='工具失败熔断阈值'
+                    value={awareness.tool_retries_limit}
+                    min={3}
+                    max={20}
+                    disabled={readOnly}
+                    onChange={(tool_retries_limit) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        behavior: {
+                          ...prev.behavior,
+                          injection_config: { ...awareness, tool_retries_limit },
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              )}
+              <SwitchRow
+                id='offload-enabled'
+                title='压缩与截断内容卸载到工作区（Offload）'
+                description='将超长工具返回和已压缩消息写入工作区，允许智能体按需 Read/Grep 回溯。'
+                checked={draft.behavior.offload_enabled ?? true}
+                disabled={readOnly}
+                onCheckedChange={(offload_enabled) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    behavior: { ...prev.behavior, offload_enabled },
+                  }))
+                }
+              />
             </CardContent>
           </CollapsibleContent>
         </Card>

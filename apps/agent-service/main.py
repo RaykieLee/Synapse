@@ -12,7 +12,7 @@ from agentscope.app.message_bus import RedisMessageBus
 from agentscope.app.storage import AsyncSQLAlchemyStorage
 from agentscope.app.workspace_manager import IsolationPolicy
 from agentscope.credential import OpenAICredential
-from agentscope.middleware import TracingMiddleware
+from agentscope.middleware import AgenticMemoryMiddleware, TracingMiddleware
 from agentscope.model import OpenAIChatModel
 from config import AgentServiceConfig
 from extensions import (
@@ -40,6 +40,7 @@ from extensions.managed_workspace import (
 )
 from extensions.native_rag import call_synapse, rag_middlewares, rag_options
 from extensions.run_scope import RunScope, SynapseRunScopeMiddleware
+from extensions.synapse_agent import TURN_BEHAVIOR, SynapseAgent
 from extensions.workspace_files import router as workspace_file_router
 from extensions.workspace_resources import DesiredMounts, WorkspaceAssembly
 from extensions.workspace_resources import router as workspace_resource_router
@@ -186,6 +187,7 @@ def build_app():
                 )
             authority = result.json()
             behavior = authority["behavior"]
+            TURN_BEHAVIOR.set(behavior)
             external_channel = authority.get("external_channel", False)
             context = replace(
                 context,
@@ -238,32 +240,62 @@ def build_app():
             middlewares.append(budget)
         reme = behavior.get("reme", {})
         if reme.get("enabled") and root_session == session_id:
-            model_config = record.config.chat_model_config if record else None
-            if not (reme_root and model_config and context):
-                await observations.publish("memory", {"status": "unavailable"})
+            engine = reme.get("engine", "reme")
+            if engine == "agentic":
+                if not (reme_root and context):
+                    await observations.publish("memory", {"status": "unavailable"})
+                else:
+                    vault = memory_vault(reme_root, context)
+                    vault.mkdir(parents=True, mode=0o700, exist_ok=True)
+                    memory_dir = str(reme.get("memory_dir") or "Memory").strip() or "Memory"
+                    if "/" in memory_dir or ".." in memory_dir:
+                        memory_dir = "Memory"
+                    middlewares.append(
+                        AgenticMemoryMiddleware(
+                            workdir=str(vault),
+                            memory_dir=memory_dir,
+                        )
+                    )
+            elif engine == "mem0":
+                try:
+                    import mem0  # noqa: F401
+                except ImportError:
+                    await observations.publish(
+                        "memory",
+                        {"status": "unavailable", "reason": "mem0_not_installed"},
+                    )
+                else:
+                    await observations.publish(
+                        "memory",
+                        {"status": "unavailable", "reason": "mem0_config_required"},
+                    )
             else:
-                credential = await runtime_storage.get_credential(
-                    user_id, model_config.credential_id
-                )
-                if credential is None:
+                model_config = record.config.chat_model_config if record else None
+                if not (reme_root and model_config and context):
+                    await observations.publish("memory", {"status": "unavailable"})
+                else:
                     credential = await runtime_storage.get_credential(
-                        context.workspace_owner_id, model_config.credential_id
+                        user_id, model_config.credential_id
                     )
-                if credential is None:
-                    raise RuntimeError("ReMe could not resolve the session credential")
-                gateway_credential = require_gateway_credential(
-                    OpenAICredential.model_validate(credential.data), cfg.gateway_url
-                )
-                middlewares.append(
-                    ScopedReMe(
-                        memory_vault(reme_root, context),
-                        OpenAIChatModel(
-                            credential=gateway_credential, model=model_config.model
-                        ),
-                        reme,
-                        observations,
+                    if credential is None:
+                        credential = await runtime_storage.get_credential(
+                            context.workspace_owner_id, model_config.credential_id
+                        )
+                    if credential is None:
+                        raise RuntimeError("ReMe could not resolve the session credential")
+                    gateway_credential = require_gateway_credential(
+                        OpenAICredential.model_validate(credential.data), cfg.gateway_url
                     )
-                )
+                    middlewares.append(
+                        ScopedReMe(
+                            memory_vault(reme_root, context),
+                            OpenAIChatModel(
+                                credential=gateway_credential, model=model_config.model
+                            ),
+                            reme,
+                            observations,
+                        )
+                    )
 
         if rag and context and not external_channel:
             middlewares.extend(
@@ -288,6 +320,7 @@ def build_app():
 
     app_kwargs["extra_agent_middlewares"] = extra_agent_middlewares
     app_kwargs["extra_agent_tools"] = extra_agent_tools
+    app_kwargs["custom_agent_cls"] = SynapseAgent
     # Native AgentScope stdio allowlist (2.0.13). SynapseToolGuardMiddleware
     # remains wired as defense-in-depth and fails closed when the native
     # allowlist is bypassed or misconfigured.

@@ -89,24 +89,12 @@ export function useAgentDraft(params: {
           return await createAgent({ workspaceId, requestId, body })
         }
         if (!initialAgent) throw new Error('智能体不存在')
+        const { scope: _scope, ...patchBody } = body
         return await updateAgent({
           workspaceId,
           agentId: initialAgent.id,
           requestId,
-          body: {
-            name: body.name,
-            description: body.description,
-            system_prompt: body.system_prompt,
-            default_credential_id: body.default_credential_id,
-            default_model: body.default_model,
-            chat_config: body.chat_config,
-            permission_mode: body.permission_mode,
-            team: body.team,
-            reme: body.reme,
-            reply_budget: body.reply_budget,
-            tracing_enabled: body.tracing_enabled,
-            rag_binding: body.rag_binding,
-          },
+          body: patchBody,
         })
       } catch (err) {
         if (err && typeof err === 'object') {

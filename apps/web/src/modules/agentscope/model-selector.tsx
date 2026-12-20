@@ -140,14 +140,9 @@ export function ModelSelector({
 
   useEffect(() => {
     if (!isQueryActive || !activeQuery.isSuccess || !model || modelStillAvailable) {
-      return
+      queueMicrotask(() => setClearedInvalidModel(null))
     }
-    const staleName = model
-    queueMicrotask(() => {
-      setClearedInvalidModel(staleName)
-      onModelChange('')
-    })
-  }, [isQueryActive, activeQuery.isSuccess, model, modelStillAvailable, onModelChange])
+  }, [isQueryActive, activeQuery.isSuccess, model, modelStillAvailable])
 
   const handleSwitchMode = (nextMode: BindingMode) => {
     if (nextMode === effectiveMode || disabled) return
@@ -163,7 +158,7 @@ export function ModelSelector({
     }
   }
 
-  const effectiveModelValue = modelStillAvailable ? model : ''
+  const effectiveModelValue = model
 
   return (
     <div className='space-y-3'>
@@ -381,6 +376,9 @@ export function ModelSelector({
               ) : (
                 <>
                   <option value=''>请选择模型</option>
+                  {!modelStillAvailable && model && (
+                    <option value={model}>{model}（当前绑定）</option>
+                  )}
                   {models.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.id}

@@ -4,7 +4,13 @@ import type {
   AgentPublic,
   RagBinding,
 } from '../api/generated'
-import type { ResourceScope } from '../permissions'
+import type {
+  AgentA2AConfig,
+  AgentGoalPipelineConfig,
+  AgentInjectionConfig,
+  AgentToolGroupConfig,
+  MemoryEngine,
+} from '../api/extensions'
 
 export const PERMISSION_MODES = [
   {
@@ -100,17 +106,39 @@ export const defaultRagBinding: RagBinding = {
   active: true,
 }
 
-export type AgentBehaviorSettings = Pick<
-  AgentCreateRequest,
-  | 'chat_config'
-  | 'permission_mode'
-  | 'team'
-  | 'reme'
-  | 'reply_budget'
-  | 'tracing_enabled'
->
+import type { ResourceScope } from '../permissions'
+
+export interface ExtendedMemoryConfig {
+  enabled?: boolean
+  engine?: MemoryEngine
+  mode?: 'static_control' | 'agent_control' | 'both'
+  top_k?: number
+  memory_dir?: string
+}
+
+export type AgentBehaviorSettings = Omit<
+  Pick<
+    AgentCreateRequest,
+    | 'chat_config'
+    | 'permission_mode'
+    | 'team'
+    | 'reme'
+    | 'reply_budget'
+    | 'tracing_enabled'
+  >,
+  'reme'
+> & {
+  reme?: ExtendedMemoryConfig
+  injection_config?: AgentInjectionConfig
+  plan_tools_enabled?: boolean
+  offload_enabled?: boolean
+  tool_groups?: AgentToolGroupConfig[]
+  a2a_config?: AgentA2AConfig
+  goal_pipeline?: AgentGoalPipelineConfig
+}
 
 export function defaultAgentSettings(agent?: AgentPublic): AgentBehaviorSettings {
+  const raw = (agent ?? {}) as AgentPublic & Partial<AgentBehaviorSettings>
   return {
     chat_config: agent?.chat_config ?? {
       context_config: {},
@@ -119,7 +147,13 @@ export function defaultAgentSettings(agent?: AgentPublic): AgentBehaviorSettings
     },
     permission_mode: agent?.permission_mode ?? 'default',
     team: agent?.team ?? { enabled: false, max_members: 3 },
-    reme: agent?.reme ?? { enabled: false, mode: 'both', top_k: 5 },
+    reme: {
+      enabled: raw.reme?.enabled ?? false,
+      engine: raw.reme?.engine ?? 'reme',
+      mode: raw.reme?.mode ?? 'both',
+      top_k: raw.reme?.top_k ?? 5,
+      memory_dir: raw.reme?.memory_dir ?? 'Memory',
+    },
     reply_budget: agent?.reply_budget ?? {
       enabled: false,
       token_budget: 10000,
@@ -127,6 +161,34 @@ export function defaultAgentSettings(agent?: AgentPublic): AgentBehaviorSettings
       output_token_weight: 1,
     },
     tracing_enabled: agent?.tracing_enabled ?? false,
+    injection_config: {
+      enabled: raw.injection_config?.enabled ?? true,
+      timezone: raw.injection_config?.timezone ?? 'Asia/Shanghai',
+      time_interval: raw.injection_config?.time_interval ?? 0.5,
+      tool_retries_limit: raw.injection_config?.tool_retries_limit ?? 3,
+      context_buffer_ratio: raw.injection_config?.context_buffer_ratio ?? null,
+      emit_hint_event: raw.injection_config?.emit_hint_event ?? true,
+    },
+    plan_tools_enabled: raw.plan_tools_enabled ?? false,
+    offload_enabled: raw.offload_enabled ?? true,
+    tool_groups: raw.tool_groups ?? [],
+    a2a_config: {
+      enabled: raw.a2a_config?.enabled ?? false,
+      agent_card_url: raw.a2a_config?.agent_card_url ?? null,
+      auth_header_name: raw.a2a_config?.auth_header_name ?? null,
+      timeout_seconds: raw.a2a_config?.timeout_seconds ?? 60,
+      resolved_name: raw.a2a_config?.resolved_name ?? null,
+      resolved_description: raw.a2a_config?.resolved_description ?? null,
+      resolved_protocol_version: raw.a2a_config?.resolved_protocol_version ?? null,
+    },
+    goal_pipeline: {
+      enabled: raw.goal_pipeline?.enabled ?? false,
+      verifier_agent_id: raw.goal_pipeline?.verifier_agent_id ?? null,
+      max_iters: raw.goal_pipeline?.max_iters ?? 3,
+      max_retries: raw.goal_pipeline?.max_retries ?? 2,
+      verifier_reset_context: raw.goal_pipeline?.verifier_reset_context ?? true,
+      acceptance_criteria: raw.goal_pipeline?.acceptance_criteria ?? '',
+    },
   }
 }
 
@@ -193,7 +255,10 @@ export function draftToRequestBody(draft: AgentDraftState): AgentCreateRequest {
     ...(chatConfig.context_config ?? {}),
     summary_schema: parsedSchema,
   }
-  return {
+  const rawToolGroups = (draft.behavior.tool_groups ?? []).filter(
+    (g) => g.name.trim() && g.name.trim() !== 'basic',
+  )
+  const payload = {
     name: draft.name.trim(),
     description: draft.description.trim(),
     system_prompt: draft.systemPrompt,
@@ -201,12 +266,19 @@ export function draftToRequestBody(draft: AgentDraftState): AgentCreateRequest {
     default_credential_id: draft.defaultCredentialId.trim() || null,
     default_model: draft.defaultModel.trim() || null,
     ...draft.behavior,
+    tool_groups: rawToolGroups.map((g) => ({
+      name: g.name.trim(),
+      description: g.description.trim(),
+      instructions: g.instructions.trim(),
+      tool_patterns: g.tool_patterns.map((p) => p.trim()).filter(Boolean),
+    })),
     chat_config: {
       ...chatConfig,
       context_config: contextConfig,
     },
     rag_binding: draft.ragBinding,
   }
+  return payload as unknown as AgentCreateRequest
 }
 
 export function estimateTokens(text: string): number {

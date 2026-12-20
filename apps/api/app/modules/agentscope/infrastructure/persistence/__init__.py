@@ -10,12 +10,18 @@ from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeToolAudit,
     RuntimeToolPolicy,
 )
+from app.modules.agentscope.infrastructure.persistence.sop_models import (
+    RuntimeSOP,
+    RuntimeSOPRun,
+)
 
 __all__ = [
     "RuntimeCredential",
     "RuntimeKnowledgeBase",
     "RuntimeKnowledgeDocument",
     "RuntimeResource",
+    "RuntimeSOP",
+    "RuntimeSOPRun",
     "RuntimeSchedule",
     "RuntimeScheduleDispatch",
     "RuntimeToolAudit",

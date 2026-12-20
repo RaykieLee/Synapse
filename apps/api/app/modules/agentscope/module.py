@@ -15,7 +15,11 @@ from app.modules.agentscope.routes import (
     resources_router,
     schedules_router,
     sessions_router,
+    sops_router,
     tool_policies_router,
+)
+from app.modules.agentscope.routes.extensions_api import (
+    router as extensions_api_router,
 )
 from app.modules.agentscope.routes.agent_observations import (
     router as agent_observations_router,
@@ -73,6 +77,8 @@ definition = ModuleDefinition(
         workspace_files_router,
         workspace_mounts_router,
         agent_observations_router,
+        sops_router,
+        extensions_api_router,
     ),
     api_prefix="/api/v1/ai",
     permission_prefix="agent",
@@ -100,6 +106,8 @@ definition = ModuleDefinition(
             "runtime_channel",
             "runtime_channel_route",
             "runtime_channel_event",
+            "runtime_sop",
+            "runtime_sop_run",
         ),
     ),
     menus=("agent:read", "agent:configure", "agent:execute"),
