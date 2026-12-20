@@ -28,13 +28,13 @@ function NumberField({ name, value, min, max, step = 1, change }: {
 }) {
   return <label className='grid gap-1 text-sm'>
     {name}
-    <Input type='number' required min={min} max={max} step={step} defaultValue={value}
+    <Input type='number' required min={min} max={max} step={step} value={value}
       onChange={event => {
         event.currentTarget.setCustomValidity('')
         const { valueAsNumber, validity } = event.currentTarget
         if (validity.valid && Number.isFinite(valueAsNumber)) change(valueAsNumber)
       }} />
-    <span className='text-xs text-muted-foreground'>{max === undefined ? min + " +" : min + " ? " + max}</span>
+    <span className='text-xs text-muted-foreground tabular-nums'>{max === undefined ? `${min}+` : `${min} – ${max}`}</span>
   </label>
 }
 

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { AlertCircle, CheckCircle2, Clock3, Loader2 } from 'lucide-react'
+import { AlertCircle, BookOpen, CheckCircle2, Clock3, Loader2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,6 +14,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
 import { synapseQueryKey } from '@/lib/query-keys'
+import emptyKnowledge from '@/assets/empty/empty-knowledge.webp'
 import { AgentPagesNav } from './agent-pages-nav'
 import { listCredentials, listGatewayModels } from './api/credentials'
 import { nativeKnowledge } from './api/native-knowledge'
@@ -142,22 +144,27 @@ function Retrieval({ workspaceId, baseId }: { workspaceId: string; baseId: strin
   const [topK, setTopK] = useState(5)
   const [threshold, setThreshold] = useState('')
   const search = useMutation({ mutationFn: () => nativeKnowledge.search(workspaceId, baseId, { query, top_k: topK, score_threshold: threshold ? Number(threshold) : null }) })
-  return <section aria-label='检索测试' className='space-y-3 rounded-md border p-4'>
+  return <section aria-label='检索测试' className='space-y-4 rounded-xl border bg-card p-4 md:p-5'>
     <form className='grid gap-3' onSubmit={(e) => { e.preventDefault(); search.mutate() }}>
-      <label className='grid gap-1 text-sm'>查询内容<Input required maxLength={4000} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+      <label className='grid gap-1.5 text-sm font-medium'>查询内容<Input required maxLength={4000} value={query} onChange={(e) => setQuery(e.target.value)} placeholder='输入问题或关键词以测试向量召回效果…' /></label>
       <div className='flex flex-wrap items-end gap-3'>
-        <label className='grid gap-1 text-sm'>Top-K<Input type='number' min={1} max={50} value={topK} required onChange={(e) => setTopK(e.target.valueAsNumber || 0)} /></label>
-        <label className='grid gap-1 text-sm'>最低相似度（可选）<Input type='number' min={-1} max={1} step='any' value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
+        <label className='grid w-28 gap-1.5 text-sm'>Top-K<Input type='number' min={1} max={50} value={topK} required onChange={(e) => setTopK(e.target.valueAsNumber || 0)} /></label>
+        <label className='grid w-44 gap-1.5 text-sm'>最低相似度（可选）<Input type='number' min={-1} max={1} step='any' value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
         <Button disabled={search.isPending || !query.trim()} type='submit'>运行检索</Button>
       </div>
     </form>
     <Failure error={search.error} />
-    <p aria-live='polite' className='text-sm text-muted-foreground'>{search.isPending ? '正在检索…' : search.data ? '命中 ' + search.data.items.length + ' 个切片 · ' + search.data.elapsed_ms + ' ms' : ''}</p>
-    {search.data?.items.length === 0 && <p className='text-sm'>未命中。请检查文档是否就绪，或调低最低相似度。</p>}
-    {search.data?.items.map((item) => <article key={item.document_id + '/' + item.chunk_index} className='space-y-2 rounded-md border p-3'>
-      <p className='break-words text-sm font-medium'>{item.source} · 切片 {item.chunk_index + 1} · 相似度 {item.score.toFixed(4)}</p>
-      <p className='whitespace-pre-wrap break-words text-sm'>{item.text}</p>
-    </article>)}
+    <p aria-live='polite' className='text-sm text-muted-foreground tabular-nums'>{search.isPending ? '正在检索…' : search.data ? '命中 ' + search.data.items.length + ' 个切片 · ' + search.data.elapsed_ms + ' ms' : ''}</p>
+    {search.data?.items.length === 0 && <p className='rounded-lg border border-dashed p-4 text-sm text-muted-foreground'>未命中。请检查文档是否就绪，或调低最低相似度。</p>}
+    <div className='space-y-3'>
+      {search.data?.items.map((item) => <article key={item.document_id + '/' + item.chunk_index} className='space-y-2 rounded-lg border bg-muted/20 p-3.5'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <p className='break-words text-sm font-medium'>{item.source} · 切片 {item.chunk_index + 1}</p>
+          <Badge variant='secondary' className='font-mono text-[11px] tabular-nums'>相似度 {item.score.toFixed(4)}</Badge>
+        </div>
+        <p className='whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90'>{item.text}</p>
+      </article>)}
+    </div>
   </section>
 }
 
@@ -184,29 +191,41 @@ function Documents({ workspaceId, base }: { workspaceId: string; base: NativeBas
   const remove = useMutation({ mutationFn: (id: string) => nativeKnowledge.removeDocument(workspaceId, base.id, id),
     onSuccess: () => { setDeleting(undefined); if (query.data?.items.length === 1 && page > 1) setPage(page - 1); refresh() } })
   const states = { pending: [Clock3, '排队中'], indexing: [Loader2, '索引中'], ready: [CheckCircle2, '就绪'], failed: [AlertCircle, '失败'] } as const
-  return <section aria-label='文档列表' className='space-y-3'>
-    {base.can_edit && <div className='space-y-2 rounded-md border border-dashed p-4' onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!upload.isPending) upload.mutate([...e.dataTransfer.files]) }}>
-      <label className='grid gap-1 text-sm'>上传文档<Input type='file' accept='.txt,.md,.markdown,.pdf,.docx,.csv,.json' multiple disabled={upload.isPending} onChange={(e) => { upload.mutate([...e.currentTarget.files ?? []]); e.currentTarget.value = '' }} /></label>
+  return <section aria-label='文档列表' className='space-y-4'>
+    {base.can_edit && <div className='flex flex-col gap-2 rounded-xl border border-dashed bg-muted/20 p-5 transition-colors hover:bg-muted/35' onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!upload.isPending) upload.mutate([...e.dataTransfer.files]) }}>
+      <div className='flex items-center gap-2 text-sm font-medium'>
+        <Upload className='size-4 text-muted-foreground' aria-hidden='true' />
+        <span>上传文档</span>
+      </div>
+      <Input aria-label='上传文档' type='file' accept='.txt,.md,.markdown,.pdf,.docx,.csv,.json' multiple disabled={upload.isPending} onChange={(e) => { upload.mutate([...e.currentTarget.files ?? []]); e.currentTarget.value = '' }} />
       <p className='text-xs text-muted-foreground'>可拖入或多选 TXT、Markdown、PDF、DOCX、CSV、JSON。单文件上限 20 MB。</p>
-      <div aria-live='polite' className='text-sm'>{upload.isPending && <p>正在上传…</p>}{feedback.map((note, index) => <p key={index}>{note}</p>)}</div>
+      <div aria-live='polite' className='text-sm'>{upload.isPending && <p>正在上传…</p>}{feedback.map((note, index) => <p key={index} className='text-xs text-muted-foreground'>{note}</p>)}</div>
     </div>}
-    <Button size='sm' variant='outline' onClick={refresh}>刷新索引状态</Button>
-    <Failure error={query.error || retry.error} />{query.isPending && <p role='status'>正在读取文档…</p>}
-    {query.data?.items.length === 0 && <p className='text-sm text-muted-foreground'>此知识库暂无文档。</p>}
+    <div className='flex items-center justify-between gap-2'>
+      <h2 className='text-sm font-medium text-muted-foreground'>已上传文档</h2>
+      <Button size='sm' variant='outline' onClick={refresh}>刷新索引状态</Button>
+    </div>
+    <Failure error={query.error || retry.error} />{query.isPending && <p role='status' className='text-sm text-muted-foreground'>正在读取文档…</p>}
+    {query.data?.items.length === 0 && <p className='rounded-lg border border-dashed p-6 text-sm text-muted-foreground'>此知识库暂无文档。</p>}
+    {Boolean(query.data?.items.length) && <Card className='overflow-hidden py-0'><div className='divide-y divide-border/70'>
     {query.data?.items.map((doc) => {
       const [Icon, label] = states[doc.status]
-      return <article key={doc.id} aria-label={doc.filename} className='flex flex-wrap items-start justify-between gap-3 rounded-md border p-3'>
-        <div className='min-w-0 space-y-1'><p className='break-all text-sm font-medium'>{doc.filename}</p>
-          <p className='text-xs text-muted-foreground'>{formatPlatformFileSize(doc.size ?? 0)} · {doc.chunk_count ?? 0} 个切片</p>
-          <div aria-live='polite'><Badge variant={doc.status === 'failed' ? 'destructive' : 'secondary'}><Icon aria-hidden='true' className='mr-1 size-3' />{label}</Badge></div>
-          {doc.error && <p className='break-all text-xs text-destructive'>{doc.error}</p>}</div>
-        <div className='flex flex-wrap gap-2'>
+      return <article key={doc.id} aria-label={doc.filename} className='flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/25'>
+        <div className='min-w-0 space-y-1'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <p className='break-all text-sm font-medium'>{doc.filename}</p>
+            <span aria-live='polite'><Badge variant={doc.status === 'failed' ? 'destructive' : 'secondary'} className='font-normal'><Icon aria-hidden='true' className='mr-1 size-3' />{label}</Badge></span>
+          </div>
+          <p className='text-xs text-muted-foreground tabular-nums'>{formatPlatformFileSize(doc.size ?? 0)} · {doc.chunk_count ?? 0} 个切片</p>
+          {doc.error && <p className='break-all text-xs text-destructive'>{doc.error}</p>}
+        </div>
+        <div className='flex shrink-0 flex-wrap gap-1.5'>
           {doc.status === 'ready' && <Button size='sm' variant='outline' onClick={() => setPreview(doc)}>查看切片</Button>}
           {base.can_edit && doc.status === 'failed' && <Button size='sm' disabled={retry.isPending && retry.variables === doc.id} onClick={() => retry.mutate(doc.id)}>重试索引</Button>}
-          {base.can_edit && <Button size='sm' variant='ghost' disabled={indexing(doc.status)} title={indexing(doc.status) ? '待索引结束后可删除' : undefined} onClick={() => { remove.reset(); setDeleting(doc) }}>删除文档</Button>}
+          {base.can_edit && <Button size='sm' variant='ghost' className='text-destructive hover:bg-destructive/10 hover:text-destructive' disabled={indexing(doc.status)} title={indexing(doc.status) ? '待索引结束后可删除' : undefined} onClick={() => { remove.reset(); setDeleting(doc) }}>删除文档</Button>}
         </div>
       </article>
-    })}
+    })}</div></Card>}
     {query.data && <Pages page={page} total={query.data.total} size={query.data.page_size} change={setPage} />}
     {preview && <ChunkSheet workspaceId={workspaceId} baseId={base.id} document={preview} close={() => setPreview(undefined)} />}
     {deleting && <ConfirmDelete kind='文档' name={deleting.filename} close={() => setDeleting(undefined)} confirm={() => remove.mutate(deleting.id)} pending={remove.isPending} error={remove.error} />}
@@ -259,19 +278,73 @@ export function NativeKnowledgePage({ workspaceId }: { workspaceId: string }) {
   const query = useQuery({ queryKey: [...key, 'list', scope, page], queryFn: () => nativeKnowledge.list(workspaceId, scope || undefined, page), enabled: perms.canRead && !legacy && !selected,
     refetchInterval: (entry) => entry.state.data?.items.some((item) => item.stats?.pending || item.stats?.indexing) ? 3000 : false })
   if (legacy && perms.canRead) return <><div className='p-4'><Button variant='outline' onClick={() => setLegacy(false)}>返回向量知识库</Button></div><LegacyKnowledgePage workspaceId={workspaceId} /></>
-  return <div className='mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6'>
+  return <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
     <AgentPagesNav workspaceId={workspaceId} />
     {!perms.canRead ? <MissingReadPermissionCard workspaceId={workspaceId} /> : selected ? <Detail key={selected} workspaceId={workspaceId} id={selected} back={() => setSelected(undefined)} /> : <>
-      <header className='flex flex-wrap items-center justify-between gap-3'><div><h1 className='text-2xl font-semibold'>知识库</h1><p className='text-sm text-muted-foreground'>管理文档、测试检索，并为智能体提供参考资料。</p></div>
-        <div className='flex flex-wrap gap-2'><Button variant='ghost' onClick={() => setLegacy(true)}>旧版关键词知识库</Button>{perms.canConfigure && <Button onClick={() => setCreate(true)}>新建知识库</Button>}</div></header>
-      <label className='flex flex-wrap items-center gap-2 text-sm'>归属范围<select className={picker} value={scope} onChange={(e) => { setScope(e.target.value); setPage(1) }}><option value=''>全部</option><option value='personal'>我的</option><option value='workspace'>工作区共享</option></select></label>
-      <Failure error={query.error} />{query.isPending && <p role='status'>正在加载知识库…</p>}
-      {query.data?.items.length === 0 && <p className='text-sm text-muted-foreground'>当前范围内暂无知识库。</p>}
-      <div className='grid gap-3 md:grid-cols-2'>{query.data?.items.map((entry) => <article key={entry.id} className='space-y-2 rounded-md border p-4'>
-        <div className='flex flex-wrap items-center gap-2'><button type='button' className='break-all text-left text-lg font-semibold hover:underline' onClick={() => setSelected(entry.id)}>{entry.name}</button><Sharing base={entry} /></div>
-        <p className='break-words text-sm'>{entry.description || '暂无说明'}</p><p className='break-all text-xs text-muted-foreground'>{entry.embedding_model} · 更新于 {new Date(entry.updated_at).toLocaleString('zh-CN')}</p>
-        <p className='text-sm' aria-live='polite'>{entry.stats ? '文档 ' + entry.stats.document_count + ' · 就绪 ' + entry.stats.ready + ' · 失败 ' + entry.stats.failed : '暂无法读取索引统计'}</p>
-      </article>)}</div>
+      <header className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
+          <h1 className='text-2xl font-semibold tracking-tight'>知识库</h1>
+          <p className='text-sm text-muted-foreground'>管理文档、测试向量检索，并为智能体提供参考资料。</p>
+        </div>
+        <div className='flex shrink-0 flex-wrap items-center gap-2'>
+          <Button variant='ghost' size='sm' onClick={() => setLegacy(true)}>旧版关键词知识库</Button>
+          {perms.canConfigure && <Button size='sm' onClick={() => setCreate(true)}>新建知识库</Button>}
+        </div>
+      </header>
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div className='bg-muted/60 inline-flex items-center gap-1 rounded-lg p-1' role='group' aria-label='归属范围'>
+          {([{ value: '', label: '全部' }, { value: 'personal', label: '我的' }, { value: 'workspace', label: '工作区共享' }] as const).map((opt) => (
+            <Button
+              key={opt.value || 'all'}
+              type='button'
+              size='sm'
+              variant={scope === opt.value ? 'secondary' : 'ghost'}
+              onClick={() => { setScope(opt.value); setPage(1) }}
+              className={`min-h-8 ${scope === opt.value ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Failure error={query.error} />{query.isPending && <p role='status' className='text-sm text-muted-foreground'>正在加载知识库…</p>}
+      {query.data?.items.length === 0 && (
+        <Card>
+          <CardContent className='flex flex-col items-center gap-3 p-8 text-center'>
+            <img
+              src={emptyKnowledge}
+              alt=''
+              aria-hidden='true'
+              className='h-32 w-auto rounded-xl border border-border/50 bg-white object-contain p-2'
+            />
+            <p className='text-sm text-muted-foreground'>当前范围内暂无知识库。</p>
+          </CardContent>
+        </Card>
+      )}
+      <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>{query.data?.items.map((entry) => <Card key={entry.id} className='flex h-full flex-col justify-between transition-colors hover:border-foreground/25'>
+        <CardHeader className='space-y-2 pb-3'>
+          <div className='flex items-start justify-between gap-2'>
+            <div className='flex min-w-0 items-center gap-2.5'>
+              <div className='bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
+                <BookOpen className='size-4' aria-hidden='true' />
+              </div>
+              <button type='button' className='min-w-0 truncate text-left text-base font-semibold hover:underline' onClick={() => setSelected(entry.id)}>{entry.name}</button>
+            </div>
+            <Sharing base={entry} />
+          </div>
+          <CardDescription className='line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed'>{entry.description || '暂无说明'}</CardDescription>
+        </CardHeader>
+        <CardContent className='space-y-2.5 border-t border-border/60 pt-3 text-xs'>
+          <p className='truncate font-mono text-[11px] text-muted-foreground'>{entry.embedding_model} · {new Date(entry.updated_at).toLocaleString('zh-CN')}</p>
+          <p className='flex flex-wrap items-center gap-2 text-xs tabular-nums' aria-live='polite'>
+            {entry.stats ? <>
+              <Badge variant='outline' className='font-normal'>文档 {entry.stats.document_count}</Badge>
+              <Badge variant='secondary' className='font-normal'>就绪 {entry.stats.ready}</Badge>
+              {(entry.stats.failed ?? 0) > 0 && <Badge variant='destructive' className='font-normal'>失败 {entry.stats.failed}</Badge>}
+            </> : <span className='text-muted-foreground'>暂无法读取索引统计</span>}
+          </p>
+        </CardContent>
+      </Card>)}</div>
       {query.data && <Pages page={page} total={query.data.total} size={query.data.page_size} change={setPage} />}
       {create && <KnowledgeForm workspaceId={workspaceId} close={() => setCreate(false)} saved={(result) => { setCreate(false); setSelected(result.id); void client.invalidateQueries({ queryKey: key }) }} />}
     </>}

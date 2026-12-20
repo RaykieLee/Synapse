@@ -379,7 +379,7 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
 
   if (!perms.canRead) {
     return (
-      <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
         <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
@@ -387,21 +387,21 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
 
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-        <div className='space-y-1 min-w-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
           <h1 className='text-2xl font-semibold tracking-tight'>模型与凭据</h1>
-          <p className='text-sm text-muted-foreground'>
-            所有模型流量强制经由 Synapse Model Gateway 路由；凭据仅加密托管于 Synapse 主库，列表与接口永不下发明文。对话与定时任务执行时仅按需换取限定当前空间与短暂有效期的执行令牌，独立运行数据面不保留长期明文密钥。
+          <p className='max-w-3xl text-sm text-muted-foreground'>
+            所有模型流量强制经由 Synapse Model Gateway 路由；凭据仅加密托管于主库，执行时按需换取短期令牌。
           </p>
         </div>
         {perms.canConfigure && (
           <Button
             type='button'
             onClick={openCreateDialog}
-            className='min-h-11 shrink-0 gap-1.5'
+            className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'
           >
             <Plus className='size-4' aria-hidden='true' />
             <span>添加凭据</span>
@@ -412,25 +412,25 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
       <WorkspaceReadOnlyBanner reason={perms.configReadOnlyReason} />
 
       <div
-        className='flex flex-wrap items-center gap-2'
+        className='bg-muted/60 inline-flex w-fit flex-wrap items-center gap-1 rounded-lg p-1'
         role='group'
         aria-label='按作用域筛选凭据'
       >
         {(
           [
-            { key: 'all', label: `全部（${allItems.length}）` },
-            { key: 'workspace', label: `空间共享（${workspaceCount}）` },
-            { key: 'personal', label: `个人私有（${personalCount}）` },
+            { key: 'all', label: `全部 (${allItems.length})` },
+            { key: 'workspace', label: `空间共享 (${workspaceCount})` },
+            { key: 'personal', label: `个人私有 (${personalCount})` },
           ] as const
         ).map(({ key, label }) => (
           <Button
             key={key}
             type='button'
             size='sm'
-            variant={scopeFilter === key ? 'secondary' : 'outline'}
+            variant={scopeFilter === key ? 'secondary' : 'ghost'}
             onClick={() => setScopeFilter(key)}
             aria-pressed={scopeFilter === key}
-            className='min-h-11'
+            className={`min-h-11 sm:min-h-8 ${scopeFilter === key ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
           >
             {label}
           </Button>
@@ -466,7 +466,7 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
               variant='outline'
               size='sm'
               onClick={() => void credentialsQuery.refetch()}
-              className='min-h-11 gap-1.5'
+              className='min-h-11 gap-1.5 sm:min-h-8'
             >
               <RefreshCw className='size-3.5' aria-hidden='true' />
               <span>重试</span>
@@ -490,7 +490,7 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
               <Button
                 type='button'
                 onClick={openCreateDialog}
-                className='min-h-11'
+                className='min-h-11 sm:min-h-9'
               >
                 添加第一条凭据
               </Button>
@@ -500,7 +500,7 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
                   type='button'
                   variant='outline'
                   onClick={() => setScopeFilter('all')}
-                  className='min-h-11'
+                  className='min-h-11 sm:min-h-9'
                 >
                   查看全部
                 </Button>
@@ -520,24 +520,31 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
             return (
               <Card key={item.id}>
                 <CardHeader className='gap-2 pb-3'>
-                  <div className='flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between'>
-                    <div className='space-y-1 min-w-0'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <CardTitle className='text-base break-words'>
-                          {item.name}
-                        </CardTitle>
-                        <ScopeBadge scope={item.scope} />
+                  <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+                    <div className='flex min-w-0 items-start gap-3'>
+                      <div className='bg-amber-500/10 text-amber-600 dark:text-amber-400 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg'>
+                        <KeyRound className='size-4' aria-hidden='true' />
                       </div>
-                      <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
-                        <span className='font-mono'>{item.key_prefix_masked}</span>
-                        <span>{ownerLabel}</span>
-                        <span>
-                          更新于 {new Date(item.updated_at).toLocaleString()}
-                        </span>
-                      </CardDescription>
+                      <div className='min-w-0 space-y-1'>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <CardTitle className='truncate text-base'>
+                            {item.name}
+                          </CardTitle>
+                          <ScopeBadge scope={item.scope} />
+                        </div>
+                        <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
+                          <span className='bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] text-foreground/80'>
+                            {item.key_prefix_masked}
+                          </span>
+                          <span>{ownerLabel}</span>
+                          <span className='tabular-nums'>
+                            更新于 {new Date(item.updated_at).toLocaleString()}
+                          </span>
+                        </CardDescription>
+                      </div>
                     </div>
 
-                    <div className='flex flex-wrap items-center gap-2'>
+                    <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
                       <Button
                         type='button'
                         variant='outline'
@@ -545,17 +552,17 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
                         onClick={() =>
                           setTestedCredentialId(isTesting ? null : item.id)
                         }
-                        className='min-h-11'
+                        className='min-h-11 sm:min-h-8'
                       >
                         {isTesting ? '收起可用模型' : '查看可用模型'}
                       </Button>
                       {item.can_edit && (
                         <Button
                           type='button'
-                          variant='outline'
+                          variant='ghost'
                           size='sm'
                           onClick={() => openEditDialog(item)}
-                          className='min-h-11 gap-1.5'
+                          className='min-h-11 gap-1 sm:min-h-8'
                         >
                           <Pencil className='size-3.5' aria-hidden='true' />
                           <span>编辑</span>
@@ -564,13 +571,13 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
                       {item.can_delete && (
                         <Button
                           type='button'
-                          variant='outline'
+                          variant='ghost'
                           size='sm'
                           onClick={() => {
                             setDeleteError(null)
                             setDeleteTarget(item)
                           }}
-                          className='min-h-11 gap-1.5 text-destructive hover:text-destructive'
+                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
                         >
                           <Trash2 className='size-3.5' aria-hidden='true' />
                           <span>删除</span>

@@ -66,6 +66,7 @@ import { Route as AuthenticatedWWorkspaceIdKnowledgeRouteImport } from './routes
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
 import { Route as AuthenticatedWWorkspaceIdCredentialRouteImport } from './routes/_authenticated/w/$workspaceId/credential'
 import { Route as AuthenticatedWWorkspaceIdChatRouteImport } from './routes/_authenticated/w/$workspaceId/chat'
+import { Route as AuthenticatedWWorkspaceIdChannelRouteImport } from './routes/_authenticated/w/$workspaceId/channel'
 import { Route as AuthenticatedWWorkspaceIdAgentsRouteImport } from './routes/_authenticated/w/$workspaceId/agents'
 import { Route as AuthenticatedWWorkspaceIdAgentLibraryRouteImport } from './routes/_authenticated/w/$workspaceId/agent-library'
 import { Route as AuthenticatedSystemSocialUsersRouteImport } from './routes/_authenticated/system/social/users'
@@ -77,6 +78,8 @@ import { Route as AuthenticatedInfraFilesListRouteImport } from './routes/_authe
 import { Route as AuthenticatedInfraFilesConfigRouteImport } from './routes/_authenticated/infra/files/config'
 import { Route as AuthenticatedInfraFilesChannelsRouteImport } from './routes/_authenticated/infra/files/channels'
 import { Route as AuthenticatedSystemSocialClientsIndexRouteImport } from './routes/_authenticated/system/social/clients.index'
+import { Route as AuthenticatedWWorkspaceIdAgentLibraryNewRouteImport } from './routes/_authenticated/w/$workspaceId/agent-library_.new'
+import { Route as AuthenticatedWWorkspaceIdAgentLibraryAgentIdRouteImport } from './routes/_authenticated/w/$workspaceId/agent-library_.$agentId'
 import { Route as AuthenticatedSystemSocialClientsConnectionIdRouteImport } from './routes/_authenticated/system/social/clients.$connectionId'
 import { Route as AuthenticatedSystemMessageCenterSmsTemplatesRouteImport } from './routes/_authenticated/system/message-center/sms/templates'
 import { Route as AuthenticatedSystemMessageCenterSmsLogsRouteImport } from './routes/_authenticated/system/message-center/sms/logs'
@@ -409,6 +412,12 @@ const AuthenticatedWWorkspaceIdChatRoute =
     path: '/chat',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceIdChannelRoute =
+  AuthenticatedWWorkspaceIdChannelRouteImport.update({
+    id: '/channel',
+    path: '/channel',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdAgentsRoute =
   AuthenticatedWWorkspaceIdAgentsRouteImport.update({
     id: '/agents',
@@ -474,6 +483,18 @@ const AuthenticatedSystemSocialClientsIndexRoute =
     id: '/system/social/clients/',
     path: '/system/social/clients/',
     getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWWorkspaceIdAgentLibraryNewRoute =
+  AuthenticatedWWorkspaceIdAgentLibraryNewRouteImport.update({
+    id: '/agent-library_/new',
+    path: '/agent-library/new',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
+const AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute =
+  AuthenticatedWWorkspaceIdAgentLibraryAgentIdRouteImport.update({
+    id: '/agent-library_/$agentId',
+    path: '/agent-library/$agentId',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
 const AuthenticatedSystemSocialClientsConnectionIdRoute =
   AuthenticatedSystemSocialClientsConnectionIdRouteImport.update({
@@ -585,6 +606,7 @@ export interface FileRoutesByFullPath {
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -606,6 +628,8 @@ export interface FileRoutesByFullPath {
   '/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
   '/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/w/$workspaceId/agent-library/$agentId': typeof AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute
+  '/w/$workspaceId/agent-library/new': typeof AuthenticatedWWorkspaceIdAgentLibraryNewRoute
   '/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -662,6 +686,7 @@ export interface FileRoutesByTo {
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -683,6 +708,8 @@ export interface FileRoutesByTo {
   '/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
   '/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/w/$workspaceId/agent-library/$agentId': typeof AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute
+  '/w/$workspaceId/agent-library/new': typeof AuthenticatedWWorkspaceIdAgentLibraryNewRoute
   '/system/social/clients': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRoutesById {
@@ -742,6 +769,7 @@ export interface FileRoutesById {
   '/_authenticated/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/_authenticated/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/_authenticated/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/_authenticated/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/_authenticated/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/_authenticated/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -763,6 +791,8 @@ export interface FileRoutesById {
   '/_authenticated/system/message-center/sms/logs': typeof AuthenticatedSystemMessageCenterSmsLogsRoute
   '/_authenticated/system/message-center/sms/templates': typeof AuthenticatedSystemMessageCenterSmsTemplatesRoute
   '/_authenticated/system/social/clients/$connectionId': typeof AuthenticatedSystemSocialClientsConnectionIdRoute
+  '/_authenticated/w/$workspaceId/agent-library_/$agentId': typeof AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute
+  '/_authenticated/w/$workspaceId/agent-library_/new': typeof AuthenticatedWWorkspaceIdAgentLibraryNewRoute
   '/_authenticated/system/social/clients/': typeof AuthenticatedSystemSocialClientsIndexRoute
 }
 export interface FileRouteTypes {
@@ -822,6 +852,7 @@ export interface FileRouteTypes {
     | '/system/social/users'
     | '/w/$workspaceId/agent-library'
     | '/w/$workspaceId/agents'
+    | '/w/$workspaceId/channel'
     | '/w/$workspaceId/chat'
     | '/w/$workspaceId/credential'
     | '/w/$workspaceId/items'
@@ -843,6 +874,8 @@ export interface FileRouteTypes {
     | '/system/message-center/sms/logs'
     | '/system/message-center/sms/templates'
     | '/system/social/clients/$connectionId'
+    | '/w/$workspaceId/agent-library/$agentId'
+    | '/w/$workspaceId/agent-library/new'
     | '/system/social/clients/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -899,6 +932,7 @@ export interface FileRouteTypes {
     | '/system/social/users'
     | '/w/$workspaceId/agent-library'
     | '/w/$workspaceId/agents'
+    | '/w/$workspaceId/channel'
     | '/w/$workspaceId/chat'
     | '/w/$workspaceId/credential'
     | '/w/$workspaceId/items'
@@ -920,6 +954,8 @@ export interface FileRouteTypes {
     | '/system/message-center/sms/logs'
     | '/system/message-center/sms/templates'
     | '/system/social/clients/$connectionId'
+    | '/w/$workspaceId/agent-library/$agentId'
+    | '/w/$workspaceId/agent-library/new'
     | '/system/social/clients'
   id:
     | '__root__'
@@ -978,6 +1014,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system/social/users'
     | '/_authenticated/w/$workspaceId/agent-library'
     | '/_authenticated/w/$workspaceId/agents'
+    | '/_authenticated/w/$workspaceId/channel'
     | '/_authenticated/w/$workspaceId/chat'
     | '/_authenticated/w/$workspaceId/credential'
     | '/_authenticated/w/$workspaceId/items'
@@ -999,6 +1036,8 @@ export interface FileRouteTypes {
     | '/_authenticated/system/message-center/sms/logs'
     | '/_authenticated/system/message-center/sms/templates'
     | '/_authenticated/system/social/clients/$connectionId'
+    | '/_authenticated/w/$workspaceId/agent-library_/$agentId'
+    | '/_authenticated/w/$workspaceId/agent-library_/new'
     | '/_authenticated/system/social/clients/'
   fileRoutesById: FileRoutesById
 }
@@ -1418,6 +1457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdChatRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/w/$workspaceId/channel': {
+      id: '/_authenticated/w/$workspaceId/channel'
+      path: '/channel'
+      fullPath: '/w/$workspaceId/channel'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdChannelRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/w/$workspaceId/agents': {
       id: '/_authenticated/w/$workspaceId/agents'
       path: '/agents'
@@ -1495,6 +1541,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSocialClientsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/w/$workspaceId/agent-library_/new': {
+      id: '/_authenticated/w/$workspaceId/agent-library_/new'
+      path: '/agent-library/new'
+      fullPath: '/w/$workspaceId/agent-library/new'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryNewRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
+    '/_authenticated/w/$workspaceId/agent-library_/$agentId': {
+      id: '/_authenticated/w/$workspaceId/agent-library_/$agentId'
+      path: '/agent-library/$agentId'
+      fullPath: '/w/$workspaceId/agent-library/$agentId'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryAgentIdRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/system/social/clients/$connectionId': {
       id: '/_authenticated/system/social/clients/$connectionId'
       path: '/system/social/clients/$connectionId'
@@ -1564,6 +1624,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedWWorkspaceIdRouteRouteChildren {
   AuthenticatedWWorkspaceIdAgentLibraryRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   AuthenticatedWWorkspaceIdAgentsRoute: typeof AuthenticatedWWorkspaceIdAgentsRoute
+  AuthenticatedWWorkspaceIdChannelRoute: typeof AuthenticatedWWorkspaceIdChannelRoute
   AuthenticatedWWorkspaceIdChatRoute: typeof AuthenticatedWWorkspaceIdChatRoute
   AuthenticatedWWorkspaceIdCredentialRoute: typeof AuthenticatedWWorkspaceIdCredentialRoute
   AuthenticatedWWorkspaceIdItemsRoute: typeof AuthenticatedWWorkspaceIdItemsRoute
@@ -1575,6 +1636,8 @@ interface AuthenticatedWWorkspaceIdRouteRouteChildren {
   AuthenticatedWWorkspaceIdSopRoute: typeof AuthenticatedWWorkspaceIdSopRoute
   AuthenticatedWWorkspaceIdVoiceProfileRoute: typeof AuthenticatedWWorkspaceIdVoiceProfileRoute
   AuthenticatedWWorkspaceIdIndexRoute: typeof AuthenticatedWWorkspaceIdIndexRoute
+  AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute
+  AuthenticatedWWorkspaceIdAgentLibraryNewRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryNewRoute
 }
 
 const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRouteRouteChildren =
@@ -1582,6 +1645,8 @@ const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRout
     AuthenticatedWWorkspaceIdAgentLibraryRoute:
       AuthenticatedWWorkspaceIdAgentLibraryRoute,
     AuthenticatedWWorkspaceIdAgentsRoute: AuthenticatedWWorkspaceIdAgentsRoute,
+    AuthenticatedWWorkspaceIdChannelRoute:
+      AuthenticatedWWorkspaceIdChannelRoute,
     AuthenticatedWWorkspaceIdChatRoute: AuthenticatedWWorkspaceIdChatRoute,
     AuthenticatedWWorkspaceIdCredentialRoute:
       AuthenticatedWWorkspaceIdCredentialRoute,
@@ -1598,6 +1663,10 @@ const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRout
     AuthenticatedWWorkspaceIdVoiceProfileRoute:
       AuthenticatedWWorkspaceIdVoiceProfileRoute,
     AuthenticatedWWorkspaceIdIndexRoute: AuthenticatedWWorkspaceIdIndexRoute,
+    AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute:
+      AuthenticatedWWorkspaceIdAgentLibraryAgentIdRoute,
+    AuthenticatedWWorkspaceIdAgentLibraryNewRoute:
+      AuthenticatedWWorkspaceIdAgentLibraryNewRoute,
   }
 
 const AuthenticatedWWorkspaceIdRouteRouteWithChildren =

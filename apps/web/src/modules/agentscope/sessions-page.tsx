@@ -32,9 +32,6 @@ import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from '@/components/ui/card'
 import {
   Dialog,
@@ -278,7 +275,7 @@ export function SessionsPage({
 
   if (!perms.canRead) {
     return (
-      <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
         <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
@@ -286,16 +283,16 @@ export function SessionsPage({
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
 
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-        <div className='space-y-1.5 min-w-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <h1 className='text-2xl font-semibold tracking-tight'>会话管理</h1>
             <Badge variant='outline' className='gap-1 font-normal'>
-              <Lock className='size-3.5' aria-hidden='true' />
-              <span>个人会话 · 仅当前账号在本工作空间内可见</span>
+              <Lock className='size-3' aria-hidden='true' />
+              <span>仅当前账号可见</span>
             </Badge>
           </div>
           <p className='text-sm text-muted-foreground'>
@@ -303,7 +300,7 @@ export function SessionsPage({
           </p>
         </div>
         {perms.canExecute && (
-          <Button asChild className='min-h-11 shrink-0 gap-1.5'>
+          <Button asChild className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'>
             <Link to='/w/$workspaceId/chat' params={{ workspaceId }}>
               <MessageSquare className='size-4' aria-hidden='true' />
               <span>新建对话</span>
@@ -318,7 +315,7 @@ export function SessionsPage({
         onSubmit={handleSearchSubmit}
         className='flex flex-col gap-2 sm:flex-row sm:items-center'
       >
-        <div className='relative flex-1'>
+        <div className='relative flex-1 sm:max-w-md'>
           <Label htmlFor={searchInputId} className='sr-only'>
             按会话名称搜索
           </Label>
@@ -331,11 +328,11 @@ export function SessionsPage({
             value={draftKeyword}
             onChange={(e) => setDraftKeyword(e.target.value)}
             placeholder='搜索会话标题…'
-            className='min-h-11 pl-9'
+            className='min-h-11 pl-9 sm:min-h-9'
           />
         </div>
         <div className='flex items-center gap-2'>
-          <Button type='submit' variant='secondary' className='min-h-11'>
+          <Button type='submit' variant='secondary' className='min-h-11 sm:min-h-9'>
             搜索
           </Button>
           {searchQuery && (
@@ -346,7 +343,7 @@ export function SessionsPage({
                 setDraftKeyword('')
                 updateUrlSearch({ q: undefined, page: 1 })
               }}
-              className='min-h-11'
+              className='min-h-11 sm:min-h-9'
             >
               重置
             </Button>
@@ -383,7 +380,7 @@ export function SessionsPage({
               variant='outline'
               size='sm'
               onClick={() => void sessionsQuery.refetch()}
-              className='min-h-11 gap-1.5'
+              className='min-h-11 gap-1.5 sm:min-h-8'
             >
               <RefreshCw className='size-3.5' aria-hidden='true' />
               <span>重试</span>
@@ -402,7 +399,7 @@ export function SessionsPage({
               </p>
             </div>
             {perms.canExecute && !searchQuery && (
-              <Button asChild className='min-h-11'>
+              <Button asChild className='min-h-11 sm:min-h-9'>
                 <Link to='/w/$workspaceId/chat' params={{ workspaceId }}>
                   前往开始第一段对话
                 </Link>
@@ -412,100 +409,101 @@ export function SessionsPage({
         </Card>
       ) : (
         <>
-          <div className='space-y-3'>
-            {sessions.map((item) => (
-              <Card key={item.id}>
-                <CardHeader className='gap-2 pb-3'>
-                  <div className='flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between'>
-                    <div className='space-y-1.5 min-w-0'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <CardTitle className='text-base break-words'>
-                          {item.name}
-                        </CardTitle>
-                        <ScopeBadge scope='personal' />
-                        {renderSessionStatusBadge(item)}
-                      </div>
-                      <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
-                        {item.agent_available && item.agent_name ? (
-                          <span className='inline-flex items-center gap-1.5'>
-                            <span>智能体：{item.agent_name}</span>
-                            {item.agent_scope && (
-                              <ScopeBadge scope={item.agent_scope} />
-                            )}
-                          </span>
-                        ) : (
-                          <span className='text-amber-600 dark:text-amber-400'>
-                            关联智能体已移除（仅可查看历史）
-                          </span>
-                        )}
-                        {item.model && (
-                          <span className='font-mono'>
-                            {item.credential_name || '凭据'} · {item.model}
-                            {!item.credential_available ? '（凭据已失效）' : ''}
-                          </span>
-                        )}
-                        <span>
-                          最近更新：{new Date(item.updated_at).toLocaleString()}
-                        </span>
-                      </CardDescription>
-                    </div>
-
+          <Card className='overflow-hidden py-0'>
+            <div className='divide-y divide-border/70'>
+              {sessions.map((item) => (
+                <div
+                  key={item.id}
+                  className='flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between'
+                >
+                  <div className='min-w-0 space-y-1.5'>
                     <div className='flex flex-wrap items-center gap-2'>
-                      <Button size='sm' asChild className='min-h-11 gap-1.5'>
-                        <Link
-                          to='/w/$workspaceId/chat'
-                          params={{ workspaceId }}
-                          search={{ sessionId: item.id }}
-                        >
-                          <MessageSquare
-                            className='size-3.5'
-                            aria-hidden='true'
-                          />
-                          <span>{perms.canExecute ? '继续对话' : '查看记录'}</span>
-                        </Link>
-                      </Button>
-                      {perms.canExecute && (
-                        <>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='sm'
-                            onClick={() => {
-                              setRenameError(null)
-                              setRenameTitle(item.name)
-                              setRenameTarget(item)
-                            }}
-                            className='min-h-11 gap-1.5'
-                          >
-                            <Pencil className='size-3.5' aria-hidden='true' />
-                            <span>重命名</span>
-                          </Button>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='sm'
-                            onClick={() => {
-                              setDeleteError(null)
-                              setDeleteConflictRunning(false)
-                              setDeleteTarget(item)
-                            }}
-                            className='min-h-11 gap-1.5 text-destructive hover:text-destructive'
-                          >
-                            <Trash2 className='size-3.5' aria-hidden='true' />
-                            <span>删除</span>
-                          </Button>
-                        </>
+                      <span className='truncate text-sm font-semibold'>
+                        {item.name}
+                      </span>
+                      <ScopeBadge scope='personal' />
+                      {renderSessionStatusBadge(item)}
+                    </div>
+                    <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+                      {item.agent_available && item.agent_name ? (
+                        <span className='inline-flex items-center gap-1.5'>
+                          <span>智能体：{item.agent_name}</span>
+                          {item.agent_scope && (
+                            <ScopeBadge scope={item.agent_scope} />
+                          )}
+                        </span>
+                      ) : (
+                        <span className='text-amber-600 dark:text-amber-400'>
+                          关联智能体已移除（仅可查看历史）
+                        </span>
                       )}
+                      {item.model && (
+                        <span className='font-mono text-[11px]'>
+                          {item.credential_name || '凭据'} · {item.model}
+                          {!item.credential_available ? '（凭据已失效）' : ''}
+                        </span>
+                      )}
+                      <span className='tabular-nums'>
+                        更新于 {new Date(item.updated_at).toLocaleString()}
+                      </span>
                     </div>
                   </div>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
+
+                  <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
+                    <Button size='sm' asChild className='min-h-11 gap-1.5 sm:min-h-8'>
+                      <Link
+                        to='/w/$workspaceId/chat'
+                        params={{ workspaceId }}
+                        search={{ sessionId: item.id }}
+                      >
+                        <MessageSquare
+                          className='size-3.5'
+                          aria-hidden='true'
+                        />
+                        <span>{perms.canExecute ? '继续对话' : '查看记录'}</span>
+                      </Link>
+                    </Button>
+                    {perms.canExecute && (
+                      <>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='sm'
+                          onClick={() => {
+                            setRenameError(null)
+                            setRenameTitle(item.name)
+                            setRenameTarget(item)
+                          }}
+                          className='min-h-11 gap-1 sm:min-h-8'
+                        >
+                          <Pencil className='size-3.5' aria-hidden='true' />
+                          <span>重命名</span>
+                        </Button>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='sm'
+                          onClick={() => {
+                            setDeleteError(null)
+                            setDeleteConflictRunning(false)
+                            setDeleteTarget(item)
+                          }}
+                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
+                        >
+                          <Trash2 className='size-3.5' aria-hidden='true' />
+                          <span>删除</span>
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
 
           {totalPages > 1 && (
-            <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm'>
-              <span className='text-muted-foreground'>
+            <div className='flex flex-wrap items-center justify-between gap-2 pt-1 text-sm'>
+              <span className='text-muted-foreground tabular-nums'>
                 共 {total} 条会话 · 第 {page} / {totalPages} 页
               </span>
               <div className='flex items-center gap-2'>
@@ -515,7 +513,7 @@ export function SessionsPage({
                   size='sm'
                   disabled={page <= 1}
                   onClick={() => updateUrlSearch({ q: searchQuery, page: page - 1 })}
-                  className='min-h-11'
+                  className='min-h-11 sm:min-h-8'
                 >
                   上一页
                 </Button>

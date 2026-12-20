@@ -4,20 +4,15 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarClock,
-  CheckCircle2,
   History,
   Loader2,
   Lock,
-  PauseCircle,
   Pencil,
   Play,
-  PlayCircle,
   Plus,
   RefreshCw,
   ShieldAlert,
-  ShieldOff,
   Trash2,
-  XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
@@ -57,6 +52,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import emptySchedules from '@/assets/empty/empty-schedules.webp'
 import { AgentPagesNav } from './agent-pages-nav'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
@@ -84,120 +80,16 @@ import {
   WorkspaceReadOnlyBanner,
 } from './shared-badges'
 
-export const SCHEDULE_INTERVAL_PRESETS = [
-  { label: '每 15 分钟', minutes: 15 },
-  { label: '每小时', minutes: 60 },
-  { label: '每 6 小时', minutes: 360 },
-  { label: '每日一次', minutes: 1440 },
-  { label: '每周一次', minutes: 10080 },
-] as const
+import {
+  emptyScheduleForm,
+  isValidScheduleInterval,
+  renderDispatchStatusBadge,
+  renderScheduleStatusBadge,
+  SCHEDULE_INTERVAL_PRESETS,
+  type ScheduleFormState,
+} from './schedules/utils'
 
-export function isValidScheduleInterval(minutes: number): boolean {
-  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 43200
-}
-
-interface ScheduleFormState {
-  mode: 'create' | 'edit'
-  target?: SchedulePublic
-  name: string
-  description: string
-  agentId: string
-  credentialId: string
-  model: string
-  prompt: string
-  intervalMinutes: number
-  trigger: 'cron' | 'interval'
-  cron: string
-  timezone: string
-  sessionMode: 'stateful' | 'stateless'
-  enabled: boolean
-  fieldErrorName: string | null
-  fieldErrorInterval: string | null
-  fieldErrorPrompt: string | null
-  generalError: string | null
-  errorRequestId?: string | null
-}
-
-function emptyScheduleForm(defaultAgentId = '', defaultCredId = '', defaultModel = ''): ScheduleFormState {
-  return {
-    mode: 'create',
-    name: '',
-    description: '',
-    agentId: defaultAgentId,
-    credentialId: defaultCredId,
-    model: defaultModel,
-    prompt: '',
-    intervalMinutes: 60,
-    trigger: 'cron',
-    cron: '0 9 * * *',
-    timezone: 'Asia/Shanghai',
-    sessionMode: 'stateless',
-    enabled: true,
-    fieldErrorName: null,
-    fieldErrorInterval: null,
-    fieldErrorPrompt: null,
-    generalError: null,
-    errorRequestId: null,
-  }
-}
-
-function renderScheduleStatusBadge(status: string) {
-  if (status === 'active') {
-    return (
-      <Badge variant='secondary' className='gap-1 font-normal'>
-        <PlayCircle className='size-3.5' aria-hidden='true' />
-        <span>已启用</span>
-      </Badge>
-    )
-  }
-  if (status === 'paused_revoked') {
-    return (
-      <Badge variant='destructive' className='gap-1 font-normal'>
-        <ShieldAlert className='size-3.5' aria-hidden='true' />
-        <span>已撤权停用</span>
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant='outline' className='gap-1 font-normal'>
-      <PauseCircle className='size-3.5' aria-hidden='true' />
-      <span>已暂停</span>
-    </Badge>
-  )
-}
-
-function renderDispatchStatusBadge(status: string) {
-  if (status === 'succeeded') {
-    return (
-      <Badge variant='secondary' className='gap-1 font-normal'>
-        <CheckCircle2 className='size-3.5' aria-hidden='true' />
-        <span>执行成功</span>
-      </Badge>
-    )
-  }
-  if (status === 'failed') {
-    return (
-      <Badge variant='destructive' className='gap-1 font-normal'>
-        <XCircle className='size-3.5' aria-hidden='true' />
-        <span>执行失败</span>
-      </Badge>
-    )
-  }
-  if (status === 'revoked') {
-    return (
-      <Badge variant='destructive' className='gap-1 font-normal'>
-        <ShieldOff className='size-3.5' aria-hidden='true' />
-        <span>权限未通过 · 已拦截</span>
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant='outline' className='gap-1 font-normal'>
-      <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />
-      <span>执行中</span>
-    </Badge>
-  )
-}
+export { isValidScheduleInterval, SCHEDULE_INTERVAL_PRESETS }
 
 export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
   const user = useAuthStore((s) => s.user)
@@ -506,7 +398,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
 
   if (!perms.canRead) {
     return (
-      <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
         <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
@@ -614,20 +506,20 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
 
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-        <div className='space-y-1.5 min-w-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <h1 className='text-2xl font-semibold tracking-tight'>定时任务</h1>
             <Badge variant='outline' className='gap-1 font-normal'>
-              <Lock className='size-3.5' aria-hidden='true' />
-              <span>个人定时任务 · 仅以本人身份可见与调度</span>
+              <Lock className='size-3' aria-hidden='true' />
+              <span>仅本人可见与调度</span>
             </Badge>
           </div>
-          <p className='text-sm text-muted-foreground'>
-            所有任务仅由本人创建和查看；触发前由主库分布式租约锁防止多实例重复执行，并实时复检当前空间成员资格与 agent:execute 权限。
+          <p className='max-w-3xl text-sm text-muted-foreground'>
+            触发前由主库分布式租约锁防止多实例重复执行，并实时复检当前空间成员资格与 agent:execute 权限。
           </p>
         </div>
 
@@ -635,7 +527,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
           <Button
             type='button'
             onClick={openCreate}
-            className='min-h-11 shrink-0 gap-1.5'
+            className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'
           >
             <Plus className='size-4' aria-hidden='true' />
             <span>新建定时任务</span>
@@ -675,7 +567,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
               size='sm'
               variant='outline'
               onClick={() => void schedulesQuery.refetch()}
-              className='min-h-11 gap-1.5'
+              className='min-h-11 gap-1.5 sm:min-h-8'
             >
               <RefreshCw className='size-3.5' aria-hidden='true' />
               <span>重试</span>
@@ -684,26 +576,29 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
         </Alert>
       ) : schedules.length === 0 ? (
         <Card>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-2 text-base'>
-              <CalendarClock className='size-4' aria-hidden='true' />
-              <span>暂无个人定时任务</span>
-            </CardTitle>
-            <CardDescription>
-              创建一个由主库租约协调、按固定周期自动触发智能体对话的个人定时任务。
-            </CardDescription>
-          </CardHeader>
-          {perms.canExecute && (
-            <CardContent>
-              <Button type='button' onClick={openCreate} className='min-h-11 gap-1.5'>
+          <CardContent className='flex flex-col items-center gap-3 p-8 text-center'>
+            <img
+              src={emptySchedules}
+              alt=''
+              aria-hidden='true'
+              className='h-32 w-auto rounded-xl border border-border/50 bg-white object-contain p-2'
+            />
+            <div className='max-w-md space-y-1'>
+              <h2 className='text-base font-semibold'>暂无个人定时任务</h2>
+              <p className='text-xs text-muted-foreground'>
+                创建一个由主库租约协调、按固定周期自动触发智能体对话的个人定时任务。
+              </p>
+            </div>
+            {perms.canExecute && (
+              <Button type='button' onClick={openCreate} className='min-h-11 gap-1.5 sm:min-h-9'>
                 <Plus className='size-4' aria-hidden='true' />
                 <span>新建定时任务</span>
               </Button>
-            </CardContent>
-          )}
+            )}
+          </CardContent>
         </Card>
       ) : (
-        <div className='space-y-4'>
+        <div className='space-y-3'>
           {schedules.map((item) => {
             const notice = cardNotice[item.id]
             const isRevoked = item.status === 'paused_revoked'
@@ -711,33 +606,54 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
 
             return (
               <Card key={item.id}>
-                <CardHeader className='space-y-2'>
-                  <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div className='flex flex-wrap items-center gap-2 min-w-0'>
-                      <CardTitle className='text-base break-words'>
+                <CardHeader className='space-y-2.5 pb-3'>
+                  <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
+                    <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                      <div className='bg-orange-500/10 text-orange-600 dark:text-orange-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
+                        <CalendarClock className='size-4' aria-hidden='true' />
+                      </div>
+                      <CardTitle className='truncate text-base'>
                         {item.name}
                       </CardTitle>
                       {renderScheduleStatusBadge(item.status)}
-                      <Badge variant='outline'>{item.session_mode === 'stateful' ? '有状态会话' : '无状态会话'}</Badge>
+                      <Badge variant='outline' className='font-normal'>
+                        {item.session_mode === 'stateful' ? '有状态会话' : '无状态会话'}
+                      </Badge>
                     </div>
-                    <span className='text-xs text-muted-foreground'>
-                      {item.cron_expr ? <code>{item.cron_expr}</code> : '每 ' + item.interval_minutes + ' 分钟'}
-                      {' · ' + item.timezone + ' · '}
-                      {item.enabled ? '下次 ' + new Date(item.next_run_at).toLocaleString('zh-CN', { timeZone: item.timezone }) : '已暂停'}
-                    </span>
+                    <div className='bg-muted/60 inline-flex w-fit flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground tabular-nums'>
+                      {item.cron_expr ? (
+                        <code className='font-mono text-foreground'>{item.cron_expr}</code>
+                      ) : (
+                        <span>每 {item.interval_minutes} 分钟</span>
+                      )}
+                      <span>· {item.timezone}</span>
+                      <span>
+                        ·{' '}
+                        {item.enabled
+                          ? `下次 ${new Date(item.next_run_at).toLocaleString('zh-CN', { timeZone: item.timezone })}`
+                          : '已暂停'}
+                      </span>
+                    </div>
                   </div>
-                  <CardDescription className='text-xs'>
-                    智能体：{item.agent_name || '已失效'} · 凭据：
-                    {item.credential_name || '已失效'} · 模型：
-                    <span className='font-mono'>{item.model}</span>
+                  <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
+                    <span>智能体：{item.agent_name || '已失效'}</span>
+                    <span>凭据：{item.credential_name || '已失效'}</span>
+                    <span className='font-mono text-[11px]'>模型：{item.model}</span>
                   </CardDescription>
                 </CardHeader>
 
-                <CardContent className='space-y-3'>
-                  {item.last_run_at && <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
-                    <span>上次执行 {new Date(item.last_run_at).toLocaleString('zh-CN', { timeZone: item.timezone })}</span>
-                    {renderDispatchStatusBadge(item.last_run_status ?? '')}
-                  </div>}
+                <CardContent className='space-y-3 pt-0'>
+                  {item.last_run_at && (
+                    <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums'>
+                      <span>
+                        上次执行{' '}
+                        {new Date(item.last_run_at).toLocaleString('zh-CN', {
+                          timeZone: item.timezone,
+                        })}
+                      </span>
+                      {renderDispatchStatusBadge(item.last_run_status ?? '')}
+                    </div>
+                  )}
                   {item.description && (
                     <p className='text-xs text-muted-foreground'>
                       {item.description}
@@ -770,7 +686,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                                   enabled: true,
                                 })
                               }
-                              className='min-h-11'
+                              className='min-h-11 sm:min-h-8'
                             >
                               核对并恢复启用
                             </Button>
@@ -779,7 +695,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                               size='sm'
                               variant='outline'
                               onClick={() => openEdit(item)}
-                              className='min-h-11'
+                              className='min-h-11 sm:min-h-8'
                             >
                               编辑并重选配置
                             </Button>
@@ -807,7 +723,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                     </Alert>
                   )}
 
-                  <div className='flex flex-wrap items-center gap-2 pt-1'>
+                  <div className='flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3'>
                     {perms.canExecute && !isRevoked && (
                       <>
                         <Button
@@ -815,7 +731,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                           size='sm'
                           disabled={isRunningNow || item.status !== 'active'}
                           onClick={() => runNowMutation.mutate(item)}
-                          className='min-h-11 gap-1.5'
+                          className='min-h-11 gap-1.5 sm:min-h-8'
                         >
                           {isRunningNow ? (
                             <Loader2
@@ -838,7 +754,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                               enabled: !item.enabled,
                             })
                           }
-                          className='min-h-11'
+                          className='min-h-11 sm:min-h-8'
                         >
                           {item.enabled ? '暂停任务' : '恢复启用'}
                         </Button>
@@ -848,9 +764,9 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                     <Button
                       type='button'
                       size='sm'
-                      variant='outline'
+                      variant='ghost'
                       onClick={() => setHistoryTarget(item)}
-                      className='min-h-11 gap-1.5'
+                      className='min-h-11 gap-1 sm:min-h-8'
                     >
                       <History className='size-3.5' aria-hidden='true' />
                       <span>执行记录</span>
@@ -861,7 +777,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                         <Button
                           type='button'
                           size='sm'
-                          variant='outline'
+                          variant='ghost'
                           onClick={() => openEdit(item)}
                           className='min-h-11 gap-1.5'
                         >
@@ -871,9 +787,9 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                         <Button
                           type='button'
                           size='sm'
-                          variant='destructive'
+                          variant='ghost'
                           onClick={() => setDeleteTarget(item)}
-                          className='min-h-11 gap-1.5'
+                          className='ml-auto min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
                         >
                           <Trash2 className='size-3.5' aria-hidden='true' />
                           <span>删除</span>

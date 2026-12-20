@@ -54,7 +54,7 @@ export function MissingReadPermissionCard({
         <p>
           当前账号在当前工作空间未获授 agent:read 权限，无法查看智能体、模型凭据或会话记录。请联系租户或空间管理员调整角色授权。
         </p>
-        <Button variant='outline' size='sm' asChild className='min-h-11'>
+        <Button variant='outline' size='sm' asChild className='min-h-11 sm:min-h-8'>
           <Link to='/w/$workspaceId' params={{ workspaceId }}>
             返回工作空间概览
           </Link>

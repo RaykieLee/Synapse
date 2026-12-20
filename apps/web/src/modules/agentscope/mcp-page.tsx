@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CheckCircle2,
   Eye,
   EyeOff,
   FileText,
@@ -14,7 +13,6 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  ShieldOff,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -55,6 +53,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import emptyMcp from '@/assets/empty/empty-mcp.webp'
 import { AgentPagesNav } from './agent-pages-nav'
 import {
   createClientRequestId,
@@ -77,7 +76,6 @@ import {
 } from './api/tool-policies'
 import {
   computeAgentScopePermissions,
-  type ResourceScope,
 } from './permissions'
 import {
   MissingReadPermissionCard,
@@ -88,141 +86,20 @@ import {
 
 import { Marketplace } from './marketplace'
 import { ResourceMountBadges, ResourceToggle } from './resource-mount-badges'
+import {
+  emptyMcpForm,
+  emptyPolicyForm,
+  isAuditDateRangeValid,
+  renderAuditDecisionBadge,
+  renderPolicyActionBadge,
+  type McpFormState,
+  type McpPageTab,
+  type McpTransport,
+  type PolicyFormState,
+  type ScopeFilter,
+} from './mcp/utils'
 
-export type McpPageTab = 'endpoints' | 'governance' | 'marketplace'
-type McpTransport = 'http' | 'sse' | 'stdio'
-type ToolAction = 'allow' | 'ask' | 'deny'
-type ScopeFilter = 'all' | ResourceScope
-
-interface McpFormState {
-  mode: 'create' | 'edit'
-  target?: ManagedResourcePublic
-  name: string
-  description: string
-  scope: ResourceScope
-  transport: McpTransport
-  url: string
-  command: string
-  argsText: string
-  authHeader: string
-  clearAuthHeader: boolean
-  showAuthHeader: boolean
-  fieldErrorName: string | null
-  fieldErrorUrl: string | null
-  fieldErrorCommand: string | null
-  generalError: string | null
-  errorRequestId?: string | null
-}
-
-function emptyMcpForm(): McpFormState {
-  return {
-    mode: 'create',
-    name: '',
-    description: '',
-    scope: 'personal',
-    transport: 'http',
-    url: '',
-    command: '',
-    argsText: '',
-    authHeader: '',
-    clearAuthHeader: false,
-    showAuthHeader: false,
-    fieldErrorName: null,
-    fieldErrorUrl: null,
-    fieldErrorCommand: null,
-    generalError: null,
-    errorRequestId: null,
-  }
-}
-
-interface PolicyFormState {
-  mode: 'create' | 'edit'
-  toolName: string
-  action: ToolAction
-  note: string
-  fieldErrorToolName: string | null
-  generalError: string | null
-  errorRequestId?: string | null
-}
-
-function emptyPolicyForm(): PolicyFormState {
-  return {
-    mode: 'create',
-    toolName: '',
-    action: 'ask',
-    note: '',
-    fieldErrorToolName: null,
-    generalError: null,
-    errorRequestId: null,
-  }
-}
-
-export function isAuditDateRangeValid(fromDt: string, toDt: string): boolean {
-  if (!fromDt || !toDt) return true
-  const fromTs = Date.parse(fromDt)
-  const toTs = Date.parse(toDt)
-  if (Number.isNaN(fromTs) || Number.isNaN(toTs)) return true
-  return fromTs <= toTs
-}
-
-function renderPolicyActionBadge(action: ToolAction) {
-  if (action === 'allow') {
-    return (
-      <Badge variant='secondary' className='gap-1 font-normal'>
-        <CheckCircle2 className='size-3.5' aria-hidden='true' />
-        <span>自动放行 (allow)</span>
-      </Badge>
-    )
-  }
-  if (action === 'deny') {
-    return (
-      <Badge variant='destructive' className='gap-1 font-normal'>
-        <ShieldOff className='size-3.5' aria-hidden='true' />
-        <span>禁止执行 (deny)</span>
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant='outline' className='gap-1 font-normal'>
-      <ShieldAlert className='size-3.5' aria-hidden='true' />
-      <span>人工审批 (ask)</span>
-    </Badge>
-  )
-}
-
-function renderAuditDecisionBadge(decision: string) {
-  const lowered = decision.toLowerCase()
-  if (lowered === 'allow' || lowered === 'approved') {
-    return (
-      <Badge variant='secondary' className='gap-1 font-normal'>
-        <ShieldCheck className='size-3.5' aria-hidden='true' />
-        <span>{lowered === 'approved' ? '人工允许' : '策略放行'}</span>
-      </Badge>
-    )
-  }
-  if (lowered === 'denied' || lowered === 'deny' || lowered === 'blocked') {
-    return (
-      <Badge variant='destructive' className='gap-1 font-normal'>
-        <ShieldOff className='size-3.5' aria-hidden='true' />
-        <span>{lowered === 'denied' ? '人工拒绝' : '策略拦截'}</span>
-      </Badge>
-    )
-  }
-  if (lowered === 'expired') {
-    return (
-      <Badge variant='outline' className='gap-1 font-normal'>
-        <ShieldAlert className='size-3.5' aria-hidden='true' />
-        <span>审批过期</span>
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant='outline' className='gap-1 font-normal'>
-      <ShieldAlert className='size-3.5' aria-hidden='true' />
-      <span>{decision}</span>
-    </Badge>
-  )
-}
+export { isAuditDateRangeValid, type McpPageTab }
 
 export function McpPage({
   workspaceId,
@@ -653,70 +530,86 @@ export function McpPage({
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
 
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-        <div className='space-y-1 min-w-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
           <h1 className='text-2xl font-semibold tracking-tight'>MCP 与工具治理</h1>
-          <p className='text-sm text-muted-foreground'>
+          <p className='max-w-3xl text-sm text-muted-foreground'>
             接入受 SSRF 与白名单保护的 MCP 工具服务，配置工作空间级工具执行风控策略并追溯工具调用审计日志。
           </p>
         </div>
 
-        {activeTab === 'endpoints' && perms.canConfigure && (
-          <Button
-            type='button'
-            onClick={openCreateMcp}
-            className='min-h-11 shrink-0 gap-1.5'
+        <div className='flex shrink-0 flex-wrap items-center gap-2'>
+          {/* WAI-ARIA Tabs */}
+          <div
+            role='tablist'
+            aria-label='MCP 与工具治理分区'
+            className='bg-muted/60 inline-flex flex-wrap items-center gap-1 rounded-lg p-1'
           >
-            <Plus className='size-4' aria-hidden='true' />
-            <span>添加 MCP 服务</span>
-          </Button>
-        )}
+            <Button
+              type='button'
+              role='tab'
+              size='sm'
+              id='tab-endpoints'
+              aria-selected={activeTab === 'endpoints'}
+              aria-controls='panel-endpoints'
+              variant={activeTab === 'endpoints' ? 'secondary' : 'ghost'}
+              onClick={() => switchTab('endpoints')}
+              className={`min-h-8 gap-1.5 ${activeTab === 'endpoints' ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
+            >
+              <Plug className='size-3.5' aria-hidden='true' />
+              <span>MCP 服务器</span>
+            </Button>
+            <Button variant='ghost' size='sm' asChild className='min-h-8 text-muted-foreground'>
+              <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>
+                Skill 技能
+              </Link>
+            </Button>
+            <Button
+              type='button'
+              role='tab'
+              size='sm'
+              id='tab-marketplace'
+              aria-selected={activeTab === 'marketplace'}
+              aria-controls='panel-marketplace'
+              variant={activeTab === 'marketplace' ? 'secondary' : 'ghost'}
+              onClick={() => switchTab('marketplace')}
+              className={`min-h-8 ${activeTab === 'marketplace' ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
+            >
+              Hub 市场
+            </Button>
+            <Button
+              type='button'
+              role='tab'
+              size='sm'
+              id='tab-governance'
+              aria-selected={activeTab === 'governance'}
+              aria-controls='panel-governance'
+              variant={activeTab === 'governance' ? 'secondary' : 'ghost'}
+              onClick={() => switchTab('governance')}
+              className={`min-h-8 gap-1.5 ${activeTab === 'governance' ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
+            >
+              <ShieldAlert className='size-3.5' aria-hidden='true' />
+              <span>风控策略与审计</span>
+            </Button>
+          </div>
+
+          {activeTab === 'endpoints' && perms.canConfigure && (
+            <Button
+              type='button'
+              onClick={openCreateMcp}
+              className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'
+            >
+              <Plus className='size-4' aria-hidden='true' />
+              <span>添加 MCP 服务</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <WorkspaceReadOnlyBanner reason={perms.configReadOnlyReason} />
-
-      {/* WAI-ARIA Tabs */}
-      <div
-        role='tablist'
-        aria-label='MCP 与工具治理分区'
-        className='flex flex-wrap gap-2 border-b pb-2'
-      >
-        <Button
-          type='button'
-          role='tab'
-          id='tab-endpoints'
-          aria-selected={activeTab === 'endpoints'}
-          aria-controls='panel-endpoints'
-          variant={activeTab === 'endpoints' ? 'secondary' : 'ghost'}
-          onClick={() => switchTab('endpoints')}
-          className='min-h-11 gap-1.5'
-        >
-          <Plug className='size-4' aria-hidden='true' />
-          <span>MCP 服务器</span>
-        </Button>
-        <Button variant='ghost' asChild className='min-h-11'>
-          <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>Skill 技能</Link>
-        </Button>
-        <Button type='button' role='tab' id='tab-marketplace' aria-selected={activeTab === 'marketplace'}
-          aria-controls='panel-marketplace' variant={activeTab === 'marketplace' ? 'secondary' : 'ghost'}
-          onClick={() => switchTab('marketplace')} className='min-h-11'>Hub 市场</Button>
-        <Button
-          type='button'
-          role='tab'
-          id='tab-governance'
-          aria-selected={activeTab === 'governance'}
-          aria-controls='panel-governance'
-          variant={activeTab === 'governance' ? 'secondary' : 'ghost'}
-          onClick={() => switchTab('governance')}
-          className='min-h-11 gap-1.5'
-        >
-          <ShieldAlert className='size-4' aria-hidden='true' />
-          <span>风控策略与审计</span>
-        </Button>
-      </div>
 
       {activeTab === 'marketplace' ? (
         <div id='panel-marketplace' role='tabpanel' aria-labelledby='tab-marketplace'>
@@ -730,7 +623,7 @@ export function McpPage({
           className='space-y-4'
         >
           <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-            <div className='flex flex-wrap gap-1.5'>
+            <div className='bg-muted/60 inline-flex w-fit flex-wrap gap-1 rounded-lg p-1'>
               {(
                 [
                   { value: 'all', label: `全部 (${allMcp.length})` },
@@ -748,16 +641,16 @@ export function McpPage({
                   key={opt.value}
                   type='button'
                   size='sm'
-                  variant={scopeFilter === opt.value ? 'secondary' : 'outline'}
+                  variant={scopeFilter === opt.value ? 'secondary' : 'ghost'}
                   onClick={() => setScopeFilter(opt.value)}
-                  className='min-h-11'
+                  className={`min-h-11 sm:min-h-8 ${scopeFilter === opt.value ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
                 >
                   {opt.label}
                 </Button>
               ))}
             </div>
 
-            <div className='relative w-full sm:max-w-xs'>
+            <div className='relative w-full sm:w-72'>
               <Label htmlFor={mcpSearchId} className='sr-only'>
                 搜索 MCP 服务
               </Label>
@@ -770,15 +663,21 @@ export function McpPage({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder='按名称、URL 或命令筛选…'
-                className='min-h-11 pl-9'
+                className='min-h-11 pl-9 sm:min-h-9'
               />
             </div>
           </div>
 
           {mcpListQuery.isLoading ? (
-            <div className='space-y-3'>
-              <Skeleton className='h-28 w-full' />
-              <Skeleton className='h-28 w-full' />
+            <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
+              {[0, 1, 2].map((idx) => (
+                <Card key={idx}>
+                  <CardContent className='space-y-3 p-4'>
+                    <Skeleton className='h-5 w-40' />
+                    <Skeleton className='h-16 w-full' />
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           ) : mcpListQuery.isError ? (
             <Alert variant='destructive' role='alert'>
@@ -798,7 +697,7 @@ export function McpPage({
                   size='sm'
                   variant='outline'
                   onClick={() => void mcpListQuery.refetch()}
-                  className='min-h-11 gap-1.5'
+                  className='min-h-11 gap-1.5 sm:min-h-8'
                 >
                   <RefreshCw className='size-3.5' aria-hidden='true' />
                   <span>重试</span>
@@ -807,24 +706,30 @@ export function McpPage({
             </Alert>
           ) : allMcp.length === 0 ? (
             <Card>
-              <CardHeader>
-                <CardTitle className='text-base'>尚未配置 MCP 工具服务</CardTitle>
-                <CardDescription>
-                  支持远端 HTTP / SSE MCP 端点（保存前校验公网 DNS 防范 SSRF）及平台白名单内受控 stdio 工具。
-                </CardDescription>
-              </CardHeader>
-              {perms.canConfigure && (
-                <CardContent>
+              <CardContent className='flex flex-col items-center gap-3 p-8 text-center'>
+                <img
+                  src={emptyMcp}
+                  alt=''
+                  aria-hidden='true'
+                  className='h-32 w-auto rounded-xl border border-border/50 bg-white object-contain p-2'
+                />
+                <div className='max-w-md space-y-1'>
+                  <h2 className='text-base font-semibold'>尚未配置 MCP 工具服务</h2>
+                  <p className='text-xs text-muted-foreground'>
+                    支持远端 HTTP / SSE MCP 端点（保存前校验公网 DNS 防范 SSRF）及平台白名单内受控 stdio 工具。
+                  </p>
+                </div>
+                {perms.canConfigure && (
                   <Button
                     type='button'
                     onClick={openCreateMcp}
-                    className='min-h-11 gap-1.5'
+                    className='min-h-11 gap-1.5 sm:min-h-9'
                   >
                     <Plus className='size-4' aria-hidden='true' />
                     <span>添加第一个 MCP 服务</span>
                   </Button>
-                </CardContent>
-              )}
+                )}
+              </CardContent>
             </Card>
           ) : filteredMcp.length === 0 ? (
             <Card>
@@ -837,7 +742,7 @@ export function McpPage({
                     setScopeFilter('all')
                     setSearchTerm('')
                   }}
-                  className='min-h-11'
+                  className='min-h-11 sm:min-h-9'
                 >
                   重置筛选
                 </Button>
@@ -846,21 +751,26 @@ export function McpPage({
           ) : (
             <div className='grid gap-4 md:grid-cols-2'>
               {filteredMcp.map((item) => (
-                <Card key={item.id} className='flex flex-col justify-between'>
-                  <CardHeader className='space-y-2'>
-                    <div className='flex flex-wrap items-center justify-between gap-2'>
-                      <CardTitle className='text-base break-words'>
-                        {item.name}
-                      </CardTitle>
+                <Card key={item.id} className='flex h-full flex-col justify-between'>
+                  <CardHeader className='space-y-2.5 pb-3'>
+                    <div className='flex items-start justify-between gap-2'>
+                      <div className='flex min-w-0 items-center gap-2.5'>
+                        <div className='bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
+                          <Plug className='size-4' aria-hidden='true' />
+                        </div>
+                        <CardTitle className='truncate text-base'>
+                          {item.name}
+                        </CardTitle>
+                      </div>
                       <ScopeBadge scope={item.scope} />
                     </div>
-                    <CardDescription className='space-y-1 text-xs'>
+                    <CardDescription className='space-y-1.5 text-xs'>
                       <p>
                         {item.scope === 'workspace'
                           ? `创建者：${item.owner_display_name || '空间成员'}${item.owner_user_id === user?.id ? '（由我创建）' : ''}`
                           : '仅自己可见'}
                       </p>
-                      <p className='font-mono break-all text-foreground'>
+                      <p className='bg-muted/60 rounded-md px-2.5 py-1.5 font-mono text-[11px] break-all text-foreground'>
                         [{item.transport === 'http' ? 'streamable-http' : item.transport ?? '—'}]{' '}
                         {item.transport === 'stdio'
                           ? `${item.command ?? ''} ${(item.args ?? []).join(' ')}`.trim()
@@ -868,59 +778,63 @@ export function McpPage({
                       </p>
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className='space-y-3'>
-                    {item.description && (
-                      <p className='text-xs text-muted-foreground line-clamp-2'>
-                        {item.description}
-                      </p>
-                    )}
+                  <CardContent className='flex flex-1 flex-col justify-between gap-3 pt-0'>
+                    <div className='space-y-2.5'>
+                      {item.description && (
+                        <p className='text-xs text-muted-foreground line-clamp-2'>
+                          {item.description}
+                        </p>
+                      )}
 
-                    <div className='flex flex-wrap items-center gap-2 text-xs'>
-                      <ResourceMountBadges item={item} />
-                      <Badge variant='outline' className='gap-1 font-normal'>
-                        <ShieldCheck className='size-3.5' aria-hidden='true' />
-                        <span>
-                          {item.has_auth_header
-                            ? `已加密鉴权头：${item.auth_header_masked ?? '****'}`
-                            : '未配置鉴权头'}
-                        </span>
-                      </Badge>
+                      <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+                        <ResourceMountBadges item={item} />
+                        <Badge variant='outline' className='gap-1 text-[11px] font-normal'>
+                          <ShieldCheck className='size-3' aria-hidden='true' />
+                          <span>
+                            {item.has_auth_header
+                              ? `已加密鉴权头：${item.auth_header_masked ?? '****'}`
+                              : '未配置鉴权头'}
+                          </span>
+                        </Badge>
+                      </div>
                     </div>
 
-                    <div className='flex flex-wrap gap-2 pt-1'>
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='outline'
-                        onClick={() => setViewMcpTarget(item)}
-                        className='min-h-11 gap-1.5'
-                      >
-                        <FileText className='size-3.5' aria-hidden='true' />
-                        <span>查看详情</span>
-                      </Button>
-                      <ResourceToggle item={item} />
-                      {item.can_edit && item.source !== 'hub' && (
+                    <div className='flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-3'>
+                      <div className='flex flex-wrap items-center gap-1.5'>
                         <Button
                           type='button'
                           size='sm'
-                          variant='outline'
-                          onClick={() => openEditMcp(item)}
-                          className='min-h-11 gap-1.5'
+                          variant='ghost'
+                          onClick={() => setViewMcpTarget(item)}
+                          className='min-h-11 gap-1 sm:min-h-8'
                         >
-                          <Pencil className='size-3.5' aria-hidden='true' />
-                          <span>编辑</span>
+                          <FileText className='size-3.5' aria-hidden='true' />
+                          <span>详情</span>
                         </Button>
-                      )}
+                        <ResourceToggle item={item} />
+                        {item.can_edit && item.source !== 'hub' && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            variant='ghost'
+                            onClick={() => openEditMcp(item)}
+                            className='min-h-11 gap-1 sm:min-h-8'
+                          >
+                            <Pencil className='size-3.5' aria-hidden='true' />
+                            <span>编辑</span>
+                          </Button>
+                        )}
+                      </div>
                       {item.can_delete && (
                         <Button
                           type='button'
                           size='sm'
-                          variant='destructive'
+                          variant='ghost'
                           onClick={() => {
                             setDeleteMcpError(null)
                             setDeleteMcpTarget(item)
                           }}
-                          className='min-h-11 gap-1.5'
+                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
                         >
                           <Trash2 className='size-3.5' aria-hidden='true' />
                           <span>删除</span>

@@ -313,38 +313,63 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <AgentPagesNav workspaceId={workspaceId} />
-      <nav aria-label='资源注册表' className='flex flex-wrap gap-2'>
-        <Button variant='ghost' asChild><Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>MCP 服务器</Link></Button>
-        <Button variant='secondary' aria-current='page'>Skill 技能</Button>
-        <Button variant='ghost' asChild><Link to='/w/$workspaceId/mcp' params={{ workspaceId }} search={{ tab: 'marketplace' }}>Hub 市场</Link></Button>
-      </nav>
 
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-        <div className='space-y-1 min-w-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='min-w-0 space-y-1'>
           <h1 className='text-2xl font-semibold tracking-tight'>技能管理</h1>
-          <p className='text-sm text-muted-foreground'>
+          <p className='max-w-3xl text-sm text-muted-foreground'>
             沉淀工作空间共享或个人私有的可复用技能指令，规范智能体输出风格与任务步骤。
           </p>
         </div>
 
-        {perms.canConfigure && (
-          <Button
-            type='button'
-            onClick={openCreate}
-            className='min-h-11 shrink-0 gap-1.5'
+        <div className='flex flex-wrap items-center gap-2 shrink-0'>
+          <nav
+            aria-label='资源注册表'
+            className='bg-muted/60 inline-flex items-center gap-1 rounded-lg p-1'
           >
-            <Plus className='size-4' aria-hidden='true' />
-            <span>新建技能</span>
-          </Button>
-        )}
+            <Button variant='ghost' size='sm' asChild className='min-h-8 text-muted-foreground'>
+              <Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>
+                MCP 服务器
+              </Link>
+            </Button>
+            <Button
+              variant='secondary'
+              size='sm'
+              aria-current='page'
+              className='bg-background min-h-8 shadow-xs hover:bg-background'
+            >
+              Skill 技能
+            </Button>
+            <Button variant='ghost' size='sm' asChild className='min-h-8 text-muted-foreground'>
+              <Link
+                to='/w/$workspaceId/mcp'
+                params={{ workspaceId }}
+                search={{ tab: 'marketplace' }}
+              >
+                Hub 市场
+              </Link>
+            </Button>
+          </nav>
+
+          {perms.canConfigure && (
+            <Button
+              type='button'
+              onClick={openCreate}
+              className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'
+            >
+              <Plus className='size-4' aria-hidden='true' />
+              <span>新建技能</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <WorkspaceReadOnlyBanner reason={perms.configReadOnlyReason} />
 
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-        <div className='flex flex-wrap gap-1.5'>
+        <div className='bg-muted/60 inline-flex w-fit flex-wrap gap-1 rounded-lg p-1'>
           {(
             [
               { value: 'all', label: `全部 (${allItems.length})` },
@@ -362,16 +387,16 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
               key={opt.value}
               type='button'
               size='sm'
-              variant={scopeFilter === opt.value ? 'secondary' : 'outline'}
+              variant={scopeFilter === opt.value ? 'secondary' : 'ghost'}
               onClick={() => setScopeFilter(opt.value)}
-              className='min-h-11'
+              className={`min-h-11 sm:min-h-8 ${scopeFilter === opt.value ? 'bg-background shadow-xs hover:bg-background' : 'text-muted-foreground'}`}
             >
               {opt.label}
             </Button>
           ))}
         </div>
 
-        <div className='relative w-full sm:max-w-xs'>
+        <div className='relative w-full sm:w-72'>
           <Label htmlFor={searchInputId} className='sr-only'>
             搜索技能
           </Label>
@@ -384,15 +409,21 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder='搜索技能名称或指令…'
-            className='min-h-11 pl-9'
+            className='min-h-11 pl-9 sm:min-h-9'
           />
         </div>
       </div>
 
       {skillsQuery.isLoading ? (
-        <div className='space-y-3'>
-          <Skeleton className='h-28 w-full' />
-          <Skeleton className='h-28 w-full' />
+        <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
+          {[0, 1, 2].map((idx) => (
+            <Card key={idx}>
+              <CardContent className='space-y-3 p-4'>
+                <Skeleton className='h-5 w-40' />
+                <Skeleton className='h-20 w-full' />
+              </CardContent>
+            </Card>
+          ))}
         </div>
       ) : skillsQuery.isError ? (
         <Alert variant='destructive' role='alert'>
@@ -405,7 +436,7 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
               size='sm'
               variant='outline'
               onClick={() => void skillsQuery.refetch()}
-              className='min-h-11 gap-1.5'
+              className='min-h-11 gap-1.5 sm:min-h-8'
             >
               <RefreshCw className='size-3.5' aria-hidden='true' />
               <span>重试</span>
@@ -425,7 +456,7 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
           </CardHeader>
           {perms.canConfigure && (
             <CardContent>
-              <Button type='button' onClick={openCreate} className='min-h-11 gap-1.5'>
+              <Button type='button' onClick={openCreate} className='min-h-11 gap-1.5 sm:min-h-9'>
                 <Plus className='size-4' aria-hidden='true' />
                 <span>新建第一个技能</span>
               </Button>
@@ -443,74 +474,85 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
                 setScopeFilter('all')
                 setSearchTerm('')
               }}
-              className='min-h-11'
+              className='min-h-11 sm:min-h-9'
             >
               重置筛选
             </Button>
           </CardContent>
         </Card>
       ) : (
-        <div className='grid gap-4 md:grid-cols-2'>
+        <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
           {filtered.map((item) => (
-            <Card key={item.id} className='flex flex-col justify-between'>
-              <CardHeader className='space-y-2'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <CardTitle className='text-base break-words'>
-                    {item.name}
-                  </CardTitle>
+            <Card key={item.id} className='flex h-full flex-col justify-between'>
+              <CardHeader className='space-y-2 pb-3'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='flex min-w-0 items-center gap-2.5'>
+                    <div className='bg-pink-500/10 text-pink-600 dark:text-pink-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
+                      <Sparkles className='size-4' aria-hidden='true' />
+                    </div>
+                    <CardTitle className='truncate text-base'>
+                      {item.name}
+                    </CardTitle>
+                  </div>
                   <ScopeBadge scope={item.scope} />
                 </div>
                 <CardDescription className='text-xs'>
                   {item.scope === 'workspace'
                     ? `创建者：${item.owner_display_name || '空间成员'}${item.owner_user_id === user?.id ? '（由我创建）' : ''}`
                     : '仅自己可见'}{' '}
-                  · 更新于 {new Date(item.updated_at).toLocaleString()}
+                  · {new Date(item.updated_at).toLocaleString()}
                 </CardDescription>
               </CardHeader>
-              <CardContent className='space-y-3'>
-                <ResourceMountBadges item={item} />
-                {item.description && (
-                  <p className='text-xs text-muted-foreground line-clamp-2'>
-                    {item.description}
-                  </p>
-                )}
-                <pre className='max-h-24 overflow-hidden rounded bg-muted/70 p-2 font-mono text-[11px] whitespace-pre-wrap break-all text-foreground/90'>
-                  {item.instructions}
-                </pre>
-                <div className='flex flex-wrap gap-2 pt-1'>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    onClick={() => setViewTarget(item)}
-                    className='min-h-11 gap-1.5'
-                  >
-                    <FileText className='size-3.5' aria-hidden='true' />
-                    <span>查看详情</span>
-                  </Button>
-                  {item.can_edit && (
+              <CardContent className='flex flex-1 flex-col justify-between gap-3 pt-0'>
+                <div className='space-y-2.5'>
+                  <ResourceMountBadges item={item} />
+                  {item.description && (
+                    <p className='text-xs text-muted-foreground line-clamp-2'>
+                      {item.description}
+                    </p>
+                  )}
+                  {item.instructions && (
+                    <pre className='max-h-24 overflow-hidden rounded-md border border-border/60 bg-muted/50 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-foreground/85'>
+                      {item.instructions}
+                    </pre>
+                  )}
+                </div>
+                <div className='flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-3'>
+                  <div className='flex flex-wrap items-center gap-1.5'>
                     <Button
                       type='button'
                       size='sm'
-                      variant='outline'
-                      onClick={() => openEdit(item)}
-                      className='min-h-11 gap-1.5'
+                      variant='ghost'
+                      onClick={() => setViewTarget(item)}
+                      className='min-h-11 gap-1 sm:min-h-8'
                     >
-                      <Pencil className='size-3.5' aria-hidden='true' />
-                      <span>编辑</span>
+                      <FileText className='size-3.5' aria-hidden='true' />
+                      <span>详情</span>
                     </Button>
-                  )}
-                  <ResourceToggle item={item} />
+                    {item.can_edit && (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='ghost'
+                        onClick={() => openEdit(item)}
+                        className='min-h-11 gap-1 sm:min-h-8'
+                      >
+                        <Pencil className='size-3.5' aria-hidden='true' />
+                        <span>编辑</span>
+                      </Button>
+                    )}
+                    <ResourceToggle item={item} />
+                  </div>
                   {item.can_delete && (
                     <Button
                       type='button'
                       size='sm'
-                      variant='destructive'
+                      variant='ghost'
                       onClick={() => {
                         setDeleteError(null)
                         setDeleteTarget(item)
                       }}
-                      className='min-h-11 gap-1.5'
+                      className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
                     >
                       <Trash2 className='size-3.5' aria-hidden='true' />
                       <span>删除</span>

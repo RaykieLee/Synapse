@@ -1191,7 +1191,7 @@ export function ChatPage({
       <AgentPagesNav workspaceId={workspaceId} />
 
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex items-center gap-2 min-w-0'>
+        <div className='flex min-w-0 items-center gap-2'>
           <Button
             ref={drawerTriggerRef}
             type='button'
@@ -1210,33 +1210,43 @@ export function ChatPage({
           </h1>
           <Badge variant='outline' className='hidden gap-1 font-normal sm:inline-flex'>
             <Lock className='size-3' aria-hidden='true' />
-            <span>个人会话 · 仅当前账号可见</span>
+            <span>仅当前账号可见</span>
           </Badge>
         </div>
 
-        {sessionId && activeSession && <WorkspaceFileExplorer key={'files-' + sessionId}
-          workspaceId={workspaceId} sessionId={sessionId} canConfigure={perms.canConfigure} />}
-        {perms.canRead && <BackgroundTasks
-          key={workspaceId + ':' + (sessionId ?? '')}
-          workspaceId={workspaceId}
-          sessionId={sessionId}
-          canExecute={perms.canExecute}
-          scopeKey={synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'background-tasks', sessionId ?? 'workspace')}
-        />}
+        <div className='flex shrink-0 flex-wrap items-center gap-2'>
+          {sessionId && activeSession && (
+            <WorkspaceFileExplorer
+              key={'files-' + sessionId}
+              workspaceId={workspaceId}
+              sessionId={sessionId}
+              canConfigure={perms.canConfigure}
+            />
+          )}
+          {perms.canRead && (
+            <BackgroundTasks
+              key={workspaceId + ':' + (sessionId ?? '')}
+              workspaceId={workspaceId}
+              sessionId={sessionId}
+              canExecute={perms.canExecute}
+              scopeKey={synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'background-tasks', sessionId ?? 'workspace')}
+            />
+          )}
 
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          aria-expanded={mobileConfigOpen}
-          onClick={() => setMobileConfigOpen((prev) => !prev)}
-          className='min-h-11 max-w-full gap-1.5 lg:hidden'
-        >
-          <Settings2 className='size-4 shrink-0' aria-hidden='true' />
-          <span className='truncate'>
-            {selectedAgentObj?.name || '选择智能体'} · {resolvedModel || '未选模型'}
-          </span>
-        </Button>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            aria-expanded={mobileConfigOpen}
+            onClick={() => setMobileConfigOpen((prev) => !prev)}
+            className='min-h-11 max-w-full gap-1.5 lg:hidden'
+          >
+            <Settings2 className='size-4 shrink-0' aria-hidden='true' />
+            <span className='truncate'>
+              {selectedAgentObj?.name || '选择智能体'} · {resolvedModel || '未选模型'}
+            </span>
+          </Button>
+        </div>
       </div>
 
       {/* Dedicated discrete screen-reader announcement region (never per-delta) */}
@@ -1288,7 +1298,7 @@ export function ChatPage({
               mobileConfigOpen ? 'block' : 'hidden lg:block'
             }`}
           >
-            <div className='grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-end'>
+            <div className='grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start'>
               <div className='space-y-1.5 min-w-0'>
                 <Label htmlFor={agentSelectId}>智能体</Label>
                 {agents.length === 0 ? (

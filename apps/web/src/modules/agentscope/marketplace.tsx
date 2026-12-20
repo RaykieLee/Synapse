@@ -53,32 +53,41 @@ export function Marketplace({ workspaceId }: { workspaceId: string }) {
       <h2 className='text-lg font-semibold'>Hub 市场</h2>
       <p className='text-sm text-muted-foreground'>预览内容并确认凭据需求。安装后，具备运行权限的工作区成员可在各自的会话中使用。</p>
     </div>
-    <form className='flex flex-wrap items-end gap-3' onSubmit={e => { e.preventDefault(); setSearch(draft.trim()); setCursor(undefined) }}>
-      <div className='space-y-1'><Label htmlFor='marketplace-type'>资源类型</Label>
-        <select id='marketplace-type' className='h-10 w-full rounded-md border bg-background px-3 text-sm' value={kind}
+    <form className='flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-end' onSubmit={e => { e.preventDefault(); setSearch(draft.trim()); setCursor(undefined) }}>
+      <div className='space-y-1.5 sm:w-44'><Label htmlFor='marketplace-type'>资源类型</Label>
+        <select id='marketplace-type' className='border-input h-9 w-full rounded-md border bg-background px-3 text-sm' value={kind}
           onChange={e => { setKind(e.target.value as HubKind); setCursor(undefined) }}>
           <option value='skill'>Skill 技能</option><option value='mcp'>MCP 服务器</option>
         </select>
       </div>
-      <div className='min-w-40 flex-1 space-y-1'><Label htmlFor='marketplace-search'>搜索 Hub</Label>
-        <Input id='marketplace-search' value={draft} maxLength={120} onChange={e => setDraft(e.target.value)} placeholder='按名称或用途查找' />
+      <div className='min-w-40 flex-1 space-y-1.5'><Label htmlFor='marketplace-search'>搜索 Hub</Label>
+        <Input id='marketplace-search' className='h-9' value={draft} maxLength={120} onChange={e => setDraft(e.target.value)} placeholder='按名称或用途查找' />
       </div>
-      <Button type='submit' variant='outline'><Search aria-hidden='true' className='size-4' />搜索</Button>
+      <Button type='submit' variant='secondary' className='h-9 shrink-0 gap-1.5'><Search aria-hidden='true' className='size-4' />搜索</Button>
     </form>
     {!canInstall && catalog.isSuccess && <p className='text-sm text-muted-foreground'>当前仅可浏览。安装需要工作区配置权限。</p>}
     <div aria-live='polite' className='space-y-3'>
-      {catalog.isPending && <p>正在载入 Hub 条目…</p>}
-      {catalog.isError && <div role='alert' className='space-y-2 text-sm'><p>Hub 暂时无法访问。搜索条件已保留。</p><Button variant='outline' onClick={() => void catalog.refetch()}>重试</Button></div>}
-      {catalog.isSuccess && !catalog.data.items.length && <p className='text-sm text-muted-foreground'>没有匹配的条目。</p>}
-      <div className='grid gap-3 sm:grid-cols-2'>
-        {catalog.data?.items.map(item => <Card key={item.id}>
-          <CardHeader><CardTitle className='break-words text-base'>{item.name}</CardTitle></CardHeader>
-          <CardContent className='space-y-3 text-sm'>
-            <p className='break-words text-muted-foreground'>{item.summary}</p>
-            <div className='flex flex-wrap gap-2'><Badge variant='outline'>{item.author || item.hub_id}</Badge>
-              {item.version && <Badge variant='outline'>{item.version}</Badge>}{item.installed && <Badge>已安装</Badge>}
+      {catalog.isPending && <p className='text-sm text-muted-foreground'>正在载入 Hub 条目…</p>}
+      {catalog.isError && <div role='alert' className='space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm'><p>Hub 暂时无法访问。搜索条件已保留。</p><Button variant='outline' size='sm' onClick={() => void catalog.refetch()}>重试</Button></div>}
+      {catalog.isSuccess && !catalog.data.items.length && <p className='rounded-lg border border-dashed p-6 text-sm text-muted-foreground'>没有匹配的条目。</p>}
+      <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
+        {catalog.data?.items.map(item => <Card key={item.id} className='flex h-full flex-col justify-between'>
+          <CardHeader className='pb-2'>
+            <div className='flex items-start justify-between gap-2'>
+              <CardTitle className='break-words text-base'>{item.name}</CardTitle>
+              {item.installed && <Badge className='shrink-0'>已安装</Badge>}
             </div>
-            <Button variant='outline' onClick={() => open(item)} aria-label={'预览 ' + item.name}>预览详情</Button>
+          </CardHeader>
+          <CardContent className='flex flex-1 flex-col justify-between gap-3 pt-0 text-sm'>
+            <div className='space-y-2.5'>
+              <p className='line-clamp-2 break-words text-xs leading-relaxed text-muted-foreground'>{item.summary}</p>
+              <div className='flex flex-wrap gap-1.5'><Badge variant='outline' className='text-[11px] font-normal'>{item.author || item.hub_id}</Badge>
+                {item.version && <Badge variant='outline' className='font-mono text-[11px] font-normal'>{item.version}</Badge>}
+              </div>
+            </div>
+            <div className='border-t border-border/60 pt-3'>
+              <Button variant='outline' size='sm' className='w-full sm:w-auto' onClick={() => open(item)} aria-label={'预览 ' + item.name}>预览详情</Button>
+            </div>
           </CardContent>
         </Card>)}
       </div>
