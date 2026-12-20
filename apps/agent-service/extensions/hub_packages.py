@@ -17,6 +17,13 @@ MAX_PACKAGE = 512 * 1024
 MAX_FILES = 64
 
 
+def _read_tar_entry(archive: tarfile.TarFile, item: tarfile.TarInfo) -> bytes:
+    stream = archive.extractfile(item)
+    if stream is None:
+        raise ValueError("Skill archive entry cannot be read")
+    return stream.read()
+
+
 class SkillPackageRequest(BaseModel):
     hub_id: str = Field(max_length=80)
     card_id: str = Field(max_length=300)
@@ -65,7 +72,7 @@ def normalize_package(kind, data):
                 add(
                     item.name,
                     item.size,
-                    lambda item=item: archive.extractfile(item).read(),
+                    lambda item=item: _read_tar_entry(archive, item),
                 )
     roots = [
         PurePosixPath(name).parent

@@ -69,7 +69,9 @@ async def call_synapse(
 ) -> httpx.Response:
     path = f"/api/v1/ai/internal/{submodule}/" + suffix
     body = json.dumps(payload, separators=(",", ":")).encode()
-    secret = os.environ["AGENTSCOPE_INTERNAL_TOKEN"]
+    secret = os.getenv("AGENTSCOPE_INTERNAL_TOKEN")
+    if not secret:
+        raise RuntimeError("AGENTSCOPE_INTERNAL_TOKEN is required for Synapse calls")
     signed = {
         "x-user-id": context.runtime_owner_id,
         "x-synapse-tenant-id": context.tenant_id,
@@ -83,7 +85,10 @@ async def call_synapse(
         secret,
         canonical_request_string("POST", path, "", body_sha256_hex(body), signed),
     )
-    url = os.environ["AGENTSCOPE_SYNAPSE_API_URL"].rstrip("/") + path
+    base_url = os.getenv("AGENTSCOPE_SYNAPSE_API_URL")
+    if not base_url:
+        raise RuntimeError("AGENTSCOPE_SYNAPSE_API_URL is required for Synapse calls")
+    url = base_url.rstrip("/") + path
     async with httpx.AsyncClient(timeout=20, trust_env=False) as client:
         return await client.post(
             url,
@@ -135,7 +140,10 @@ class GatewayEmbeddingModel(EmbeddingModelBase[str]):
                 raise ValueError(
                     "Knowledge base embedding credential is unavailable or access was revoked"
                 )
-            gateway = os.environ["AGENTSCOPE_MODEL_BASE_URL"].rstrip("/")
+            gateway_base = os.getenv("AGENTSCOPE_MODEL_BASE_URL")
+            if not gateway_base:
+                raise ValueError("Model Gateway URL is not configured")
+            gateway = gateway_base.rstrip("/")
             async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
                 response = await client.post(
                     gateway + "/embeddings",
@@ -159,7 +167,13 @@ class GatewayEmbeddingModel(EmbeddingModelBase[str]):
                 raise ValueError(
                     "Model Gateway returned inconsistent embedding dimensions or indexes"
                 )
-        except (httpx.HTTPError, KeyError, TypeError) as exc:
+        except (
+            httpx.HTTPError,
+            KeyError,
+            IndexError,
+            TypeError,
+            json.JSONDecodeError,
+        ) as exc:
             raise ValueError(
                 "Model Gateway embedding response is unavailable or invalid"
             ) from exc
@@ -180,7 +194,7 @@ class SynapseKnowledgeBaseManager(CollectionPerKbManager):
         knowledge = await super().get_knowledge(user_id, knowledge_base_id, lazy=True)
         model = await knowledge.get_embedding_model()
         if not isinstance(model, GatewayEmbeddingModel):
-            raise ValueError("Knowledge embeddings must use the Synapse Model Gateway")
+            raise TypeError("Knowledge embeddings must use the Synapse Model Gateway")
         return knowledge
 
     async def create_knowledge_base(
