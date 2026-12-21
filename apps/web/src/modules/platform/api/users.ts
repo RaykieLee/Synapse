@@ -19,6 +19,42 @@ import type {
 import { useAuthStore } from '@/stores/auth-store'
 import { API_BASE_URL, apiRequest, parseErrorEnvelope } from '@/lib/api-client'
 
+export const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024
+export const AVATAR_ACCEPTED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
+export const AVATAR_ACCEPTED_EXTENSIONS = new Set([
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'gif',
+])
+
+export type AvatarValidationError = 'empty' | 'type' | 'size'
+
+export function validateAvatarFile(
+  file: Pick<File, 'name' | 'type' | 'size'>
+): AvatarValidationError | null {
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return 'empty'
+  }
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const mime = file.type.trim().toLowerCase()
+  const extValid = AVATAR_ACCEPTED_EXTENSIONS.has(extension)
+  const mimeValid = !mime || AVATAR_ACCEPTED_MIME_TYPES.has(mime)
+  if (!extValid || !mimeValid) {
+    return 'type'
+  }
+  if (file.size > AVATAR_MAX_SIZE_BYTES) {
+    return 'size'
+  }
+  return null
+}
+
 export function getMe(): Promise<UserPublic> {
   return apiRequest<UserPublic>('/users/me')
 }
@@ -27,6 +63,21 @@ export function updateMe(body: UserUpdateMe): Promise<UserPublic> {
   return apiRequest<UserPublic>('/users/me', {
     method: 'PATCH',
     body,
+  })
+}
+
+export function uploadMyAvatar(file: File): Promise<UserPublic> {
+  const formData = new FormData()
+  formData.append('file', file)
+  return apiRequest<UserPublic>('/files/avatar', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export function deleteMyAvatar(): Promise<UserPublic> {
+  return apiRequest<UserPublic>('/files/avatar', {
+    method: 'DELETE',
   })
 }
 

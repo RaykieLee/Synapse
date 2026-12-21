@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
+import {
+  AlertCircle,
+  Camera,
+  CheckCircle2,
+  Loader2,
+  Trash2,
+} from 'lucide-react'
 import { z } from 'zod'
-import { ApiError } from '@/lib/api-client'
+import { ApiError, resolveAssetUrl } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,8 +25,15 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getMe, updateMe } from '@/modules/platform/api/users'
+import {
+  deleteMyAvatar,
+  getMe,
+  updateMe,
+  uploadMyAvatar,
+  validateAvatarFile,
+} from '@/modules/platform/api/users'
 
 const profileSchema = z.object({
   full_name: z.string().trim().max(255),
@@ -53,6 +67,105 @@ export function ProfileTab() {
   }>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [savedSuccess, setSavedSuccess] = useState(false)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
+  }, [previewUrl])
+
+  const syncUpdatedUser = (updated: NonNullable<typeof profile>) => {
+    setUser(updated)
+    queryClient.setQueryData(
+      synapseQueryKey(updated.id, tenantId, null, 'users-me'),
+      updated,
+    )
+    queryClient.setQueryData(
+      synapseQueryKey('me', tenantId, null, 'users-me'),
+      updated,
+    )
+    void queryClient.invalidateQueries({
+      queryKey: synapseQueryKey(updated.id, tenantId, null, 'users-me'),
+    })
+  }
+
+  const avatarUploadMutation = useMutation({
+    mutationFn: uploadMyAvatar,
+    onSuccess: (updated) => {
+      syncUpdatedUser(updated)
+      setPreviewUrl(null)
+      setAvatarError(null)
+      setAvatarSuccess(t('profile.avatar.updated'))
+    },
+    onError: (err) => {
+      setPreviewUrl(null)
+      setAvatarSuccess(null)
+      if (err instanceof ApiError) {
+        setAvatarError(err.message)
+      } else {
+        setAvatarError(t('common.retry'))
+      }
+    },
+  })
+
+  const avatarDeleteMutation = useMutation({
+    mutationFn: deleteMyAvatar,
+    onSuccess: (updated) => {
+      syncUpdatedUser(updated)
+      setPreviewUrl(null)
+      setAvatarError(null)
+      setAvatarSuccess(t('profile.avatar.removed'))
+    },
+    onError: (err) => {
+      setAvatarSuccess(null)
+      if (err instanceof ApiError) {
+        setAvatarError(err.message)
+      } else {
+        setAvatarError(t('common.retry'))
+      }
+    },
+  })
+
+  const isAvatarBusy =
+    avatarUploadMutation.isPending || avatarDeleteMutation.isPending
+
+  const handleAvatarFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || isAvatarBusy) return
+
+    const validationError = validateAvatarFile(file)
+    if (validationError) {
+      setAvatarSuccess(null)
+      setAvatarError(
+        validationError === 'empty'
+          ? t('profile.avatar.emptyFile')
+          : validationError === 'type'
+            ? t('profile.avatar.invalidType')
+            : t('profile.avatar.invalidSize'),
+      )
+      return
+    }
+
+    setAvatarError(null)
+    setAvatarSuccess(null)
+    const objectUrl = URL.createObjectURL(file)
+    setPreviewUrl(objectUrl)
+    avatarUploadMutation.mutate(file)
+  }
+
+  const displayName =
+    profile?.full_name?.trim() || profile?.email || t('shell.account')
+  const initials = (displayName || 'U').slice(0, 2).toUpperCase()
+  const activeAvatarSrc = previewUrl ?? resolveAssetUrl(profile?.avatar_url)
 
   const fullName = draft.fullName ?? profile?.full_name ?? ''
   const email = draft.email ?? profile?.email ?? ''
@@ -67,11 +180,7 @@ export function ProfileTab() {
   const updateMutation = useMutation({
     mutationFn: updateMe,
     onSuccess: (updated) => {
-      setUser(updated)
-      queryClient.setQueryData(
-        synapseQueryKey(updated.id, tenantId, null, 'users-me'),
-        updated,
-      )
+      syncUpdatedUser(updated)
       setDraft({})
       setFieldErrors({})
       setFormError(null)
@@ -153,7 +262,111 @@ export function ProfileTab() {
         )}
       </CardHeader>
 
-      <CardContent className='space-y-4'>
+      <CardContent className='space-y-6'>
+        <div className='space-y-3'>
+          <div className='flex flex-col gap-4 sm:flex-row sm:items-center'>
+            <Avatar className='size-16 border shadow-xs'>
+              {activeAvatarSrc ? (
+                <AvatarImage src={activeAvatarSrc} alt={displayName} />
+              ) : null}
+              <AvatarFallback className='text-lg font-medium'>
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+
+            <div className='min-w-0 flex-1 space-y-2'>
+              <div className='space-y-0.5'>
+                <p className='text-sm font-medium'>{t('profile.avatar.label')}</p>
+                <p className='text-xs text-muted-foreground'>
+                  {t('profile.avatar.hint')}
+                </p>
+              </div>
+
+              <div className='flex flex-wrap items-center gap-2'>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  accept='image/png,image/jpeg,image/webp,image/gif'
+                  onChange={handleAvatarFileChange}
+                  disabled={isAvatarBusy}
+                  className='sr-only'
+                  aria-label={
+                    profile?.avatar_url
+                      ? t('profile.avatar.change')
+                      : t('profile.avatar.upload')
+                  }
+                />
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  disabled={isAvatarBusy}
+                  aria-busy={avatarUploadMutation.isPending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {avatarUploadMutation.isPending ? (
+                    <Loader2
+                      className='me-1.5 size-4 animate-spin'
+                      aria-hidden='true'
+                    />
+                  ) : (
+                    <Camera className='me-1.5 size-4' aria-hidden='true' />
+                  )}
+                  {avatarUploadMutation.isPending
+                    ? t('profile.avatar.uploading')
+                    : profile?.avatar_url
+                      ? t('profile.avatar.change')
+                      : t('profile.avatar.upload')}
+                </Button>
+
+                {profile?.avatar_url ? (
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    className='text-muted-foreground hover:text-destructive'
+                    disabled={isAvatarBusy}
+                    aria-busy={avatarDeleteMutation.isPending}
+                    onClick={() => {
+                      setAvatarError(null)
+                      setAvatarSuccess(null)
+                      avatarDeleteMutation.mutate()
+                    }}
+                  >
+                    {avatarDeleteMutation.isPending ? (
+                      <Loader2
+                        className='me-1.5 size-4 animate-spin'
+                        aria-hidden='true'
+                      />
+                    ) : (
+                      <Trash2 className='me-1.5 size-4' aria-hidden='true' />
+                    )}
+                    {avatarDeleteMutation.isPending
+                      ? t('profile.avatar.removing')
+                      : t('profile.avatar.remove')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {avatarError && (
+            <Alert variant='destructive' role='alert'>
+              <AlertCircle className='size-4' aria-hidden='true' />
+              <AlertDescription>{avatarError}</AlertDescription>
+            </Alert>
+          )}
+
+          {avatarSuccess && (
+            <Alert role='status'>
+              <CheckCircle2 className='size-4' aria-hidden='true' />
+              <AlertDescription>{avatarSuccess}</AlertDescription>
+            </Alert>
+          )}
+        </div>
+
+        <Separator />
+
         {formError && (
           <Alert variant='destructive' role='alert'>
             <AlertCircle className='size-4' aria-hidden='true' />

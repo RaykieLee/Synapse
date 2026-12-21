@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ACTIVE_M2_PAGES } from '../agent-pages-nav'
-import {
-  clampKnowledgeTopK,
-  formatPlatformFileSize,
-  resolveSignedDownloadUrl,
-} from '../api/knowledge'
+import { formatPlatformFileSize } from '../api/native-knowledge'
 import { isAuditDateRangeValid } from '../mcp-page'
 import {
   isValidScheduleInterval,
@@ -55,27 +51,9 @@ describe('M2 and M2.5 navigation, governance, and knowledge helper contracts', (
     }
   })
 
-  it('clamps knowledge search top_k, formats sizes, and resolves signed download URLs', () => {
-    expect(clampKnowledgeTopK(Number.NaN)).toBe(5)
-    expect(clampKnowledgeTopK(0)).toBe(1)
-    expect(clampKnowledgeTopK(8.9)).toBe(8)
-    expect(clampKnowledgeTopK(99)).toBe(20)
-
+  it('formats knowledge document file sizes cleanly', () => {
     expect(formatPlatformFileSize(512)).toBe('512 B')
     expect(formatPlatformFileSize(2048)).toBe('2.0 KB')
     expect(formatPlatformFileSize(3 * 1024 * 1024)).toBe('3.0 MB')
-
-    expect(
-      resolveSignedDownloadUrl('https://s3.example.com/bucket/key?sig=1', '/api/v1'),
-    ).toBe('https://s3.example.com/bucket/key?sig=1')
-    expect(
-      resolveSignedDownloadUrl('/api/v1/files/abc/download?exp=1&sig=2', '/api/v1'),
-    ).toBe('/api/v1/files/abc/download?exp=1&sig=2')
-    expect(
-      resolveSignedDownloadUrl(
-        '/api/v1/files/abc/download?exp=1&sig=2',
-        'https://gateway.synapse.local/api/v1',
-      ),
-    ).toBe('https://gateway.synapse.local/api/v1/files/abc/download?exp=1&sig=2')
   })
 })

@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import type { WorkspacePublic } from '@/api/generated'
+import { resolveAssetUrl } from '@/lib/api-client'
 import { getCookie } from '@/lib/cookies'
 import { translate, useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
@@ -49,8 +50,6 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ConfigDrawer } from '@/components/config-drawer'
-import { LanguageSwitch } from '@/components/language-switch'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { NavGroup } from '@/components/layout/nav-group'
@@ -547,7 +546,7 @@ function AppShellInner() {
             user={{
               name: displayName,
               email: user?.email ?? '',
-              avatar: '',
+              avatar: resolveAssetUrl(user?.avatar_url),
             }}
           />
         </SidebarFooter>
@@ -617,9 +616,7 @@ function AppShellInner() {
 
           <div className='ms-auto flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-4'>
             <Search />
-            <LanguageSwitch />
             <ThemeSwitch />
-            <ConfigDrawer />
           </div>
         </Header>
 

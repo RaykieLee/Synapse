@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-import urllib.parse
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -48,7 +47,6 @@ from app.modules.agentscope.infrastructure.persistence.runtime_models import (
 from app.modules.agentscope.routes import (
     agents_router,
     credentials_router,
-    knowledge_router,
 )
 from app.modules.agentscope.routes.dependencies import (
     get_gateway_model_client,
@@ -62,7 +60,6 @@ from app.modules.gateway.public_api.execution_tokens import GatewayExecutionToke
 from app.platform.infra.file_directory import (
     SqlFileAssetDirectory,
     compute_file_download_signature,
-    verify_file_download_signature,
 )
 from app.platform.infra.file_models import FileAsset
 from app.platform.infra.files_router import router as platform_files_router
@@ -329,7 +326,6 @@ def _build_m2_5_app(
     app.add_exception_handler(HTTPException, http_exception_handler)
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(credentials_router, prefix="/api/v1")
-    app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(platform_files_router, prefix="/api/v1")
 
     def _override_session():
@@ -591,220 +587,6 @@ def test_gateway_v1_embeddings_mock_and_execution_token_isolation(monkeypatch) -
         json={"model": "mock-embed/text-embedding-3-small", "input": ["cross ws"]},
     )
     assert res_wrong_ws.status_code == 403
-
-
-def test_knowledge_base_document_crud_signed_download_and_permission_search(
-    monkeypatch,
-) -> None:
-    engine = _sqlite_m2_5_engine()
-    tenant_a, tenant_b = uuid.uuid4(), uuid.uuid4()
-    ws_id = uuid.uuid4()
-    user_a, user_b = uuid.uuid4(), uuid.uuid4()
-    _seed_tenant_workspace(engine, tenant_a, ws_id)
-    _seed_tenant_workspace(engine, tenant_b, uuid.uuid4())
-
-    file_a_id, file_b_id = uuid.uuid4(), uuid.uuid4()
-    with Session(engine) as s:
-        s.add(
-            FileAsset(
-                id=file_a_id,
-                tenant_id=tenant_a,
-                original_name="k8s-arch-policy.pdf",
-                stored_name="k8s-arch.pdf",
-                content_type="application/pdf",
-                extension="pdf",
-                size=1024,
-                sha256="c" * 64,
-                storage_provider="local",
-                storage_path="k8s-arch.pdf",
-                is_public=False,
-            )
-        )
-        s.add(
-            FileAsset(
-                id=file_b_id,
-                tenant_id=tenant_b,
-                original_name="foreign-arch-secret.pdf",
-                stored_name="foreign.pdf",
-                content_type="application/pdf",
-                extension="pdf",
-                size=512,
-                sha256="d" * 64,
-                storage_provider="local",
-                storage_path="foreign.pdf",
-                is_public=False,
-            )
-        )
-        s.commit()
-
-    actor_state: dict[str, Any] = {
-        "workspace": WorkspaceContext(
-            tenant_id=tenant_a,
-            workspace_id=ws_id,
-            workspace_slug="ws",
-            workspace_status="active",
-            user_id=user_a,
-            workspace_role="member",
-        ),
-        "permissions": {"agent:read", "agent:configure", "agent:execute"},
-    }
-    app = _build_m2_5_app(engine, actor_state, _FakeRuntime(), _FakeGateway())
-
-    with _patch_permissions(monkeypatch, actor_state):
-        client = TestClient(app)
-
-        ws_cred = client.post(
-            "/api/v1/ai/credentials",
-            json={"name": "Shared Cred", "scope": "workspace", "api_key": "sk-shared-123"},
-        ).json()
-        pers_cred = client.post(
-            "/api/v1/ai/credentials",
-            json={"name": "Private Cred", "scope": "personal", "api_key": "sk-priv-123"},
-        ).json()
-
-        # Workspace KB must reject personal embedding credential
-        bad_cred = client.post(
-            "/api/v1/ai/knowledge/bases",
-            json={
-                "name": "Bad Workspace KB",
-                "scope": "workspace",
-                "embedding_credential_id": pers_cred["id"],
-                "embedding_model": "text-embedding-3-small",
-            },
-        )
-        assert bad_cred.status_code == 422
-
-        wb_res = client.post(
-            "/api/v1/ai/knowledge/bases",
-            json={
-                "name": "Engineering Spec KB",
-                "description": "Shared rules",
-                "scope": "workspace",
-                "embedding_credential_id": ws_cred["id"],
-                "embedding_model": "text-embedding-3-small",
-            },
-        )
-        assert wb_res.status_code == 201
-        wb = wb_res.json()
-
-        pb = client.post(
-            "/api/v1/ai/knowledge/bases",
-            json={"name": "Alice Notes", "scope": "personal"},
-        ).json()
-
-        # Immutable scope on PATCH
-        assert (
-            client.patch(
-                f"/api/v1/ai/knowledge/bases/{wb['id']}",
-                json={"scope": "personal"},
-            ).status_code
-            == 422
-        )
-
-        # Personal KB cannot hold workspace-scoped docs
-        assert (
-            client.post(
-                f"/api/v1/ai/knowledge/bases/{pb['id']}/documents",
-                json={
-                    "title": "Bad Scope Doc",
-                    "scope": "workspace",
-                    "content_text": "nope",
-                },
-            ).status_code
-            == 422
-        )
-
-        # Cross-tenant FileAsset rejected cleanly (404)
-        assert (
-            client.post(
-                f"/api/v1/ai/knowledge/bases/{wb['id']}/documents",
-                json={
-                    "title": "Cross Tenant File",
-                    "scope": "workspace",
-                    "file_asset_id": str(file_b_id),
-                },
-            ).status_code
-            == 404
-        )
-
-        files_out = client.get("/api/v1/ai/knowledge/files?q=arch").json()["items"]
-        assert [item["id"] for item in files_out] == [str(file_a_id)]
-
-        shared_doc = client.post(
-            f"/api/v1/ai/knowledge/bases/{wb['id']}/documents",
-            json={
-                "title": "K8s Architecture Checklist",
-                "scope": "workspace",
-                "file_asset_id": str(file_a_id),
-                "content_text": "SHARED_SPEC_KEY: always isolate per-session K8s pods.",
-            },
-        )
-        assert shared_doc.status_code == 201
-        shared_doc_id = shared_doc.json()["id"]
-
-        assert (
-            client.post(
-                f"/api/v1/ai/knowledge/bases/{wb['id']}/documents",
-                json={
-                    "title": "Alice Secret Addendum",
-                    "scope": "personal",
-                    "content_text": "ALPHA_PRIVATE_TOKEN SHARED_SPEC_KEY secret note",
-                },
-            ).status_code
-            == 201
-        )
-        assert (
-            client.post(
-                f"/api/v1/ai/knowledge/bases/{pb['id']}/documents",
-                json={
-                    "title": "Personal KB Secret",
-                    "scope": "personal",
-                    "content_text": "BETA_KB_SECRET private runbook",
-                },
-            ).status_code
-            == 201
-        )
-
-        dl = client.get(
-            f"/api/v1/ai/knowledge/bases/{wb['id']}/documents/{shared_doc_id}/download"
-        )
-        assert dl.status_code == 200
-        dl_url = dl.json()["download_url"]
-        parsed = urllib.parse.urlsplit(dl_url)
-        qs = urllib.parse.parse_qs(parsed.query)
-        assert verify_file_download_signature(
-            tenant_id=tenant_a,
-            file_id=file_a_id,
-            exp=int(qs["exp"][0]),
-            sig=qs["sig"][0],
-        )
-
-        # User B in the same workspace only sees workspace-scoped KB/docs
-        actor_state["workspace"] = WorkspaceContext(
-            tenant_id=tenant_a,
-            workspace_id=ws_id,
-            workspace_slug="ws",
-            workspace_status="active",
-            user_id=user_b,
-            workspace_role="member",
-        )
-        b_bases = client.get("/api/v1/ai/knowledge/bases").json()["items"]
-        assert [b["id"] for b in b_bases] == [wb["id"]]
-        assert client.get(f"/api/v1/ai/knowledge/bases/{pb['id']}/documents").status_code == 404
-
-        secret_search = client.post(
-            "/api/v1/ai/knowledge/search",
-            json={"query": "ALPHA_PRIVATE_TOKEN"},
-        ).json()
-        assert secret_search["total"] == 0
-
-        shared_search = client.post(
-            "/api/v1/ai/knowledge/search",
-            json={"query": "SHARED_SPEC_KEY"},
-        ).json()
-        assert shared_search["total"] == 1
-        assert shared_search["hits"][0]["scope"] == "workspace"
-        assert shared_search["hits"][0]["document_id"] == shared_doc_id
 
 
 def test_deployment_manifests_and_schedule_handler_session_release(monkeypatch) -> None:

@@ -14,10 +14,12 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.clock import get_datetime_utc
+from app.core.config import settings
 from app.core.quotas import ensure_file_quota
 from app.modules.references import assert_no_references
 from app.platform.core.configuration_models import SystemSetting
-from app.platform.core.identity_models import UserPublic
+from app.platform.core.identity_models import User, UserPublic
+from app.platform.core.tenancy_models import TenantMembership
 from app.platform.infra.file_directory import verify_file_download_signature
 from app.platform.infra.file_models import (
     FileAsset,
@@ -46,8 +48,35 @@ from app.platform.infra.storage import (
     get_upload_max_size_mb,
     save_upload_file,
 )
+from app.platform.infra.storage_impl import get_extension
 
 router = APIRouter(prefix="/files", tags=["files"])
+
+AVATAR_ALLOWED_EXTENSIONS = {"gif", "jpeg", "jpg", "png", "webp"}
+AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024
+
+
+def _build_avatar_user_public(
+    session: SessionDep,
+    user: User,
+    tenant_id: uuid.UUID,
+) -> UserPublic:
+    membership = session.exec(
+        select(TenantMembership).where(
+            TenantMembership.user_id == user.id,
+            TenantMembership.tenant_id == tenant_id,
+        )
+    ).first()
+    is_protected = user.email.casefold() == str(settings.FIRST_SUPERUSER).casefold()
+    return UserPublic.model_validate(
+        user,
+        update={
+            "department_id": membership.department_id if membership else None,
+            "tenant_membership_active": membership.is_active if membership else True,
+            "mfa_enabled": bool(user.mfa_enabled),
+            "is_protected": is_protected,
+        },
+    )
 
 
 def mask_storage_channel(channel: FileStorageChannel) -> FileStorageChannelPublic:
@@ -528,6 +557,100 @@ def update_upload_config(
     return read_upload_config(session, tenant_context)
 
 
+@router.post("/avatar", response_model=UserPublic)
+def upload_avatar(
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+    file: UploadFile = File(...),
+) -> Any:
+    extension = get_extension(file.filename or "")
+    if not extension or extension not in AVATAR_ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Avatar must be a PNG, JPG, JPEG, WebP, or GIF image",
+        )
+    if (
+        file.content_type
+        and file.content_type.lower() != "application/octet-stream"
+        and not file.content_type.lower().startswith("image/")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Avatar must be a valid image file",
+        )
+
+    stored_file = save_upload_file(
+        file,
+        session=session,
+        tenant_id=tenant_context.tenant_id,
+    )
+    if stored_file.size <= 0 or stored_file.size > AVATAR_MAX_SIZE_BYTES:
+        delete_stored_file(
+            stored_file.storage_provider,
+            stored_file.storage_path,
+            session,
+            tenant_context.tenant_id,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Avatar file size must be between 1 byte and 5 MB",
+        )
+    try:
+        ensure_file_quota(
+            session=session,
+            tenant_id=tenant_context.tenant_id,
+            incoming_size=stored_file.size,
+        )
+    except HTTPException:
+        delete_stored_file(
+            stored_file.storage_provider,
+            stored_file.storage_path,
+            session,
+            tenant_context.tenant_id,
+        )
+        raise
+
+    file_asset = FileAsset(
+        tenant_id=tenant_context.tenant_id,
+        original_name=stored_file.original_name,
+        stored_name=stored_file.stored_name,
+        content_type=stored_file.content_type,
+        extension=stored_file.extension,
+        size=stored_file.size,
+        sha256=stored_file.sha256,
+        storage_provider=stored_file.storage_provider,
+        storage_path=stored_file.storage_path,
+        uploader_id=current_user.id,
+        is_public=True,
+    )
+    session.add(file_asset)
+    session.commit()
+    session.refresh(file_asset)
+    file_asset.public_url = f"/api/v1/files/{file_asset.id}/download"
+    current_user.avatar_url = file_asset.public_url
+    current_user.updated_at = get_datetime_utc()
+    session.add(file_asset)
+    session.add(current_user)
+    session.commit()
+    session.refresh(current_user)
+    return _build_avatar_user_public(session, current_user, tenant_context.tenant_id)
+
+
+@router.delete("/avatar", response_model=UserPublic)
+def delete_avatar(
+    session: SessionDep,
+    current_user: CurrentUser,
+    tenant_context: CurrentTenant,
+) -> Any:
+    current_user.avatar_url = None
+    current_user.updated_at = get_datetime_utc()
+    session.add(current_user)
+    session.commit()
+    session.refresh(current_user)
+    return _build_avatar_user_public(session, current_user, tenant_context.tenant_id)
+
+
 @router.get("/{file_id}", response_model=FileAssetPublic)
 def read_file(
     session: SessionDep,
@@ -675,64 +798,3 @@ def delete_file(
     session.delete(file_asset)
     session.commit()
     return None
-
-
-@router.post("/avatar", response_model=UserPublic)
-def upload_avatar(
-    session: SessionDep,
-    current_user: CurrentUser,
-    tenant_context: CurrentTenant,
-    file: UploadFile = File(...),
-) -> Any:
-    stored_file = save_upload_file(
-        file,
-        session=session,
-        tenant_id=tenant_context.tenant_id,
-    )
-    try:
-        ensure_file_quota(
-            session=session,
-            tenant_id=tenant_context.tenant_id,
-            incoming_size=stored_file.size,
-        )
-    except HTTPException:
-        delete_stored_file(
-            stored_file.storage_provider,
-            stored_file.storage_path,
-            session,
-            tenant_context.tenant_id,
-        )
-        raise
-    if stored_file.extension not in {"gif", "jpeg", "jpg", "png", "webp"}:
-        delete_stored_file(
-            stored_file.storage_provider,
-            stored_file.storage_path,
-            session,
-            tenant_context.tenant_id,
-        )
-        raise HTTPException(status_code=400, detail="Avatar must be an image")
-
-    file_asset = FileAsset(
-        tenant_id=tenant_context.tenant_id,
-        original_name=stored_file.original_name,
-        stored_name=stored_file.stored_name,
-        content_type=stored_file.content_type,
-        extension=stored_file.extension,
-        size=stored_file.size,
-        sha256=stored_file.sha256,
-        storage_provider=stored_file.storage_provider,
-        storage_path=stored_file.storage_path,
-        uploader_id=current_user.id,
-        is_public=True,
-    )
-    session.add(file_asset)
-    session.commit()
-    session.refresh(file_asset)
-    file_asset.public_url = f"/api/v1/files/{file_asset.id}/download"
-    current_user.avatar_url = file_asset.public_url
-    current_user.updated_at = get_datetime_utc()
-    session.add(file_asset)
-    session.add(current_user)
-    session.commit()
-    session.refresh(current_user)
-    return current_user

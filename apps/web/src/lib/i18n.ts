@@ -426,6 +426,30 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'profile.mobile': ['手机号', 'Mobile number'],
   'profile.saved': ['个人资料已更新。', 'Profile updated successfully.'],
   'profile.unsavedChanges': ['有未保存的更改', 'Unsaved changes'],
+  'profile.avatar.label': ['头像', 'Avatar'],
+  'profile.avatar.hint': [
+    '支持 JPG、PNG、WebP、GIF 格式，文件大小不超过 5 MB。',
+    'Supports JPG, PNG, WebP, or GIF up to 5 MB.',
+  ],
+  'profile.avatar.upload': ['上传头像', 'Upload avatar'],
+  'profile.avatar.change': ['更换头像', 'Change avatar'],
+  'profile.avatar.uploading': ['上传中...', 'Uploading...'],
+  'profile.avatar.remove': ['移除头像', 'Remove'],
+  'profile.avatar.removing': ['移除中...', 'Removing...'],
+  'profile.avatar.updated': ['头像已更新。', 'Avatar updated successfully.'],
+  'profile.avatar.removed': ['头像已移除。', 'Avatar removed.'],
+  'profile.avatar.invalidType': [
+    '仅支持 JPG、PNG、WebP 或 GIF 格式的图片文件。',
+    'Only JPG, PNG, WebP, or GIF image files are supported.',
+  ],
+  'profile.avatar.invalidSize': [
+    '头像文件大小不能超过 5 MB。',
+    'Avatar image must be 5 MB or smaller.',
+  ],
+  'profile.avatar.emptyFile': [
+    '所选图片文件为空，请重新选择。',
+    'The selected image file is empty.',
+  ],
   'profile.password.warningTitle': [
     '安全提示：将撤销全部活跃会话',
     'Security notice: all active sessions will be revoked',

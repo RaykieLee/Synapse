@@ -47,6 +47,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UserPublic } from '@/api/generated'
+import { resolveAssetUrl } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { synapseQueryKey } from '@/lib/query-keys'
@@ -61,7 +62,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -639,6 +640,12 @@ export function UsersPage({ search }: { search: UsersSearchParams }) {
                           <TableCell className='min-w-56'>
                             <div className='flex items-center gap-3'>
                               <Avatar className='size-8 border'>
+                                {u.avatar_url ? (
+                                  <AvatarImage
+                                    src={resolveAssetUrl(u.avatar_url)}
+                                    alt={displayName}
+                                  />
+                                ) : null}
                                 <AvatarFallback className='text-xs'>
                                   {displayName.slice(0, 2).toUpperCase()}
                                 </AvatarFallback>

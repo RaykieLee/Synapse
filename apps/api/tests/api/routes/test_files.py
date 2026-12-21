@@ -188,8 +188,64 @@ def test_avatar_upload_updates_current_user(
     assert response.status_code == 200
     user = response.json()
     assert user["avatar_url"]
+    assert user["is_protected"] is True
+    assert user["tenant_membership_active"] is True
     avatar_response = client.get(user["avatar_url"])
     assert avatar_response.status_code == 200
+
+
+def test_normal_user_avatar_upload_validation_and_delete(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    bad_ext = client.post(
+        f"{settings.API_V1_STR}/files/avatar",
+        headers=normal_user_token_headers,
+        files={"file": ("note.txt", BytesIO(b"not-image"), "text/plain")},
+    )
+    assert bad_ext.status_code == 400
+
+    bad_mime = client.post(
+        f"{settings.API_V1_STR}/files/avatar",
+        headers=normal_user_token_headers,
+        files={"file": ("fake.png", BytesIO(b"not-image"), "text/plain")},
+    )
+    assert bad_mime.status_code == 400
+
+    too_large = client.post(
+        f"{settings.API_V1_STR}/files/avatar",
+        headers=normal_user_token_headers,
+        files={"file": ("huge.png", BytesIO(b"x" * (5 * 1024 * 1024 + 1)), "image/png")},
+    )
+    assert too_large.status_code == 400
+
+    uploaded = client.post(
+        f"{settings.API_V1_STR}/files/avatar",
+        headers=normal_user_token_headers,
+        files={"file": ("portrait.webp", BytesIO(b"fake-webp"), "image/webp")},
+    )
+    assert uploaded.status_code == 200
+    user = uploaded.json()
+    assert user["avatar_url"].startswith(f"{settings.API_V1_STR}/files/")
+    assert user["is_protected"] is False
+    assert user["tenant_membership_active"] is True
+
+    me = client.get(f"{settings.API_V1_STR}/users/me", headers=normal_user_token_headers)
+    assert me.status_code == 200
+    assert me.json()["avatar_url"] == user["avatar_url"]
+    assert client.get(user["avatar_url"]).status_code == 200
+
+    cleared = client.delete(
+        f"{settings.API_V1_STR}/files/avatar",
+        headers=normal_user_token_headers,
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["avatar_url"] is None
+
+    me_after = client.get(
+        f"{settings.API_V1_STR}/users/me", headers=normal_user_token_headers
+    )
+    assert me_after.status_code == 200
+    assert me_after.json()["avatar_url"] is None
 
 
 def test_normal_user_cannot_list_files(

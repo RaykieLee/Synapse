@@ -242,7 +242,7 @@ def test_edition_schemas_expose_m2_agentscope_routes() -> None:
     assert not any(path.startswith("/api/v1/ai/") for path in base_paths)
 
 
-def test_edition_schemas_expose_m2_5_knowledge_routes() -> None:
+def test_edition_schemas_expose_native_knowledge_routes() -> None:
     from fastapi import FastAPI
 
     from app.api.main import create_api_router
@@ -251,16 +251,17 @@ def test_edition_schemas_expose_m2_5_knowledge_routes() -> None:
     app.include_router(create_api_router(edition="items"), prefix="/api/v1")
     paths = set(app.openapi()["paths"])
 
-    expected_knowledge_paths = {
-        "/api/v1/ai/knowledge/files",
-        "/api/v1/ai/knowledge/bases",
-        "/api/v1/ai/knowledge/bases/{kb_id}",
-        "/api/v1/ai/knowledge/bases/{kb_id}/documents",
-        "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}",
-        "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}/download",
-        "/api/v1/ai/knowledge/search",
+    expected_native_knowledge_paths = {
+        "/api/v1/ai/knowledge-bases",
+        "/api/v1/ai/knowledge-bases/{kb_id}",
+        "/api/v1/ai/knowledge-bases/{kb_id}/documents",
+        "/api/v1/ai/knowledge-bases/{kb_id}/documents/{doc_id}",
+        "/api/v1/ai/knowledge-bases/{kb_id}/documents/{doc_id}/chunks",
+        "/api/v1/ai/knowledge-bases/{kb_id}/documents/{doc_id}/retry",
+        "/api/v1/ai/knowledge-bases/{kb_id}/search",
     }
-    assert expected_knowledge_paths.issubset(paths)
+    assert expected_native_knowledge_paths.issubset(paths)
+    assert not any(path.startswith("/api/v1/ai/knowledge/") for path in paths)
 
     base_app = FastAPI()
     base_app.include_router(create_api_router(edition="base"), prefix="/api/v1")

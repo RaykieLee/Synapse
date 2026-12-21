@@ -4,6 +4,26 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || '/api/v1'
 ).replace(/\/$/, '')
 
+export function resolveAssetUrl(
+  rawUrl: string | null | undefined,
+  apiBaseUrl: string = API_BASE_URL
+): string | undefined {
+  const trimmed = rawUrl?.trim() ?? ''
+  if (!trimmed) return undefined
+  if (/^(https?:\/\/|blob:|data:)/i.test(trimmed)) {
+    return trimmed
+  }
+  if (/^https?:\/\//i.test(apiBaseUrl) && trimmed.startsWith('/')) {
+    try {
+      const origin = new URL(apiBaseUrl).origin
+      return `${origin}${trimmed}`
+    } catch {
+      return trimmed
+    }
+  }
+  return trimmed
+}
+
 export interface ErrorEnvelope {
   code?: unknown
   message?: unknown

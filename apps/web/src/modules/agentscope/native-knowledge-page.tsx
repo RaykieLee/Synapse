@@ -16,11 +16,9 @@ import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guar
 import { synapseQueryKey } from '@/lib/query-keys'
 import emptyKnowledge from '@/assets/empty/empty-knowledge.webp'
 import { listCredentials, listGatewayModels } from './api/credentials'
-import { nativeKnowledge } from './api/native-knowledge'
+import { formatPlatformFileSize, nativeKnowledge } from './api/native-knowledge'
 import { formatApiErrorMessage } from './api/request-meta'
-import { formatPlatformFileSize } from './api/knowledge'
 import type { NativeBasePublic, NativeDocumentPublic } from './api/generated'
-import { KnowledgePage as LegacyKnowledgePage } from './knowledge-page'
 import { computeAgentScopePermissions } from './permissions'
 import { MissingReadPermissionCard } from './shared-badges'
 
@@ -271,12 +269,10 @@ export function NativeKnowledgePage({ workspaceId }: { workspaceId: string }) {
   const perms = computeAgentScopePermissions({ workspace, isSuperuser, permissions })
   const [scope, setScope] = useState('')
   const [page, setPage] = useState(1)
-  const [legacy, setLegacy] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [create, setCreate] = useState(false)
-  const query = useQuery({ queryKey: [...key, 'list', scope, page], queryFn: () => nativeKnowledge.list(workspaceId, scope || undefined, page), enabled: perms.canRead && !legacy && !selected,
+  const query = useQuery({ queryKey: [...key, 'list', scope, page], queryFn: () => nativeKnowledge.list(workspaceId, scope || undefined, page), enabled: perms.canRead && !selected,
     refetchInterval: (entry) => entry.state.data?.items.some((item) => item.stats?.pending || item.stats?.indexing) ? 3000 : false })
-  if (legacy && perms.canRead) return <><div className='p-4'><Button variant='outline' onClick={() => setLegacy(false)}>返回向量知识库</Button></div><LegacyKnowledgePage workspaceId={workspaceId} /></>
   return <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
     {!perms.canRead ? <MissingReadPermissionCard workspaceId={workspaceId} /> : selected ? <Detail key={selected} workspaceId={workspaceId} id={selected} back={() => setSelected(undefined)} /> : <>
       <header className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
@@ -284,10 +280,11 @@ export function NativeKnowledgePage({ workspaceId }: { workspaceId: string }) {
           <h1 className='text-2xl font-semibold tracking-tight'>知识库</h1>
           <p className='text-sm text-muted-foreground'>管理文档、测试向量检索，并为智能体提供参考资料。</p>
         </div>
-        <div className='flex shrink-0 flex-wrap items-center gap-2'>
-          <Button variant='ghost' size='sm' onClick={() => setLegacy(true)}>旧版关键词知识库</Button>
-          {perms.canConfigure && <Button size='sm' onClick={() => setCreate(true)}>新建知识库</Button>}
-        </div>
+        {perms.canConfigure && (
+          <div className='flex shrink-0 flex-wrap items-center gap-2'>
+            <Button size='sm' onClick={() => setCreate(true)}>新建知识库</Button>
+          </div>
+        )}
       </header>
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='bg-muted/60 inline-flex items-center gap-1 rounded-lg p-1' role='group' aria-label='归属范围'>

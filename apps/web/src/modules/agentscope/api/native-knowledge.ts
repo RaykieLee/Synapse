@@ -9,6 +9,13 @@ const root = '/ai/knowledge-bases'
 const kb = (id: string) => root + '/' + encodeURIComponent(id)
 const doc = (id: string, documentId: string) => kb(id) + '/documents/' + encodeURIComponent(documentId)
 
+export function formatPlatformFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 export const nativeKnowledge = {
   list: (workspaceId: string, scope?: string, page = 1, pageSize = 20) =>
     apiRequest<NativeBasePage>(root, { workspaceId, query: { scope, page, page_size: pageSize } }),

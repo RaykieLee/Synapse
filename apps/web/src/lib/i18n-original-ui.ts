@@ -119,13 +119,7 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
   'shell.quickNavCurrent': ['当前页面', 'Current'],
   'shell.quickNavClose': ['关闭快速导航', 'Close quick navigation'],
 
-  // Theme / Config drawer
-  'config.openSettings': ['打开外观与布局设置', 'Open theme settings'],
-  'config.title': ['主题与布局设置', 'Theme Settings'],
-  'config.description': [
-    '调整界面的外观风格与侧边栏布局以符合您的偏好。',
-    'Adjust the appearance and layout to suit your preferences.',
-  ],
+  // Theme & Layout settings
   'config.theme': ['主题', 'Theme'],
   'config.themeDesc': [
     '选择跟随系统、浅色模式或深色模式。',
@@ -141,7 +135,7 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
     'Choose between inset, floating, or standard sidebar layout.',
   ],
   'config.sidebarResetAria': ['重置侧边栏样式为默认设置', 'Reset sidebar style to default'],
-  'config.layout': ['布局模式', 'Layout'],
+  'config.layout': ['侧边栏折叠模式', 'Sidebar collapse mode'],
   'config.layoutDefault': ['默认展开', 'Default'],
   'config.layoutCompact': ['紧凑图标', 'Compact'],
   'config.layoutFull': ['全宽收起', 'Full layout'],
@@ -149,43 +143,50 @@ export const ORIGINAL_UI_MESSAGES: Record<string, readonly [string, string]> = {
     '选择默认展开、紧凑图标栏或全宽收起模式。',
     'Choose between default expanded, compact icon-only, or full layout mode.',
   ],
-  'config.layoutResetAria': ['重置布局选项为默认设置', 'Reset layout options to default'],
-  'config.direction': ['文字方向', 'Direction'],
+  'config.layoutResetAria': ['重置侧边栏折叠模式为默认设置', 'Reset sidebar collapse mode to default'],
+  'config.direction': ['布局方向', 'Direction'],
   'config.dirLtr': ['从左到右', 'Left to Right'],
   'config.dirRtl': ['从右到左', 'Right to Left'],
   'config.dirDesc': [
     '选择从左到右或从右到左的界面排列方向。',
     'Choose between left-to-right or right-to-left site direction.',
   ],
-  'config.dirResetAria': ['重置文字方向为默认设置', 'Reset text direction to default'],
-  'config.resetAllAria': ['重置所有界面设置为默认值', 'Reset all settings to default values'],
+  'config.dirResetAria': ['重置布局方向为默认设置', 'Reset layout direction to default'],
+  'config.resetAllAria': ['重置外观与布局设置为默认值', 'Reset appearance and layout settings to default'],
 
   // Profile appearance tab
   'profile.tab.appearance': ['外观与显示', 'Appearance'],
-  'profile.appearance.title': ['外观与显示', 'Appearance'],
+  'profile.appearance.title': ['外观与布局', 'Appearance & Layout'],
   'profile.appearance.desc': [
-    '设置此浏览器中的主题风格与界面字体；仅保存在本机浏览器，不会同步至账号或其他设备。',
-    'Customize the theme and font for this browser. Settings are stored locally and not synced to your account.',
+    '统一设置主题、语言、字体与侧边栏布局偏好；设置实时生效并仅保存在当前浏览器。',
+    'Customize theme, language, font, and sidebar layout. Changes apply immediately in this browser.',
+  ],
+  'profile.appearance.displaySection': ['主题、语言与字体', 'Theme, Language & Font'],
+  'profile.appearance.layoutSection': ['界面布局与方向', 'Layout & Direction'],
+  'profile.appearance.language': ['界面语言', 'Language'],
+  'profile.appearance.languageDesc': [
+    '切换当前浏览器中的界面显示语言。',
+    'Switch the display language for this browser.',
   ],
   'profile.appearance.font': ['界面字体', 'Font'],
   'profile.appearance.fontDesc': [
-    '设置此浏览器中的显示字体。不会保存到您的账号或同步到其他设备。',
-    'Set the font for this browser. It is not saved to your account or synced to other devices.',
+    '设置此浏览器中的显示字体。',
+    'Set the display font for this browser.',
   ],
+  'profile.appearance.fontResetAria': ['重置字体为默认设置', 'Reset font preference to default'],
   'profile.appearance.theme': ['界面主题', 'Theme'],
   'profile.appearance.themeDesc': [
-    '选择此浏览器的配色主题。不会保存到您的账号或同步到其他设备。',
-    'Select the theme for this browser. It is not saved to your account or synced to other devices.',
+    '选择此浏览器的配色主题，与顶栏快捷主题开关保持同步。',
+    'Select the color theme for this browser. Syncs with the top-bar theme switch.',
   ],
-  'profile.appearance.apply': ['应用到此浏览器', 'Apply for this browser'],
-  'profile.appearance.applying': ['正在应用…', 'Applying…'],
-  'profile.appearance.appliedToast': [
-    '外观设置已应用到此浏览器。',
-    'Appearance applied in this browser only.',
+  'profile.appearance.resetAll': ['重置为默认', 'Reset defaults'],
+  'profile.appearance.resetToast': [
+    '已重置外观与布局设置为默认值。',
+    'Appearance and layout settings reset to defaults.',
   ],
   'profile.appearance.cookieError': [
     '浏览器未能确认外观 Cookie 写入，变更未应用。',
-    'The browser could not confirm the appearance cookie. Your changes were not reported as applied.',
+    'The browser could not confirm the appearance cookie. Your changes were not applied.',
   ],
 
   // Error pages (source-text keys)
