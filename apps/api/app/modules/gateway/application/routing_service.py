@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import litellm
 from sqlalchemy import update
 from sqlalchemy.orm import Session, selectinload
@@ -703,6 +705,319 @@ async def execute_embeddings(
             last_error.error_type,
         )
     raise GatewayHttpError(503, "No available embedding provider candidates", "no_candidates")
+
+
+_RERANK_LITELLM_VENDOR_PREFIXES = {
+    "cohere": "cohere",
+    "qwen": "dashscope",
+    "dashscope": "dashscope",
+    "together": "together_ai",
+    "fireworks": "fireworks_ai",
+    "vertex": "vertex_ai",
+    "azure": "azure_ai",
+    "jina": "jina_ai",
+    "voyage": "voyage",
+    "deepinfra": "deepinfra",
+    "huggingface": "huggingface",
+    "vllm": "hosted_vllm",
+}
+
+_RERANK_TOKEN_RE = re.compile(r"[a-z0-9]+|[\u4e00-\u9fff]")
+
+
+def _rerank_doc_text(item: Any) -> str:
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        text = item.get("text")
+        if isinstance(text, str):
+            return text
+        return json.dumps(item, ensure_ascii=False, sort_keys=True)
+    return str(item)
+
+
+def _mock_rerank_score(query: str, document: str) -> float:
+    q_norm = query.strip().lower()
+    d_norm = document.strip().lower()
+    if not q_norm or not d_norm:
+        return 0.0
+    q_tokens = set(_RERANK_TOKEN_RE.findall(q_norm))
+    d_tokens = set(_RERANK_TOKEN_RE.findall(d_norm))
+    overlap = (len(q_tokens & d_tokens) / len(q_tokens)) if q_tokens else 0.0
+    exact_bonus = 0.25 if q_norm in d_norm else 0.0
+    digest = hashlib.sha256(f"{q_norm}\x00{d_norm}".encode()).digest()
+    tie_breaker = (digest[0] / 255.0) * 0.01
+    score = min(0.9999, 0.05 + overlap * 0.70 + exact_bonus + tie_breaker)
+    return round(score, 6)
+
+
+def _litellm_rerank_model_name(candidate: RouteCandidate) -> str:
+    prefix = _RERANK_LITELLM_VENDOR_PREFIXES.get(candidate.vendor.lower())
+    if prefix and not candidate.model_id.startswith(f"{prefix}/"):
+        return f"{prefix}/{candidate.model_id}"
+    return candidate.model_id
+
+
+def _normalize_rerank_response(
+    raw: dict[str, Any],
+    *,
+    documents: list[Any],
+    model_id: str,
+    provider_slug: str,
+    top_n: int | None,
+    return_documents: bool,
+) -> dict[str, Any]:
+    raw_results = raw.get("results")
+    if raw_results is None and isinstance(raw.get("output"), dict):
+        raw_results = raw["output"].get("results")
+    if raw_results is None:
+        raw_results = raw.get("data")
+    if not isinstance(raw_results, list):
+        raise ValueError("Upstream rerank response missing 'results' list")
+
+    doc_count = len(documents)
+    normalized: list[dict[str, Any]] = []
+    seen_indices: set[int] = set()
+    for entry in raw_results:
+        if hasattr(entry, "model_dump"):
+            entry = entry.model_dump()
+        if not isinstance(entry, dict):
+            continue
+        idx = entry.get("index")
+        if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < doc_count:
+            continue
+        if idx in seen_indices:
+            continue
+        raw_score = entry.get("relevance_score")
+        if raw_score is None:
+            raw_score = entry.get("score")
+        if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+            continue
+        score = float(raw_score)
+        if not math.isfinite(score):
+            continue
+        seen_indices.add(idx)
+        item: dict[str, Any] = {"index": idx, "relevance_score": score}
+        if return_documents:
+            doc_val = entry.get("document")
+            if isinstance(doc_val, dict):
+                item["document"] = doc_val
+            elif isinstance(doc_val, str):
+                item["document"] = {"text": doc_val}
+            else:
+                item["document"] = {"text": _rerank_doc_text(documents[idx])}
+        normalized.append(item)
+
+    if documents and not normalized:
+        raise ValueError("Upstream rerank response contained no valid ranked items")
+
+    normalized.sort(key=lambda item: item["relevance_score"], reverse=True)
+    if top_n is not None:
+        normalized = normalized[:top_n]
+
+    result: dict[str, Any] = {
+        "id": str(raw.get("id") or f"rerank_{uuid.uuid4().hex[:16]}"),
+        "model": str(raw.get("model") or model_id),
+        "results": normalized,
+        "_provider_slug": provider_slug,
+        "_model_id": model_id,
+    }
+    if isinstance(raw.get("usage"), dict):
+        result["usage"] = raw["usage"]
+    elif isinstance(raw.get("meta"), dict):
+        result["meta"] = raw["meta"]
+    return result
+
+
+async def execute_rerank(
+    db: Session,
+    tenant_id: uuid.UUID,
+    payload: dict[str, Any],
+    api_key: ApiKey | None,
+) -> dict[str, Any]:
+    """Rerank candidate documents routed through Gateway providers."""
+    requested_model = str(payload.get("model") or "").strip()
+    if not requested_model:
+        raise GatewayHttpError(400, "Field 'model' is required", "invalid_request_error")
+    raw_query = payload.get("query")
+    if not isinstance(raw_query, str) or not raw_query.strip():
+        raise GatewayHttpError(
+            400, "Field 'query' must be a non-empty string", "invalid_request_error"
+        )
+    raw_documents = payload.get("documents")
+    if (
+        not isinstance(raw_documents, list)
+        or not raw_documents
+        or len(raw_documents) > 500
+        or not all(isinstance(item, (str, dict)) for item in raw_documents)
+    ):
+        raise GatewayHttpError(
+            400,
+            "Field 'documents' must be a non-empty array of strings or objects (max 500)",
+            "invalid_request_error",
+        )
+    raw_top_n = payload.get("top_n")
+    top_n: int | None = None
+    if raw_top_n is not None:
+        if isinstance(raw_top_n, bool) or not isinstance(raw_top_n, int) or raw_top_n < 1:
+            raise GatewayHttpError(
+                400, "Field 'top_n' must be a positive integer", "invalid_request_error"
+            )
+        top_n = min(raw_top_n, len(raw_documents))
+    return_documents = bool(payload.get("return_documents", False))
+
+    _group, candidates, _pii = resolve_candidates(
+        db, tenant_id, requested_model, api_key
+    )
+    last_error: UpstreamError | None = None
+    for cand in candidates:
+        if cand.protocol == "mock":
+            extra = cand.extra_config or {}
+            sim_err = extra.get("simulate_error")
+            if sim_err:
+                code = int(sim_err)
+                last_error = UpstreamError(
+                    status_code=code,
+                    message=f"Simulated upstream HTTP {code} from {cand.provider_name}",
+                    error_type="rate_limit_error" if code == 429 else "upstream_error",
+                    retryable=code in (401, 403, 408, 429, 500, 502, 503, 504),
+                )
+                continue
+            scored = [
+                {
+                    "index": idx,
+                    "relevance_score": _mock_rerank_score(
+                        raw_query, _rerank_doc_text(doc)
+                    ),
+                }
+                for idx, doc in enumerate(raw_documents)
+            ]
+            total_tokens = max(
+                1,
+                len(raw_query.split())
+                + sum(len(_rerank_doc_text(doc).split()) for doc in raw_documents),
+            )
+            return _normalize_rerank_response(
+                {
+                    "id": f"rerank_{uuid.uuid4().hex[:16]}",
+                    "model": cand.model_id,
+                    "results": scored,
+                    "usage": {"total_tokens": total_tokens},
+                },
+                documents=raw_documents,
+                model_id=cand.model_id,
+                provider_slug=cand.provider_slug,
+                top_n=top_n,
+                return_documents=return_documents,
+            )
+
+        upstream_key = decrypt_secret(cand.api_key_encrypted)
+        if cand.protocol in {"openai_compatible", "openai"} and cand.base_url:
+            base = cand.base_url.rstrip("/")
+            if not base.startswith(("http://", "https://")):
+                last_error = UpstreamError(
+                    status_code=502,
+                    message=f"Invalid upstream base URL for provider '{cand.provider_slug}'",
+                    error_type="upstream_error",
+                    retryable=False,
+                )
+                continue
+            headers = dict(cand.request_headers)
+            if upstream_key:
+                headers["Authorization"] = f"Bearer {upstream_key}"
+            body: dict[str, Any] = {
+                "model": cand.model_id,
+                "query": raw_query,
+                "documents": raw_documents,
+                "return_documents": return_documents,
+            }
+            if top_n is not None:
+                body["top_n"] = top_n
+            try:
+                async with httpx.AsyncClient(
+                    timeout=min(max(cand.timeout_seconds, 1.0), 60.0),
+                    follow_redirects=False,
+                    trust_env=False,
+                ) as client:
+                    resp = await client.post(
+                        f"{base}/rerank",
+                        headers=headers,
+                        json=body,
+                    )
+                if resp.is_error:
+                    retryable = resp.status_code in (
+                        401,
+                        403,
+                        408,
+                        429,
+                        500,
+                        502,
+                        503,
+                        504,
+                    )
+                    last_error = UpstreamError(
+                        status_code=resp.status_code,
+                        message=f"Upstream rerank HTTP {resp.status_code}: {resp.text[:300]}",
+                        error_type="upstream_error",
+                        retryable=retryable,
+                    )
+                    continue
+                parsed = resp.json()
+                if not isinstance(parsed, dict):
+                    raise ValueError("Upstream rerank response must be a JSON object")
+                return _normalize_rerank_response(
+                    parsed,
+                    documents=raw_documents,
+                    model_id=cand.model_id,
+                    provider_slug=cand.provider_slug,
+                    top_n=top_n,
+                    return_documents=return_documents,
+                )
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                last_error = UpstreamError(
+                    status_code=502,
+                    message=str(exc)[:400],
+                    error_type=type(exc).__name__,
+                    retryable=True,
+                )
+                continue
+
+        kwargs: dict[str, Any] = {
+            "model": _litellm_rerank_model_name(cand),
+            "query": raw_query,
+            "documents": raw_documents,
+            "api_key": upstream_key or "dummy",
+            "timeout": cand.timeout_seconds,
+            "return_documents": return_documents,
+        }
+        if top_n is not None:
+            kwargs["top_n"] = top_n
+        if cand.base_url:
+            kwargs["api_base"] = cand.base_url
+        if cand.request_headers:
+            kwargs["extra_headers"] = dict(cand.request_headers)
+        try:
+            resp = await litellm.arerank(**kwargs)
+            dumped = resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
+            return _normalize_rerank_response(
+                dumped,
+                documents=raw_documents,
+                model_id=cand.model_id,
+                provider_slug=cand.provider_slug,
+                top_n=top_n,
+                return_documents=return_documents,
+            )
+        except Exception as exc:
+            last_error = _classify_litellm_error(exc)
+            continue
+
+    if last_error is not None:
+        raise GatewayHttpError(
+            last_error.status_code,
+            last_error.message,
+            last_error.error_type,
+        )
+    raise GatewayHttpError(503, "No available rerank provider candidates", "no_candidates")
 
 
 async def call_upstream_stream(

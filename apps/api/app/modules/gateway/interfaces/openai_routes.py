@@ -7,10 +7,18 @@ import time
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.core.bounded_request import BoundedRequestRoute
@@ -20,6 +28,7 @@ from app.modules.gateway.application.audio_routing import AudioUpload, forward_a
 from app.modules.gateway.application.routing_service import (
     execute_embeddings,
     execute_non_stream_chat,
+    execute_rerank,
     prepare_stream_chat,
     resolve_candidates,
 )
@@ -408,6 +417,86 @@ async def v1_embeddings(
 
     provider_slug = str(result.pop("_provider_slug", ""))
     model_id = str(result.pop("_model_id", payload.get("model", "")))
+    return JSONResponse(
+        content=result,
+        headers={
+            "X-Request-ID": trace_request_id,
+            "X-Gateway-Provider": provider_slug,
+            "X-Gateway-Model": model_id,
+        },
+    )
+
+
+def _run_rerank(
+    tenant_id: uuid.UUID,
+    key_hash: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    with gateway_tenant_session(tenant_id) as db:
+        api_key = _load_api_key(db, tenant_id, key_hash)
+        return asyncio.run(execute_rerank(db, tenant_id, payload, api_key))
+
+
+@router.post("/v1/rerank")
+async def v1_rerank(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_synapse_key_tenant: uuid.UUID | None = Header(
+        default=None, alias=KEY_TENANT_HEADER
+    ),
+    x_synapse_key_workspace: uuid.UUID | None = Header(
+        default=None, alias=KEY_WORKSPACE_HEADER
+    ),
+    x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
+) -> JSONResponse:
+    trace_request_id = _resolve_request_id(x_request_id)
+    effective_workspace_id = _resolve_execution_token_workspace(
+        authorization, x_synapse_key_workspace
+    )
+    tenant_id, key_hash = await asyncio.to_thread(
+        _resolve_tenant_and_key_hash, authorization, x_synapse_key_tenant
+    )
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON request body") from exc
+    if not isinstance(payload, dict) or not payload.get("model"):
+        raise HTTPException(status_code=400, detail="Field 'model' is required")
+
+    await asyncio.to_thread(
+        _enforce_rate_limit, tenant_id, key_hash, effective_workspace_id
+    )
+    try:
+        result = await asyncio.to_thread(
+            _run_rerank, tenant_id, key_hash, payload
+        )
+    except GatewayHttpError as exc:
+        logger.warning(
+            "gateway.v1.rerank.error request_id=%s tenant_id=%s workspace_id=%s model=%s status=%d error_type=%s",
+            trace_request_id,
+            tenant_id,
+            x_synapse_key_workspace,
+            payload.get("model"),
+            exc.status_code,
+            exc.error_type,
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"message": exc.message, "type": exc.error_type}},
+            headers={"X-Request-ID": trace_request_id},
+        )
+
+    provider_slug = str(result.pop("_provider_slug", ""))
+    model_id = str(result.pop("_model_id", payload.get("model", "")))
+    logger.info(
+        "gateway.v1.rerank request_id=%s tenant_id=%s workspace_id=%s model=%s provider=%s results=%d",
+        trace_request_id,
+        tenant_id,
+        x_synapse_key_workspace,
+        model_id,
+        provider_slug,
+        len(result.get("results") or []),
+    )
     return JSONResponse(
         content=result,
         headers={

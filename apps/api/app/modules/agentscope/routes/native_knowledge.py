@@ -1,16 +1,21 @@
 """Typed control-plane routes for native distributed RAG."""
 
+import logging
 from collections.abc import Awaitable
 from pathlib import PurePath
 from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 
 from app.modules.agentscope.application.native_knowledge import (
     NativeKnowledgeService,
     base_projection,
+    embedding_credential,
+    rerank_candidate_k,
+    rerank_documents,
     runtime_context,
     uow,
     visible_base,
@@ -52,6 +57,8 @@ from app.platform.web_api import (
     UserDirectoryDep,
     require_module_access,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/ai/knowledge-bases",
@@ -368,25 +375,109 @@ async def search_native_knowledge_base(
     workspace: CurrentWorkspace,
     session: SessionDep,
     request_id: RequestIdDep,
+    gateway: GatewayModelClientDep,
     client: NativeClient,
 ):
-    rid = native_id(session, workspace, kb_id, request_id)
+    rerank_cred = None
+    rerank_error: str | None = None
+    try:
+        with uow(session, workspace):
+            row = visible_base(session, workspace, kb_id)
+            rid = row.native_id
+            assert rid is not None  # visible_base selects only native knowledge bases.
+            kb_rerank_cred_id = row.rerank_credential_id
+            kb_rerank_model = row.rerank_model
+            has_rerank_config = bool(kb_rerank_cred_id and kb_rerank_model)
+            if body.use_rerank is True and not has_rerank_config:
+                raise AgentScopeValidationError(
+                    "当前知识库未配置 Rerank 模型，请先在「设置与共享」中配置",
+                    code="RERANK_NOT_CONFIGURED",
+                )
+            want_rerank = (
+                has_rerank_config if body.use_rerank is None else bool(body.use_rerank)
+            )
+            if want_rerank and kb_rerank_cred_id is not None:
+                try:
+                    rerank_cred = embedding_credential(
+                        session, workspace, kb_rerank_cred_id, row.resource_scope
+                    )
+                except AgentScopeError as exc:
+                    logger.warning(
+                        "agentscope.knowledge.search.rerank_credential_unavailable "
+                        "kb_id=%s model=%s request_id=%s code=%s",
+                        kb_id,
+                        kb_rerank_model,
+                        request_id,
+                        exc.code,
+                    )
+                    rerank_error = f"Rerank 凭据不可用，已降级为向量检索结果：{exc.message}"
+        session.close()
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+
     start = monotonic()
+    recall_k = (
+        rerank_candidate_k(body.top_k)
+        if (want_rerank and rerank_cred is not None)
+        else body.top_k
+    )
     raw = await upstream(
         client.search(
-            runtime_context(workspace, request_id), rid, body.query, body.top_k
+            runtime_context(workspace, request_id), rid, body.query, recall_k
         ),
         request_id,
     )
+    candidates = [
+        NativeSearchHit(
+            **public_chunk(item["chunk"]).model_dump(),
+            score=item["score"],
+            vector_score=item["score"],
+            rerank_score=None,
+            document_id=item["document_id"],
+        )
+        for item in raw["results"]
+        if body.score_threshold is None or item["score"] >= body.score_threshold
+    ]
+
+    if want_rerank and rerank_cred is not None and kb_rerank_model and candidates:
+        try:
+            ranked = await rerank_documents(
+                gateway,
+                workspace,
+                rerank_cred,
+                kb_rerank_model,
+                body.query,
+                [hit.text for hit in candidates],
+                top_n=body.top_k,
+                request_id=request_id,
+            )
+            reranked_items = [
+                candidates[idx].model_copy(
+                    update={"score": rscore, "rerank_score": rscore}
+                )
+                for idx, rscore in ranked
+            ]
+            return NativeSearchResult(
+                elapsed_ms=round((monotonic() - start) * 1000),
+                items=reranked_items,
+                reranked=True,
+                rerank_model=kb_rerank_model,
+            )
+        except (AgentScopeError, httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            logger.warning(
+                "agentscope.knowledge.search.rerank_fallback "
+                "kb_id=%s model=%s request_id=%s error=%s",
+                kb_id,
+                kb_rerank_model,
+                request_id,
+                exc,
+            )
+            rerank_error = f"Rerank 调用失败，已降级为向量检索结果：{str(exc)[:200]}"
+
     return NativeSearchResult(
         elapsed_ms=round((monotonic() - start) * 1000),
-        items=[
-            NativeSearchHit(
-                **public_chunk(item["chunk"]).model_dump(),
-                score=item["score"],
-                document_id=item["document_id"],
-            )
-            for item in raw["results"]
-            if body.score_threshold is None or item["score"] >= body.score_threshold
-        ],
+        items=candidates[: body.top_k],
+        reranked=False,
+        rerank_model=kb_rerank_model if want_rerank else None,
+        rerank_error=rerank_error,
     )

@@ -16,6 +16,41 @@ export function formatPlatformFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+export function hasKnowledgeRerankConfig(
+  base: Pick<NativeBasePublic, 'rerank_credential_id' | 'rerank_model'>,
+): boolean {
+  return Boolean(base.rerank_credential_id && base.rerank_model?.trim())
+}
+
+export function buildKnowledgePayload(params: {
+  name: string
+  description: string
+  shared: boolean
+  rerankEnabled: boolean
+  rerankCredentialId: string
+  rerankModel: string
+}): Pick<
+  NativeBaseUpdate,
+  'name' | 'description' | 'scope' | 'rerank_credential_id' | 'rerank_model'
+> {
+  const scope = params.shared ? ('workspace' as const) : ('personal' as const)
+  const trimmedRerankModel = params.rerankModel.trim()
+  return {
+    name: params.name,
+    description: params.description,
+    scope,
+    rerank_credential_id: params.rerankEnabled ? params.rerankCredentialId || null : null,
+    rerank_model: params.rerankEnabled ? trimmedRerankModel || null : null,
+  }
+}
+
+export function resolveEffectiveUseRerank(
+  hasRerank: boolean,
+  override: boolean | null,
+): boolean {
+  return hasRerank ? (override ?? true) : false
+}
+
 export const nativeKnowledge = {
   list: (workspaceId: string, scope?: string, page = 1, pageSize = 20) =>
     apiRequest<NativeBasePage>(root, { workspaceId, query: { scope, page, page_size: pageSize } }),

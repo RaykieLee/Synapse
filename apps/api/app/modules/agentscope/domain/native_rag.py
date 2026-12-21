@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.agentscope.public_api.contracts import ResourceScope
 
@@ -34,13 +34,26 @@ class NativeBaseCreate(BaseModel):
     scope: ResourceScope = "personal"
     embedding_credential_id: UUID
     embedding_model: str = Field(min_length=1, max_length=160)
+    rerank_credential_id: UUID | None = None
+    rerank_model: str | None = Field(default=None, max_length=160)
     chunk_size: int = Field(default=512, ge=32, le=2048)
     chunk_overlap: int = Field(default=50, ge=0, le=1024)
 
+    @field_validator("rerank_model", mode="before")
+    @classmethod
+    def normalize_rerank_model(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @model_validator(mode="after")
-    def validate_overlap(self):
+    def validate_config(self):
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("Chunk overlap must be smaller than the chunk size")
+        if (self.rerank_credential_id is None) != (self.rerank_model is None):
+            raise ValueError(
+                "Rerank credential and model must both be set or both be omitted"
+            )
         return self
 
 
@@ -49,6 +62,15 @@ class NativeBaseUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     scope: ResourceScope | None = None
+    rerank_credential_id: UUID | None = None
+    rerank_model: str | None = Field(default=None, max_length=160)
+
+    @field_validator("rerank_model", mode="before")
+    @classmethod
+    def normalize_rerank_model(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class NativeBaseStats(BaseModel):
@@ -70,6 +92,8 @@ class NativeBasePublic(BaseModel):
     embedding_credential_id: UUID
     embedding_model: str
     embedding_dimensions: int
+    rerank_credential_id: UUID | None = None
+    rerank_model: str | None = None
     chunk_size: int
     chunk_overlap: int
     can_edit: bool
@@ -118,13 +142,19 @@ class NativeSearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=50)
     score_threshold: float | None = Field(default=None, ge=-1, le=1)
+    use_rerank: bool | None = None
 
 
 class NativeSearchHit(NativeChunkPublic):
     document_id: UUID
     score: float
+    vector_score: float | None = None
+    rerank_score: float | None = None
 
 
 class NativeSearchResult(BaseModel):
     items: list[NativeSearchHit]
     elapsed_ms: int
+    reranked: bool = False
+    rerank_model: str | None = None
+    rerank_error: str | None = None

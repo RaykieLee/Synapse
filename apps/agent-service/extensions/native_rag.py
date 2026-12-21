@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import time
@@ -23,7 +24,7 @@ from agentscope.rag import (
     TextParser,
     WordParser,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from security.signature import (
     SynapseRequestContext,
     body_sha256_hex,
@@ -180,10 +181,22 @@ class GatewayEmbeddingModel(EmbeddingModelBase[str]):
         return EmbeddingResponse(embeddings=vectors)
 
 
+logger = logging.getLogger(__name__)
+
+RERANK_MAX_CANDIDATES = 50
+
+
+class KnowledgeRerankConfig(BaseModel):
+    knowledge_base_id: str
+    native_id: str
+    rerank_model: str
+
+
 class RagBindings(BaseModel):
     native_ids: list[str]
     automatic: bool
     active: bool
+    rerank_configs: dict[str, KnowledgeRerankConfig] = Field(default_factory=dict)
 
 
 class SynapseKnowledgeBaseManager(CollectionPerKbManager):
@@ -242,17 +255,212 @@ def rag_options(storage, url: str, api_key: str | None) -> dict:
     }
 
 
-class CitableKnowledge:
-    """Enrich the source shown by both native RAG modes without altering stored chunks."""
+def _extract_query_text(queries) -> str:
+    if not queries:
+        return ""
+    if isinstance(queries, str):
+        return queries.strip()
+    parts: list[str] = []
+    for item in queries:
+        if isinstance(item, str):
+            text = item.strip()
+        else:
+            raw = getattr(item, "text", None)
+            text = raw.strip() if isinstance(raw, str) else ""
+        if text:
+            parts.append(text)
+    return "\n".join(parts)
 
-    def __init__(self, knowledge):
+
+def _extract_chunk_text(hit) -> str:
+    chunk = getattr(hit, "chunk", None)
+    content = getattr(chunk, "content", None)
+    text = getattr(content, "text", None)
+    if isinstance(text, str):
+        return text
+    if isinstance(content, str):
+        return content
+    return str(getattr(chunk, "source", "") or "")
+
+
+async def _rerank_candidates(
+    context: SynapseRequestContext,
+    rerank_config: KnowledgeRerankConfig,
+    query: str,
+    candidates: list,
+    *,
+    top_k: int,
+) -> list[tuple]:
+    """Call Synapse rerank-token callback + Model Gateway /rerank."""
+    token_resp = await call_synapse(
+        context,
+        "rerank-token",
+        {
+            "knowledge_base_id": rerank_config.knowledge_base_id,
+            "model": rerank_config.rerank_model,
+        },
+    )
+    if token_resp.is_error:
+        raise ValueError(
+            f"Knowledge base rerank credential unavailable (HTTP {token_resp.status_code})"
+        )
+    gateway_base = os.getenv("AGENTSCOPE_MODEL_BASE_URL")
+    if not gateway_base:
+        raise ValueError("Model Gateway URL is not configured")
+    gateway = gateway_base.rstrip("/")
+    documents = [_extract_chunk_text(hit) for hit in candidates]
+    async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+        response = await client.post(
+            gateway + "/rerank",
+            headers={
+                "Authorization": "Bearer " + token_resp.json()["execution_token"],
+                "X-Request-ID": context.request_id,
+            },
+            json={
+                "model": rerank_config.rerank_model,
+                "query": query,
+                "documents": documents,
+                "top_n": min(top_k, len(documents)),
+                "return_documents": False,
+            },
+        )
+    if response.is_error:
+        raise ValueError(f"Model Gateway rerank failed (HTTP {response.status_code})")
+    payload = response.json()
+    raw_results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(raw_results, list):
+        raise ValueError("Model Gateway rerank response missing 'results'")
+
+    ranked: list[tuple] = []
+    seen: set[int] = set()
+    doc_count = len(candidates)
+    for entry in raw_results:
+        if not isinstance(entry, dict):
+            continue
+        idx = entry.get("index")
+        if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < doc_count:
+            continue
+        if idx in seen:
+            continue
+        raw_score = entry.get("relevance_score")
+        if raw_score is None:
+            raw_score = entry.get("score")
+        if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+            continue
+        score = float(raw_score)
+        if not math.isfinite(score):
+            continue
+        seen.add(idx)
+        ranked.append((candidates[idx], score, float(candidates[idx].score)))
+
+    if not ranked:
+        raise ValueError("Model Gateway rerank returned no valid ranked entries")
+
+    ranked.sort(key=lambda item: item[1], reverse=True)
+    return ranked[:top_k]
+
+
+class CitableKnowledge:
+    """Enrich the source shown by both native RAG modes and apply optional KB rerank."""
+
+    def __init__(
+        self,
+        knowledge,
+        *,
+        rerank_config: KnowledgeRerankConfig | None = None,
+        context: SynapseRequestContext | None = None,
+    ):
         self.knowledge = knowledge
         self.name = knowledge.name
         self.description = knowledge.description
+        self.rerank_config = rerank_config
+        self.context = context
 
-    async def search(self, **kwargs):
-        results = await self.knowledge.search(**kwargs)
+    async def search(
+        self,
+        queries=None,
+        *,
+        top_k: int = 5,
+        score_threshold: float | None = None,
+        **kwargs,
+    ):
         name = " ".join(self.name.splitlines())
+        if self.rerank_config is not None:
+            recall_k = (
+                min(max(top_k * 3, 20), RERANK_MAX_CANDIDATES)
+                if top_k <= RERANK_MAX_CANDIDATES
+                else top_k
+            )
+            results = await self.knowledge.search(
+                queries=queries,
+                top_k=recall_k,
+                score_threshold=score_threshold,
+                **kwargs,
+            )
+            query_text = _extract_query_text(queries)
+            active_ctx = get_current_synapse_context() or self.context
+            if (
+                active_ctx is not None
+                and self.context is not None
+                and (active_ctx.tenant_id, active_ctx.workspace_id)
+                != (self.context.tenant_id, self.context.workspace_id)
+            ):
+                raise ValueError(
+                    "Rerank request workspace does not match the knowledge base"
+                )
+            if results and query_text and active_ctx is not None:
+                try:
+                    ranked = await _rerank_candidates(
+                        active_ctx,
+                        self.rerank_config,
+                        query_text,
+                        results,
+                        top_k=top_k,
+                    )
+                    return [
+                        hit.model_copy(
+                            update={
+                                "score": rerank_score,
+                                "chunk": hit.chunk.model_copy(
+                                    update={
+                                        "source": (
+                                            f"{' '.join(hit.chunk.source.splitlines())} "
+                                            f"· {name} · rerank {rerank_score:.4f} "
+                                            f"(vec {vector_score:.4f})"
+                                        ),
+                                    }
+                                ),
+                            }
+                        )
+                        for hit, rerank_score, vector_score in ranked
+                    ]
+                except Exception as exc:  # pylint: disable=broad-except
+                    logger.warning(
+                        "agentscope.native_rag.rerank_fallback kb_id=%s native_id=%s "
+                        "model=%s request_id=%s error=%s",
+                        self.rerank_config.knowledge_base_id,
+                        self.rerank_config.native_id,
+                        self.rerank_config.rerank_model,
+                        active_ctx.request_id,
+                        exc,
+                    )
+            elif results and active_ctx is None:
+                logger.warning(
+                    "agentscope.native_rag.rerank_skipped_missing_context "
+                    "kb_id=%s native_id=%s model=%s",
+                    self.rerank_config.knowledge_base_id,
+                    self.rerank_config.native_id,
+                    self.rerank_config.rerank_model,
+                )
+            results = results[:top_k]
+        else:
+            results = await self.knowledge.search(
+                queries=queries,
+                top_k=top_k,
+                score_threshold=score_threshold,
+                **kwargs,
+            )
+
         return [
             hit.model_copy(
                 update={
@@ -276,7 +484,11 @@ async def rag_middlewares(
     result.raise_for_status()
     binding = RagBindings.model_validate(result.json())
     knowledge = [
-        CitableKnowledge(await manager.get_knowledge(context.workspace_owner_id, kb))
+        CitableKnowledge(
+            await manager.get_knowledge(context.workspace_owner_id, kb),
+            rerank_config=binding.rerank_configs.get(kb),
+            context=context,
+        )
         for kb in binding.native_ids
     ]
     return [

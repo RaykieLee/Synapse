@@ -64,10 +64,17 @@ class BindingLookup(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
 
 
+class ResolvedKnowledgeRerank(BaseModel):
+    knowledge_base_id: UUID
+    native_id: str
+    rerank_model: str
+
+
 class ResolvedBinding(BaseModel):
     native_ids: list[str] = Field(default_factory=list)
     automatic: bool = False
     active: bool = False
+    rerank_configs: dict[str, ResolvedKnowledgeRerank] = Field(default_factory=dict)
 
 
 class ExecutionToken(BaseModel):
@@ -179,6 +186,36 @@ async def embedding_access(
     return ExecutionToken(execution_token=token.execution_token)
 
 
+@internal_router.post("/rerank-token", response_model=ExecutionToken)
+async def rerank_access(
+    body: EmbeddingAccess,
+    ctx: SignedContext,
+    session: SessionDep,
+    gateway: GatewayModelClientDep,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    workspace = _workspace(ctx)
+    try:
+        with uow(session, workspace):
+            kb = visible_base(session, workspace, body.knowledge_base_id)
+            if kb.rerank_credential_id is None or kb.rerank_model != body.model:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Knowledge base rerank model binding mismatch",
+                )
+            credential = embedding_credential(
+                session, workspace, kb.rerank_credential_id, kb.resource_scope
+            )
+        session.close()
+        token = await issue_embedding_token(
+            gateway, workspace, credential, ctx.request_id
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=ctx.request_id)
+    return ExecutionToken(execution_token=token.execution_token)
+
+
 @internal_router.post("/visible", response_model=ResolvedBinding)
 def visible_native_knowledge(ctx: SignedContext, session: SessionDep):
     with uow(session, _workspace(ctx)):
@@ -239,15 +276,25 @@ def chat_knowledge(body: BindingLookup, ctx: SignedContext, session: SessionDep)
         )
         if not overridden and agent.resource_scope == "workspace":
             query = query.where(RuntimeKnowledgeBase.resource_scope == "workspace")
-        ids = {row.id: row.native_id for row in session.exec(query)}
+        rows = {row.id: row for row in session.exec(query)}
+        native_ids: list[str] = []
+        rerank_configs: dict[str, ResolvedKnowledgeRerank] = {}
+        for kb_id in dict.fromkeys(binding.knowledge_base_ids):
+            row = rows.get(kb_id)
+            if row is None or not row.native_id:
+                continue
+            native_ids.append(row.native_id)
+            if row.rerank_credential_id is not None and row.rerank_model:
+                rerank_configs[row.native_id] = ResolvedKnowledgeRerank(
+                    knowledge_base_id=row.id,
+                    native_id=row.native_id,
+                    rerank_model=row.rerank_model,
+                )
         return ResolvedBinding(
-            native_ids=[
-                ids[kb_id]
-                for kb_id in dict.fromkeys(binding.knowledge_base_ids)
-                if ids.get(kb_id)
-            ],
+            native_ids=native_ids,
             automatic=binding.automatic,
             active=binding.active,
+            rerank_configs=rerank_configs,
         )
 
 

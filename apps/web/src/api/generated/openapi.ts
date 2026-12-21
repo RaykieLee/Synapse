@@ -2119,6 +2119,10 @@ export interface ApiPaths {
       request: Body_files_upload_avatar
       response: UserPublic
     }
+    delete: {
+      request: never
+      response: UserPublic
+    }
   }
   "/api/v1/files/storage-channels": {
     get: {

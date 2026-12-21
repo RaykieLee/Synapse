@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -40,6 +41,13 @@ from app.modules.gateway.public_api.execution_tokens import gateway_base_url
 from app.platform.web_api import WorkspaceContext, WorkspaceUnitOfWork
 
 logger = logging.getLogger(__name__)
+
+RERANK_MAX_CANDIDATES = 50
+
+
+def rerank_candidate_k(top_k: int) -> int:
+    """Compute bounded vector recall candidate count before reranking."""
+    return min(max(top_k * 3, 20), RERANK_MAX_CANDIDATES)
 
 
 def kb_query(tenant_id: UUID, workspace_id: UUID, actor: UUID):
@@ -187,6 +195,84 @@ async def probe_embedding(
         ) from exc
 
 
+async def rerank_documents(
+    gateway: GatewayModelClient,
+    workspace: WorkspaceContext,
+    credential: RuntimeCredential,
+    model: str,
+    query: str,
+    documents: list[str],
+    *,
+    top_n: int,
+    request_id: str,
+) -> list[tuple[int, float]]:
+    """Call Model Gateway /v1/rerank and return ordered (index, relevance_score) pairs."""
+    if not documents:
+        return []
+    token = await issue_embedding_token(gateway, workspace, credential, request_id)
+    async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+        response = await client.post(
+            gateway_base_url() + "/v1/rerank",
+            headers={
+                "Authorization": "Bearer " + token.execution_token,
+                "X-Request-ID": request_id,
+            },
+            json={
+                "model": model,
+                "query": query,
+                "documents": documents,
+                "top_n": min(top_n, len(documents)),
+                "return_documents": False,
+            },
+        )
+    if response.is_error:
+        detail = response.text[:240]
+        try:
+            err_body = response.json()
+            if isinstance(err_body, dict):
+                err_obj = err_body.get("error")
+                if isinstance(err_obj, dict) and err_obj.get("message"):
+                    detail = str(err_obj["message"])[:240]
+                elif err_body.get("detail"):
+                    detail = str(err_body["detail"])[:240]
+        except ValueError:
+            pass
+        raise ValueError(f"Model Gateway rerank HTTP {response.status_code}: {detail}")
+
+    payload = response.json()
+    raw_results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(raw_results, list):
+        raise ValueError("Model Gateway rerank response missing 'results'")
+
+    ranked: list[tuple[int, float]] = []
+    seen: set[int] = set()
+    doc_count = len(documents)
+    for entry in raw_results:
+        if not isinstance(entry, dict):
+            continue
+        idx = entry.get("index")
+        if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < doc_count:
+            continue
+        if idx in seen:
+            continue
+        raw_score = entry.get("relevance_score")
+        if raw_score is None:
+            raw_score = entry.get("score")
+        if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+            continue
+        score = float(raw_score)
+        if not math.isfinite(score):
+            continue
+        seen.add(idx)
+        ranked.append((idx, score))
+
+    if not ranked:
+        raise ValueError("Model Gateway rerank returned no valid ranked entries")
+
+    ranked.sort(key=lambda pair: pair[1], reverse=True)
+    return ranked[:top_n]
+
+
 def base_projection(
     row: RuntimeKnowledgeBase,
     workspace: WorkspaceContext,
@@ -203,6 +289,8 @@ def base_projection(
             "embedding_credential_id": row.embedding_credential_id,
             "embedding_model": row.embedding_model,
             "embedding_dimensions": row.embedding_dimensions,
+            "rerank_credential_id": row.rerank_credential_id,
+            "rerank_model": row.rerank_model,
             "chunk_size": row.chunk_size,
             "chunk_overlap": row.chunk_overlap,
             "can_edit": writable and row.owner_user_id == workspace.user_id,
@@ -275,6 +363,10 @@ class NativeKnowledgeService:
             credential = embedding_credential(
                 session, workspace, body.embedding_credential_id, body.scope
             )
+            if body.rerank_credential_id is not None:
+                embedding_credential(
+                    session, workspace, body.rerank_credential_id, body.scope
+                )
         session.close()
         dimensions = await probe_embedding(
             gateway, workspace, credential, body.embedding_model, context.request_id
@@ -290,6 +382,8 @@ class NativeKnowledgeService:
             embedding_credential_id=body.embedding_credential_id,
             embedding_model=body.embedding_model,
             embedding_dimensions=dimensions,
+            rerank_credential_id=body.rerank_credential_id,
+            rerank_model=body.rerank_model,
             chunk_size=body.chunk_size,
             chunk_overlap=body.chunk_overlap,
         )
@@ -335,11 +429,41 @@ class NativeKnowledgeService:
             with uow(session, workspace):
                 row = visible_base(session, workspace, kb_id, write=True, lock=True)
                 old_name, old_desc = row.name, row.description
-                if body.scope is not None and body.scope != row.resource_scope:
-                    embedding_credential(
-                        session, workspace, row.embedding_credential_id, body.scope
+                next_scope = body.scope if body.scope is not None else row.resource_scope
+                rerank_touched = bool(
+                    {"rerank_credential_id", "rerank_model"} & body.model_fields_set
+                )
+                next_rerank_cred = (
+                    body.rerank_credential_id
+                    if "rerank_credential_id" in body.model_fields_set
+                    else row.rerank_credential_id
+                )
+                next_rerank_model = (
+                    body.rerank_model
+                    if "rerank_model" in body.model_fields_set
+                    else row.rerank_model
+                )
+                if (next_rerank_cred is None) != (next_rerank_model is None):
+                    raise AgentScopeValidationError(
+                        "Rerank 凭据和模型必须同时配置或同时清空",
+                        code="INVALID_RERANK_CONFIG",
                     )
-                    row.resource_scope = body.scope
+                if next_scope != row.resource_scope:
+                    embedding_credential(
+                        session, workspace, row.embedding_credential_id, next_scope
+                    )
+                    if next_rerank_cred is not None:
+                        embedding_credential(
+                            session, workspace, next_rerank_cred, next_scope
+                        )
+                    row.resource_scope = next_scope
+                elif rerank_touched and next_rerank_cred is not None:
+                    embedding_credential(
+                        session, workspace, next_rerank_cred, next_scope
+                    )
+                if rerank_touched:
+                    row.rerank_credential_id = next_rerank_cred
+                    row.rerank_model = next_rerank_model
                 if body.name is not None:
                     row.name = body.name
                 if body.description is not None:

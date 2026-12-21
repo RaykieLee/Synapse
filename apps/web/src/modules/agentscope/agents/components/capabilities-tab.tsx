@@ -174,7 +174,7 @@ export function CapabilitiesTab({
           <div className='space-y-1'>
             <CardTitle className='text-sm font-semibold'>知识库绑定（RAG）</CardTitle>
             <CardDescription className='text-xs'>
-              绑定向量知识库，让智能体在对话中自动召回或按需检索私有资料。
+              绑定向量知识库，让智能体在对话中自动召回或按需检索私有资料；已配置 Rerank 的知识库会在召回后自动重排。
             </CardDescription>
           </div>
           <Button variant='ghost' size='sm' asChild className='h-8 gap-1 text-xs'>

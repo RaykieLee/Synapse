@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -16,9 +18,19 @@ import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guar
 import { synapseQueryKey } from '@/lib/query-keys'
 import emptyKnowledge from '@/assets/empty/empty-knowledge.webp'
 import { listCredentials, listGatewayModels } from './api/credentials'
-import { formatPlatformFileSize, nativeKnowledge } from './api/native-knowledge'
+import {
+  buildKnowledgePayload,
+  formatPlatformFileSize,
+  hasKnowledgeRerankConfig,
+  nativeKnowledge,
+  resolveEffectiveUseRerank,
+} from './api/native-knowledge'
 import { formatApiErrorMessage } from './api/request-meta'
-import type { NativeBasePublic, NativeDocumentPublic } from './api/generated'
+import type {
+  NativeBaseCreate,
+  NativeBasePublic,
+  NativeDocumentPublic,
+} from './api/generated'
 import { computeAgentScopePermissions } from './permissions'
 import { MissingReadPermissionCard } from './shared-badges'
 
@@ -59,15 +71,48 @@ function KnowledgeForm({ workspaceId, target, close, saved }: {
   const [model, setModel] = useState('')
   const [size, setSize] = useState(512)
   const [overlap, setOverlap] = useState(50)
-  const credentials = useQuery({ queryKey: [...key, 'credentials'], queryFn: () => listCredentials({ workspaceId }), enabled: !target })
+  const [rerankEnabled, setRerankEnabled] = useState(() =>
+    target ? hasKnowledgeRerankConfig(target) : false,
+  )
+  const [rerankCredential, setRerankCredential] = useState(target?.rerank_credential_id ?? '')
+  const [rerankModel, setRerankModel] = useState(target?.rerank_model ?? '')
+  const credentials = useQuery({ queryKey: [...key, 'credentials'], queryFn: () => listCredentials({ workspaceId }) })
   const models = useQuery({ queryKey: [...key, 'models', credential], queryFn: () => listGatewayModels({ workspaceId, credentialId: credential }), enabled: Boolean(credential && !target) })
+  const rerankModels = useQuery({
+    queryKey: [...key, 'models', rerankCredential],
+    queryFn: () => listGatewayModels({ workspaceId, credentialId: rerankCredential }),
+    enabled: Boolean(rerankEnabled && rerankCredential),
+  })
+  const visibleCredentials =
+    credentials.data?.items.filter((entry) => !shared || entry.scope === 'workspace') ?? []
   const mutation = useMutation({ mutationFn: () => {
-    const identity = { name, description, scope: shared ? 'workspace' as const : 'personal' as const }
-    return target ? nativeKnowledge.update(workspaceId, target.id, identity) : nativeKnowledge.create(workspaceId, {
-      ...identity, embedding_credential_id: credential, embedding_model: model, chunk_size: size, chunk_overlap: overlap,
+    const common = buildKnowledgePayload({
+      name,
+      description,
+      shared,
+      rerankEnabled,
+      rerankCredentialId: rerankCredential,
+      rerankModel,
     })
+    if (target) {
+      return nativeKnowledge.update(workspaceId, target.id, common)
+    }
+    const payload: NativeBaseCreate = {
+      name: common.name ?? name,
+      description: common.description ?? description,
+      scope: common.scope ?? 'personal',
+      embedding_credential_id: credential,
+      embedding_model: model,
+      rerank_credential_id: common.rerank_credential_id,
+      rerank_model: common.rerank_model,
+      chunk_size: size,
+      chunk_overlap: overlap,
+    }
+    return nativeKnowledge.create(workspaceId, payload)
   }, onSuccess: saved })
-  const valid = name.trim() && (target || (models.data?.models.some(({ id }) => id === model) && overlap < size))
+  const rerankValid = !rerankEnabled || (Boolean(rerankCredential) && Boolean(rerankModel.trim()))
+  const embeddingValid = Boolean(target) || (Boolean(models.data?.models.some(({ id }) => id === model)) && overlap < size)
+  const valid = Boolean(name.trim()) && embeddingValid && rerankValid
   return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) close() }}>
     <DialogContent className='max-h-[90dvh] overflow-y-auto'>
       <DialogHeader><DialogTitle>{target ? '编辑知识库' : '新建知识库'}</DialogTitle>
@@ -76,12 +121,14 @@ function KnowledgeForm({ workspaceId, target, close, saved }: {
         <label className='grid gap-1 text-sm'>知识库名称<Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></label>
         <label className='grid gap-1 text-sm'>说明<Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1000} /></label>
         <label className='flex items-start gap-2 text-sm'><input className='mt-1' type='checkbox' checked={shared} onChange={(e) => {
-          setShared(e.target.checked)
-          if (e.target.checked && credentials.data?.items.find((entry) => entry.id === credential)?.scope !== 'workspace') { setCredential(''); setModel('') }
+          const nextShared = e.target.checked
+          setShared(nextShared)
+          if (nextShared && credentials.data?.items.find((entry) => entry.id === credential)?.scope !== 'workspace') { setCredential(''); setModel('') }
+          if (nextShared && rerankCredential && credentials.data?.items.find((entry) => entry.id === rerankCredential)?.scope !== 'workspace') { setRerankCredential(''); setRerankModel('') }
         }} /><span>工作区共享<span className='block text-muted-foreground'>仅对当前工作区成员只读可见。其他工作区与租户无法访问。</span></span></label>
-        {target ? <p className='text-sm text-muted-foreground'>模型 {target.embedding_model} · {target.embedding_dimensions} 维。创建后的模型与切片设置固定。</p> : <>
+        {target ? <p className='text-sm text-muted-foreground'>Embedding 模型 {target.embedding_model} · {target.embedding_dimensions} 维。创建后的 Embedding 模型与切片设置固定。</p> : <>
           <label className='grid gap-1 text-sm'>网关凭据<select className={picker} value={credential} onChange={(e) => { setCredential(e.target.value); setModel('') }} required>
-            <option value=''>选择网关凭据</option>{credentials.data?.items.filter((entry) => !shared || entry.scope === 'workspace').map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            <option value=''>选择网关凭据</option>{visibleCredentials.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select></label>
           <label className='grid gap-1 text-sm'>Embedding 模型<select className={picker} value={model} disabled={!credential || models.isFetching} required onChange={(e) => setModel(e.target.value)}>
             <option value=''>{models.isFetching ? '正在读取模型…' : '选择模型或路由组'}</option>
@@ -94,6 +141,82 @@ function KnowledgeForm({ workspaceId, target, close, saved }: {
             <label className='grid gap-1 text-sm'>切片重叠<Input type='number' min={0} max={1024} value={overlap} required onChange={(e) => setOverlap(e.target.valueAsNumber || 0)} /></label>
           </div>{overlap >= size && <p role='alert' className='text-sm text-destructive'>重叠必须小于切片大小。</p>}
         </>}
+        <div className='space-y-3 rounded-lg border bg-muted/20 p-3'>
+          <label className='flex items-start gap-2 text-sm'>
+            <input
+              className='mt-1'
+              type='checkbox'
+              checked={rerankEnabled}
+              onChange={(e) => {
+                const next = e.target.checked
+                setRerankEnabled(next)
+                if (!next) {
+                  setRerankCredential('')
+                  setRerankModel('')
+                }
+              }}
+            />
+            <span>
+              启用重排（Rerank，可选）
+              <span className='block text-xs text-muted-foreground'>
+                向量召回后通过 Rerank 模型精排候选切片，可随时开启、更换或关闭。
+              </span>
+            </span>
+          </label>
+          {rerankEnabled && (
+            <>
+              <label className='grid gap-1 text-sm'>
+                Rerank 网关凭据
+                <select
+                  className={picker}
+                  value={rerankCredential}
+                  onChange={(e) => {
+                    setRerankCredential(e.target.value)
+                    setRerankModel('')
+                  }}
+                  required
+                >
+                  <option value=''>选择网关凭据</option>
+                  {visibleCredentials.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className='grid gap-1 text-sm'>
+                Rerank 模型
+                <select
+                  className={picker}
+                  value={rerankModel}
+                  disabled={!rerankCredential || rerankModels.isFetching}
+                  required
+                  onChange={(e) => setRerankModel(e.target.value)}
+                >
+                  <option value=''>
+                    {rerankModels.isFetching ? '正在读取模型…' : '选择重排模型或路由组'}
+                  </option>
+                  {rerankModel &&
+                    (!rerankModels.isSuccess ||
+                      !rerankModels.data.models.some(({ id }) => id === rerankModel)) && (
+                      <option value={rerankModel}>{rerankModel}（当前已配置）</option>
+                    )}
+                  {rerankModels.data?.models.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name || entry.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className='text-xs text-muted-foreground'>
+                {shared
+                  ? '工作区共享知识库的 Rerank 凭据同样须为工作区共享凭据。'
+                  : '检索测试与智能体对话召回均会自动使用此重排模型。'}
+              </p>
+              <Failure error={(target ? credentials.error : null) || rerankModels.error} />
+            </>
+          )}
+        </div>
         <Failure error={mutation.error} />
         <DialogFooter><Button type='button' variant='outline' disabled={mutation.isPending} onClick={close}>取消</Button>
           <Button type='submit' disabled={!valid || mutation.isPending}>{mutation.isPending ? '正在校验并保存…' : '保存知识库'}</Button></DialogFooter>
@@ -136,28 +259,102 @@ function ChunkSheet({ workspaceId, baseId, document, close }: { workspaceId: str
   </SheetContent></Sheet>
 }
 
-function Retrieval({ workspaceId, baseId }: { workspaceId: string; baseId: string }) {
+function Retrieval({ workspaceId, base }: { workspaceId: string; base: NativeBasePublic }) {
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(5)
   const [threshold, setThreshold] = useState('')
-  const search = useMutation({ mutationFn: () => nativeKnowledge.search(workspaceId, baseId, { query, top_k: topK, score_threshold: threshold ? Number(threshold) : null }) })
+  const hasRerank = hasKnowledgeRerankConfig(base)
+  const [rerankOverride, setRerankOverride] = useState<boolean | null>(null)
+  const effectiveUseRerank = resolveEffectiveUseRerank(hasRerank, rerankOverride)
+  const search = useMutation({
+    mutationFn: () =>
+      nativeKnowledge.search(workspaceId, base.id, {
+        query,
+        top_k: topK,
+        score_threshold: threshold ? Number(threshold) : null,
+        use_rerank: hasRerank ? effectiveUseRerank : false,
+      }),
+  })
   return <section aria-label='检索测试' className='space-y-4 rounded-xl border bg-card p-4 md:p-5'>
     <form className='grid gap-3' onSubmit={(e) => { e.preventDefault(); search.mutate() }}>
       <label className='grid gap-1.5 text-sm font-medium'>查询内容<Input required maxLength={4000} value={query} onChange={(e) => setQuery(e.target.value)} placeholder='输入问题或关键词以测试向量召回效果…' /></label>
       <div className='flex flex-wrap items-end gap-3'>
         <label className='grid w-28 gap-1.5 text-sm'>Top-K<Input type='number' min={1} max={50} value={topK} required onChange={(e) => setTopK(e.target.valueAsNumber || 0)} /></label>
         <label className='grid w-44 gap-1.5 text-sm'>最低相似度（可选）<Input type='number' min={-1} max={1} step='any' value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
+        {hasRerank ? (
+          <div className='flex min-h-10 items-center gap-2 rounded-md border bg-muted/20 px-3 py-1.5'>
+            <Switch
+              id='kb-search-rerank'
+              checked={effectiveUseRerank}
+              onCheckedChange={(checked) => setRerankOverride(checked)}
+            />
+            <Label htmlFor='kb-search-rerank' className='cursor-pointer text-xs font-medium'>
+              启用 Rerank 重排
+            </Label>
+            <span className='hidden font-mono text-[11px] text-muted-foreground sm:inline'>
+              {base.rerank_model}
+            </span>
+          </div>
+        ) : (
+          <span className='pb-2 text-xs text-muted-foreground'>
+            未配置 Rerank 模型（可在「设置与共享」中开启）
+          </span>
+        )}
         <Button disabled={search.isPending || !query.trim()} type='submit'>运行检索</Button>
       </div>
     </form>
     <Failure error={search.error} />
-    <p aria-live='polite' className='text-sm text-muted-foreground tabular-nums'>{search.isPending ? '正在检索…' : search.data ? '命中 ' + search.data.items.length + ' 个切片 · ' + search.data.elapsed_ms + ' ms' : ''}</p>
+    {search.data?.rerank_error && (
+      <p
+        role='alert'
+        className='rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300'
+      >
+        {search.data.rerank_error}
+      </p>
+    )}
+    <div aria-live='polite' className='flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums'>
+      <span>
+        {search.isPending
+          ? '正在检索…'
+          : search.data
+            ? '命中 ' + search.data.items.length + ' 个切片 · ' + search.data.elapsed_ms + ' ms'
+            : ''}
+      </span>
+      {search.data && (
+        search.data.reranked ? (
+          <Badge variant='secondary' className='font-normal'>
+            已重排{search.data.rerank_model ? ' · ' + search.data.rerank_model : ''}
+          </Badge>
+        ) : (
+          <Badge variant='outline' className='font-normal'>
+            仅向量召回
+          </Badge>
+        )
+      )}
+    </div>
     {search.data?.items.length === 0 && <p className='rounded-lg border border-dashed p-4 text-sm text-muted-foreground'>未命中。请检查文档是否就绪，或调低最低相似度。</p>}
     <div className='space-y-3'>
       {search.data?.items.map((item) => <article key={item.document_id + '/' + item.chunk_index} className='space-y-2 rounded-lg border bg-muted/20 p-3.5'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <p className='break-words text-sm font-medium'>{item.source} · 切片 {item.chunk_index + 1}</p>
-          <Badge variant='secondary' className='font-mono text-[11px] tabular-nums'>相似度 {item.score.toFixed(4)}</Badge>
+          <div className='flex flex-wrap items-center gap-1.5'>
+            {item.rerank_score != null ? (
+              <>
+                <Badge variant='secondary' className='font-mono text-[11px] tabular-nums'>
+                  重排分 {item.rerank_score.toFixed(4)}
+                </Badge>
+                {item.vector_score != null && (
+                  <Badge variant='outline' className='font-mono text-[11px] text-muted-foreground tabular-nums'>
+                    向量分 {item.vector_score.toFixed(4)}
+                  </Badge>
+                )}
+              </>
+            ) : (
+              <Badge variant='secondary' className='font-mono text-[11px] tabular-nums'>
+                相似度 {item.score.toFixed(4)}
+              </Badge>
+            )}
+          </div>
         </div>
         <p className='whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90'>{item.text}</p>
       </article>)}
@@ -247,9 +444,15 @@ function Detail({ workspaceId, id, back }: { workspaceId: string; id: string; ba
       <Tabs defaultValue='documents'><TabsList className='h-auto flex-wrap'><TabsTrigger value='documents'>文档列表</TabsTrigger>
         <TabsTrigger value='search'>检索测试</TabsTrigger><TabsTrigger value='settings'>设置与共享</TabsTrigger></TabsList>
         <TabsContent value='documents'><Documents workspaceId={workspaceId} base={base} /></TabsContent>
-        <TabsContent value='search'><Retrieval workspaceId={workspaceId} baseId={base.id} /></TabsContent>
+        <TabsContent value='search'><Retrieval workspaceId={workspaceId} base={base} /></TabsContent>
         <TabsContent value='settings' className='space-y-3 rounded-md border p-4'>
-          <p className='break-all text-sm'>{base.embedding_model} · {base.embedding_dimensions} 维 · 切片 {base.chunk_size} / 重叠 {base.chunk_overlap}</p>
+          <p className='break-all text-sm'>Embedding：{base.embedding_model} · {base.embedding_dimensions} 维 · 切片 {base.chunk_size} / 重叠 {base.chunk_overlap}</p>
+          <div className='flex flex-wrap items-center gap-2 text-sm'>
+            <span className='break-all'>
+              重排模型：{hasKnowledgeRerankConfig(base) ? base.rerank_model : '未配置（仅使用向量召回）'}
+            </span>
+            {hasKnowledgeRerankConfig(base) && <Badge variant='secondary' className='font-normal'>已启用 Rerank</Badge>}
+          </div>
           <p className='text-sm text-muted-foreground'>所有者 {base.owner_display_name || '—'}{!base.can_edit && ' · 当前仅可读取和检索'}</p>
           {base.can_edit && <div className='flex flex-wrap gap-2'><Button variant='outline' onClick={() => setEdit(true)}>编辑知识库</Button><Button variant='destructive' onClick={() => setDeleting(true)}>删除知识库</Button></div>}
         </TabsContent>
@@ -337,6 +540,11 @@ export function NativeKnowledgePage({ workspaceId }: { workspaceId: string }) {
               <Badge variant='secondary' className='font-normal'>就绪 {entry.stats.ready}</Badge>
               {(entry.stats.failed ?? 0) > 0 && <Badge variant='destructive' className='font-normal'>失败 {entry.stats.failed}</Badge>}
             </> : <span className='text-muted-foreground'>暂无法读取索引统计</span>}
+            {hasKnowledgeRerankConfig(entry) && (
+              <Badge variant='outline' className='font-normal' title={entry.rerank_model ?? undefined}>
+                Rerank
+              </Badge>
+            )}
           </p>
         </CardContent>
       </Card>)}</div>

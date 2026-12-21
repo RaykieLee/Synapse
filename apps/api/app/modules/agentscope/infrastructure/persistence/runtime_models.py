@@ -402,6 +402,8 @@ class RuntimeKnowledgeBase(SQLModel, table=True):
     description: str = Field(default="", sa_column=Column(Text(), nullable=False))
     embedding_credential_id: uuid.UUID | None = Field(default=None, nullable=True)
     embedding_model: str | None = Field(default=None, max_length=160, nullable=True)
+    rerank_credential_id: uuid.UUID | None = Field(default=None, nullable=True)
+    rerank_model: str | None = Field(default=None, max_length=160, nullable=True)
     native_id: str | None = Field(default=None, max_length=80, nullable=True)
     native_credential_id: str | None = Field(default=None, max_length=80, nullable=True)
     embedding_dimensions: int | None = Field(default=None)

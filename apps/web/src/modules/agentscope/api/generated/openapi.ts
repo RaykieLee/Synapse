@@ -473,109 +473,6 @@ export type ImageAttachment = {
   data: string
 }
 
-export type KnowledgeBaseCreateRequest = {
-  name: string
-  description?: string
-  scope?: "personal" | "workspace"
-  embedding_credential_id?: string | null
-  embedding_model?: string | null
-}
-
-export type KnowledgeBaseListResponse = {
-  items: KnowledgeBasePublic[]
-}
-
-export type KnowledgeBasePublic = {
-  id: string
-  tenant_id: string
-  workspace_id: string
-  owner_user_id: string
-  owner_display_name: string
-  scope: "personal" | "workspace"
-  name: string
-  description: string
-  embedding_credential_id?: string | null
-  embedding_credential_name?: string | null
-  embedding_model?: string | null
-  document_count?: number
-  status: string
-  version: number
-  can_edit: boolean
-  can_delete: boolean
-  created_at: string
-  updated_at: string
-}
-
-export type KnowledgeBaseUpdateRequest = {
-  name?: string | null
-  description?: string | null
-  scope?: "personal" | "workspace" | null
-  embedding_credential_id?: string | null
-  embedding_model?: string | null
-}
-
-export type KnowledgeDocumentCreateRequest = {
-  title: string
-  scope?: "personal" | "workspace"
-  file_asset_id?: string | null
-  content_text?: string
-}
-
-export type KnowledgeDocumentDownloadResponse = {
-  file_id: string
-  original_name: string
-  content_type?: string | null
-  size: number
-  download_url: string
-  expires_in_seconds: number
-}
-
-export type KnowledgeDocumentListResponse = {
-  knowledge_base_id: string
-  items: KnowledgeDocumentPublic[]
-}
-
-export type KnowledgeDocumentPublic = {
-  id: string
-  tenant_id: string
-  workspace_id: string
-  knowledge_base_id: string
-  owner_user_id: string
-  owner_display_name: string
-  scope: "personal" | "workspace"
-  title: string
-  file_asset_id?: string | null
-  content_preview: string
-  chunk_count: number
-  status: string
-  can_delete: boolean
-  created_at: string
-  updated_at: string
-}
-
-export type KnowledgeSearchHitPublic = {
-  knowledge_base_id: string
-  knowledge_base_name: string
-  document_id: string
-  title: string
-  scope: "personal" | "workspace"
-  file_asset_id?: string | null
-  snippet: string
-  score: number
-}
-
-export type KnowledgeSearchRequest = {
-  query: string
-  knowledge_base_id?: string | null
-  top_k?: number
-}
-
-export type KnowledgeSearchResponse = {
-  query: string
-  total: number
-  hits: KnowledgeSearchHitPublic[]
-}
-
 export type ManagedResourceCreateRequest = {
   name: string
   description?: string
@@ -660,6 +557,8 @@ export type NativeBaseCreate = {
   scope?: "personal" | "workspace"
   embedding_credential_id: string
   embedding_model: string
+  rerank_credential_id?: string | null
+  rerank_model?: string | null
   chunk_size?: number
   chunk_overlap?: number
 }
@@ -681,6 +580,8 @@ export type NativeBasePublic = {
   embedding_credential_id: string
   embedding_model: string
   embedding_dimensions: number
+  rerank_credential_id?: string | null
+  rerank_model?: string | null
   chunk_size: number
   chunk_overlap: number
   can_edit: boolean
@@ -701,6 +602,8 @@ export type NativeBaseUpdate = {
   name?: string | null
   description?: string | null
   scope?: "personal" | "workspace" | null
+  rerank_credential_id?: string | null
+  rerank_model?: string | null
 }
 
 export type NativeChunkPage = {
@@ -742,28 +645,23 @@ export type NativeSearchHit = {
   metadata: Record<string, unknown>
   document_id: string
   score: number
+  vector_score?: number | null
+  rerank_score?: number | null
 }
 
 export type NativeSearchRequest = {
   query: string
   top_k?: number
   score_threshold?: number | null
+  use_rerank?: boolean | null
 }
 
 export type NativeSearchResult = {
   items: NativeSearchHit[]
   elapsed_ms: number
-}
-
-export type PlatformFileOptionListResponse = {
-  items: PlatformFileOptionPublic[]
-}
-
-export type PlatformFileOptionPublic = {
-  id: string
-  original_name: string
-  content_type?: string | null
-  size: number
+  reranked?: boolean
+  rerank_model?: string | null
+  rerank_error?: string | null
 }
 
 export type PrivateMemory = {
@@ -1512,60 +1410,6 @@ export interface ApiPaths {
     post: {
       request: NativeSearchRequest
       response: NativeSearchResult
-    }
-  }
-  "/api/v1/ai/knowledge/bases": {
-    get: {
-      request: never
-      response: KnowledgeBaseListResponse
-    }
-    post: {
-      request: KnowledgeBaseCreateRequest
-      response: KnowledgeBasePublic
-    }
-  }
-  "/api/v1/ai/knowledge/bases/{kb_id}": {
-    patch: {
-      request: KnowledgeBaseUpdateRequest
-      response: KnowledgeBasePublic
-    }
-    delete: {
-      request: never
-      response: void
-    }
-  }
-  "/api/v1/ai/knowledge/bases/{kb_id}/documents": {
-    get: {
-      request: never
-      response: KnowledgeDocumentListResponse
-    }
-    post: {
-      request: KnowledgeDocumentCreateRequest
-      response: KnowledgeDocumentPublic
-    }
-  }
-  "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}": {
-    delete: {
-      request: never
-      response: void
-    }
-  }
-  "/api/v1/ai/knowledge/bases/{kb_id}/documents/{doc_id}/download": {
-    get: {
-      request: never
-      response: KnowledgeDocumentDownloadResponse
-    }
-  }
-  "/api/v1/ai/knowledge/files": {
-    get: {
-      request: never
-      response: PlatformFileOptionListResponse
-    }
-  }
-  "/api/v1/ai/knowledge/search": {
-    post: {
-      request: KnowledgeSearchRequest
-      response: KnowledgeSearchResponse
     }
   }
   "/api/v1/ai/memory": {

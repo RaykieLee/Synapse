@@ -45,8 +45,18 @@ export function RagBindingFields({ workspaceId, binding, change, shared = false 
             <Checkbox id={optId} checked={checked} disabled={disabled} onCheckedChange={(next) => change({ ...binding, knowledge_base_ids: next === true ? [...ids, option.id] : ids.filter((id) => id !== option.id) })} />
             <span className='truncate font-medium'>{option.name}</span>
           </span>
-          <span className='shrink-0 text-[11px] text-muted-foreground tabular-nums'>
-            {option.scope === 'workspace' ? '共享' : '私有'} · 就绪 {ready}
+          <span className='flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums'>
+            {option.rerank_model && (
+              <span
+                title={`重排模型：${option.rerank_model}`}
+                className='rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+              >
+                Rerank
+              </span>
+            )}
+            <span>
+              {option.scope === 'workspace' ? '共享' : '私有'} · 就绪 {ready}
+            </span>
           </span>
         </label>
       })}
