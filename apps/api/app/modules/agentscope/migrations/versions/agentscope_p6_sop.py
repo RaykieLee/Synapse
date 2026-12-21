@@ -22,7 +22,6 @@ def _rls(table: str) -> None:
     op.execute(
         f"CREATE POLICY workspace_isolation ON {name} USING ({predicate}) WITH CHECK ({predicate})"
     )
-    op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {name} TO app_runtime")
 
 
 def upgrade() -> None:

@@ -43,7 +43,7 @@ def scope(monkeypatch):
     def workspace():
         slug = "p5-tests-" + uuid4().hex[:12]
         result = client.post("/api/v1/workspaces", headers=headers, json={"name": slug, "slug": slug})
-        assert result.status_code == 201, result.text
+        assert result.status_code == 200, result.text
         return result.json()
 
     from uuid import UUID
@@ -117,7 +117,7 @@ def test_channel_tables_force_rls():
             SELECT nspname, relname, relrowsecurity, relforcerowsecurity FROM pg_class
             JOIN pg_namespace ON pg_namespace.oid=pg_class.relnamespace
             WHERE (nspname='agentscope' AND relname IN ('runtime_channel', 'runtime_channel_route', 'runtime_channel_event'))
-               OR (nspname='public' AND relname IN ('workspace', 'workspace_membership'))
+               OR (nspname='public' AND relname IN ('workspace', 'workspacemembership'))
         """)).all()
     assert len(flags) == 5 and all(enabled and forced for _, _, enabled, forced in flags)
 

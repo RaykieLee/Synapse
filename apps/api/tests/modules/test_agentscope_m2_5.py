@@ -376,7 +376,9 @@ def test_alembic_m2_5_single_head_and_dual_rls_migration() -> None:
     )
     cfg.set_main_option("script_location", str(migrations_dir))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["agentscope_p4_cron"]
+    assert script.get_heads() == ["agentscope_p6_sop"]
+    assert script.get_revision("agentscope_p6_sop").down_revision == "agentscope_p5_channels"
+    assert script.get_revision("agentscope_p5_channels").down_revision == "agentscope_p4_cron"
     assert script.get_revision("agentscope_p4_cron").down_revision == "agentscope_p1_native_rag"
     assert script.get_revision("agentscope_p1_native_rag").down_revision == "agentscope_m2_5_knowledge"
     rev = script.get_revision("agentscope_m2_5_knowledge")

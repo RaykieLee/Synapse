@@ -35,7 +35,6 @@ def scoped(table, *columns):
         for key in ("tenant_id", "workspace_id")
     )
     op.execute(f"CREATE POLICY workspace_isolation ON {name} USING ({predicate}) WITH CHECK ({predicate})")
-    op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {name} TO app_runtime")
 
 
 def channel_fk(table):
