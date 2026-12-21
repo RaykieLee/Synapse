@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { MenuPublic } from '@/api/generated'
 import {
+  AGENTSCOPE_CORE_GROUP_ID,
   buildDynamicMenuTree,
+  organizeWorkspaceAgentMenus,
   partitionSidebarMenuGroups,
   resolveMenuRoutePath,
 } from '@/modules/platform/shell/menu-tree'
@@ -227,6 +229,125 @@ describe('buildDynamicMenuTree', () => {
       'menu-users',
     ])
     expect(tenantAdminSplit.governanceMenus).toHaveLength(0)
+  })
+
+  it('organizes workspace AgentScope menus into concise agent section and independent entries without platform config group', () => {
+    const menus: MenuPublic[] = [
+      makeMenu({
+        id: 'ag-workbench',
+        title: '智能体工作台',
+        route_path: '/w/:workspaceId/agents',
+        permission_code: 'agent:read',
+        sort: 10,
+      }),
+      makeMenu({
+        id: 'ag-lib',
+        title: '智能体',
+        route_path: '/w/:workspaceId/agent-library',
+        permission_code: 'agent:read',
+        sort: 11,
+      }),
+      makeMenu({
+        id: 'ag-chat',
+        title: '智能体对话',
+        route_path: '/w/:workspaceId/chat',
+        permission_code: 'agent:read',
+        sort: 12,
+      }),
+      makeMenu({
+        id: 'ag-sessions',
+        title: '会话管理',
+        route_path: '/w/:workspaceId/sessions',
+        permission_code: 'agent:read',
+        sort: 13,
+      }),
+      makeMenu({
+        id: 'ag-sop',
+        title: 'SOP',
+        route_path: '/w/:workspaceId/sop',
+        permission_code: 'agent:read',
+        is_visible: false,
+        sort: 14,
+      }),
+      makeMenu({
+        id: 'ag-cred',
+        title: '模型与凭据',
+        route_path: '/w/:workspaceId/credential',
+        permission_code: 'agent:read',
+        sort: 15,
+      }),
+      makeMenu({
+        id: 'ag-kb',
+        title: '知识库',
+        route_path: '/w/:workspaceId/knowledge',
+        permission_code: 'agent:read',
+        sort: 16,
+      }),
+      makeMenu({
+        id: 'ag-mcp',
+        title: 'MCP',
+        route_path: '/w/:workspaceId/mcp',
+        permission_code: 'agent:read',
+        sort: 17,
+      }),
+      makeMenu({
+        id: 'ag-skills',
+        title: '技能',
+        route_path: '/w/:workspaceId/skills',
+        permission_code: 'agent:read',
+        sort: 18,
+      }),
+      makeMenu({
+        id: 'ag-schedule',
+        title: '定时任务',
+        route_path: '/w/:workspaceId/schedule',
+        permission_code: 'agent:read',
+        sort: 19,
+      }),
+      makeMenu({
+        id: 'ag-channel',
+        title: '外部渠道',
+        route_path: '/w/:workspaceId/channel',
+        permission_code: 'agent:read',
+        sort: 20,
+      }),
+      makeMenu({
+        id: 'menu-items',
+        title: 'menu.items',
+        route_path: '/w/:workspaceId/items',
+        permission_code: 'business:item:list',
+        sort: 20,
+      }),
+    ]
+
+    const { workspaceMenus } = buildDynamicMenuTree(menus, [
+      'platform',
+      'agentscope',
+      'items',
+    ])
+    const organized = organizeWorkspaceAgentMenus(workspaceMenus, menus, [
+      'platform',
+      'agentscope',
+      'items',
+    ])
+
+    expect(organized[0].id).toBe(AGENTSCOPE_CORE_GROUP_ID)
+    expect(organized[0].children.map((c) => c.routePath)).toEqual([
+      '/w/:workspaceId/agents',
+      '/w/:workspaceId/agent-library',
+      '/w/:workspaceId/chat',
+      '/w/:workspaceId/sessions',
+      '/w/:workspaceId/schedule',
+      '/w/:workspaceId/channel',
+    ])
+    expect(organized.slice(1).map((n) => n.routePath)).toEqual([
+      '/w/:workspaceId/credential',
+      '/w/:workspaceId/knowledge',
+      '/w/:workspaceId/mcp',
+      '/w/:workspaceId/skills',
+      '/w/:workspaceId/sop',
+      '/w/:workspaceId/items',
+    ])
   })
 })
 

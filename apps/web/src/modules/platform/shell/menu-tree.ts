@@ -253,6 +253,223 @@ function splitGovernanceChildren(
   return remaining
 }
 
+export const AGENTSCOPE_CORE_GROUP_ID = 'agentscope-core-group'
+
+interface AgentSidebarItemSpec {
+  routePath: string
+  title: string
+  icon: string
+  routeName: string
+  fallbackWhenAgentReadable?: boolean
+}
+
+const AGENTSCOPE_CORE_SPECS: readonly AgentSidebarItemSpec[] = [
+  {
+    routePath: '/w/:workspaceId/agents',
+    title: '智能体工作台',
+    icon: 'lucide:layout-grid',
+    routeName: 'AgentWorkbench',
+  },
+  {
+    routePath: '/w/:workspaceId/agent-library',
+    title: '智能体',
+    icon: 'lucide:bot',
+    routeName: 'WorkspaceAgentLibrary',
+  },
+  {
+    routePath: '/w/:workspaceId/chat',
+    title: '对话',
+    icon: 'lucide:message-square',
+    routeName: 'WorkspaceAgentChat',
+  },
+  {
+    routePath: '/w/:workspaceId/sessions',
+    title: '会话',
+    icon: 'lucide:history',
+    routeName: 'WorkspaceAgentSessions',
+  },
+  {
+    routePath: '/w/:workspaceId/schedule',
+    title: '定时任务',
+    icon: 'lucide:calendar-clock',
+    routeName: 'WorkspaceAgentSchedule',
+  },
+  {
+    routePath: '/w/:workspaceId/channel',
+    title: '外部渠道',
+    icon: 'lucide:radio',
+    routeName: 'WorkspaceAgentChannel',
+  },
+]
+
+const AGENTSCOPE_STANDALONE_SPECS: readonly AgentSidebarItemSpec[] = [
+  {
+    routePath: '/w/:workspaceId/credential',
+    title: '模型与凭据',
+    icon: 'lucide:key-round',
+    routeName: 'WorkspaceAgentCredentials',
+  },
+  {
+    routePath: '/w/:workspaceId/knowledge',
+    title: '知识库',
+    icon: 'lucide:book-open',
+    routeName: 'WorkspaceAgentKnowledge',
+  },
+  {
+    routePath: '/w/:workspaceId/mcp',
+    title: 'MCP',
+    icon: 'lucide:plug',
+    routeName: 'WorkspaceAgentMcp',
+  },
+  {
+    routePath: '/w/:workspaceId/skills',
+    title: '技能',
+    icon: 'lucide:sparkles',
+    routeName: 'WorkspaceAgentSkills',
+  },
+  {
+    routePath: '/w/:workspaceId/sop',
+    title: 'SOP',
+    icon: 'lucide:workflow',
+    routeName: 'WorkspaceAgentSop',
+    fallbackWhenAgentReadable: true,
+  },
+]
+
+function normalizeWorkspaceAgentPath(routePath: string | null | undefined): string | null {
+  if (!routePath) return null
+  return routePath.replace('$workspaceId', ':workspaceId').replace(/\/+$/, '')
+}
+
+function flattenMenuNodes(nodes: readonly MenuTreeNode[]): MenuTreeNode[] {
+  const result: MenuTreeNode[] = []
+  for (const node of nodes) {
+    result.push(node)
+    if (node.children.length > 0) {
+      result.push(...flattenMenuNodes(node.children))
+    }
+  }
+  return result
+}
+
+/**
+ * Reorganize workspace-scoped AgentScope menus for the left sidebar without
+ * adding a "platform config" group:
+ * - Concise "智能体" section: workbench, agents, chat, sessions, schedules, channels
+ * - Independent top-level workspace entries: credentials, knowledge, MCP, skills, SOP
+ * - Preserves non-AgentScope workspace modules (e.g. items)
+ */
+export function organizeWorkspaceAgentMenus(
+  workspaceMenus: readonly MenuTreeNode[],
+  rawMenus: readonly MenuPublic[] = [],
+  allowedModules: readonly string[] = enabledModuleCodes,
+): MenuTreeNode[] {
+  if (!allowedModules.includes('agentscope')) {
+    return [...workspaceMenus]
+  }
+
+  const allNodes = flattenMenuNodes(workspaceMenus)
+  const agentNodesByPath = new Map<string, MenuTreeNode>()
+  const otherWorkspaceMenus: MenuTreeNode[] = []
+
+  for (const node of workspaceMenus) {
+    const mod = resolveMenuModuleCode({
+      permission_code: node.permissionCode,
+      route_path: node.routePath,
+    })
+    if (mod !== 'agentscope') {
+      otherWorkspaceMenus.push(node)
+    }
+  }
+
+  for (const node of allNodes) {
+    const normalized = normalizeWorkspaceAgentPath(node.routePath)
+    if (!normalized) continue
+    const mod = resolveMenuModuleCode({
+      permission_code: node.permissionCode,
+      route_path: node.routePath,
+    })
+    if (mod === 'agentscope') {
+      agentNodesByPath.set(normalized, node)
+    }
+  }
+
+  if (agentNodesByPath.size === 0) {
+    return [...workspaceMenus]
+  }
+
+  const rawByPath = new Map<string, MenuPublic>()
+  for (const raw of rawMenus) {
+    const normalized = normalizeWorkspaceAgentPath(raw.route_path)
+    if (normalized) rawByPath.set(normalized, raw)
+  }
+
+  const resolveSpecNode = (
+    spec: AgentSidebarItemSpec,
+    index: number,
+  ): MenuTreeNode | null => {
+    const existing = agentNodesByPath.get(spec.routePath)
+    if (existing) {
+      return {
+        ...existing,
+        title: spec.title,
+        icon: spec.icon,
+        sort: index,
+        children: [],
+      }
+    }
+    if (!spec.fallbackWhenAgentReadable) {
+      return null
+    }
+    const raw = rawByPath.get(spec.routePath)
+    if (raw && raw.is_active === false) {
+      return null
+    }
+    return {
+      id: raw?.id ?? `agentscope-entry-${spec.routeName.toLowerCase()}`,
+      title: spec.title,
+      type: 'menu',
+      routePath: spec.routePath,
+      routeName: raw?.route_name ?? spec.routeName,
+      icon: spec.icon,
+      permissionCode: raw?.permission_code ?? 'agent:read',
+      sort: index,
+      createdAt: raw?.created_at ?? '',
+      workspaceScoped: true,
+      children: [],
+    }
+  }
+
+  const coreChildren = AGENTSCOPE_CORE_SPECS.map((spec, idx) =>
+    resolveSpecNode(spec, idx),
+  ).filter((node): node is MenuTreeNode => node !== null)
+
+  const standaloneItems = AGENTSCOPE_STANDALONE_SPECS.map((spec, idx) =>
+    resolveSpecNode(spec, 100 + idx),
+  ).filter((node): node is MenuTreeNode => node !== null)
+
+  const organized: MenuTreeNode[] = []
+  if (coreChildren.length > 0) {
+    organized.push({
+      id: AGENTSCOPE_CORE_GROUP_ID,
+      title: '智能体',
+      type: 'directory',
+      routePath: null,
+      routeName: 'AgentScopeCore',
+      icon: 'lucide:bot',
+      permissionCode: 'agent:read',
+      sort: 0,
+      createdAt: '',
+      workspaceScoped: true,
+      children: coreChildren,
+    })
+  }
+  organized.push(...standaloneItems)
+  organized.push(...otherWorkspaceMenus)
+
+  return organized
+}
+
 /**
  * Partition non-workspace sidebar menus into:
  * - tenantMenus: organization & system menus (excluding /workspaces, /tenants/*, /system/menus)

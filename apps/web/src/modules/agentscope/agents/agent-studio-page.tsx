@@ -156,9 +156,9 @@ export function AgentStudioPage({
   const credentials = credentialsQuery.data?.items ?? []
 
   return (
-    <div className='flex min-h-[calc(100dvh-4rem)] w-full flex-col bg-background'>
-      {/* Sticky Studio Header */}
-      <header className='sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
+      {/* Unified Studio Header */}
+      <header className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3'>
         <div className='flex min-w-0 items-center gap-3'>
           <Button
             variant='ghost'
@@ -235,7 +235,7 @@ export function AgentStudioPage({
       </header>
 
       {/* Mobile Config / Preview Switcher */}
-      <div className='border-b px-4 py-2 lg:hidden'>
+      <div className='lg:hidden'>
         <div className='bg-muted/60 inline-flex w-full rounded-lg p-1'>
           <button
             type='button'
@@ -262,8 +262,8 @@ export function AgentStudioPage({
         </div>
       </div>
 
-      {/* Main Split-Screen Studio Workspace */}
-      <div className='mx-auto grid w-full max-w-[1600px] flex-1 gap-5 p-4 md:p-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]'>
+      {/* Main Split-Screen Configuration Layout */}
+      <div className='grid w-full flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]'>
         {/* Left: Structured 3-Tab Configuration */}
         <section
           className={`min-w-0 space-y-4 ${
@@ -286,7 +286,7 @@ export function AgentStudioPage({
             <TabsList className='bg-muted/60 grid h-10 w-full grid-cols-3 rounded-lg p-1'>
               <TabsTrigger value='persona' className='gap-1.5 text-xs sm:text-sm'>
                 <Sparkles className='size-3.5 shrink-0' aria-hidden='true' />
-                <span>人设与提示词</span>
+                <span>基础与人设</span>
               </TabsTrigger>
               <TabsTrigger value='capabilities' className='gap-1.5 text-xs sm:text-sm'>
                 <Wrench className='size-3.5 shrink-0' aria-hidden='true' />
@@ -332,9 +332,9 @@ export function AgentStudioPage({
           </Tabs>
         </section>
 
-        {/* Right: Live Playground Preview Pane */}
+        {/* Right: Live Preview & Debug Rail */}
         <aside
-          className={`min-w-0 lg:sticky lg:top-[76px] lg:h-[calc(100dvh-100px)] ${
+          className={`min-w-0 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)] ${
             mobilePane === 'config' ? 'hidden lg:block' : 'block'
           }`}
         >

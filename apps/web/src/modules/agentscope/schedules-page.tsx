@@ -53,7 +53,6 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import emptySchedules from '@/assets/empty/empty-schedules.webp'
-import { AgentPagesNav } from './agent-pages-nav'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
 import {
@@ -399,7 +398,6 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
   if (!perms.canRead) {
     return (
       <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-        <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
@@ -507,8 +505,6 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>

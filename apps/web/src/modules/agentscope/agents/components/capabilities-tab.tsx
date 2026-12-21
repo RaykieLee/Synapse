@@ -198,24 +198,17 @@ export function CapabilitiesTab({
         </CardContent>
       </Card>
 
-      {/* P0.2: Plan Tools */}
+      {/* Plan Tools */}
       <Card>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
-          <div className='flex items-start gap-2.5'>
-            <div className='bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-              <ListChecks className='size-4' aria-hidden='true' />
-            </div>
-            <div className='space-y-0.5'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <CardTitle className='text-sm font-semibold'>结构化任务规划（Plan Tools）</CardTitle>
-                <Badge variant='secondary' className='text-[10px] font-normal'>
-                  P0 · AgentScope 2.0
-                </Badge>
-              </div>
-              <CardDescription className='text-xs'>
-                装配 TaskCreate / TaskGet / TaskList / TaskUpdate 工具，将复杂多步任务拆解为可追踪的依赖清单。
-              </CardDescription>
-            </div>
+          <div className='space-y-1'>
+            <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
+              <ListChecks className='size-4 text-muted-foreground' aria-hidden='true' />
+              <span>结构化任务规划（Plan Tools）</span>
+            </CardTitle>
+            <CardDescription className='text-xs'>
+              装配 TaskCreate / TaskGet / TaskList / TaskUpdate 工具，将复杂多步任务拆解为可追踪的依赖清单。
+            </CardDescription>
           </div>
           <Switch
             aria-label='启用结构化任务规划'
@@ -231,19 +224,17 @@ export function CapabilitiesTab({
         </CardHeader>
       </Card>
 
-      {/* P0.4: Long-term Memory Engine Selector */}
+      {/* Long-term Memory Engine Selector */}
       <Card>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
-          <div className='flex items-start gap-2.5'>
-            <div className='bg-violet-500/10 text-violet-600 dark:text-violet-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-              <Brain className='size-4' aria-hidden='true' />
-            </div>
-            <div className='space-y-0.5'>
-              <CardTitle className='text-sm font-semibold'>长期记忆引擎</CardTitle>
-              <CardDescription className='text-xs'>
-                支持 ReMe、原生 Agentic Memory（MEMORY.md）或 Mem0，仅在当前账号和工作区内跨会话隔离复用。
-              </CardDescription>
-            </div>
+          <div className='space-y-1'>
+            <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
+              <Brain className='size-4 text-muted-foreground' aria-hidden='true' />
+              <span>长期记忆引擎</span>
+            </CardTitle>
+            <CardDescription className='text-xs'>
+              支持 ReMe、原生 Agentic Memory（MEMORY.md）或 Mem0，仅在当前账号和工作区内跨会话隔离复用。
+            </CardDescription>
           </div>
           <Switch
             aria-label='启用长期记忆'

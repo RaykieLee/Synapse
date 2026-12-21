@@ -27,6 +27,7 @@ type NavLink = BaseNavItem & {
 
 type NavCollapsible = BaseNavItem & {
   items: NavItem[]
+  defaultOpen?: boolean
   url?: never
 }
 

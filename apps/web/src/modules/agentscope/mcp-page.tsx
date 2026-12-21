@@ -54,7 +54,6 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import emptyMcp from '@/assets/empty/empty-mcp.webp'
-import { AgentPagesNav } from './agent-pages-nav'
 import {
   createClientRequestId,
   extractErrorRequestId,
@@ -423,7 +422,6 @@ export function McpPage({
   if (!perms.canRead) {
     return (
       <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
-        <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
@@ -531,8 +529,6 @@ export function McpPage({
 
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>
           <h1 className='text-2xl font-semibold tracking-tight'>MCP 与工具治理</h1>

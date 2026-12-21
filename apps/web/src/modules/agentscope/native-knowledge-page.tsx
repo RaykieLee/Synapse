@@ -15,7 +15,6 @@ import { useContextStore } from '@/stores/context-store'
 import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
 import { synapseQueryKey } from '@/lib/query-keys'
 import emptyKnowledge from '@/assets/empty/empty-knowledge.webp'
-import { AgentPagesNav } from './agent-pages-nav'
 import { listCredentials, listGatewayModels } from './api/credentials'
 import { nativeKnowledge } from './api/native-knowledge'
 import { formatApiErrorMessage } from './api/request-meta'
@@ -279,7 +278,6 @@ export function NativeKnowledgePage({ workspaceId }: { workspaceId: string }) {
     refetchInterval: (entry) => entry.state.data?.items.some((item) => item.stats?.pending || item.stats?.indexing) ? 3000 : false })
   if (legacy && perms.canRead) return <><div className='p-4'><Button variant='outline' onClick={() => setLegacy(false)}>返回向量知识库</Button></div><LegacyKnowledgePage workspaceId={workspaceId} /></>
   return <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-    <AgentPagesNav workspaceId={workspaceId} />
     {!perms.canRead ? <MissingReadPermissionCard workspaceId={workspaceId} /> : selected ? <Detail key={selected} workspaceId={workspaceId} id={selected} back={() => setSelected(undefined)} /> : <>
       <header className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>

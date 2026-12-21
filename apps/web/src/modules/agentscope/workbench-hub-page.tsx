@@ -27,7 +27,6 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import workbenchHero from '@/assets/brand/workbench-hero.webp'
-import { AgentPagesNav } from './agent-pages-nav'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
 import { nativeKnowledge } from './api/native-knowledge'
@@ -148,7 +147,6 @@ export function WorkbenchHubPage({ workspaceId }: { workspaceId: string }) {
   if (!perms.canRead) {
     return (
       <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-        <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
@@ -239,8 +237,6 @@ export function WorkbenchHubPage({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <div className='relative overflow-hidden rounded-xl border bg-card'>
         <img
           src={workbenchHero}

@@ -10,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { AgentPagesNav } from './agent-pages-nav'
 
 export interface UnsupportedFeatureMeta {
   title: string
@@ -45,8 +44,6 @@ export function UnsupportedFeatureNotice({
 
   return (
     <div className='mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <Card>
         <CardHeader className='space-y-3'>
           <div className='flex flex-wrap items-center gap-2'>

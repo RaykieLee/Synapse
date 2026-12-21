@@ -50,7 +50,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { AgentPagesNav } from './agent-pages-nav'
 import { listAgents } from './api/agents'
 import {
   channelApi,
@@ -264,8 +263,6 @@ export function ChannelsPage({
 
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>

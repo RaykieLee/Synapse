@@ -63,8 +63,10 @@ import { DualSwitcher } from './dual-switcher'
 import { resolveMenuIcon } from './icon-map'
 import { ManifestMismatchBanner } from './manifest-mismatch-banner'
 import {
+  AGENTSCOPE_CORE_GROUP_ID,
   buildDynamicMenuTree,
   findMenuBreadcrumbChain,
+  organizeWorkspaceAgentMenus,
   partitionSidebarMenuGroups,
   resolveMenuRoutePath,
   type MenuTreeNode,
@@ -96,6 +98,7 @@ function menuTreeToNavItems(
           id: node.id,
           title,
           icon,
+          defaultOpen: node.id === AGENTSCOPE_CORE_GROUP_ID ? true : undefined,
           items: children,
         })
       }
@@ -300,9 +303,14 @@ function AppShellInner() {
     [platformMenus, isSuperuser],
   )
 
+  const organizedWorkspaceMenus = useMemo(
+    () => organizeWorkspaceAgentMenus(workspaceMenus, menusQuery.data ?? []),
+    [workspaceMenus, menusQuery.data],
+  )
+
   const workspaceNavItems = useMemo(
-    () => menuTreeToNavItems(workspaceMenus, activeWorkspaceId, locale),
-    [workspaceMenus, activeWorkspaceId, locale],
+    () => menuTreeToNavItems(organizedWorkspaceMenus, activeWorkspaceId, locale),
+    [organizedWorkspaceMenus, activeWorkspaceId, locale],
   )
 
   const tenantNavItems = useMemo(
@@ -370,7 +378,7 @@ function AppShellInner() {
         { title: routeWs?.name ?? currentWorkspace?.name ?? t('shell.workspace') },
       )
       const wsChain = findMenuBreadcrumbChain(
-        workspaceMenus,
+        organizedWorkspaceMenus,
         pathname,
         routeWsId,
       )
@@ -416,7 +424,7 @@ function AppShellInner() {
     activeWorkspaceId,
     workspaces,
     currentWorkspace?.name,
-    workspaceMenus,
+    organizedWorkspaceMenus,
     platformMenus,
     menusQuery.data,
     t,

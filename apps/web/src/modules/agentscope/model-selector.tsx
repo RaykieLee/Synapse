@@ -27,6 +27,7 @@ export interface ModelSelectorProps {
   disabled?: boolean
   allowEmpty?: boolean
   helperNote?: string
+  stacked?: boolean
 }
 
 type BindingMode = 'route' | 'credential'
@@ -61,6 +62,7 @@ export function ModelSelector({
   disabled = false,
   allowEmpty = false,
   helperNote,
+  stacked = false,
 }: ModelSelectorProps) {
   const user = useAuthStore((s) => s.user)
   const tenantId = useAuthStore((s) => s.tenantId)
@@ -167,7 +169,7 @@ export function ModelSelector({
         <div
           role='tablist'
           aria-label='模型接入方式'
-          className='inline-flex rounded-md border bg-muted/40 p-0.5 text-xs'
+          className={`inline-flex rounded-md border bg-muted/40 p-0.5 text-xs ${stacked ? 'w-full grid grid-cols-2' : ''}`}
         >
           <button
             type='button'
@@ -175,14 +177,14 @@ export function ModelSelector({
             aria-selected={effectiveMode === 'route'}
             disabled={disabled}
             onClick={() => handleSwitchMode('route')}
-            className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
               effectiveMode === 'route'
                 ? 'bg-background text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Route className='size-3.5' aria-hidden='true' />
-            <span>网关路由组（免密钥）</span>
+            <Route className='size-3.5 shrink-0' aria-hidden='true' />
+            <span className='truncate'>{stacked ? '网关路由' : '网关路由组（免密钥）'}</span>
           </button>
           <button
             type='button'
@@ -190,14 +192,14 @@ export function ModelSelector({
             aria-selected={effectiveMode === 'credential'}
             disabled={disabled}
             onClick={() => handleSwitchMode('credential')}
-            className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors ${
               effectiveMode === 'credential'
                 ? 'bg-background text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <KeyRound className='size-3.5' aria-hidden='true' />
-            <span>自定义凭据密钥</span>
+            <KeyRound className='size-3.5 shrink-0' aria-hidden='true' />
+            <span className='truncate'>{stacked ? '自定义凭据' : '自定义凭据密钥'}</span>
           </button>
         </div>
 
@@ -279,7 +281,7 @@ export function ModelSelector({
         </div>
       ) : credentials.length === 0 ? (
         <div className='space-y-3'>
-          <div className='grid gap-3 sm:grid-cols-2'>
+          <div className={`grid gap-3 ${stacked ? '' : 'sm:grid-cols-2'}`}>
             <div className='space-y-1.5'>
               <Label htmlFor={credSelectId}>模型凭据</Label>
               <select
@@ -320,7 +322,7 @@ export function ModelSelector({
           </Alert>
         </div>
       ) : (
-        <div className='grid gap-3 sm:grid-cols-2'>
+        <div className={`grid gap-3 ${stacked ? '' : 'sm:grid-cols-2'}`}>
           <div className='space-y-1.5 min-w-0'>
             <Label htmlFor={credSelectId}>模型凭据</Label>
             <select

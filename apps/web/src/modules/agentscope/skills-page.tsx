@@ -48,7 +48,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { AgentPagesNav } from './agent-pages-nav'
 import { ResourceMountBadges, ResourceToggle } from './resource-mount-badges'
 import {
   createClientRequestId,
@@ -253,7 +252,6 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
   if (!perms.canRead) {
     return (
       <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6'>
-        <AgentPagesNav workspaceId={workspaceId} />
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
@@ -314,8 +312,6 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <AgentPagesNav workspaceId={workspaceId} />
-
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>
           <h1 className='text-2xl font-semibold tracking-tight'>技能管理</h1>

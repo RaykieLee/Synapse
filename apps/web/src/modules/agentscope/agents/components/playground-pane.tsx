@@ -107,7 +107,7 @@ export function PlaygroundPane({
   }
 
   return (
-    <div className='flex h-full min-h-[28rem] flex-col rounded-xl border bg-card'>
+    <div className='flex h-full min-h-[28rem] flex-col rounded-lg border bg-card'>
       {/* Header */}
       <div className='flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3'>
         <div className='flex min-w-0 items-center gap-2.5'>
