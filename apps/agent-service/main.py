@@ -14,11 +14,14 @@ from agentscope.app.workspace_manager import IsolationPolicy
 from agentscope.credential import OpenAICredential
 from agentscope.middleware import AgenticMemoryMiddleware, TracingMiddleware
 from agentscope.model import OpenAIChatModel
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
 from config import AgentServiceConfig
 from extensions import (
     SynapseKnowledgeSearchTool,
     SynapseToolGuardMiddleware,
-    SynapseWorkspaceReadOnlyPolicy,  # registers the signed skill-package route
+    SynapseWorkspaceReadOnlyPolicy,
 )
 from extensions.agent_features import (
     GatewayModelOnly,
@@ -34,6 +37,7 @@ from extensions.agent_features import (
 from extensions.background_tasks import router as background_task_router
 from extensions.chat_media import MAX_CHAT_BODY, validate_chat_media
 from extensions.feature_routes import router as feature_router
+from extensions.hub_packages import router as hub_package_router
 from extensions.managed_workspace import (
     SynapseK8sWorkspaceManager,
     SynapseLocalWorkspaceManager,
@@ -44,8 +48,6 @@ from extensions.synapse_agent import TURN_BEHAVIOR, SynapseAgent
 from extensions.workspace_files import router as workspace_file_router
 from extensions.workspace_resources import DesiredMounts, WorkspaceAssembly
 from extensions.workspace_resources import router as workspace_resource_router
-from fastapi import Request
-from fastapi.responses import JSONResponse
 from security import SYNAPSE_CONTEXT, SignatureVerificationError, verify_signed_request
 
 
@@ -335,6 +337,7 @@ def build_app():
         app.state.synapse_reme_root = reme_root
     app.include_router(background_task_router)
     app.include_router(workspace_resource_router)
+    app.include_router(hub_package_router)
     app.include_router(workspace_file_router)
     app.include_router(feature_router)
 

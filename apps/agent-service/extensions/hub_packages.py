@@ -8,10 +8,10 @@ import zipfile
 from pathlib import PurePosixPath
 
 from agentscope.app.deps import get_current_user_id
-from fastapi import Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from extensions.workspace_resources import router
+router = APIRouter(prefix="/synapse/workspace", include_in_schema=False)
 
 MAX_PACKAGE = 512 * 1024
 MAX_FILES = 64
