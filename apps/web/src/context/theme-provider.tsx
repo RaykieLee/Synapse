@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useMemo } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import {
   DEFAULT_THEME,
   THEME_COOKIE_NAME,
@@ -11,6 +11,18 @@ import {
 } from '@/lib/theme-preference'
 
 type ResolvedTheme = Exclude<Theme, 'system'>
+
+function readSystemTheme(): ResolvedTheme {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
+    return 'light'
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
+}
 
 type ThemeProviderProps = {
   children: React.ReactNode
@@ -51,43 +63,47 @@ export function ThemeProvider({
   const [theme, _setTheme] = useState<Theme>(
     () => readThemeCookie(storageKey) || defaultTheme
   )
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(readSystemTheme)
 
   useEffect(() => {
     migrateLegacyThemeCookie(storageKey)
   }, [storageKey])
 
-  // Optimized: Memoize the resolved theme calculation to prevent unnecessary re-computations
-  const resolvedTheme = useMemo((): ResolvedTheme => {
-    if (theme === 'system') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-    }
-    return theme as ResolvedTheme
-  }, [theme])
+  const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme
 
   useEffect(() => {
     const root = window.document.documentElement
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null
 
-    const applyTheme = (currentResolvedTheme: ResolvedTheme) => {
+    const applyDocumentTheme = (currentResolvedTheme: ResolvedTheme) => {
       root.classList.remove('light', 'dark') // Remove existing theme classes
       root.classList.add(currentResolvedTheme) // Add the new theme class
     }
 
+    const currentSystemTheme: ResolvedTheme = mediaQuery?.matches
+      ? 'dark'
+      : 'light'
+    applyDocumentTheme(theme === 'system' ? currentSystemTheme : theme)
+
+    if (!mediaQuery) return
+
     const handleChange = () => {
+      const nextSystemTheme: ResolvedTheme = mediaQuery.matches
+        ? 'dark'
+        : 'light'
+      setSystemTheme(nextSystemTheme)
       if (theme === 'system') {
-        const systemTheme = mediaQuery.matches ? 'dark' : 'light'
-        applyTheme(systemTheme)
+        applyDocumentTheme(nextSystemTheme)
       }
     }
-
-    applyTheme(resolvedTheme)
 
     mediaQuery.addEventListener('change', handleChange)
 
     return () => mediaQuery.removeEventListener('change', handleChange)
-  }, [theme, resolvedTheme])
+  }, [theme])
 
   const stageTheme = (theme: Theme) => stageThemeCookie(storageKey, theme)
   const applyTheme = (theme: Theme) => {

@@ -104,6 +104,11 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'common.dark': ['深色', 'Dark'],
   'common.system': ['跟随系统', 'System'],
   'common.toggleTheme': ['切换主题', 'Toggle theme'],
+  'common.themeCycleAria': [
+    '切换主题：当前为{current}，点击切换为{next}',
+    'Switch theme: currently {current}, click to switch to {next}',
+  ],
+  'common.themeSwitched': ['主题已切换为{mode}', 'Theme switched to {mode}'],
   'common.switchLanguage': ['切换语言', 'Switch language'],
   'common.goDashboard': ['前往仪表盘', 'Go to Dashboard'],
 

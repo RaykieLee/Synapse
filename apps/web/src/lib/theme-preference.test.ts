@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 import {
   THEME_COOKIE_NAME,
+  THEME_CYCLE_ORDER,
+  getNextTheme,
   migrateLegacyThemeCookie,
   readThemeCookie,
   resetThemeCookie,
@@ -128,5 +130,20 @@ describe('Synapse theme preference compatibility', () => {
     cookies.set(legacyKey, 'dark')
     resetThemeCookie(THEME_COOKIE_NAME)
     expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('system')
+  })
+
+  it('cycles saved theme modes in light -> dark -> system -> light order', () => {
+    expect(THEME_CYCLE_ORDER).toEqual(['light', 'dark', 'system'])
+    expect(getNextTheme('light')).toBe('dark')
+    expect(getNextTheme('dark')).toBe('system')
+    expect(getNextTheme('system')).toBe('light')
+
+    let current: 'light' | 'dark' | 'system' = 'light'
+    const visited: Array<'light' | 'dark' | 'system'> = []
+    for (let i = 0; i < 4; i += 1) {
+      visited.push(current)
+      current = getNextTheme(current)
+    }
+    expect(visited).toEqual(['light', 'dark', 'system', 'light'])
   })
 })
