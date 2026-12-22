@@ -1,27 +1,16 @@
 import { transcribeAudio, type ImageAttachment } from '../api/media'
-import { ComposerMedia, DEFAULT_MEDIA_SETTINGS, HistoryImage, MAX_AUDIO_BYTES, MAX_IMAGES, imageDataUrl, readImage, useSpeechPlayback } from './media'
+import { DEFAULT_MEDIA_SETTINGS, MAX_AUDIO_BYTES, MAX_IMAGES, readImage, useSpeechPlayback } from './media'
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   ArrowDown,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Loader2,
   Lock,
   PanelLeft,
   PanelRight,
   Plus,
-  RefreshCw,
-  Send,
   Settings2,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldX,
-  Square,
-  Wrench,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
@@ -32,12 +21,6 @@ import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Sheet,
@@ -47,7 +30,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
 import { listAgents, type AgentPublic } from '../api/agents'
 import { listCredentials } from '../api/credentials'
 import {
@@ -66,7 +48,10 @@ import {
   type SessionPublic,
 } from '../api/sessions'
 import { streamSessionEvents } from '../api/stream'
+import { ChatComposer } from './chat-composer'
+import { EmptyMessage } from './empty-message'
 import { InteractionCard } from './interaction-card'
+import { ChatMessageBubble } from './message-bubble'
 import { AgentFeaturePanels, featureKey } from './agent-feature-panels'
 import { BackgroundTasks, QueueBar } from './queue-and-tasks'
 import { ModelSelector } from '../model-selector'
@@ -82,11 +67,8 @@ import {
 import {
   chatStreamReducer,
   createInitialChatStreamState,
-  readKnowledgeReferences,
   type ChatTimelineMessage,
   type HistoryMessageInput,
-  type ToolApprovalContentBlock,
-  type ToolCallContentBlock,
 } from './stream-reducer'
 
 export interface ChatPageProps {
@@ -102,302 +84,6 @@ function historyToTimeline(
     type: 'LOAD_HISTORY',
     messages,
   }).messages
-}
-
-function ToolCallCard({ block }: { block: ToolCallContentBlock }) {
-  const [open, setOpen] = useState(false)
-  const retrieval = block.name === 'search_knowledge'
-  const references = retrieval ? readKnowledgeReferences(block.resultText) : []
-
-  const statusLabel =
-    block.status === 'running'
-      ? '执行中'
-      : block.status === 'failed'
-        ? '执行失败'
-        : '已完成'
-
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className='rounded-md border bg-background/80'
-    >
-      <CollapsibleTrigger asChild>
-        <button
-          type='button'
-          aria-expanded={open}
-          className='flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-muted/50'
-        >
-          <span className='flex min-w-0 items-center gap-2 font-medium'>
-            <Wrench className='size-3.5 shrink-0' aria-hidden='true' />
-            <span className='truncate font-mono'>{retrieval ? '知识库检索 · ' : ''}{block.name}</span>
-          </span>
-          <span className='flex shrink-0 items-center gap-1.5'>
-            <Badge
-              variant={
-                block.status === 'failed'
-                  ? 'destructive'
-                  : block.status === 'running'
-                    ? 'secondary'
-                    : 'outline'
-              }
-              className='text-[11px]'
-            >
-              {statusLabel}
-            </Badge>
-            {open ? (
-              <ChevronDown className='size-4' aria-hidden='true' />
-            ) : (
-              <ChevronRight className='size-4' aria-hidden='true' />
-            )}
-          </span>
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className='border-t px-3 py-2.5 text-xs space-y-2'>
-        {block.argumentsText && (
-          <div>
-            <p className='mb-1 font-medium text-muted-foreground'>参数</p>
-            <pre className='max-h-48 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all'>
-              {block.argumentsText}
-            </pre>
-          </div>
-        )}
-        {references.length > 0 && <div><p className='font-medium'>检索命中</p><KnowledgeReferences references={references} /></div>}
-        {block.resultText && references.length === 0 && (
-          <div>
-            <p className='mb-1 font-medium text-muted-foreground'>输出</p>
-            <pre className='max-h-56 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all'>
-              {block.resultText}
-            </pre>
-          </div>
-        )}
-        {!block.argumentsText && !block.resultText && (
-          <p className='text-muted-foreground'>暂无参数或输出详情。</p>
-        )}
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-function KnowledgeReferences({ references }: { references: { source: string; text: string }[] }) {
-  return <ol className='space-y-2 p-2 text-xs'>
-    {references.map((reference, index) => <li key={index} className='space-y-1 border-l pl-2'>
-      <p className='break-all font-medium'>{reference.source}</p>
-      <p className='whitespace-pre-wrap break-words text-muted-foreground'>{reference.text}</p>
-    </li>)}
-  </ol>
-}
-
-function ToolApprovalCard({
-  block,
-  canExecute,
-  readOnlyReason,
-  onSubmitDecision,
-}: {
-  block: ToolApprovalContentBlock
-  canExecute: boolean
-  readOnlyReason: string | null
-  onSubmitDecision: (approvalId: string, approved: boolean, reason: string) => void
-}) {
-  const headingId = useId()
-  const reasonInputId = useId()
-  const [reason, setReason] = useState('')
-  const [historyArgsOpen, setHistoryArgsOpen] = useState(false)
-  const summaryRef = useRef<HTMLDivElement | null>(null)
-  const wasSubmittingRef = useRef(false)
-
-  const isPending = block.status === 'pending'
-  const isSubmitting = Boolean(block.submittingDecision)
-
-  useEffect(() => {
-    if (isSubmitting) {
-      wasSubmittingRef.current = true
-      return
-    }
-    if (wasSubmittingRef.current && !isPending) {
-      wasSubmittingRef.current = false
-      summaryRef.current?.focus()
-    }
-  }, [isSubmitting, isPending])
-
-  const statusMeta =
-    block.status === 'approved'
-      ? {
-          icon: ShieldCheck,
-          label: '已允许本次执行',
-          variant: 'secondary' as const,
-        }
-      : block.status === 'denied'
-        ? {
-            icon: ShieldX,
-            label: '已拒绝执行',
-            variant: 'destructive' as const,
-          }
-        : block.status === 'expired'
-          ? {
-              icon: Clock,
-              label: '已超时失效',
-              variant: 'outline' as const,
-            }
-          : block.status === 'conflict'
-            ? {
-                icon: ShieldAlert,
-                label: '状态已变更',
-                variant: 'outline' as const,
-              }
-            : {
-                icon: ShieldAlert,
-                label: isSubmitting ? '正在提交…' : '待审批',
-                variant: 'default' as const,
-              }
-  const StatusIcon = statusMeta.icon
-
-  return (
-    <section
-      role='region'
-      aria-labelledby={headingId}
-      className='rounded-md border border-amber-500/40 bg-background p-3 space-y-2.5 text-xs min-w-0'
-    >
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div id={headingId} className='flex min-w-0 items-center gap-2 font-medium'>
-          <StatusIcon className='size-4 shrink-0 text-amber-600 dark:text-amber-400' aria-hidden='true' />
-          <span className='font-mono break-all'>{block.toolName}</span>
-        </div>
-        <div className='flex flex-wrap items-center gap-1.5'>
-          <Badge variant='outline' className='text-[11px] font-normal'>
-            人工确认 · ask
-          </Badge>
-          <Badge variant={statusMeta.variant} className='text-[11px]'>
-            {statusMeta.label}
-          </Badge>
-        </div>
-      </div>
-
-      {block.policyReason && (
-        <p className='text-muted-foreground'>{block.policyReason}</p>
-      )}
-
-      {block.expiresAt && isPending && (
-        <p className='text-[11px] text-muted-foreground'>
-          有效期至：{new Date(block.expiresAt).toLocaleTimeString()}
-        </p>
-      )}
-
-      {isPending ? (
-        <div className='space-y-1'>
-          <p className='font-medium text-muted-foreground'>调用入参预览</p>
-          <pre className='max-h-56 max-w-full overflow-x-auto overflow-y-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all'>
-            {block.argumentsText || '无额外入参'}
-          </pre>
-        </div>
-      ) : (
-        <div ref={summaryRef} tabIndex={-1} className='space-y-1.5 outline-none'>
-          {block.decisionReason && (
-            <p className='text-muted-foreground'>
-              审批备注：{block.decisionReason}
-            </p>
-          )}
-          <Collapsible open={historyArgsOpen} onOpenChange={setHistoryArgsOpen}>
-            <CollapsibleTrigger asChild>
-              <Button
-                type='button'
-                variant='ghost'
-                size='sm'
-                aria-expanded={historyArgsOpen}
-                className='min-h-11 h-auto px-2 py-1 text-xs gap-1'
-              >
-                {historyArgsOpen ? (
-                  <ChevronDown className='size-3.5' aria-hidden='true' />
-                ) : (
-                  <ChevronRight className='size-3.5' aria-hidden='true' />
-                )}
-                <span>{historyArgsOpen ? '收起调用入参' : '查看调用入参'}</span>
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <pre className='mt-1 max-h-48 max-w-full overflow-x-auto overflow-y-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all'>
-                {block.argumentsText || '无额外入参'}
-              </pre>
-            </CollapsibleContent>
-          </Collapsible>
-        </div>
-      )}
-
-      {block.errorMessage && (
-        <Alert
-          variant={block.status === 'expired' ? 'default' : 'destructive'}
-          role={block.status === 'expired' ? 'status' : 'alert'}
-        >
-          <AlertDescription>
-            <p>{block.errorMessage}</p>
-            <RequestIdCopyLine requestId={block.errorRequestId} />
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {isPending && canExecute && (
-        <div className='space-y-2 pt-1'>
-          <div className='space-y-1'>
-            <Label htmlFor={reasonInputId} className='text-xs'>
-              审批备注（可选）
-            </Label>
-            <Input
-              id={reasonInputId}
-              value={reason}
-              maxLength={500}
-              disabled={isSubmitting}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder='可选：说明允许或拒绝原因，将记入工作空间工具审计日志'
-              className='text-xs'
-            />
-          </div>
-          <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
-            <Button
-              type='button'
-              size='sm'
-              disabled={isSubmitting}
-              aria-busy={block.submittingDecision === 'approve'}
-              onClick={() => onSubmitDecision(block.approvalId, true, reason)}
-              className='min-h-11 gap-1.5'
-            >
-              {block.submittingDecision === 'approve' && (
-                <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />
-              )}
-              <span>
-                {block.submittingDecision === 'approve'
-                  ? '正在提交允许…'
-                  : '允许本次执行'}
-              </span>
-            </Button>
-            <Button
-              type='button'
-              size='sm'
-              variant='destructive'
-              disabled={isSubmitting}
-              aria-busy={block.submittingDecision === 'deny'}
-              onClick={() => onSubmitDecision(block.approvalId, false, reason)}
-              className='min-h-11 gap-1.5'
-            >
-              {block.submittingDecision === 'deny' && (
-                <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />
-              )}
-              <span>
-                {block.submittingDecision === 'deny'
-                  ? '正在提交拒绝…'
-                  : '拒绝执行'}
-              </span>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {isPending && !canExecute && (
-        <p className='rounded bg-muted px-2.5 py-2 text-xs text-muted-foreground'>
-          当前处于只读状态（{readOnlyReason || '无执行权限'}），无法提交工具审批决策。
-        </p>
-      )}
-    </section>
-  )
 }
 
 export function ChatPage({
@@ -467,7 +153,6 @@ export function ChatPage({
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const agentSelectId = useId()
-  const messageInputId = useId()
   const mobileDrawerId = useId()
   const configDrawerId = useId()
 
@@ -1134,8 +819,8 @@ export function ChatPage({
             <Skeleton className='h-11 w-full' />
           </div>
         ) : sessions.length === 0 ? (
-          <p className='rounded-md border border-dashed p-3 text-xs text-muted-foreground'>
-            暂无历史会话，在右侧选择智能体与模型后发送首条消息即可开始。
+          <p className='rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground'>
+            暂无会话
           </p>
         ) : (
           sessions.map((item) => {
@@ -1266,7 +951,7 @@ export function ChatPage({
             />
           ) : (
             <p className='text-xs text-muted-foreground'>
-              发送首条消息创建会话后，可在此覆盖当前会话的知识库绑定。
+              创建会话后可单独覆盖知识库绑定。
             </p>
           )}
         </div>
@@ -1437,136 +1122,69 @@ export function ChatPage({
               onScroll={handleTimelineScroll}
               role='log'
               aria-label='对话消息记录'
-              className='h-full overflow-y-auto p-3 md:p-4 space-y-4'
+              className='h-full overflow-y-auto px-3 py-4 md:px-6'
             >
-              {sessionId && messagesQuery.isLoading && !hasLiveOverlay ? (
-                <div className='space-y-3'>
-                  <Skeleton className='h-16 w-3/4' />
-                  <Skeleton className='ml-auto h-14 w-2/3' />
-                </div>
-              ) : renderedMessages.length === 0 ? (
-                <div className='flex h-full min-h-[12rem] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground'>
-                  <p>
-                    个人会话仅当前账号在本工作空间内可见；选择智能体与模型后即可直接开聊。
-                  </p>
-                </div>
-              ) : (
-                renderedMessages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col gap-2 ${
-                      msg.role === 'user' ? 'items-end' : 'items-start'
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[92%] sm:max-w-[82%] rounded-lg px-3.5 py-2.5 text-sm space-y-2 ${
-                        msg.role === 'user'
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted/60 text-foreground border w-full sm:w-auto'
-                      }`}
-                    >
-                      {(Boolean(msg.attachments?.length) || Boolean(msg.pendingImages?.length)) && <div className='flex flex-wrap gap-2'>
-                        {sessionId && msg.attachments?.map(attachment => <HistoryImage key={attachment.index} workspaceId={workspaceId} sessionId={sessionId} messageId={msg.id} attachment={attachment} />)}
-                        {msg.pendingImages?.map((image, index) => <img key={index} src={imageDataUrl(image)} alt={image.name} className='size-24 rounded object-cover' />)}
-                      </div>}
-                      {msg.blocks.map((block) =>
-                        block.type === 'text' ? (
-                          <div
-                            key={block.blockId}
-                            className='whitespace-pre-wrap break-words leading-relaxed'
-                          >
-                            {block.text}
-                            {block.status === 'streaming' && (
-                              <span
-                                className='ml-1 inline-block h-4 w-1.5 animate-pulse bg-current align-text-bottom'
-                                aria-hidden='true'
-                              />
-                            )}
-                          </div>
-                        ) : block.type === 'tool_approval' ? (
-                          <ToolApprovalCard
-                            key={block.blockId}
-                            block={block}
-                            canExecute={false}
-                            readOnlyReason={perms.chatReadOnlyReason}
-                            onSubmitDecision={() => undefined}
-                          />
-                        ) : (
-                          <ToolCallCard key={block.blockId} block={block} />
-                        ),
-                      )}
-
-                      {perms.canExecute && msg.role === 'assistant' && msg.status === 'completed' && msg.blocks.some(block => block.type === 'text' && block.text.trim()) &&
-                        renderSpeech(msg.id, msg.blocks.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n'), mediaSettings, resolvedCredentialId)}
-
-                      {Boolean(msg.references?.length) && <details className='rounded-md border bg-background/80 text-xs'>
-                        <summary className='cursor-pointer p-2'>参考来源（{msg.references?.length}）</summary>
-                        <KnowledgeReferences references={msg.references ?? []} />
-                      </details>}
-
-                      {msg.status === 'streaming' && msg.blocks.length === 0 && (
-                        <p className='text-xs text-muted-foreground'>
-                          正在生成回复…
-                        </p>
-                      )}
-
-                      {msg.status === 'interrupted' && (
-                        <p className='text-xs text-muted-foreground'>
-                          已停止生成
-                        </p>
-                      )}
-
-                      {msg.status === 'error' && msg.errorMessage && (
-                        <Alert variant='destructive' role='alert' className='mt-2'>
-                          <AlertDescription className='space-y-2'>
-                            <p>{msg.errorMessage}</p>
-                            <RequestIdCopyLine requestId={msg.requestId} />
-                            <div className='flex flex-wrap gap-2'>
-                              {sessionId && (
-                                <Button
-                                  type='button'
-                                  variant='outline'
-                                  size='sm'
-                                  onClick={() =>
-                                    void openSseSubscription({
-                                      targetSessionId: sessionId,
-                                      resumeLastEventId: streamState.lastEventId,
-                                    })
-                                  }
-                                  className='min-h-11 gap-1.5'
-                                >
-                                  <RefreshCw
-                                    className='size-3.5'
-                                    aria-hidden='true'
-                                  />
-                                  <span>恢复连接</span>
-                                </Button>
-                              )}
-                              <Button
-                                type='button'
-                                variant='outline'
-                                size='sm'
-                                asChild
-                                className='min-h-11'
-                              >
-                                <Link
-                                  to='/w/$workspaceId/credential'
-                                  params={{ workspaceId }}
-                                >
-                                  检查凭据
-                                </Link>
-                              </Button>
-                            </div>
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                    </div>
+              <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4'>
+                {sessionId && messagesQuery.isLoading && !hasLiveOverlay ? (
+                  <div className='space-y-3'>
+                    <Skeleton className='h-16 w-3/4' />
+                    <Skeleton className='ml-auto h-14 w-2/3' />
                   </div>
-                ))
-              )}
-              {hasLiveOverlay && sessionId && streamState.interactions.map((item) => (
-                <InteractionCard key={item.id} item={item} workspaceId={workspaceId} sessionId={sessionId} canExecute={perms.canExecute} />
-              ))}
+                ) : renderedMessages.length === 0 ? (
+                  <EmptyMessage />
+                ) : (
+                  renderedMessages.map((msg) => {
+                    const speechText = msg.blocks
+                      .flatMap((block) =>
+                        block.type === 'text' ? [block.text] : [],
+                      )
+                      .join('\n')
+                    const speechControl =
+                      perms.canExecute &&
+                      msg.role === 'assistant' &&
+                      msg.status === 'completed' &&
+                      speechText.trim()
+                        ? renderSpeech(
+                            msg.id,
+                            speechText,
+                            mediaSettings,
+                            resolvedCredentialId,
+                          )
+                        : null
+
+                    return (
+                      <ChatMessageBubble
+                        key={msg.id}
+                        message={msg}
+                        workspaceId={workspaceId}
+                        sessionId={sessionId}
+                        readOnlyReason={perms.chatReadOnlyReason}
+                        speechControl={speechControl}
+                        onResumeStream={
+                          sessionId
+                            ? () =>
+                                void openSseSubscription({
+                                  targetSessionId: sessionId,
+                                  resumeLastEventId: streamState.lastEventId,
+                                })
+                            : undefined
+                        }
+                      />
+                    )
+                  })
+                )}
+                {hasLiveOverlay &&
+                  sessionId &&
+                  streamState.interactions.map((item) => (
+                    <InteractionCard
+                      key={item.id}
+                      item={item}
+                      workspaceId={workspaceId}
+                      sessionId={sessionId}
+                      canExecute={perms.canExecute}
+                    />
+                  ))}
+              </div>
             </div>
 
             {showScrollBottom && (
@@ -1576,7 +1194,7 @@ export function ChatPage({
                 variant='secondary'
                 onClick={scrollToBottom}
                 aria-label='回到底部'
-                className='min-h-11 absolute bottom-3 right-3 shadow-md gap-1'
+                className='absolute right-4 bottom-3 min-h-10 gap-1 shadow-md'
               >
                 <ArrowDown className='size-4' aria-hidden='true' />
                 <span>回到底部</span>
@@ -1596,88 +1214,70 @@ export function ChatPage({
           )}
 
           {/* Composer footer */}
-          <div className='border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2'>
-            {sessionId && <QueueBar
-              key={sessionId}
-              workspaceId={workspaceId}
-              sessionId={sessionId}
-              queryKey={synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'queue', sessionId)}
-              canExecute={perms.canExecute}
-              replyId={streamState.interactions.length ? null : streamState.activeReplyId}
-              active={isStreaming}
-            />}
-            {displayedComposerError && (
-              <Alert variant='destructive' role='alert'>
-                <AlertDescription>
-                  <p>{displayedComposerError.message}</p>
-                  <RequestIdCopyLine
-                    requestId={displayedComposerError.requestId}
-                  />
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {!perms.canExecute ? (
-              <p className='rounded-md bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground'>
-                {perms.chatReadOnlyReason ||
-                  '当前为只读模式，仅可浏览个人历史对话记录与展开工具详情。'}
-              </p>
-            ) : (
-              <div className='space-y-2'>
-                <ComposerMedia attachments={attachments} onImages={files => void addImages(files)} remove={index => setAttachments(items => items.filter((_, i) => i !== index))}
-                  onAudio={file => void addTranscription(file)} busy={readingImages || isConnectingSend} transcribing={transcribing} settings={mediaSettings} setSettings={setMediaSettings} />
-                <p className='text-xs text-destructive' aria-live='polite'>{mediaError}</p>
-                <div className='flex flex-col gap-2 sm:flex-row sm:items-end'>
-                  <div className='flex-1 min-w-0'>
-                    <Label htmlFor={messageInputId} className='sr-only'>
-                      发送对话消息
-                    </Label>
-                    <Textarea
-                      id={messageInputId}
-                      rows={2}
-                      value={draftInput}
-                      maxLength={32000}
-                      onChange={(e) => setDraftInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing) return
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          void handleSend()
-                        }
-                      }}
-                      placeholder='输入问题，Enter 发送 · Shift+Enter 换行…'
-                      className='min-h-[3rem] resize-none'
+          <div className='border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6'>
+            <div className='mx-auto w-full max-w-3xl space-y-2'>
+              {sessionId && (
+                <QueueBar
+                  key={sessionId}
+                  workspaceId={workspaceId}
+                  sessionId={sessionId}
+                  queryKey={synapseQueryKey(
+                    user?.id,
+                    tenantId,
+                    workspaceId,
+                    'agentscope',
+                    'queue',
+                    sessionId,
+                  )}
+                  canExecute={perms.canExecute}
+                  replyId={
+                    streamState.interactions.length
+                      ? null
+                      : streamState.activeReplyId
+                  }
+                  active={isStreaming}
+                />
+              )}
+              {displayedComposerError && (
+                <Alert variant='destructive' role='alert'>
+                  <AlertDescription>
+                    <p>{displayedComposerError.message}</p>
+                    <RequestIdCopyLine
+                      requestId={displayedComposerError.requestId}
                     />
-                  </div>
+                  </AlertDescription>
+                </Alert>
+              )}
 
-                  {isStreaming ? (
-                    <Button
-                      type='button'
-                      variant='destructive'
-                      disabled={streamState.phase === 'interrupting'}
-                      onClick={() => void handleInterrupt()}
-                      className='min-h-11 shrink-0 gap-1.5'
-                    >
-                      <Square className='size-4' aria-hidden='true' />
-                      <span>
-                        {streamState.phase === 'interrupting'
-                          ? '正在停止…'
-                          : '停止生成'}
-                      </span>
-                    </Button>
-                  ) : null}
-                    <Button
-                      type='button'
-                      disabled={!canSend}
-                      onClick={() => void handleSend()}
-                      className='min-h-11 shrink-0 gap-1.5'
-                    >
-                      <Send className='size-4' aria-hidden='true' />
-                      <span>{isStreaming ? '加入队列' : '发送'}</span>
-                    </Button>
-                </div>
-              </div>
-            )}
+              {!perms.canExecute ? (
+                <p className='rounded-md bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground'>
+                  {perms.chatReadOnlyReason ||
+                    '当前为只读模式，仅可浏览个人历史对话。'}
+                </p>
+              ) : (
+                <ChatComposer
+                  value={draftInput}
+                  onChange={setDraftInput}
+                  onSend={() => void handleSend()}
+                  onInterrupt={() => void handleInterrupt()}
+                  canSend={canSend}
+                  isStreaming={isStreaming}
+                  isInterrupting={streamState.phase === 'interrupting'}
+                  attachments={attachments}
+                  onAddImages={(files) => void addImages(files)}
+                  onRemoveImage={(index) =>
+                    setAttachments((items) => items.filter((_, i) => i !== index))
+                  }
+                  onAddAudio={(file) => void addTranscription(file)}
+                  readingImages={readingImages}
+                  transcribing={transcribing}
+                  mediaBusy={readingImages || isConnectingSend}
+                  mediaError={mediaError}
+                  mediaSettings={mediaSettings}
+                  onMediaSettingsChange={setMediaSettings}
+                />
+              )}
+            </div>
           </div>
         </section>
 

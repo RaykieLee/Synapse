@@ -10,6 +10,27 @@ export interface TextContentBlock {
   status: BlockStatus
 }
 
+export interface ThinkingContentBlock {
+  type: 'thinking'
+  blockId: string
+  thinking: string
+  status: BlockStatus
+}
+
+export interface HintContentBlock {
+  type: 'hint'
+  blockId: string
+  source?: string | null
+  text: string
+}
+
+export type ToolResultDisplayState =
+  | 'running'
+  | 'success'
+  | 'error'
+  | 'interrupted'
+  | 'denied'
+
 export interface ToolCallContentBlock {
   type: 'tool_call'
   blockId: string
@@ -18,6 +39,7 @@ export interface ToolCallContentBlock {
   argumentsText: string
   resultText: string
   status: 'running' | 'completed' | 'failed'
+  resultState?: ToolResultDisplayState
 }
 
 export type ToolApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'conflict'
@@ -42,6 +64,8 @@ export interface ToolApprovalContentBlock {
 
 export type ChatMessageBlock =
   | TextContentBlock
+  | ThinkingContentBlock
+  | HintContentBlock
   | ToolCallContentBlock
   | ToolApprovalContentBlock
 
@@ -75,6 +99,11 @@ export interface ChatTimelineMessage {
   attachments?: MessageAttachmentPublic[]
   pendingImages?: ImageAttachment[]
   createdAt?: string | null
+  finishedAt?: string | null
+  usage?: {
+    inputTokens: number
+    outputTokens: number
+  }
   status: MessageDeliveryStatus
   errorMessage?: string
   requestId?: string
@@ -233,6 +262,36 @@ export interface HistoryMessageInput {
   content: Array<Record<string, unknown>>
   attachments?: MessageAttachmentPublic[]
   created_at?: string | null
+  finished_at?: string | null
+  metadata?: Record<string, unknown>
+}
+
+function readHintText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    return value
+      .map((part) => {
+        if (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string') {
+          return part.text
+        }
+        return ''
+      })
+      .filter(Boolean)
+      .join('\n')
+  }
+  return ''
+}
+
+function normalizeToolResultState(
+  rawState: unknown,
+  isFailed: boolean,
+): ToolResultDisplayState {
+  const lowered = typeof rawState === 'string' ? rawState.trim().toLowerCase() : ''
+  if (lowered === 'interrupted') return 'interrupted'
+  if (lowered === 'denied') return 'denied'
+  if (lowered === 'error' || lowered === 'failed' || isFailed) return 'error'
+  if (lowered === 'running') return 'running'
+  return 'success'
 }
 
 function normalizeHistoryBlocks(
@@ -250,6 +309,31 @@ function normalizeHistoryBlocks(
         text,
         status: 'done',
       })
+    } else if (blockType === 'thinking') {
+      const thinking =
+        typeof raw.thinking === 'string'
+          ? raw.thinking
+          : typeof raw.text === 'string'
+            ? raw.text
+            : ''
+      if (thinking) {
+        blocks.push({
+          type: 'thinking',
+          blockId: typeof raw.id === 'string' ? raw.id : `${messageId}-thinking-${idx}`,
+          thinking,
+          status: 'done',
+        })
+      }
+    } else if (blockType === 'hint' && !isKnowledgeHint(raw.source)) {
+      const text = readHintText(raw.hint)
+      if (text) {
+        blocks.push({
+          type: 'hint',
+          blockId: typeof raw.id === 'string' ? raw.id : `${messageId}-hint-${idx}`,
+          source: typeof raw.source === 'string' ? raw.source : null,
+          text,
+        })
+      }
     } else if (
       blockType === 'tool_use' ||
       blockType === 'tool_call' ||
@@ -272,6 +356,9 @@ function normalizeHistoryBlocks(
       const rawOutput = typeof output === 'string' ? output : Array.isArray(output)
         ? output.map((part) => typeof part?.text === 'string' ? part.text : '').filter(Boolean).join('\n')
         : output ? JSON.stringify(output, null, 2) : ''
+      const isFailed =
+        blockType === 'tool_result' &&
+        Boolean(raw.is_error || raw.state === 'error' || raw.state === 'denied')
       const block: ToolCallContentBlock = {
         type: 'tool_call',
         blockId: toolId,
@@ -279,7 +366,8 @@ function normalizeHistoryBlocks(
         name,
         argumentsText: rawInput,
         resultText: rawOutput,
-        status: blockType === 'tool_result' && (raw.is_error || raw.state === 'error' || raw.state === 'denied') ? 'failed' : 'completed',
+        status: isFailed ? 'failed' : 'completed',
+        resultState: normalizeToolResultState(raw.state, isFailed),
       }
       const previousIndex = blocks.findIndex((entry) => entry.type === 'tool_call' && entry.toolCallId === toolId)
       const previous = blocks[previousIndex]
@@ -414,10 +502,14 @@ function finalizeStreamingBlocks(
     if (block.type === 'text' && block.status === 'streaming') {
       return { ...block, status: targetStatus }
     }
+    if (block.type === 'thinking' && block.status === 'streaming') {
+      return { ...block, status: targetStatus }
+    }
     if (block.type === 'tool_call' && block.status === 'running') {
       return {
         ...block,
         status: targetStatus === 'done' ? 'completed' : 'failed',
+        resultState: targetStatus === 'done' ? 'success' : 'error',
       }
     }
     if (block.type === 'tool_approval' && block.status === 'pending') {
@@ -440,21 +532,42 @@ export function chatStreamReducer(
       return createInitialChatStreamState()
 
     case 'LOAD_HISTORY': {
-      const mapped: ChatTimelineMessage[] = action.messages.map((msg) => ({
-        id: msg.id,
-        role:
-          msg.role === 'user'
-            ? 'user'
-            : msg.role === 'system'
-              ? 'system'
-              : 'assistant',
-        blocks: normalizeHistoryBlocks(msg.id, msg.content),
-        attachments: msg.attachments,
-        references: msg.content.flatMap((block) =>
-          block.type === 'hint' && isKnowledgeHint(block.source) ? readKnowledgeReferences(block.hint) : []),
-        createdAt: msg.created_at ?? null,
-        status: 'completed',
-      }))
+      const mapped: ChatTimelineMessage[] = action.messages.map((msg) => {
+        const metaUsage = msg.metadata?.usage as
+          | { input_tokens?: number; output_tokens?: number }
+          | undefined
+        const usage =
+          metaUsage &&
+          ((metaUsage.input_tokens ?? 0) > 0 || (metaUsage.output_tokens ?? 0) > 0)
+            ? {
+                inputTokens: Number(metaUsage.input_tokens ?? 0),
+                outputTokens: Number(metaUsage.output_tokens ?? 0),
+              }
+            : undefined
+        const finishedAt =
+          typeof msg.finished_at === 'string'
+            ? msg.finished_at
+            : typeof msg.metadata?.finished_at === 'string'
+              ? msg.metadata.finished_at
+              : null
+        return {
+          id: msg.id,
+          role:
+            msg.role === 'user'
+              ? 'user'
+              : msg.role === 'system'
+                ? 'system'
+                : 'assistant',
+          blocks: normalizeHistoryBlocks(msg.id, msg.content),
+          attachments: msg.attachments,
+          references: msg.content.flatMap((block) =>
+            block.type === 'hint' && isKnowledgeHint(block.source) ? readKnowledgeReferences(block.hint) : []),
+          createdAt: msg.created_at ?? null,
+          finishedAt,
+          ...(usage ? { usage } : {}),
+          status: 'completed',
+        }
+      })
       return {
         ...state,
         messages: mapped,
@@ -722,6 +835,11 @@ export function chatStreamReducer(
         const ensured = ensureStreamingAssistant(state.messages, replyId)
         ensured.list[ensured.index] = {
           ...ensured.list[ensured.index],
+          createdAt:
+            ensured.list[ensured.index].createdAt ??
+            (typeof data.created_at === 'string'
+              ? data.created_at
+              : new Date().toISOString()),
           status: 'streaming',
         }
         return {
@@ -737,12 +855,182 @@ export function chatStreamReducer(
         }
       }
 
-      if (eventType === 'HINT_BLOCK' && isKnowledgeHint(data.source)) {
-        const references = readKnowledgeReferences(data.hint)
-        if (references.length) {
+      if (eventType === 'MODEL_CALL_END') {
+        const inputTokens =
+          typeof data.input_tokens === 'number' ? data.input_tokens : 0
+        const outputTokens =
+          typeof data.output_tokens === 'number' ? data.output_tokens : 0
+        if (inputTokens > 0 || outputTokens > 0) {
           const ensured = ensureStreamingAssistant(state.messages, replyId)
-          ensured.list[ensured.index] = { ...ensured.list[ensured.index], references }
-          return { ...state, messages: ensured.list, lastEventId: nextLastEventId, processedEventIds: nextProcessed }
+          const msg = ensured.list[ensured.index]
+          const prevUsage = msg.usage ?? { inputTokens: 0, outputTokens: 0 }
+          ensured.list[ensured.index] = {
+            ...msg,
+            usage: {
+              inputTokens: prevUsage.inputTokens + inputTokens,
+              outputTokens: prevUsage.outputTokens + outputTokens,
+            },
+          }
+          return {
+            ...state,
+            messages: ensured.list,
+            lastEventId: nextLastEventId,
+            processedEventIds: nextProcessed,
+          }
+        }
+        return {
+          ...state,
+          lastEventId: nextLastEventId,
+          processedEventIds: nextProcessed,
+        }
+      }
+
+      if (eventType === 'HINT_BLOCK') {
+        if (isKnowledgeHint(data.source)) {
+          const references = readKnowledgeReferences(data.hint)
+          if (references.length) {
+            const ensured = ensureStreamingAssistant(state.messages, replyId)
+            ensured.list[ensured.index] = { ...ensured.list[ensured.index], references }
+            return { ...state, messages: ensured.list, lastEventId: nextLastEventId, processedEventIds: nextProcessed }
+          }
+        } else {
+          const text = readHintText(data.hint)
+          if (text) {
+            const ensured = ensureStreamingAssistant(state.messages, replyId)
+            const msg = ensured.list[ensured.index]
+            const blockId = String(
+              data.block_id || data.id || `hint-${msg.blocks.length}`,
+            )
+            if (!msg.blocks.some((b) => b.type === 'hint' && b.blockId === blockId)) {
+              ensured.list[ensured.index] = {
+                ...msg,
+                blocks: [
+                  ...msg.blocks,
+                  {
+                    type: 'hint',
+                    blockId,
+                    source: typeof data.source === 'string' ? data.source : null,
+                    text,
+                  },
+                ],
+              }
+            }
+            return {
+              ...state,
+              messages: ensured.list,
+              lastEventId: nextLastEventId,
+              processedEventIds: nextProcessed,
+            }
+          }
+        }
+      }
+
+      if (eventType === 'THINKING_BLOCK_START') {
+        const ensured = ensureStreamingAssistant(state.messages, replyId)
+        const msg = ensured.list[ensured.index]
+        const blockId = String(
+          data.block_id || data.id || `thinking-${msg.blocks.length}`,
+        )
+        const already = msg.blocks.some(
+          (b) => b.type === 'thinking' && b.blockId === blockId,
+        )
+        if (!already) {
+          ensured.list[ensured.index] = {
+            ...msg,
+            blocks: [
+              ...msg.blocks,
+              {
+                type: 'thinking',
+                blockId,
+                thinking:
+                  typeof data.thinking === 'string'
+                    ? data.thinking
+                    : typeof data.text === 'string'
+                      ? data.text
+                      : '',
+                status: 'streaming',
+              },
+            ],
+          }
+        }
+        return {
+          ...state,
+          messages: ensured.list,
+          phase: 'streaming',
+          lastEventId: nextLastEventId,
+          processedEventIds: nextProcessed,
+        }
+      }
+
+      if (eventType === 'THINKING_BLOCK_DELTA') {
+        const delta =
+          typeof data.delta === 'string'
+            ? data.delta
+            : typeof data.thinking === 'string'
+              ? data.thinking
+              : ''
+        const ensured = ensureStreamingAssistant(state.messages, replyId)
+        const msg = ensured.list[ensured.index]
+        const blockId = data.block_id ? String(data.block_id) : null
+        const targetIndex = blockId
+          ? msg.blocks.findIndex(
+              (b) => b.type === 'thinking' && b.blockId === blockId,
+            )
+          : [...msg.blocks]
+              .reverse()
+              .findIndex((b) => b.type === 'thinking' && b.status === 'streaming')
+        const resolvedIndex =
+          blockId || targetIndex === -1
+            ? targetIndex
+            : msg.blocks.length - 1 - targetIndex
+
+        const nextBlocks = [...msg.blocks]
+        if (
+          resolvedIndex !== -1 &&
+          nextBlocks[resolvedIndex]?.type === 'thinking'
+        ) {
+          const existing = nextBlocks[resolvedIndex] as ThinkingContentBlock
+          nextBlocks[resolvedIndex] = {
+            ...existing,
+            thinking: existing.thinking + delta,
+          }
+        } else {
+          nextBlocks.push({
+            type: 'thinking',
+            blockId: blockId ?? `thinking-${nextBlocks.length}`,
+            thinking: delta,
+            status: 'streaming',
+          })
+        }
+        ensured.list[ensured.index] = { ...msg, blocks: nextBlocks }
+        return {
+          ...state,
+          messages: ensured.list,
+          phase: 'streaming',
+          lastEventId: nextLastEventId,
+          processedEventIds: nextProcessed,
+        }
+      }
+
+      if (eventType === 'THINKING_BLOCK_END') {
+        const ensured = ensureStreamingAssistant(state.messages, replyId)
+        const msg = ensured.list[ensured.index]
+        const blockId = data.block_id ? String(data.block_id) : null
+        const nextBlocks = msg.blocks.map((block) => {
+          if (
+            block.type === 'thinking' &&
+            (blockId ? block.blockId === blockId : block.status === 'streaming')
+          ) {
+            return { ...block, status: 'done' as const }
+          }
+          return block
+        })
+        ensured.list[ensured.index] = { ...msg, blocks: nextBlocks }
+        return {
+          ...state,
+          messages: ensured.list,
+          lastEventId: nextLastEventId,
+          processedEventIds: nextProcessed,
         }
       }
 
@@ -862,7 +1150,7 @@ export function chatStreamReducer(
         )
         if (exists && eventType === 'TOOL_RESULT_START') {
           ensured.list[ensured.index] = { ...msg, blocks: msg.blocks.map((block) =>
-            block.type === 'tool_call' && block.toolCallId === toolCallId ? { ...block, status: 'running' } : block) }
+            block.type === 'tool_call' && block.toolCallId === toolCallId ? { ...block, status: 'running', resultState: 'running' } : block) }
         } else if (!exists) {
           const initArgs =
             typeof data.arguments === 'string'
@@ -882,6 +1170,7 @@ export function chatStreamReducer(
                 argumentsText: initArgs,
                 resultText: '',
                 status: 'running',
+                resultState: 'running',
               },
             ],
           }
@@ -941,7 +1230,8 @@ export function chatStreamReducer(
         const msg = ensured.list[ensured.index]
         const toolCallId = String(data.tool_call_id || data.block_id || '')
         let completedName = 'tool'
-        const isFailed = Boolean(data.error || data.is_error || data.status === 'failed' || data.state === 'error')
+        const isFailed = Boolean(data.error || data.is_error || data.status === 'failed' || data.state === 'error' || data.state === 'denied')
+        const resultState = normalizeToolResultState(data.state, isFailed)
         const resultStr =
           typeof data.output === 'string'
             ? data.output
@@ -962,6 +1252,7 @@ export function chatStreamReducer(
               ...block,
               resultText: resultStr || block.resultText,
               status: (isFailed ? 'failed' : 'completed') as 'failed' | 'completed',
+              resultState,
             }
           }
           return block
@@ -1104,11 +1395,16 @@ export function chatStreamReducer(
         const failure = data.finished_reason === 'error'
         const errorData = data.error as { message?: unknown } | null | undefined
         const errorMessage = typeof errorData?.message === 'string' ? errorData.message : '智能体执行失败。'
+        const finishedAt =
+          typeof data.created_at === 'string'
+            ? data.created_at
+            : new Date().toISOString()
         const nextMessages = state.messages.map((m) =>
           m.status === 'streaming'
             ? {
                 ...m,
                 blocks: finalizeStreamingBlocks(m.blocks, failure ? 'failed' : 'done'),
+                finishedAt,
                 status: (failure ? 'error' : interrupted ? 'interrupted' : 'completed') as MessageDeliveryStatus,
                 ...(failure && { errorMessage, requestId }),
               }

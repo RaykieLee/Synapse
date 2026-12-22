@@ -41,3 +41,12 @@ SOFTWARE.
 - **Full Stack FastAPI Template** (https://github.com/fastapi/full-stack-fastapi-template) — MIT License
 - **Vue Vben Admin** (https://github.com/vbenjs/vue-vben-admin) — MIT License (`Copyright (c) 2024-present, Vben`)
 - **Shadcn Admin** (Synapse React frontend template foundation) — MIT License
+
+---
+
+## AgentScope & AgentScope Web UI Demo
+
+- **Source**: https://github.com/agentscope-ai/agentscope (`@agentscope-ai/agentscope@0.0.9`, local demo snapshot `agentscope-web-ui@1.0.0`)
+- **License**: Apache License, Version 2.0 (`Copyright 2026 Alibaba`)
+- **Usage in Synapse**: Adapted chat presentation primitives (`MessageBubble`, `TextInput`, `Empty`, `tool-renderers`, formatting utilities, and `Kbd`/`Empty` UI components) in `apps/web/src/modules/agentscope/chat/` and `apps/web/src/components/ui/`, modified to integrate Synapse's multi-tenant workspace permissions, SSE stream reducer, tool approvals, knowledge references, and media controls.
+- **Additional Frontend Markdown Dependencies**: `react-markdown` (MIT License) and `remark-gfm` (MIT License).

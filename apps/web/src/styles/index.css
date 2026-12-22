@@ -85,3 +85,72 @@
     height: 0;
   }
 }
+
+/* Scoped Markdown typography for AgentScope chat messages */
+.chat-prose > :first-child {
+  margin-top: 0;
+}
+.chat-prose > :last-child {
+  margin-bottom: 0;
+}
+.chat-prose p {
+  margin-block: 0.5rem;
+}
+.chat-prose h1,
+.chat-prose h2,
+.chat-prose h3,
+.chat-prose h4 {
+  margin-top: 1rem;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.chat-prose h1 {
+  font-size: 1.2rem;
+}
+.chat-prose h2 {
+  font-size: 1.075rem;
+}
+.chat-prose h3 {
+  font-size: 0.975rem;
+}
+.chat-prose ul,
+.chat-prose ol {
+  margin-block: 0.5rem;
+  padding-left: 1.35rem;
+}
+.chat-prose ul {
+  list-style-type: disc;
+}
+.chat-prose ol {
+  list-style-type: decimal;
+}
+.chat-prose li {
+  margin-block: 0.2rem;
+}
+.chat-prose blockquote {
+  margin-block: 0.6rem;
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.chat-prose table {
+  margin-block: 0.75rem;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.chat-prose th,
+.chat-prose td {
+  border: 1px solid var(--border);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+}
+.chat-prose th {
+  background: var(--muted);
+  font-weight: 600;
+}
+.chat-prose hr {
+  margin-block: 0.75rem;
+  border-color: var(--border);
+}

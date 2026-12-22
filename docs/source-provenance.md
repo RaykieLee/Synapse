@@ -8,6 +8,7 @@
 | Synapt backend | https://github.com/RaykieLee/synapt-backend | c634b387da9d27c4777fd66a3c8c5bbe8a028f0a |
 | AgentScope 历史迁移快照 | https://github.com/agentscope-ai/agentscope | 原始迁移快照 `72f3f6fa0b2fc38b8517f408ab616f0f2bd229e6`；旧集成记录见 `apps/api/agentscope-revision.txt` |
 | AgentScope 原生服务 | https://github.com/agentscope-ai/agentscope | `apps/agent-service/requirements.txt` 固定 `agentscope[service,storage-sql,storage-redis,workspace-k8s]==2.0.12`；当前接入方式见 `architecture/agentscope-native-service.md` |
+| AgentScope Web UI Demo | 本地快照 `D:/AI+/Aegix Work/web_ui/frontend`（`agentscope-web-ui@1.0.0`，基于 `@agentscope-ai/agentscope@0.0.9`，Apache License 2.0，Copyright 2026 Alibaba） | 复用并适配聊天消息气泡、Markdown/代码块复制、思考过程、分组工具渲染器、输入框与空状态组件到 `apps/web/src/modules/agentscope/chat/` 与 `apps/web/src/components/ui/{kbd,empty}.tsx`；许可证见 `THIRD_PARTY_NOTICES.md` |
 | Fast-Vben-Admin | https://github.com/LoD-Dawn/Fast-Vben-Admin | 后端模块化底座、Edition 与参考模块；本仓库未记录固定上游提交，许可证见 `THIRD_PARTY_NOTICES.md` |
 | Magpie 模型网关 | RaykieLee/magpie-python-gateway、yetone/magpie | `apps/api/app/modules/gateway/`、`apps/web/src/modules/gateway/`；来源依据为现有模块与算法注释，未记录固定上游提交 |
 
