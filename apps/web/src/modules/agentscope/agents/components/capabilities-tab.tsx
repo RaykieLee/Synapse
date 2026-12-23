@@ -11,7 +11,6 @@ import {
   Loader2,
   Plug,
   Plus,
-  ShieldAlert,
   Sparkles,
   Target,
   Trash2,
@@ -47,7 +46,7 @@ import {
 } from '../../api/extensions'
 import { listManagedResources } from '../../api/resources'
 import { RagBindingFields } from '../../rag-binding'
-import { PERMISSION_MODES, type AgentDraftState } from '../schema'
+import type { AgentDraftState } from '../schema'
 
 interface CapabilitiesTabProps {
   workspaceId: string
@@ -88,7 +87,6 @@ export function CapabilitiesTab({
     enabled: Boolean(workspaceId),
   })
 
-  const mode = draft.behavior.permission_mode ?? 'default'
   const reme = draft.behavior.reme ?? {
     enabled: false,
     engine: 'reme',
@@ -169,15 +167,15 @@ export function CapabilitiesTab({
   return (
     <div className='space-y-4'>
       {/* Knowledge Base (RAG) */}
-      <Card>
-        <CardHeader className='flex flex-row flex-wrap items-start justify-between gap-2 pb-3'>
-          <div className='space-y-1'>
+      <Card className='rounded-xl border-border/80 shadow-none'>
+        <CardHeader className='flex flex-col gap-2 pb-3 sm:flex-row sm:items-start sm:justify-between'>
+          <div className='min-w-0 flex-1 space-y-1'>
             <CardTitle className='text-sm font-semibold'>知识库绑定（RAG）</CardTitle>
             <CardDescription className='text-xs'>
               绑定向量知识库，让智能体在对话中自动召回或按需检索私有资料；已配置 Rerank 的知识库会在召回后自动重排。
             </CardDescription>
           </div>
-          <Button variant='ghost' size='sm' asChild className='h-8 gap-1 text-xs'>
+          <Button variant='ghost' size='sm' asChild className='h-8 shrink-0 self-start gap-1 text-xs'>
             <Link to='/w/$workspaceId/knowledge' params={{ workspaceId }}>
               <span>管理知识库</span>
               <ExternalLink className='size-3' aria-hidden='true' />
@@ -198,8 +196,89 @@ export function CapabilitiesTab({
         </CardContent>
       </Card>
 
+      {/* Workspace MCP & Skills Snapshot */}
+      <div className='grid gap-4 sm:grid-cols-2'>
+        <Card className='rounded-xl border-border/80 shadow-none'>
+          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+            <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
+              <Plug className='size-4 text-cyan-600 dark:text-cyan-400' aria-hidden='true' />
+              <span>工作区 MCP 服务</span>
+            </CardTitle>
+            <Badge variant='secondary' className='font-normal'>
+              {mcpItems.length} 个
+            </Badge>
+          </CardHeader>
+          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
+            <p>会话运行时自动加载工作区已启用的 MCP 工具，受风控策略约束。</p>
+            {mcpItems.length > 0 && (
+              <div className='flex flex-wrap gap-1.5'>
+                {mcpItems.slice(0, 6).map((item) => (
+                  <Badge
+                    key={item.id}
+                    variant='outline'
+                    className='rounded-md font-normal text-foreground'
+                  >
+                    {item.name}
+                  </Badge>
+                ))}
+                {mcpItems.length > 6 && (
+                  <Badge variant='secondary' className='rounded-md font-normal'>
+                    +{mcpItems.length - 6}
+                  </Badge>
+                )}
+              </div>
+            )}
+            <Button variant='outline' size='sm' asChild className='h-8 gap-1 rounded-lg text-xs'>
+              <Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>
+                <span>前往管理 MCP</span>
+                <ExternalLink className='size-3' aria-hidden='true' />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className='rounded-xl border-border/80 shadow-none'>
+          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+            <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
+              <Sparkles className='size-4 text-pink-600 dark:text-pink-400' aria-hidden='true' />
+              <span>工作区技能</span>
+            </CardTitle>
+            <Badge variant='secondary' className='font-normal'>
+              {skillItems.length} 个
+            </Badge>
+          </CardHeader>
+          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
+            <p>已挂载的可复用技能指令会在对话中按工作区规则生效。</p>
+            {skillItems.length > 0 && (
+              <div className='flex flex-wrap gap-1.5'>
+                {skillItems.slice(0, 6).map((item) => (
+                  <Badge
+                    key={item.id}
+                    variant='outline'
+                    className='rounded-md font-normal text-foreground'
+                  >
+                    {item.name}
+                  </Badge>
+                ))}
+                {skillItems.length > 6 && (
+                  <Badge variant='secondary' className='rounded-md font-normal'>
+                    +{skillItems.length - 6}
+                  </Badge>
+                )}
+              </div>
+            )}
+            <Button variant='outline' size='sm' asChild className='h-8 gap-1 rounded-lg text-xs'>
+              <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>
+                <span>前往管理技能</span>
+                <ExternalLink className='size-3' aria-hidden='true' />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Plan Tools */}
-      <Card>
+      <Card className='rounded-xl border-border/80 shadow-none'>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
           <div className='space-y-1'>
             <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
@@ -225,7 +304,7 @@ export function CapabilitiesTab({
       </Card>
 
       {/* Long-term Memory Engine Selector */}
-      <Card>
+      <Card className='rounded-xl border-border/80 shadow-none'>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
           <div className='space-y-1'>
             <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
@@ -365,7 +444,7 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.5: Tool Groups & Meta Tool (reset_tools) */}
-      <Card>
+      <Card className='rounded-xl border-border/80 shadow-none'>
         <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 pb-3'>
           <div className='flex items-start gap-2.5'>
             <div className='bg-sky-500/10 text-sky-600 dark:text-sky-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
@@ -541,7 +620,7 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.8: Goal Pipeline (Executor + Verifier) */}
-      <Card>
+      <Card className='rounded-xl border-border/80 shadow-none'>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
           <div className='flex items-start gap-2.5'>
             <div className='bg-orange-500/10 text-orange-600 dark:text-orange-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
@@ -681,7 +760,7 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.7: Remote A2A Agent Proxy */}
-      <Card>
+      <Card className='rounded-xl border-border/80 shadow-none'>
         <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
           <div className='flex items-start gap-2.5'>
             <div className='bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
@@ -828,104 +907,6 @@ export function CapabilitiesTab({
         )}
       </Card>
 
-      {/* Workspace MCP & Skills Snapshot */}
-      <div className='grid gap-4 sm:grid-cols-2'>
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
-            <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
-              <Plug className='size-4 text-cyan-600 dark:text-cyan-400' aria-hidden='true' />
-              <span>工作区 MCP 服务</span>
-            </CardTitle>
-            <Badge variant='secondary' className='font-normal'>
-              {mcpItems.length} 个
-            </Badge>
-          </CardHeader>
-          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
-            <p>会话运行时自动加载工作区已启用的 MCP 工具，受风控策略约束。</p>
-            <Button variant='outline' size='sm' asChild className='h-8 gap-1 text-xs'>
-              <Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>
-                <span>前往管理 MCP</span>
-                <ExternalLink className='size-3' aria-hidden='true' />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
-            <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
-              <Sparkles className='size-4 text-pink-600 dark:text-pink-400' aria-hidden='true' />
-              <span>工作区技能</span>
-            </CardTitle>
-            <Badge variant='secondary' className='font-normal'>
-              {skillItems.length} 个
-            </Badge>
-          </CardHeader>
-          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
-            <p>已挂载的可复用技能指令会在对话中按工作区规则生效。</p>
-            <Button variant='outline' size='sm' asChild className='h-8 gap-1 text-xs'>
-              <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>
-                <span>前往管理技能</span>
-                <ExternalLink className='size-3' aria-hidden='true' />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Permission & Safety Mode */}
-      <Card>
-        <CardHeader className='pb-3'>
-          <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
-            <ShieldAlert className='size-4 text-amber-600 dark:text-amber-400' aria-hidden='true' />
-            <span>权限与安全模式</span>
-          </CardTitle>
-          <CardDescription className='text-xs'>
-            决定智能体调用工具时的默认确认方式；工作区风控策略与沙箱限制始终优先。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className='grid gap-2.5 sm:grid-cols-2'>
-          {PERMISSION_MODES.map((item) => {
-            const selected = mode === item.value
-            const isDanger = item.value === 'bypass'
-            return (
-              <button
-                key={item.value}
-                type='button'
-                role='radio'
-                disabled={readOnly}
-                aria-checked={selected}
-                onClick={() =>
-                  onChange((prev) => ({
-                    ...prev,
-                    behavior: {
-                      ...prev.behavior,
-                      permission_mode: item.value,
-                    },
-                  }))
-                }
-                className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                  selected
-                    ? isDanger
-                      ? 'border-destructive bg-destructive/[0.04] ring-1 ring-destructive/20'
-                      : 'border-primary bg-primary/[0.04] ring-1 ring-primary/20'
-                    : 'border-border hover:bg-muted/40'
-                } ${isDanger ? 'sm:col-span-2' : ''}`}
-              >
-                <div className='flex w-full items-center justify-between gap-2'>
-                  <span className='text-sm font-medium'>{item.title}</span>
-                  <Badge variant={item.tone} className='text-[10px] font-normal'>
-                    {item.badge}
-                  </Badge>
-                </div>
-                <span className='text-xs leading-relaxed text-muted-foreground'>
-                  {item.desc}
-                </span>
-              </button>
-            )
-          })}
-        </CardContent>
-      </Card>
     </div>
   )
 }

@@ -118,6 +118,10 @@ export function AdvancedTab({
   const [openContext, setOpenContext] = useState(false)
   const [openCollaboration, setOpenCollaboration] = useState(false)
 
+  const isContextOpen = openContext || Boolean(fieldErrors?.summarySchemaText)
+  const isCollaborationOpen =
+    openCollaboration || Boolean(fieldErrors?.inviteDescription)
+
   const awareness = draft.behavior.injection_config ?? {
     enabled: true,
     timezone: 'Asia/Shanghai',
@@ -179,7 +183,7 @@ export function AdvancedTab({
     <div className='space-y-4'>
       {/* 1. Reasoning & Interruption */}
       <Collapsible open={openReasoning} onOpenChange={setOpenReasoning}>
-        <Card>
+        <Card className='rounded-xl border-border/80 shadow-none'>
           <CollapsibleTrigger asChild>
             <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
               <div className='flex items-center justify-between gap-2'>
@@ -268,7 +272,7 @@ export function AdvancedTab({
 
       {/* 1.5. Environment Awareness & Offloading (P0.1 & P0.3) */}
       <Collapsible open={openAwareness} onOpenChange={setOpenAwareness}>
-        <Card>
+        <Card className='rounded-xl border-border/80 shadow-none'>
           <CollapsibleTrigger asChild>
             <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
               <div className='flex items-center justify-between gap-2'>
@@ -389,8 +393,8 @@ export function AdvancedTab({
       </Collapsible>
 
       {/* 2. Context & Compression */}
-      <Collapsible open={openContext} onOpenChange={setOpenContext}>
-        <Card>
+      <Collapsible open={isContextOpen} onOpenChange={setOpenContext}>
+        <Card className='rounded-xl border-border/80 shadow-none'>
           <CollapsibleTrigger asChild>
             <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
               <div className='flex items-center justify-between gap-2'>
@@ -406,7 +410,7 @@ export function AdvancedTab({
                   </div>
                 </div>
                 <ChevronDown
-                  className={`size-4 text-muted-foreground transition-transform ${openContext ? 'rotate-180' : ''}`}
+                  className={`size-4 text-muted-foreground transition-transform ${isContextOpen ? 'rotate-180' : ''}`}
                   aria-hidden='true'
                 />
               </div>
@@ -549,8 +553,8 @@ export function AdvancedTab({
       </Collapsible>
 
       {/* 3. Collaboration, Budget & Tracing */}
-      <Collapsible open={openCollaboration} onOpenChange={setOpenCollaboration}>
-        <Card>
+      <Collapsible open={isCollaborationOpen} onOpenChange={setOpenCollaboration}>
+        <Card className='rounded-xl border-border/80 shadow-none'>
           <CollapsibleTrigger asChild>
             <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
               <div className='flex items-center justify-between gap-2'>
@@ -566,7 +570,7 @@ export function AdvancedTab({
                   </div>
                 </div>
                 <ChevronDown
-                  className={`size-4 text-muted-foreground transition-transform ${openCollaboration ? 'rotate-180' : ''}`}
+                  className={`size-4 text-muted-foreground transition-transform ${isCollaborationOpen ? 'rotate-180' : ''}`}
                   aria-hidden='true'
                 />
               </div>
