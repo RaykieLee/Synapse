@@ -66,7 +66,6 @@ type ScopeFilter = 'all' | ResourceScope
 interface AgentStatusMeta {
   kind: 'ready' | 'warning' | 'idle'
   label: string
-  dotClass: string
   textClass: string
 }
 
@@ -75,7 +74,6 @@ function resolveAgentStatus(agent: AgentPublic): AgentStatusMeta {
     return {
       kind: 'idle',
       label: agent.status === 'archived' ? '已归档' : '未启用',
-      dotClass: 'bg-muted-foreground/50',
       textClass: 'text-muted-foreground',
     }
   }
@@ -86,7 +84,6 @@ function resolveAgentStatus(agent: AgentPublic): AgentStatusMeta {
     return {
       kind: 'warning',
       label: '凭据异常',
-      dotClass: 'bg-amber-500',
       textClass: 'text-amber-700 dark:text-amber-400',
     }
   }
@@ -94,14 +91,12 @@ function resolveAgentStatus(agent: AgentPublic): AgentStatusMeta {
     return {
       kind: 'ready',
       label: '在线就绪',
-      dotClass: 'bg-emerald-500',
-      textClass: 'text-emerald-700 dark:text-emerald-400',
+      textClass: 'text-muted-foreground',
     }
   }
   return {
     kind: 'idle',
     label: '待绑模型',
-    dotClass: 'bg-muted-foreground/55',
     textClass: 'text-muted-foreground',
   }
 }
@@ -254,7 +249,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
             {agentsQuery.isLoading ? (
               <Skeleton className='h-6 w-16 rounded-full' />
             ) : (
-              <span className='inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums'>
+              <span className='text-xs font-medium text-muted-foreground tabular-nums'>
                 已配置 {allAgents.length}
               </span>
             )}
@@ -281,7 +276,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
       {/* Scope tabs, search & primary action toolbar */}
       <div className='flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between'>
         <div
-          className='inline-flex w-full shrink-0 flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/60 p-1 sm:w-fit'
+          className='inline-flex w-full shrink-0 flex-wrap items-center gap-1 rounded-xl bg-muted/40 p-1 sm:w-fit'
           role='group'
           aria-label='按作用域筛选智能体'
         >
@@ -367,7 +362,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
           aria-label='正在加载智能体列表'
         >
           {[0, 1, 2, 3, 4, 5].map((idx) => (
-            <Card key={idx} className='rounded-2xl border-border/80'>
+            <Card key={idx} className='rounded-2xl border-0 bg-muted/20 shadow-none'>
               <CardContent className='flex h-full flex-col justify-between gap-4 p-5'>
                 <div className='space-y-4'>
                   <div className='flex items-center gap-3.5'>
@@ -385,7 +380,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                     <Skeleton className='h-3.5 w-4/5' />
                   </div>
                 </div>
-                <div className='flex items-center justify-between border-t border-border/50 pt-3'>
+                <div className='flex items-center justify-between pt-1'>
                   <Skeleton className='h-4 w-36' />
                   <Skeleton className='h-8 w-24 rounded-lg' />
                 </div>
@@ -419,7 +414,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
           </AlertDescription>
         </Alert>
       ) : filteredAgents.length === 0 ? (
-        <Card className='rounded-2xl border-dashed border-border/80'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none'>
           <CardContent className='flex flex-col items-center gap-4 px-6 py-12 text-center'>
             <img
               src={allAgents.length === 0 ? agentsHero : emptyAgents}
@@ -430,7 +425,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
               className={
                 allAgents.length === 0
                   ? 'h-32 w-auto object-contain mix-blend-multiply dark:invert dark:mix-blend-screen dark:opacity-85'
-                  : 'h-28 w-auto rounded-xl border border-border/50 bg-white object-contain p-2 dark:opacity-90'
+                  : 'h-28 w-auto object-contain dark:opacity-90'
               }
             />
             <div className='max-w-md space-y-1'>
@@ -489,7 +484,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
             return (
               <article
                 key={agent.id}
-                className='group relative flex h-full flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md'
+                className='group relative flex h-full flex-col justify-between rounded-2xl bg-muted/20 p-5 transition-colors hover:bg-muted/35'
               >
                 <div className='space-y-4'>
                   {/* Card Top: Avatar + Name + Status/Scope + More menu */}
@@ -512,25 +507,28 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                         >
                           {agent.name}
                         </Link>
-                        <div className='flex flex-wrap items-center gap-1.5'>
-                          <span
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${statusMeta.textClass}`}
-                          >
+                        <div className='flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground'>
+                          {statusMeta.kind === 'warning' ? (
                             <span
-                              className={`size-1.5 shrink-0 rounded-full ${statusMeta.dotClass}`}
-                              aria-hidden='true'
-                            />
-                            <span>{statusMeta.label}</span>
-                          </span>
-                          {agent.scope === 'workspace' ? (
-                            <span className='inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'>
-                              空间共享
+                              className={`inline-flex items-center gap-1 font-medium ${statusMeta.textClass}`}
+                            >
+                              <AlertTriangle
+                                className='size-3 shrink-0'
+                                aria-hidden='true'
+                              />
+                              <span>{statusMeta.label}</span>
                             </span>
                           ) : (
-                            <span className='inline-flex items-center rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/50 dark:text-amber-300'>
-                              个人私有
+                            <span className={statusMeta.textClass}>
+                              {statusMeta.label}
                             </span>
                           )}
+                          <span aria-hidden='true'>·</span>
+                          <span>
+                            {agent.scope === 'workspace'
+                              ? '空间共享'
+                              : '个人私有'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -613,7 +611,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                     {hasCredentialWarning && (
                       <div
                         role='status'
-                        className='inline-flex items-center gap-1.5 rounded-md bg-destructive/10 px-2 py-1 text-[11px] font-medium text-destructive'
+                        className='inline-flex items-center gap-1.5 text-[11px] font-medium text-destructive'
                       >
                         <AlertTriangle
                           className='size-3 shrink-0'
@@ -626,7 +624,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                 </div>
 
                 {/* Card Footer: Route/Model metadata + Primary CTA */}
-                <div className='mt-5 flex items-center justify-between gap-3 border-t border-border/50 pt-3.5'>
+                <div className='mt-5 flex items-center justify-between gap-3'>
                   <span
                     className='min-w-0 flex-1 truncate text-xs text-muted-foreground'
                     title={footerMeta.title}
@@ -639,7 +637,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                       size='sm'
                       variant='secondary'
                       asChild
-                      className='min-h-10 shrink-0 gap-1 rounded-lg bg-muted/80 px-3 text-xs font-medium text-foreground shadow-none transition-colors hover:bg-primary hover:text-primary-foreground group-hover:bg-primary group-hover:text-primary-foreground sm:min-h-8'
+                      className='min-h-10 shrink-0 gap-1 rounded-lg bg-background px-3 text-xs font-medium text-foreground shadow-none transition-colors hover:bg-primary hover:text-primary-foreground sm:min-h-8'
                     >
                       <Link
                         to='/w/$workspaceId/chat'
@@ -658,7 +656,7 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                       size='sm'
                       variant='secondary'
                       asChild
-                      className='min-h-10 shrink-0 gap-1 rounded-lg bg-muted/80 px-3 text-xs font-medium text-foreground shadow-none transition-colors hover:bg-primary hover:text-primary-foreground sm:min-h-8'
+                      className='min-h-10 shrink-0 gap-1 rounded-lg bg-background px-3 text-xs font-medium text-foreground shadow-none transition-colors hover:bg-primary hover:text-primary-foreground sm:min-h-8'
                     >
                       <Link
                         to='/w/$workspaceId/agent-library/$agentId'

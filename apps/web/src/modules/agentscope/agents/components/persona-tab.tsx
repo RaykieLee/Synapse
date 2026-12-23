@@ -28,7 +28,6 @@ import type {
   GatewayModelPublic,
 } from '../../api/credentials'
 import type { ManagedResourcePublic } from '../../api/resources'
-import { ScopeBadge } from '../../shared-badges'
 import {
   estimateTokens,
   PERMISSION_MODES,
@@ -143,7 +142,7 @@ export function PersonaTab({
     <div className='space-y-5'>
       {/* 0. Collapsible Identity & Scope Panel */}
       {showIdentityPanel && (
-        <section className='space-y-4 rounded-xl border border-border/80 bg-muted/20 p-4'>
+        <section className='space-y-4 rounded-2xl bg-muted/25 p-4 sm:p-5'>
           <div className='flex items-center justify-between gap-2'>
             <div>
               <h2 className='text-sm font-semibold text-foreground'>
@@ -253,10 +252,10 @@ export function PersonaTab({
                           }
                         })
                       }
-                      className={`flex flex-col items-start gap-1 rounded-xl border bg-background p-3 text-left transition-colors ${
+                      className={`flex flex-col items-start gap-1 rounded-xl p-3 text-left transition-colors ${
                         selected
-                          ? 'border-primary bg-primary/[0.04] ring-1 ring-primary/20'
-                          : 'border-border/80 hover:bg-muted/40'
+                          ? 'bg-background ring-1 ring-foreground/15'
+                          : 'bg-background/40 hover:bg-background/70'
                       }`}
                     >
                       <span className='flex items-center gap-1.5 text-sm font-medium'>
@@ -271,8 +270,11 @@ export function PersonaTab({
                 })}
               </div>
             ) : (
-              <div className='flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-background px-3 py-2 text-xs text-muted-foreground'>
-                <ScopeBadge scope={draft.scope} />
+              <div className='flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground'>
+                <span className='font-medium text-foreground'>
+                  {draft.scope === 'workspace' ? '空间共享' : '个人私有'}
+                </span>
+                <span aria-hidden='true'>·</span>
                 <span>智能体创建后不可更改作用域</span>
               </div>
             )}
@@ -295,7 +297,7 @@ export function PersonaTab({
         </div>
 
         {!draft.defaultCredentialId ? (
-          <div className='flex flex-col gap-2 rounded-xl border border-border/80 bg-background px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-ring/20 sm:flex-row sm:items-center'>
+          <div className='flex flex-col gap-2 rounded-xl bg-muted/25 px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-ring/20 sm:flex-row sm:items-center'>
             <select
               aria-label='快速选择模型路由'
               disabled={readOnly || (gatewayModelsLoading && !draft.defaultModel)}
@@ -321,38 +323,24 @@ export function PersonaTab({
                 </option>
               ))}
             </select>
-            <div className='flex shrink-0 items-center gap-1.5'>
+            <div className='flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums'>
               {draft.defaultModel ? (
                 <>
-                  <Badge
-                    variant='secondary'
-                    className='rounded-md px-2 py-0.5 text-[11px] font-normal text-muted-foreground'
-                  >
-                    免密钥路由
-                  </Badge>
-                  <Badge
-                    variant='outline'
-                    className='rounded-md px-2 py-0.5 text-[11px] font-normal text-muted-foreground tabular-nums'
-                  >
-                    最大 {maxIters} 轮
-                  </Badge>
+                  <span>免密钥路由</span>
+                  <span aria-hidden='true'>·</span>
+                  <span>最大 {maxIters} 轮</span>
                 </>
               ) : (
-                <Badge
-                  variant='outline'
-                  className='rounded-md px-2 py-0.5 text-[11px] font-normal text-muted-foreground'
-                >
-                  对话时选择
-                </Badge>
+                <span>对话时选择</span>
               )}
             </div>
           </div>
         ) : (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 ${
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 ${
               hasBrokenCredential
-                ? 'border-destructive/50 bg-destructive/[0.04]'
-                : 'border-border/80 bg-background'
+                ? 'bg-destructive/[0.06]'
+                : 'bg-muted/25'
             }`}
           >
             <div className='flex min-w-0 flex-wrap items-center gap-2'>
@@ -361,17 +349,14 @@ export function PersonaTab({
                 {draft.defaultModel || '未选模型'}
               </span>
               {hasBrokenCredential ? (
-                <Badge
-                  variant='destructive'
-                  className='gap-1 text-[11px] font-normal'
-                >
+                <span className='inline-flex items-center gap-1 text-[11px] font-medium text-destructive'>
                   <AlertTriangle className='size-3' aria-hidden='true' />
                   <span>凭据异常</span>
-                </Badge>
+                </span>
               ) : (
-                <Badge variant='secondary' className='text-[11px] font-normal'>
+                <span className='text-[11px] text-muted-foreground'>
                   自定义凭据
-                </Badge>
+                </span>
               )}
             </div>
             <Button
@@ -446,7 +431,7 @@ export function PersonaTab({
           </div>
         </div>
 
-        <div className='overflow-hidden rounded-xl border border-border/80 bg-muted/20 transition-colors focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-ring/15'>
+        <div className='overflow-hidden rounded-xl bg-muted/25 transition-colors focus-within:ring-2 focus-within:ring-ring/20'>
           <Label htmlFor={promptId} className='sr-only'>
             系统提示词
           </Label>
@@ -463,7 +448,7 @@ export function PersonaTab({
               promptExpanded ? 'min-h-[420px]' : 'min-h-[200px]'
             }`}
           />
-          <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-background/40 px-4 py-2 text-xs text-muted-foreground tabular-nums'>
+          <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border/40 px-4 py-2 text-xs text-muted-foreground tabular-nums'>
             <span>支持 Markdown 结构化指令</span>
             <div className='flex items-center gap-2'>
               <span>{draft.systemPrompt.length} / 16000 字符</span>
@@ -496,7 +481,7 @@ export function PersonaTab({
               key={`kb-${kbId}`}
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:border-foreground/25 hover:bg-muted/40'
+              className='inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground'
             >
               <BookOpen
                 className='size-3.5 shrink-0 text-muted-foreground'
@@ -511,7 +496,7 @@ export function PersonaTab({
             <button
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex items-center rounded-lg border border-border/80 bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground tabular-nums'
+              className='inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground tabular-nums'
             >
               知识库 +{extraKbCount}
             </button>
@@ -522,7 +507,7 @@ export function PersonaTab({
               key={`mcp-${mcp.id}`}
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:border-foreground/25 hover:bg-muted/40'
+              className='inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground'
             >
               <Plug
                 className='size-3.5 shrink-0 text-muted-foreground'
@@ -535,7 +520,7 @@ export function PersonaTab({
             <button
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex items-center rounded-lg border border-border/80 bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground tabular-nums'
+              className='inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground tabular-nums'
             >
               MCP +{extraMcpCount}
             </button>
@@ -546,7 +531,7 @@ export function PersonaTab({
               key={`skill-${skill.id}`}
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:border-foreground/25 hover:bg-muted/40'
+              className='inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground'
             >
               <Sparkles
                 className='size-3.5 shrink-0 text-muted-foreground'
@@ -559,7 +544,7 @@ export function PersonaTab({
             <button
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex items-center rounded-lg border border-border/80 bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground tabular-nums'
+              className='inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground tabular-nums'
             >
               技能 +{extraSkillCount}
             </button>
@@ -570,7 +555,7 @@ export function PersonaTab({
               key={`cap-${label}`}
               type='button'
               onClick={() => onSwitchTab('capabilities')}
-              className='inline-flex items-center rounded-lg border border-border/80 bg-muted/30 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:border-foreground/25 hover:bg-muted/60'
+              className='inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground'
             >
               {label}
             </button>
@@ -579,7 +564,7 @@ export function PersonaTab({
           <button
             type='button'
             onClick={() => onSwitchTab('capabilities')}
-            className='inline-flex items-center gap-1 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-foreground/35 hover:bg-muted/30 hover:text-foreground'
+            className='inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground'
           >
             <Plus className='size-3.5' aria-hidden='true' />
             <span>添加能力</span>
@@ -601,7 +586,7 @@ export function PersonaTab({
           </button>
         </div>
 
-        <div className='divide-y divide-border/70 rounded-xl border border-border/80 bg-background'>
+        <div className='divide-y divide-border/50 rounded-xl bg-muted/20'>
           <div className='flex flex-wrap items-center justify-between gap-3 px-4 py-3'>
             <div className='min-w-0 flex-1 space-y-0.5'>
               <div className='flex flex-wrap items-center gap-2'>
@@ -610,7 +595,7 @@ export function PersonaTab({
                 </p>
                 <Badge
                   variant={currentMode.tone}
-                  className='text-[10px] font-normal'
+                  className='text-[11px] font-normal'
                 >
                   {currentMode.badge}
                 </Badge>

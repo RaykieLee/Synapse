@@ -31,7 +31,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -379,9 +378,9 @@ export function AgentStudioPage({
     mode === 'edit' && (perms.canExecute || Boolean(initialAgent?.can_delete))
 
   return (
-    <div className='mx-auto flex w-full max-w-[1360px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs'>
+    <div className='mx-auto flex w-full max-w-[1360px] flex-col overflow-hidden rounded-2xl bg-card'>
       {/* Unified Studio Top Toolbar */}
-      <header className='flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card px-4 py-3 sm:px-5'>
+      <header className='flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-card px-4 py-3 sm:px-5'>
         <div className='flex min-w-0 items-center gap-2.5'>
           <Button
             variant='outline'
@@ -430,32 +429,20 @@ export function AgentStudioPage({
           {/* Save State Indicator */}
           {mode === 'create' ? (
             <span
-              className={`inline-flex items-center gap-1.5 px-1 text-xs ${
+              className={`px-1 text-xs ${
                 isDirty
                   ? 'text-amber-700 dark:text-amber-300'
                   : 'text-muted-foreground'
               }`}
             >
-              <span
-                aria-hidden='true'
-                className={`size-1.5 rounded-full ${
-                  isDirty ? 'bg-amber-500' : 'bg-muted-foreground/50'
-                }`}
-              />
-              <span>{isDirty ? '未保存修改' : '新建草稿'}</span>
+              {isDirty ? '未保存修改' : '新建草稿'}
             </span>
           ) : readOnly ? (
-            <Badge variant='outline' className='text-[11px] font-normal'>
-              只读
-            </Badge>
+            <span className='px-1 text-xs text-muted-foreground'>只读</span>
           ) : isDirty ? (
             <div className='flex items-center gap-1.5'>
-              <span className='inline-flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300'>
-                <span
-                  aria-hidden='true'
-                  className='size-1.5 rounded-full bg-amber-500'
-                />
-                <span>未保存修改</span>
+              <span className='text-xs text-amber-700 dark:text-amber-300'>
+                未保存修改
               </span>
               <Button
                 type='button'
@@ -470,7 +457,7 @@ export function AgentStudioPage({
               </Button>
             </div>
           ) : (
-            <span className='inline-flex items-center gap-1 px-1 text-xs text-emerald-700 dark:text-emerald-400'>
+            <span className='inline-flex items-center gap-1 px-1 text-xs text-muted-foreground'>
               <Check className='size-3.5' aria-hidden='true' />
               <span>已保存</span>
             </span>
@@ -592,46 +579,32 @@ export function AgentStudioPage({
                   </button>
                 )}
                 {mode === 'edit' && initialAgent && (
-                  <Badge
-                    variant='outline'
-                    className='font-mono text-[10px] font-normal text-muted-foreground tabular-nums'
-                  >
+                  <span className='font-mono text-[11px] font-normal text-muted-foreground tabular-nums'>
                     v{initialAgent.version}
-                  </Badge>
+                  </span>
                 )}
               </div>
 
-              <div className='flex flex-wrap items-center gap-1.5'>
-                {draft.scope === 'workspace' ? (
-                  <span className='inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'>
-                    <span
-                      aria-hidden='true'
-                      className='size-1.5 rounded-full bg-emerald-500'
-                    />
-                    <span>空间共享</span>
-                  </span>
-                ) : (
-                  <span className='inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300'>
-                    <span
-                      aria-hidden='true'
-                      className='size-1.5 rounded-full bg-amber-500'
-                    />
-                    <span>个人私有</span>
-                  </span>
-                )}
-                <span className='inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'>
-                  {roleLabel}
+              <div className='flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground'>
+                <span>
+                  {draft.scope === 'workspace' ? '空间共享' : '个人私有'}
                 </span>
+                <span aria-hidden='true'>·</span>
+                <span>{roleLabel}</span>
                 {hasBrokenCredential && (
-                  <span className='inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive'>
-                    <AlertTriangle className='size-3' aria-hidden='true' />
-                    <span>凭据异常</span>
-                  </span>
+                  <>
+                    <span aria-hidden='true'>·</span>
+                    <span className='inline-flex items-center gap-1 font-medium text-destructive'>
+                      <AlertTriangle className='size-3' aria-hidden='true' />
+                      <span>凭据异常</span>
+                    </span>
+                  </>
                 )}
                 {readOnly && (
-                  <Badge variant='outline' className='text-[11px] font-normal'>
-                    只读
-                  </Badge>
+                  <>
+                    <span aria-hidden='true'>·</span>
+                    <span>只读</span>
+                  </>
                 )}
               </div>
 

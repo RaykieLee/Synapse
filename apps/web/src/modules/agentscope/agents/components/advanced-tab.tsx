@@ -81,7 +81,7 @@ function SwitchRow({
   onCheckedChange: (checked: boolean) => void
 }) {
   return (
-    <div className='flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5'>
+    <div className='flex items-center justify-between gap-4 py-1'>
       <div className='space-y-0.5'>
         <Label htmlFor={id} className='text-sm font-medium'>
           {title}
@@ -183,9 +183,9 @@ export function AdvancedTab({
     <div className='space-y-4'>
       {/* 1. Reasoning & Interruption */}
       <Collapsible open={openReasoning} onOpenChange={setOpenReasoning}>
-        <Card className='rounded-xl border-border/80 shadow-none'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
           <CollapsibleTrigger asChild>
-            <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
+            <CardHeader className='cursor-pointer select-none p-4 pb-3 transition-colors hover:bg-muted/40 sm:px-5 sm:pt-5'>
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
                   <Cpu className='size-4 text-muted-foreground' aria-hidden='true' />
@@ -193,7 +193,7 @@ export function AdvancedTab({
                     <CardTitle className='text-sm font-semibold'>
                       推理与中断控制
                     </CardTitle>
-                    <CardDescription className='text-xs'>
+                    <CardDescription className='text-xs leading-relaxed'>
                       控制最大 ReAct 轮数、工具拒绝后的行为与用户打断提示。
                     </CardDescription>
                   </div>
@@ -206,7 +206,7 @@ export function AdvancedTab({
             </CardHeader>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CardContent className='space-y-4 border-t border-border/60 pt-4'>
+            <CardContent className='space-y-4 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
               <div className='grid gap-4 sm:grid-cols-2'>
                 <ControlledNumberField
                   id='max-iters'
@@ -272,9 +272,9 @@ export function AdvancedTab({
 
       {/* 1.5. Environment Awareness & Offloading (P0.1 & P0.3) */}
       <Collapsible open={openAwareness} onOpenChange={setOpenAwareness}>
-        <Card className='rounded-xl border-border/80 shadow-none'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
           <CollapsibleTrigger asChild>
-            <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
+            <CardHeader className='cursor-pointer select-none p-4 pb-3 transition-colors hover:bg-muted/40 sm:px-5 sm:pt-5'>
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
                   <Clock className='size-4 text-muted-foreground' aria-hidden='true' />
@@ -282,7 +282,7 @@ export function AdvancedTab({
                     <CardTitle className='text-sm font-semibold'>
                       环境感知注入与上下文卸载
                     </CardTitle>
-                    <CardDescription className='text-xs'>
+                    <CardDescription className='text-xs leading-relaxed'>
                       通过 HintBlock 注入时间、待办任务与工具重试熔断提醒，不破坏 Prompt Cache。
                     </CardDescription>
                   </div>
@@ -295,7 +295,7 @@ export function AdvancedTab({
             </CardHeader>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CardContent className='space-y-4 border-t border-border/60 pt-4'>
+            <CardContent className='space-y-4 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
               <SwitchRow
                 id='awareness-enabled'
                 title='启用环境感知注入（InjectionConfig）'
@@ -394,9 +394,9 @@ export function AdvancedTab({
 
       {/* 2. Context & Compression */}
       <Collapsible open={isContextOpen} onOpenChange={setOpenContext}>
-        <Card className='rounded-xl border-border/80 shadow-none'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
           <CollapsibleTrigger asChild>
-            <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
+            <CardHeader className='cursor-pointer select-none p-4 pb-3 transition-colors hover:bg-muted/40 sm:px-5 sm:pt-5'>
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
                   <Layers className='size-4 text-muted-foreground' aria-hidden='true' />
@@ -404,7 +404,7 @@ export function AdvancedTab({
                     <CardTitle className='text-sm font-semibold'>
                       上下文与压缩策略
                     </CardTitle>
-                    <CardDescription className='text-xs'>
+                    <CardDescription className='text-xs leading-relaxed'>
                       调优长对话压缩阈值、工具结果上限、图片数量及摘要模板。
                     </CardDescription>
                   </div>
@@ -417,7 +417,7 @@ export function AdvancedTab({
             </CardHeader>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CardContent className='space-y-4 border-t border-border/60 pt-4'>
+            <CardContent className='space-y-4 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
               <div className='grid gap-4 sm:grid-cols-3'>
                 <ControlledNumberField
                   id='trigger-ratio'
@@ -554,9 +554,9 @@ export function AdvancedTab({
 
       {/* 3. Collaboration, Budget & Tracing */}
       <Collapsible open={isCollaborationOpen} onOpenChange={setOpenCollaboration}>
-        <Card className='rounded-xl border-border/80 shadow-none'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
           <CollapsibleTrigger asChild>
-            <CardHeader className='cursor-pointer select-none pb-3 transition-colors hover:bg-muted/25'>
+            <CardHeader className='cursor-pointer select-none p-4 pb-3 transition-colors hover:bg-muted/40 sm:px-5 sm:pt-5'>
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
                   <Users className='size-4 text-muted-foreground' aria-hidden='true' />
@@ -564,7 +564,7 @@ export function AdvancedTab({
                     <CardTitle className='text-sm font-semibold'>
                       团队协作、预算与追踪
                     </CardTitle>
-                    <CardDescription className='text-xs'>
+                    <CardDescription className='text-xs leading-relaxed'>
                       管理多智能体团队协同、回复 token 预算与调用追踪。
                     </CardDescription>
                   </div>
@@ -577,7 +577,7 @@ export function AdvancedTab({
             </CardHeader>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CardContent className='space-y-4 border-t border-border/60 pt-4'>
+            <CardContent className='space-y-4 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
               <SwitchRow
                 id='team-enabled'
                 title='启用智能体团队'

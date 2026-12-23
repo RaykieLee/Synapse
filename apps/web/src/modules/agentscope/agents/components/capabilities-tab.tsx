@@ -167,11 +167,11 @@ export function CapabilitiesTab({
   return (
     <div className='space-y-4'>
       {/* Knowledge Base (RAG) */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-col gap-2 pb-3 sm:flex-row sm:items-start sm:justify-between'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-col gap-2 p-4 pb-3 sm:flex-row sm:items-start sm:justify-between sm:px-5 sm:pt-5'>
           <div className='min-w-0 flex-1 space-y-1'>
             <CardTitle className='text-sm font-semibold'>知识库绑定（RAG）</CardTitle>
-            <CardDescription className='text-xs'>
+            <CardDescription className='text-xs leading-relaxed'>
               绑定向量知识库，让智能体在对话中自动召回或按需检索私有资料；已配置 Rerank 的知识库会在召回后自动重排。
             </CardDescription>
           </div>
@@ -182,7 +182,7 @@ export function CapabilitiesTab({
             </Link>
           </Button>
         </CardHeader>
-        <CardContent>
+        <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
           <fieldset disabled={readOnly}>
             <RagBindingFields
               workspaceId={workspaceId}
@@ -198,17 +198,17 @@ export function CapabilitiesTab({
 
       {/* Workspace MCP & Skills Snapshot */}
       <div className='grid gap-4 sm:grid-cols-2'>
-        <Card className='rounded-xl border-border/80 shadow-none'>
-          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+          <CardHeader className='flex flex-row items-center justify-between gap-2 p-4 pb-3 sm:px-5 sm:pt-5'>
             <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
-              <Plug className='size-4 text-cyan-600 dark:text-cyan-400' aria-hidden='true' />
+              <Plug className='size-4 text-muted-foreground' aria-hidden='true' />
               <span>工作区 MCP 服务</span>
             </CardTitle>
-            <Badge variant='secondary' className='font-normal'>
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
               {mcpItems.length} 个
-            </Badge>
+            </span>
           </CardHeader>
-          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
+          <CardContent className='space-y-2.5 px-4 pb-4 text-xs leading-relaxed text-muted-foreground sm:px-5 sm:pb-5'>
             <p>会话运行时自动加载工作区已启用的 MCP 工具，受风控策略约束。</p>
             {mcpItems.length > 0 && (
               <div className='flex flex-wrap gap-1.5'>
@@ -228,7 +228,7 @@ export function CapabilitiesTab({
                 )}
               </div>
             )}
-            <Button variant='outline' size='sm' asChild className='h-8 gap-1 rounded-lg text-xs'>
+            <Button variant='ghost' size='sm' asChild className='-ml-2 h-8 gap-1 text-xs'>
               <Link to='/w/$workspaceId/mcp' params={{ workspaceId }}>
                 <span>前往管理 MCP</span>
                 <ExternalLink className='size-3' aria-hidden='true' />
@@ -237,17 +237,17 @@ export function CapabilitiesTab({
           </CardContent>
         </Card>
 
-        <Card className='rounded-xl border-border/80 shadow-none'>
-          <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+        <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+          <CardHeader className='flex flex-row items-center justify-between gap-2 p-4 pb-3 sm:px-5 sm:pt-5'>
             <CardTitle className='flex items-center gap-1.5 text-sm font-semibold'>
-              <Sparkles className='size-4 text-pink-600 dark:text-pink-400' aria-hidden='true' />
+              <Sparkles className='size-4 text-muted-foreground' aria-hidden='true' />
               <span>工作区技能</span>
             </CardTitle>
-            <Badge variant='secondary' className='font-normal'>
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
               {skillItems.length} 个
-            </Badge>
+            </span>
           </CardHeader>
-          <CardContent className='space-y-2.5 text-xs text-muted-foreground'>
+          <CardContent className='space-y-2.5 px-4 pb-4 text-xs leading-relaxed text-muted-foreground sm:px-5 sm:pb-5'>
             <p>已挂载的可复用技能指令会在对话中按工作区规则生效。</p>
             {skillItems.length > 0 && (
               <div className='flex flex-wrap gap-1.5'>
@@ -267,7 +267,7 @@ export function CapabilitiesTab({
                 )}
               </div>
             )}
-            <Button variant='outline' size='sm' asChild className='h-8 gap-1 rounded-lg text-xs'>
+            <Button variant='ghost' size='sm' asChild className='-ml-2 h-8 gap-1 text-xs'>
               <Link to='/w/$workspaceId/skills' params={{ workspaceId }}>
                 <span>前往管理技能</span>
                 <ExternalLink className='size-3' aria-hidden='true' />
@@ -278,14 +278,14 @@ export function CapabilitiesTab({
       </div>
 
       {/* Plan Tools */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-row items-center justify-between gap-3 p-4 sm:px-5 sm:py-4'>
           <div className='space-y-1'>
             <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
               <ListChecks className='size-4 text-muted-foreground' aria-hidden='true' />
               <span>结构化任务规划（Plan Tools）</span>
             </CardTitle>
-            <CardDescription className='text-xs'>
+            <CardDescription className='text-xs leading-relaxed'>
               装配 TaskCreate / TaskGet / TaskList / TaskUpdate 工具，将复杂多步任务拆解为可追踪的依赖清单。
             </CardDescription>
           </div>
@@ -304,14 +304,14 @@ export function CapabilitiesTab({
       </Card>
 
       {/* Long-term Memory Engine Selector */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-row items-center justify-between gap-3 p-4 pb-3 sm:px-5 sm:pt-5'>
           <div className='space-y-1'>
             <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
               <Brain className='size-4 text-muted-foreground' aria-hidden='true' />
               <span>长期记忆引擎</span>
             </CardTitle>
-            <CardDescription className='text-xs'>
+            <CardDescription className='text-xs leading-relaxed'>
               支持 ReMe、原生 Agentic Memory（MEMORY.md）或 Mem0，仅在当前账号和工作区内跨会话隔离复用。
             </CardDescription>
           </div>
@@ -331,7 +331,7 @@ export function CapabilitiesTab({
           />
         </CardHeader>
         {reme.enabled && (
-          <CardContent className='grid gap-3 border-t border-border/60 pt-4 sm:grid-cols-2'>
+          <CardContent className='grid gap-3 border-t border-border/40 px-4 pt-4 pb-4 sm:grid-cols-2 sm:px-5 sm:pb-5'>
             <div className='space-y-1.5 sm:col-span-2'>
               <Label className='text-xs'>记忆引擎</Label>
               <Select
@@ -444,20 +444,18 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.5: Tool Groups & Meta Tool (reset_tools) */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 pb-3'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 p-4 pb-3 sm:px-5 sm:pt-5'>
           <div className='flex items-start gap-2.5'>
-            <div className='bg-sky-500/10 text-sky-600 dark:text-sky-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-              <Layers className='size-4' aria-hidden='true' />
-            </div>
+            <Layers className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
             <div className='space-y-0.5'>
               <div className='flex flex-wrap items-center gap-2'>
                 <CardTitle className='text-sm font-semibold'>工具分组与动态激活（Meta Tool）</CardTitle>
-                <Badge variant='outline' className='text-[10px] font-normal'>
+                <span className='text-[11px] text-muted-foreground tabular-nums'>
                   {toolGroups.length} 组
-                </Badge>
+                </span>
               </div>
-              <CardDescription className='text-xs'>
+              <CardDescription className='text-xs leading-relaxed'>
                 匹配的工具将被放入独立 ToolGroup，默认隐藏，由智能体按需调用 reset_tools 激活以节省上下文。
               </CardDescription>
             </div>
@@ -492,11 +490,11 @@ export function CapabilitiesTab({
           )}
         </CardHeader>
         {toolGroups.length > 0 && (
-          <CardContent className='space-y-3 border-t border-border/60 pt-4'>
+          <CardContent className='space-y-3 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
             {toolGroups.map((group, index) => (
               <div
                 key={index}
-                className='space-y-2.5 rounded-lg border border-border/70 bg-muted/20 p-3'
+                className='space-y-2.5 rounded-xl bg-background/60 p-3'
               >
                 <div className='flex items-center justify-between gap-2'>
                   <span className='text-xs font-medium text-muted-foreground'>
@@ -620,15 +618,13 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.8: Goal Pipeline (Executor + Verifier) */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-row items-center justify-between gap-3 p-4 pb-3 sm:px-5 sm:pt-5'>
           <div className='flex items-start gap-2.5'>
-            <div className='bg-orange-500/10 text-orange-600 dark:text-orange-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-              <Target className='size-4' aria-hidden='true' />
-            </div>
+            <Target className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
             <div className='space-y-0.5'>
               <CardTitle className='text-sm font-semibold'>目标验收闭环（Goal Pipeline）</CardTitle>
-              <CardDescription className='text-xs'>
+              <CardDescription className='text-xs leading-relaxed'>
                 绑定验收智能体，在执行产出未通过评审时自动带着反馈返工，直到通过或达到最大轮数。
               </CardDescription>
             </div>
@@ -649,7 +645,7 @@ export function CapabilitiesTab({
           />
         </CardHeader>
         {goalPipeline.enabled && (
-          <CardContent className='space-y-3 border-t border-border/60 pt-4'>
+          <CardContent className='space-y-3 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
             <div className='space-y-1.5'>
               <Label className='text-xs'>验收智能体</Label>
               <Select
@@ -708,7 +704,7 @@ export function CapabilitiesTab({
                   }}
                 />
               </div>
-              <div className='flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2'>
+              <div className='flex items-center justify-between gap-2 rounded-lg bg-background/60 px-3 py-2'>
                 <Label htmlFor='goal-reset-ctx' className='text-xs'>
                   每轮重置验收上下文
                 </Label>
@@ -760,15 +756,13 @@ export function CapabilitiesTab({
       </Card>
 
       {/* P1.7: Remote A2A Agent Proxy */}
-      <Card className='rounded-xl border-border/80 shadow-none'>
-        <CardHeader className='flex flex-row items-center justify-between gap-3 pb-3'>
+      <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>
+        <CardHeader className='flex flex-row items-center justify-between gap-3 p-4 pb-3 sm:px-5 sm:pt-5'>
           <div className='flex items-start gap-2.5'>
-            <div className='bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-              <Globe className='size-4' aria-hidden='true' />
-            </div>
+            <Globe className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
             <div className='space-y-0.5'>
               <CardTitle className='text-sm font-semibold'>外部 A2A 智能体接入</CardTitle>
-              <CardDescription className='text-xs'>
+              <CardDescription className='text-xs leading-relaxed'>
                 通过 Agent2Agent（A2A）协议探测并绑定远端 Agent Card，将其纳管到当前工作空间。
               </CardDescription>
             </div>
@@ -789,7 +783,7 @@ export function CapabilitiesTab({
           />
         </CardHeader>
         {a2a.enabled && (
-          <CardContent className='space-y-3 border-t border-border/60 pt-4'>
+          <CardContent className='space-y-3 border-t border-border/40 px-4 pt-4 pb-4 sm:px-5 sm:pb-5'>
             <div className='space-y-1.5'>
               <Label htmlFor='a2a-url' className='text-xs'>
                 Agent Card 地址
@@ -870,10 +864,10 @@ export function CapabilitiesTab({
             </div>
             {a2aResult && (
               <div
-                className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+                className={`flex items-start gap-2 rounded-lg p-2.5 text-xs ${
                   a2aResult.reachable
-                    ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
-                    : 'border-destructive/30 bg-destructive/5 text-destructive'
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-destructive/10 text-destructive'
                 }`}
               >
                 {a2aResult.reachable ? (

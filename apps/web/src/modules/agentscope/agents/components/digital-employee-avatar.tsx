@@ -387,7 +387,7 @@ export function DigitalEmployeeAvatar({
   return (
     <div
       className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden border border-border/70 bg-muted/55 shadow-2xs dark:border-border/80 dark:bg-zinc-100',
+        'relative flex shrink-0 items-center justify-center overflow-hidden bg-muted/55 dark:bg-zinc-100',
         sizeClass,
         className,
       )}

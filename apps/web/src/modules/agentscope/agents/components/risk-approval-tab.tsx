@@ -10,7 +10,6 @@ import {
 import { synapseQueryKey } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -28,17 +27,17 @@ export interface RiskApprovalTabProps {
 const POLICY_ACTION_META = {
   allow: {
     label: '允许',
-    variant: 'success' as const,
+    textClass: 'text-emerald-700 dark:text-emerald-300',
     icon: ShieldCheck,
   },
   ask: {
     label: '人工审批',
-    variant: 'warning' as const,
+    textClass: 'text-amber-800 dark:text-amber-300',
     icon: ShieldAlert,
   },
   deny: {
     label: '拒绝',
-    variant: 'danger' as const,
+    textClass: 'text-destructive',
     icon: ShieldX,
   },
 }
@@ -85,7 +84,7 @@ export function RiskApprovalTab({
   return (
     <div className='space-y-4'>
       {/* 1. Permission & Safety Mode */}
-      <section className='space-y-3 rounded-xl border border-border/80 bg-background p-4 sm:p-5'>
+      <section className='space-y-3 rounded-2xl bg-muted/20 p-4 sm:p-5'>
         <div className='space-y-1'>
           <h2 className='flex items-center gap-1.5 text-sm font-semibold text-foreground'>
             <ShieldAlert
@@ -123,21 +122,25 @@ export function RiskApprovalTab({
                     },
                   }))
                 }
-                className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`flex flex-col items-start gap-1 rounded-xl p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                   selected
                     ? isDanger
-                      ? 'border-destructive bg-destructive/[0.04] ring-1 ring-destructive/20'
-                      : 'border-primary bg-primary/[0.04] ring-1 ring-primary/20'
-                    : 'border-border/80 hover:bg-muted/40'
+                      ? 'bg-destructive/[0.06] ring-1 ring-destructive/30'
+                      : 'bg-background shadow-xs ring-1 ring-foreground/15'
+                    : 'bg-background/40 hover:bg-background/70'
                 } ${isDanger ? 'sm:col-span-2' : ''}`}
               >
                 <div className='flex w-full items-center justify-between gap-2'>
                   <span className='text-sm font-medium text-foreground'>
                     {item.title}
                   </span>
-                  <Badge variant={item.tone} className='text-[10px] font-normal'>
+                  <span
+                    className={`text-[11px] font-normal ${
+                      isDanger ? 'font-medium text-destructive' : 'text-muted-foreground'
+                    }`}
+                  >
                     {item.badge}
-                  </Badge>
+                  </span>
                 </div>
                 <span className='text-xs leading-relaxed text-muted-foreground'>
                   {item.desc}
@@ -149,7 +152,7 @@ export function RiskApprovalTab({
       </section>
 
       {/* 2. Rejection & Circuit Breaker */}
-      <section className='space-y-3 rounded-xl border border-border/80 bg-background p-4 sm:p-5'>
+      <section className='space-y-3 rounded-2xl bg-muted/20 p-4 sm:p-5'>
         <div className='space-y-1'>
           <h2 className='text-sm font-semibold text-foreground'>拒绝与熔断联动</h2>
           <p className='text-xs text-muted-foreground'>
@@ -157,7 +160,7 @@ export function RiskApprovalTab({
           </p>
         </div>
 
-        <div className='divide-y divide-border/70 rounded-xl border border-border/70 bg-muted/15'>
+        <div className='divide-y divide-border/50'>
           <div className='flex items-center justify-between gap-4 px-3.5 py-3'>
             <div className='space-y-0.5'>
               <Label htmlFor={stopOnRejectId} className='text-sm font-medium'>
@@ -228,16 +231,16 @@ export function RiskApprovalTab({
                 className='h-9 w-24 shrink-0 text-sm tabular-nums'
               />
             ) : (
-              <Badge variant='outline' className='w-fit text-[11px] font-normal'>
+              <span className='w-fit text-[11px] font-normal text-muted-foreground'>
                 已关闭感知注入
-              </Badge>
+              </span>
             )}
           </div>
         </div>
       </section>
 
       {/* 3. Workspace Tool Policies (Read-only Snapshot) */}
-      <section className='space-y-3 rounded-xl border border-border/80 bg-background p-4 sm:p-5'>
+      <section className='space-y-3 rounded-2xl bg-muted/20 p-4 sm:p-5'>
         <div className='flex flex-wrap items-start justify-between gap-2'>
           <div className='space-y-1'>
             <h2 className='text-sm font-semibold text-foreground'>
@@ -248,14 +251,14 @@ export function RiskApprovalTab({
             </p>
           </div>
           {policiesQuery.isSuccess && (
-            <Badge variant='secondary' className='text-[11px] font-normal tabular-nums'>
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
               已配置 {policies.length} 条
-            </Badge>
+            </span>
           )}
         </div>
 
         {policiesQuery.isLoading ? (
-          <div className='flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-3 text-xs text-muted-foreground'>
+          <div className='flex items-center gap-2 py-2 text-xs text-muted-foreground'>
             <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />
             <span>正在读取工作区风控策略…</span>
           </div>
@@ -278,24 +281,23 @@ export function RiskApprovalTab({
                 </p>
                 <div className='flex flex-wrap gap-1.5'>
                   {highRiskTools.map((toolName) => (
-                    <Badge
+                    <span
                       key={toolName}
-                      variant='outline'
-                      className='font-mono text-[11px] font-normal'
+                      className='rounded-md bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground/80'
                     >
                       {toolName}
-                    </Badge>
+                    </span>
                   ))}
                 </div>
               </div>
             )}
 
             {policies.length === 0 ? (
-              <p className='rounded-lg border border-dashed border-border/80 bg-muted/15 px-3 py-3 text-xs text-muted-foreground'>
+              <p className='text-xs leading-relaxed text-muted-foreground'>
                 当前工作区暂未配置自定义工具风控规则，系统将按默认高危保护与智能体权限模式执行。
               </p>
             ) : (
-              <ul className='divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70'>
+              <ul className='divide-y divide-border/50 overflow-hidden rounded-xl bg-background/50'>
                 {policies.map((policy) => {
                   const meta =
                     POLICY_ACTION_META[policy.action] ?? POLICY_ACTION_META.ask
@@ -303,7 +305,7 @@ export function RiskApprovalTab({
                   return (
                     <li
                       key={policy.id}
-                      className='flex flex-wrap items-center justify-between gap-2 bg-muted/10 px-3.5 py-2.5 text-xs'
+                      className='flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs'
                     >
                       <div className='min-w-0 flex-1 space-y-0.5'>
                         <span className='block truncate font-mono font-medium text-foreground'>
@@ -315,13 +317,12 @@ export function RiskApprovalTab({
                           </span>
                         )}
                       </div>
-                      <Badge
-                        variant={meta.variant}
-                        className='gap-1 text-[11px] font-normal'
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-medium ${meta.textClass}`}
                       >
                         <Icon className='size-3' aria-hidden='true' />
                         <span>{meta.label}</span>
-                      </Badge>
+                      </span>
                     </li>
                   )
                 })}

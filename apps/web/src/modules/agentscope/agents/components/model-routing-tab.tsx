@@ -7,7 +7,6 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { CredentialPublic } from '../../api/credentials'
 import { ModelSelector } from '../../model-selector'
@@ -72,7 +71,7 @@ export function ModelRoutingTab({
       )}
 
       {/* Primary Model Selector */}
-      <section className='space-y-4 rounded-xl border border-border/80 bg-background p-4 sm:p-5'>
+      <section className='space-y-4'>
         <div className='space-y-1'>
           <h2 className='text-sm font-semibold text-foreground'>
             默认模型与网关路由
@@ -105,7 +104,7 @@ export function ModelRoutingTab({
       </section>
 
       {/* Binding Summary & Quick Links */}
-      <section className='space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4 sm:p-5'>
+      <section className='space-y-3 rounded-2xl bg-muted/25 p-4 sm:p-5'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex items-center gap-2'>
             {draft.defaultCredentialId ? (
@@ -126,25 +125,20 @@ export function ModelRoutingTab({
             )}
             <h3 className='text-sm font-medium text-foreground'>当前绑定状态</h3>
           </div>
-          <Badge
-            variant={
-              hasBrokenCredential
-                ? 'destructive'
-                : draft.defaultModel
-                  ? 'secondary'
-                  : 'outline'
-            }
-            className='text-[11px] font-normal'
+          <span
+            className={`text-[11px] font-medium ${
+              hasBrokenCredential ? 'text-destructive' : 'text-muted-foreground'
+            }`}
           >
             {hasBrokenCredential ? '凭据异常' : bindingModeLabel}
-          </Badge>
+          </span>
         </div>
 
         <p className='text-xs leading-relaxed text-muted-foreground'>
           {bindingModeDesc}
         </p>
 
-        <p className='rounded-lg border border-border/60 bg-background/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground'>
+        <p className='text-xs leading-relaxed text-muted-foreground'>
           {draft.scope === 'workspace'
             ? '作用域限制：空间共享智能体对工作空间所有成员开放，仅允许绑定「网关免密钥路由」或「空间共享」自定义凭据，防止个人密钥越权共享。'
             : '作用域说明：个人私有智能体可自由选择网关路由组、本人私有凭据或空间共享凭据，个人凭据仅本人可用。'}

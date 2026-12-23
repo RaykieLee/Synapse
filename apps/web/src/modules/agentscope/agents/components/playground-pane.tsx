@@ -205,33 +205,25 @@ export function PlaygroundPane({
     ? isDirty
       ? {
           label: '草稿未保存',
-          dotClass: 'bg-amber-500',
-          pillClass:
-            'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+          textClass: 'text-amber-700 dark:text-amber-300',
         }
       : {
           label: '沙盒就绪',
-          dotClass: 'bg-emerald-500',
-          pillClass:
-            'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+          textClass: 'text-muted-foreground',
         }
     : !agentId
       ? {
           label: '创建前预览',
-          dotClass: 'bg-muted-foreground/60',
-          pillClass: 'border-border bg-muted/60 text-muted-foreground',
+          textClass: 'text-muted-foreground',
         }
       : !canExecute
         ? {
             label: '只读预览',
-            dotClass: 'bg-muted-foreground/60',
-            pillClass: 'border-border bg-muted/60 text-muted-foreground',
+            textClass: 'text-muted-foreground',
           }
         : {
             label: '待绑模型',
-            dotClass: 'bg-amber-500',
-            pillClass:
-              'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+            textClass: 'text-amber-700 dark:text-amber-300',
           }
 
   const openDebugStream = useCallback(
@@ -551,14 +543,8 @@ export function PlaygroundPane({
           <h2 className='truncate text-sm font-semibold text-foreground'>
             实时调试预览
           </h2>
-          <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusMeta.pillClass}`}
-          >
-            <span
-              aria-hidden='true'
-              className={`size-1.5 rounded-full ${statusMeta.dotClass}`}
-            />
-            <span>{statusMeta.label}</span>
+          <span className={`shrink-0 text-[11px] font-medium ${statusMeta.textClass}`}>
+            {statusMeta.label}
           </span>
         </div>
 
@@ -676,17 +662,9 @@ export function PlaygroundPane({
               </p>
             </div>
             {capabilityBadges.length > 0 && (
-              <div className='flex flex-wrap justify-center gap-1.5'>
-                {capabilityBadges.map((label) => (
-                  <Badge
-                    key={label}
-                    variant='secondary'
-                    className='rounded-md text-[10px] font-normal'
-                  >
-                    {label}
-                  </Badge>
-                ))}
-              </div>
+              <p className='max-w-md text-[11px] leading-relaxed text-muted-foreground'>
+                {capabilityBadges.join(' · ')}
+              </p>
             )}
             <div className='flex flex-wrap justify-center gap-2 pt-1'>
               {STARTER_PROMPTS.map((prompt) => (
@@ -694,7 +672,7 @@ export function PlaygroundPane({
                   key={prompt}
                   type='button'
                   onClick={() => void sendMessage(prompt)}
-                  className='rounded-full border border-border/80 bg-background px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-muted/50 hover:text-foreground'
+                  className='rounded-full bg-muted/50 px-3 py-1.5 text-xs text-foreground/75 transition-colors hover:bg-muted hover:text-foreground'
                 >
                   {prompt}
                 </button>
@@ -818,7 +796,7 @@ export function PlaygroundPane({
                     </span>
                   </div>
                   <div className='pl-9'>
-                    <div className='rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-sm leading-relaxed text-foreground'>
+                    <div className='rounded-xl bg-muted/30 px-3.5 py-2.5 text-sm leading-relaxed text-foreground'>
                       {msg.text}
                     </div>
                   </div>
@@ -846,7 +824,7 @@ export function PlaygroundPane({
           </Alert>
         )}
 
-        <div className='rounded-2xl border border-border/80 bg-background p-2.5 shadow-2xs transition-shadow focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-ring/15'>
+        <div className='rounded-2xl bg-muted/30 p-2.5 transition-shadow focus-within:ring-2 focus-within:ring-ring/20'>
           {(attachments.length > 0 || readingImages) && (
             <ul className='mb-2 flex flex-wrap gap-2 px-1'>
               {attachments.map((image, index) => (
