@@ -31,7 +31,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -41,6 +41,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
+import { Trash2 } from 'lucide-react'
 import { getNoticesErrorMessage, siteMessagesQueryKey } from './notice-helpers'
 
 export function SiteMessageListPage() {
@@ -147,7 +154,7 @@ export function SiteMessageListPage() {
                   <TableHead>{t('notices.siteMessages.colSender')}</TableHead>
                   <TableHead>{t('notices.siteMessages.colTime')}</TableHead>
                   <TableHead>{t('notices.siteMessages.colStatus')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -169,7 +176,7 @@ export function SiteMessageListPage() {
                   </TableRow>
                 ) : (
                   items.map((message) => (
-                    <TableRow key={message.id}>
+                    <TableRow key={message.id} className='group/row'>
                       <TableCell className='max-w-80'>
                         <p
                           className='truncate font-medium'
@@ -206,21 +213,28 @@ export function SiteMessageListPage() {
                             : t('notices.messages.unreadBadge')}
                         </Badge>
                       </TableCell>
-                      <TableCell className='text-end'>
-                        {canDelete && (
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='sm'
-                            className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                            onClick={() => {
-                              setDeleteError(null)
-                              setDeleteTarget(message)
-                            }}
-                          >
-                            {t('tenants.common.delete')}
-                          </Button>
-                        )}
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          {canDelete && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
+                            >
+                              <DropdownMenuItem
+                                variant='destructive'
+                                onClick={() => {
+                                  setDeleteError(null)
+                                  setDeleteTarget(message)
+                                }}
+                              >
+                                <Trash2
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                {t('tenants.common.delete')}
+                              </DropdownMenuItem>
+                            </ListRowActionMenu>
+                          )}
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

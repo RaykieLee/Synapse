@@ -42,6 +42,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -62,10 +66,11 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   createTenantTemplate,
   deleteTenantTemplate,
@@ -312,7 +317,7 @@ export function TenantTemplatesPage({
                     </TableHead>
                     <TableHead>{t('tenants.templates.colSeeds')}</TableHead>
                     <TableHead>{t('tenants.list.colStatus')}</TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('tenants.table.actions')}
                     </TableHead>
                   </TableRow>
@@ -377,7 +382,7 @@ export function TenantTemplatesPage({
                       )
 
                       return (
-                        <TableRow key={tpl.id}>
+                        <TableRow key={tpl.id} className='group/row'>
                           <TableCell className='min-w-48'>
                             <div className='space-y-0.5'>
                               <div className='flex flex-wrap items-center gap-1.5'>
@@ -479,59 +484,55 @@ export function TenantTemplatesPage({
                             </Badge>
                           </TableCell>
 
-                          <TableCell className='text-end'>
-                            <div className='inline-flex items-center justify-end gap-1'>
-                              <Button
-                                type='button'
-                                variant='ghost'
-                                size='sm'
-                                onClick={() =>
-                                  setFormState({
-                                    open: true,
-                                    mode: 'edit',
-                                    template: tpl,
-                                  })
-                                }
+                          <TableCell className={listActionCellClass}>
+                            <ListRowActions>
+                              <ListRowActionMenu
+                                label={t('tenants.table.actions')}
                               >
-                                <Pencil
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('tenants.common.edit')}
-                              </Button>
-
-                              {isLocked ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className='inline-flex size-8 items-center justify-center text-muted-foreground'>
+                                {isLocked ? (
+                                  <>
+                                    <DropdownMenuItem disabled>
                                       <Lock
-                                        className='size-3.5'
-                                        aria-label={t(
-                                          'tenants.templates.defaultLockedHint',
-                                        )}
+                                        className='size-4'
+                                        aria-hidden='true'
                                       />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent className='max-w-xs'>
-                                    {t('tenants.templates.defaultLockedHint')}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : (
-                                <Button
-                                  type='button'
-                                  variant='ghost'
-                                  size='icon'
-                                  className='size-8 text-destructive hover:text-destructive'
-                                  aria-label={t('tenants.common.delete')}
-                                  onClick={() => setDeleteTarget(tpl)}
-                                >
-                                  <Trash2
-                                    className='size-4'
-                                    aria-hidden='true'
-                                  />
-                                </Button>
-                              )}
-                            </div>
+                                      {t(
+                                        'tenants.templates.defaultLockedHint',
+                                      )}
+                                    </DropdownMenuItem>
+                                  </>
+                                ) : (
+                                  <>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setFormState({
+                                          open: true,
+                                          mode: 'edit',
+                                          template: tpl,
+                                        })
+                                      }
+                                    >
+                                      <Pencil
+                                        className='size-4'
+                                        aria-hidden='true'
+                                      />
+                                      {t('tenants.common.edit')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant='destructive'
+                                      onClick={() => setDeleteTarget(tpl)}
+                                    >
+                                      <Trash2
+                                        className='size-4'
+                                        aria-hidden='true'
+                                      />
+                                      {t('tenants.common.delete')}
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </ListRowActionMenu>
+                            </ListRowActions>
                           </TableCell>
                         </TableRow>
                       )

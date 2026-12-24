@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import {
   createSocialClient,
   deleteSocialClient,
@@ -26,7 +26,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Loader2,
-  MoreHorizontal,
   Pencil,
   Plus,
   Power,
@@ -52,12 +51,16 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -335,6 +338,97 @@ export function ExternalConnectionsPage({
     )
   }
 
+  const renderActions = (client: SocialClient) => (
+    <ListRowActions>
+      <ListIconAction
+        label={t('identity.connections.open')}
+        onClick={() =>
+          void navigate({
+            to: '/system/social/clients/$connectionId',
+            params: { connectionId: client.id },
+          })
+        }
+      >
+        <ArrowRight className='size-4' aria-hidden='true' />
+      </ListIconAction>
+      <ListRowActionMenu label={t('identity.connections.moreActions')}>
+        <DropdownMenuItem
+          disabled={
+            !canUpdate ||
+            !client.login_enabled ||
+            testMutation.isPending
+          }
+          onClick={() => runTest(client, 'login')}
+        >
+          {t('identity.connections.testLogin')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={
+            !canSync || !client.sync_enabled || testMutation.isPending
+          }
+          onClick={() => runTest(client, 'sync')}
+        >
+          {t('identity.connections.testSync')}
+        </DropdownMenuItem>
+        {canUpdate && (
+          <DropdownMenuItem
+            onClick={() => {
+              setActionError(null)
+              setDialog({ open: true, client })
+            }}
+          >
+            <Pencil className='size-4' aria-hidden='true' />
+            {t('identity.connections.edit')}
+          </DropdownMenuItem>
+        )}
+        {canUpdate && !client.is_active && (
+          <DropdownMenuItem
+            disabled={toggleMutation.isPending}
+            onClick={() =>
+              toggleMutation.mutate({ client, isActive: true })
+            }
+          >
+            <Power className='size-4' aria-hidden='true' />
+            {t('identity.connections.enableAction')}
+          </DropdownMenuItem>
+        )}
+        {(canUpdate && client.is_active) || canDelete ? (
+          <>
+            <DropdownMenuSeparator />
+            {canUpdate && client.is_active && (
+              <DropdownMenuItem
+                variant='destructive'
+                disabled={toggleMutation.isPending}
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      `${t('identity.connections.disableAction')} ${client.name}?`
+                    )
+                  ) {
+                    return
+                  }
+                  toggleMutation.mutate({ client, isActive: false })
+                }}
+              >
+                <Power className='size-4' aria-hidden='true' />
+                {t('identity.connections.disableAction')}
+              </DropdownMenuItem>
+            )}
+            {canDelete && (
+              <DropdownMenuItem
+                variant='destructive'
+                onClick={() => setDeleteTarget(client)}
+              >
+                <Trash2 className='size-4' aria-hidden='true' />
+                {t('identity.connections.delete')}
+              </DropdownMenuItem>
+            )}
+          </>
+        ) : null}
+      </ListRowActionMenu>
+    </ListRowActions>
+  )
+
   return (
     <PermissionGuard permission='system:social-client:list'>
       <div className='space-y-6'>
@@ -549,7 +643,7 @@ export function ExternalConnectionsPage({
                     <TableHead>
                       {t('identity.connections.lastSuccess')}
                     </TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('identity.connections.actions')}
                     </TableHead>
                   </TableRow>
@@ -588,7 +682,7 @@ export function ExternalConnectionsPage({
                     </TableRow>
                   ) : (
                     rows.map((client) => (
-                      <TableRow key={client.id}>
+                      <TableRow key={client.id} className='group/row'>
                         <TableCell className='min-w-48'>
                           <div className='flex items-center gap-2'>
                             <span className='font-medium'>{client.name}</span>
@@ -640,111 +734,8 @@ export function ExternalConnectionsPage({
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className='text-end'>
-                          <div className='inline-flex items-center justify-end gap-1'>
-                            <Button asChild size='sm' variant='outline'>
-                              <Link
-                                to='/system/social/clients/$connectionId'
-                                params={{ connectionId: client.id }}
-                              >
-                                {t('identity.connections.open')}
-                              </Link>
-                            </Button>
-                            {canUpdate && (
-                              <Button
-                                type='button'
-                                size='icon'
-                                variant='ghost'
-                                className='size-8'
-                                aria-label={t('identity.connections.edit')}
-                                title={t('identity.connections.edit')}
-                                onClick={() => {
-                                  setActionError(null)
-                                  setDialog({ open: true, client })
-                                }}
-                              >
-                                <Pencil className='size-4' aria-hidden='true' />
-                              </Button>
-                            )}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type='button'
-                                  size='icon'
-                                  variant='ghost'
-                                  className='size-8'
-                                  aria-label={t(
-                                    'identity.connections.moreActions'
-                                  )}
-                                >
-                                  <MoreHorizontal
-                                    className='size-4'
-                                    aria-hidden='true'
-                                  />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align='end'>
-                                <DropdownMenuItem
-                                  disabled={
-                                    !canUpdate ||
-                                    !client.login_enabled ||
-                                    testMutation.isPending
-                                  }
-                                  onClick={() => runTest(client, 'login')}
-                                >
-                                  {t('identity.connections.testLogin')}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  disabled={
-                                    !canSync ||
-                                    !client.sync_enabled ||
-                                    testMutation.isPending
-                                  }
-                                  onClick={() => runTest(client, 'sync')}
-                                >
-                                  {t('identity.connections.testSync')}
-                                </DropdownMenuItem>
-                                {canUpdate && (
-                                  <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                      disabled={toggleMutation.isPending}
-                                      onClick={() =>
-                                        toggleMutation.mutate({
-                                          client,
-                                          isActive: !client.is_active,
-                                        })
-                                      }
-                                    >
-                                      <Power
-                                        className='me-2 size-3.5'
-                                        aria-hidden='true'
-                                      />
-                                      {client.is_active
-                                        ? t(
-                                            'identity.connections.disableAction'
-                                          )
-                                        : t(
-                                            'identity.connections.enableAction'
-                                          )}
-                                    </DropdownMenuItem>
-                                  </>
-                                )}
-                                {canDelete && (
-                                  <DropdownMenuItem
-                                    className='text-destructive focus:text-destructive'
-                                    onClick={() => setDeleteTarget(client)}
-                                  >
-                                    <Trash2
-                                      className='me-2 size-3.5'
-                                      aria-hidden='true'
-                                    />
-                                    {t('identity.connections.delete')}
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
+                        <TableCell className={listActionCellClass}>
+                          {renderActions(client)}
                           {renderTestChips(client)}
                         </TableCell>
                       </TableRow>
@@ -769,7 +760,10 @@ export function ExternalConnectionsPage({
                 </div>
               ) : (
                 rows.map((client) => (
-                  <article key={client.id} className='rounded-lg border p-3'>
+                  <article
+                    key={client.id}
+                    className='group/row rounded-lg border p-3'
+                  >
                     <div className='flex items-start justify-between gap-2'>
                       <div className='min-w-0'>
                         <h2 className='truncate font-medium'>{client.name}</h2>
@@ -809,69 +803,8 @@ export function ExternalConnectionsPage({
                       </span>
                     </div>
                     {renderTestChips(client)}
-                    <div className='mt-3 flex flex-wrap gap-2'>
-                      <Button asChild size='sm' variant='outline'>
-                        <Link
-                          to='/system/social/clients/$connectionId'
-                          params={{ connectionId: client.id }}
-                        >
-                          {t('identity.connections.open')}
-                        </Link>
-                      </Button>
-                      {canUpdate && (
-                        <Button
-                          size='sm'
-                          variant='outline'
-                          disabled={
-                            !client.login_enabled || testMutation.isPending
-                          }
-                          onClick={() => runTest(client, 'login')}
-                        >
-                          {t('identity.connections.testLogin')}
-                        </Button>
-                      )}
-                      {canSync && (
-                        <Button
-                          size='sm'
-                          variant='outline'
-                          disabled={
-                            !client.sync_enabled || testMutation.isPending
-                          }
-                          onClick={() => runTest(client, 'sync')}
-                        >
-                          {t('identity.connections.testSync')}
-                        </Button>
-                      )}
-                      {canUpdate && (
-                        <Button
-                          size='sm'
-                          variant='outline'
-                          onClick={() => {
-                            setActionError(null)
-                            setDialog({ open: true, client })
-                          }}
-                        >
-                          <Pencil
-                            className='me-1 size-3.5'
-                            aria-hidden='true'
-                          />
-                          {t('identity.connections.edit')}
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button
-                          size='sm'
-                          variant='outline'
-                          className='text-destructive'
-                          onClick={() => setDeleteTarget(client)}
-                        >
-                          <Trash2
-                            className='me-1 size-3.5'
-                            aria-hidden='true'
-                          />
-                          {t('identity.connections.delete')}
-                        </Button>
-                      )}
+                    <div className='mt-3 flex items-center justify-end'>
+                      {renderActions(client)}
                     </div>
                   </article>
                 ))

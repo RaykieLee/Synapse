@@ -12,7 +12,7 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Eye } from 'lucide-react'
+import { CheckCheck, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UserMessagePublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -20,6 +20,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Dialog,
   DialogContent,
@@ -37,6 +38,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { getNoticesErrorMessage, myMessagesQueryKey } from './notice-helpers'
 
 export function PersonalMessagesPage() {
@@ -154,7 +162,7 @@ export function PersonalMessagesPage() {
                 <TableHead>{t('notices.messages.colSender')}</TableHead>
                 <TableHead>{t('notices.messages.colType')}</TableHead>
                 <TableHead>{t('notices.messages.colTime')}</TableHead>
-                <TableHead className='text-end'>
+                <TableHead className={listActionHeaderClass}>
                   {t('tenants.table.actions')}
                 </TableHead>
               </TableRow>
@@ -172,7 +180,7 @@ export function PersonalMessagesPage() {
                 </TableRow>
               ) : (
                 items.map((message) => (
-                  <TableRow key={message.id}>
+                  <TableRow key={message.id} className='group/row'>
                     <TableCell>
                       <Badge
                         variant='outline'
@@ -212,31 +220,33 @@ export function PersonalMessagesPage() {
                         }
                       )}
                     </TableCell>
-                    <TableCell className='text-end'>
-                      <div className='inline-flex items-center justify-end gap-1'>
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
-                          className='h-8 px-2 text-xs'
+                    <TableCell className={listActionCellClass}>
+                      <ListRowActions>
+                        <ListIconAction
+                          label={t('logs.detail.view')}
                           onClick={() => setDetailMessage(message)}
                         >
-                          <Eye className='me-1 size-3.5' aria-hidden='true' />
-                          {t('logs.detail.view')}
-                        </Button>
+                          <Eye className='size-4' aria-hidden='true' />
+                        </ListIconAction>
                         {!message.is_read && (
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='sm'
-                            className='h-8 px-2 text-xs'
-                            disabled={markReadMutation.isPending}
-                            onClick={() => markReadMutation.mutate(message.id)}
+                          <ListRowActionMenu
+                            label={t('tenants.table.actions')}
                           >
-                            {t('notices.messages.markRead')}
-                          </Button>
+                            <DropdownMenuItem
+                              disabled={markReadMutation.isPending}
+                              onClick={() =>
+                                markReadMutation.mutate(message.id)
+                              }
+                            >
+                              <CheckCheck
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              {t('notices.messages.markRead')}
+                            </DropdownMenuItem>
+                          </ListRowActionMenu>
                         )}
-                      </div>
+                      </ListRowActions>
                     </TableCell>
                   </TableRow>
                 ))

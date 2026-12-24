@@ -7,8 +7,10 @@ import {
   History,
   Loader2,
   Lock,
+  PauseCircle,
   Pencil,
   Play,
+  PlayCircle,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -34,6 +36,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Card,
   CardContent,
   CardDescription,
@@ -52,6 +58,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import emptySchedules from '@/assets/empty/empty-schedules.webp'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
@@ -601,7 +612,7 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
             const isRunningNow = runningScheduleId === item.id
 
             return (
-              <Card key={item.id}>
+              <Card key={item.id} className='group/row'>
                 <CardHeader className='space-y-2.5 pb-3'>
                   <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
                     <div className='flex min-w-0 flex-wrap items-center gap-2'>
@@ -719,79 +730,91 @@ export function SchedulesPage({ workspaceId }: { workspaceId: string }) {
                     </Alert>
                   )}
 
-                  <div className='flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3'>
-                    {perms.canExecute && !isRevoked && (
-                      <>
-                        <Button
-                          type='button'
-                          size='sm'
-                          disabled={isRunningNow || item.status !== 'active'}
+                  <div className='flex items-center justify-end border-t border-border/60 pt-3'>
+                    <ListRowActions>
+                      {perms.canExecute && !isRevoked && (
+                        <ListIconAction
+                          label={isRunningNow ? '正在触发' : '立即执行'}
+                          disabled={
+                            isRunningNow || item.status !== 'active'
+                          }
                           onClick={() => runNowMutation.mutate(item)}
-                          className='min-h-11 gap-1.5 sm:min-h-8'
                         >
                           {isRunningNow ? (
                             <Loader2
-                              className='size-3.5 animate-spin'
+                              className='size-4 animate-spin'
                               aria-hidden='true'
                             />
                           ) : (
-                            <Play className='size-3.5' aria-hidden='true' />
+                            <Play className='size-4' aria-hidden='true' />
                           )}
-                          <span>{isRunningNow ? '正在触发…' : '立即执行'}</span>
-                        </Button>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='outline'
-                          disabled={toggleMutation.isPending}
-                          onClick={() =>
-                            toggleMutation.mutate({
-                              schedule: item,
-                              enabled: !item.enabled,
-                            })
-                          }
-                          className='min-h-11 sm:min-h-8'
+                        </ListIconAction>
+                      )}
+                      <ListRowActionMenu label='定时任务操作'>
+                        {perms.canExecute && !isRevoked && (
+                          <DropdownMenuItem
+                            disabled={toggleMutation.isPending}
+                            onClick={() => {
+                              if (
+                                item.enabled &&
+                                !window.confirm(
+                                  `确定暂停「${item.name}」？暂停后不会按周期自动触发。`
+                                )
+                              ) {
+                                return
+                              }
+                              toggleMutation.mutate({
+                                schedule: item,
+                                enabled: !item.enabled,
+                              })
+                            }}
+                          >
+                            {item.enabled ? (
+                              <PauseCircle
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                            ) : (
+                              <PlayCircle
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                            )}
+                            {item.enabled ? '暂停任务' : '恢复启用'}
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          onClick={() => setHistoryTarget(item)}
                         >
-                          {item.enabled ? '暂停任务' : '恢复启用'}
-                        </Button>
-                      </>
-                    )}
-
-                    <Button
-                      type='button'
-                      size='sm'
-                      variant='ghost'
-                      onClick={() => setHistoryTarget(item)}
-                      className='min-h-11 gap-1 sm:min-h-8'
-                    >
-                      <History className='size-3.5' aria-hidden='true' />
-                      <span>执行记录</span>
-                    </Button>
-
-                    {perms.canExecute && (
-                      <>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='ghost'
-                          onClick={() => openEdit(item)}
-                          className='min-h-11 gap-1.5'
-                        >
-                          <Pencil className='size-3.5' aria-hidden='true' />
-                          <span>编辑</span>
-                        </Button>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='ghost'
-                          onClick={() => setDeleteTarget(item)}
-                          className='ml-auto min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
-                        >
-                          <Trash2 className='size-3.5' aria-hidden='true' />
-                          <span>删除</span>
-                        </Button>
-                      </>
-                    )}
+                          <History className='size-4' aria-hidden='true' />
+                          执行记录
+                        </DropdownMenuItem>
+                        {perms.canExecute && (
+                          <>
+                            <DropdownMenuItem
+                              onClick={() => openEdit(item)}
+                            >
+                              <Pencil
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              编辑
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant='destructive'
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              <Trash2
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              删除
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </ListRowActionMenu>
+                    </ListRowActions>
                   </div>
                 </CardContent>
               </Card>

@@ -35,6 +35,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Card,
   CardContent,
   CardDescription,
@@ -53,6 +57,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import emptyMcp from '@/assets/empty/empty-mcp.webp'
 import {
   createClientRequestId,
@@ -748,7 +757,10 @@ export function McpPage({
           ) : (
             <div className='grid gap-4 md:grid-cols-2'>
               {filteredMcp.map((item) => (
-                <Card key={item.id} className='flex h-full flex-col justify-between'>
+                <Card
+                  key={item.id}
+                  className='group/row flex h-full flex-col justify-between'
+                >
                   <CardHeader className='space-y-2.5 pb-3'>
                     <div className='flex items-start justify-between gap-2'>
                       <div className='flex min-w-0 items-center gap-2.5'>
@@ -796,47 +808,49 @@ export function McpPage({
                       </div>
                     </div>
 
-                    <div className='flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-3'>
-                      <div className='flex flex-wrap items-center gap-1.5'>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='ghost'
+                    <div className='flex items-center justify-end border-t border-border/60 pt-3'>
+                      <ListRowActions>
+                        <ListIconAction
+                          label='详情'
                           onClick={() => setViewMcpTarget(item)}
-                          className='min-h-11 gap-1 sm:min-h-8'
                         >
-                          <FileText className='size-3.5' aria-hidden='true' />
-                          <span>详情</span>
-                        </Button>
-                        <ResourceToggle item={item} />
-                        {item.can_edit && item.source !== 'hub' && (
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='ghost'
-                            onClick={() => openEditMcp(item)}
-                            className='min-h-11 gap-1 sm:min-h-8'
-                          >
-                            <Pencil className='size-3.5' aria-hidden='true' />
-                            <span>编辑</span>
-                          </Button>
+                          <FileText className='size-4' aria-hidden='true' />
+                        </ListIconAction>
+                        {(item.can_edit || item.can_delete) && (
+                          <ListRowActionMenu label='MCP 操作'>
+                            {item.can_edit && <ResourceToggle item={item} />}
+                            {item.can_edit && item.source !== 'hub' && (
+                              <DropdownMenuItem
+                                onClick={() => openEditMcp(item)}
+                              >
+                                <Pencil
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                编辑
+                              </DropdownMenuItem>
+                            )}
+                            {item.can_delete && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() => {
+                                    setDeleteMcpError(null)
+                                    setDeleteMcpTarget(item)
+                                  }}
+                                >
+                                  <Trash2
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  删除
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </ListRowActionMenu>
                         )}
-                      </div>
-                      {item.can_delete && (
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='ghost'
-                          onClick={() => {
-                            setDeleteMcpError(null)
-                            setDeleteMcpTarget(item)
-                          }}
-                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
-                        >
-                          <Trash2 className='size-3.5' aria-hidden='true' />
-                          <span>删除</span>
-                        </Button>
-                      )}
+                      </ListRowActions>
                     </div>
                   </CardContent>
                 </Card>
@@ -908,7 +922,7 @@ export function McpPage({
                   {policyItems.map((rule) => (
                     <div
                       key={rule.id}
-                      className='flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between'
+                      className='group/row flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between'
                     >
                       <div className='space-y-1 min-w-0'>
                         <div className='flex flex-wrap items-center gap-2'>
@@ -922,38 +936,42 @@ export function McpPage({
                         )}
                       </div>
                       {perms.canConfigure && (
-                        <div className='flex flex-wrap gap-2'>
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='outline'
-                            onClick={() => {
-                              setPolicyForm({
-                                mode: 'edit',
-                                toolName: rule.tool_name,
-                                action: rule.action,
-                                note: rule.note,
-                                fieldErrorToolName: null,
-                                generalError: null,
-                                errorRequestId: null,
-                              })
-                              setPolicyDialogOpen(true)
-                            }}
-                            className='min-h-11 gap-1.5'
-                          >
-                            <Pencil className='size-3.5' aria-hidden='true' />
-                            <span>修改</span>
-                          </Button>
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='destructive'
-                            onClick={() => setDeletePolicyTarget(rule)}
-                            className='min-h-11 gap-1.5'
-                          >
-                            <Trash2 className='size-3.5' aria-hidden='true' />
-                            <span>删除</span>
-                          </Button>
+                        <div className='w-[88px] min-w-[88px] shrink-0 text-end'>
+                          <ListRowActions>
+                            <ListRowActionMenu label='策略操作'>
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  setPolicyForm({
+                                    mode: 'edit',
+                                    toolName: rule.tool_name,
+                                    action: rule.action,
+                                    note: rule.note,
+                                    fieldErrorToolName: null,
+                                    generalError: null,
+                                    errorRequestId: null,
+                                  })
+                                  setPolicyDialogOpen(true)
+                                }}
+                              >
+                                <Pencil
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                修改
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant='destructive'
+                                onClick={() => setDeletePolicyTarget(rule)}
+                              >
+                                <Trash2
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                删除
+                              </DropdownMenuItem>
+                            </ListRowActionMenu>
+                          </ListRowActions>
                         </div>
                       )}
                     </div>

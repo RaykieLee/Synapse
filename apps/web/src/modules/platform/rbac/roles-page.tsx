@@ -44,6 +44,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -72,10 +76,11 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   createRole,
   deleteRole,
@@ -326,7 +331,7 @@ export function RolesPage({ search }: { search: RolesSearchParams }) {
                       onSortingChange={setSorting}
                     />
                     <TableHead>{t('rbac.users.colStatus')}</TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('tenants.table.actions')}
                     </TableHead>
                   </TableRow>
@@ -370,7 +375,7 @@ export function RolesPage({ search }: { search: RolesSearchParams }) {
                       const scopeValue = role.data_scope ?? 'self'
 
                       return (
-                        <TableRow key={role.id}>
+                        <TableRow key={role.id} className='group/row'>
                           <TableCell className='min-w-48'>
                             <div className='space-y-0.5'>
                               <div className='flex flex-wrap items-center gap-1.5'>
@@ -424,80 +429,74 @@ export function RolesPage({ search }: { search: RolesSearchParams }) {
                             </Badge>
                           </TableCell>
 
-                          <TableCell className='text-end'>
-                            <div className='inline-flex items-center justify-end gap-1'>
-                              {canUpdate && (
-                                <>
-                                  <Button
-                                    type='button'
-                                    variant='ghost'
-                                    size='sm'
-                                    onClick={() => setMenusTarget(role)}
-                                  >
-                                    <FolderTree
-                                      className='me-1 size-3.5'
-                                      aria-hidden='true'
-                                    />
-                                    {t('rbac.roles.actionMenus')}
-                                  </Button>
-                                  <Button
-                                    type='button'
-                                    variant='ghost'
-                                    size='sm'
-                                    onClick={() =>
-                                      setFormState({
-                                        open: true,
-                                        mode: 'edit',
-                                        role,
-                                      })
-                                    }
-                                  >
-                                    <Pencil
-                                      className='me-1 size-3.5'
-                                      aria-hidden='true'
-                                    />
-                                    {t('tenants.common.edit')}
-                                  </Button>
-                                </>
+                          <TableCell className={listActionCellClass}>
+                            <ListRowActions>
+                              {(canUpdate || canDelete || isSystem) && (
+                                <ListRowActionMenu
+                                  label={t('tenants.table.actions')}
+                                >
+                                  {canUpdate && (
+                                    <>
+                                      <DropdownMenuItem
+                                        onClick={() => setMenusTarget(role)}
+                                      >
+                                        <FolderTree
+                                          className='size-4'
+                                          aria-hidden='true'
+                                        />
+                                        {t('rbac.roles.actionMenus')}
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          setFormState({
+                                            open: true,
+                                            mode: 'edit',
+                                            role,
+                                          })
+                                        }
+                                      >
+                                        <Pencil
+                                          className='size-4'
+                                          aria-hidden='true'
+                                        />
+                                        {t('tenants.common.edit')}
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                  {isSystem ? (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem disabled>
+                                        <Lock
+                                          className='size-4'
+                                          aria-hidden='true'
+                                        />
+                                        {t('rbac.roles.systemLockedHint')}
+                                      </DropdownMenuItem>
+                                    </>
+                                  ) : (
+                                    canDelete && (
+                                      <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          variant='destructive'
+                                          onClick={() => {
+                                            setDeleteError(null)
+                                            setDeleteTarget(role)
+                                          }}
+                                        >
+                                          <Trash2
+                                            className='size-4'
+                                            aria-hidden='true'
+                                          />
+                                          {t('tenants.common.delete')}
+                                        </DropdownMenuItem>
+                                      </>
+                                    )
+                                  )}
+                                </ListRowActionMenu>
                               )}
-
-                              {isSystem ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className='inline-flex size-8 items-center justify-center text-muted-foreground'>
-                                      <Lock
-                                        className='size-3.5'
-                                        aria-label={t(
-                                          'rbac.roles.systemLockedHint',
-                                        )}
-                                      />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent className='max-w-xs'>
-                                    {t('rbac.roles.systemLockedHint')}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : (
-                                canDelete && (
-                                  <Button
-                                    type='button'
-                                    variant='ghost'
-                                    size='icon'
-                                    className='size-8 text-destructive hover:text-destructive'
-                                    aria-label={t('tenants.common.delete')}
-                                    onClick={() => {
-                                      setDeleteError(null)
-                                      setDeleteTarget(role)
-                                    }}
-                                  >
-                                    <Trash2
-                                      className='size-4'
-                                      aria-hidden='true'
-                                    />
-                                  </Button>
-                                )
-                              )}
-                            </div>
+                            </ListRowActions>
                           </TableCell>
                         </TableRow>
                       )

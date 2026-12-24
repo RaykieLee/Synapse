@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2, ArrowRight, Pencil, Copy, Check, ArrowUp, ArrowDown } from "lucide-react";
+import { Plus, Trash2, ArrowRight, Pencil, Copy, Check, ArrowUp, ArrowDown, Power, PowerOff } from "lucide-react";
 import { api, type Provider, type RouteGroup, type RouteGroupMember } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
 import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
@@ -11,6 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  ListRowActionMenu,
+  ListRowActions,
+} from "@/components/list-row-actions";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +33,8 @@ interface RoutingGroupsPageProps {
 }
 
 export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroupsPageProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = locale === "zh";
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RouteGroup | null>(null);
   const [name, setName] = useState("");
@@ -184,7 +190,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
 
       <div className="space-y-2.5">
         {groups.map((g) => (
-          <Card key={g.id} className="p-4">
+          <Card key={g.id} className="group/row p-4">
             <div className="flex flex-col gap-3 @xl/gateway:flex-row @xl/gateway:items-start @xl/gateway:justify-between">
               <div className="min-w-0 flex-1 space-y-2.5">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -241,14 +247,38 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center justify-end gap-2">
-                <Button variant="ghost" size="icon" aria-label={t("editGroup", { name: g.name })} onClick={() => openEdit(g)}>
-                  <Pencil className="h-3.5 w-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" aria-label={t("deleteGroup", { name: g.name })} onClick={() => handleDelete(g)}>
-                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                </Button>
-                <Switch aria-label={t("groupStatus", { name: g.name })} checked={g.enabled} onCheckedChange={(v) => handleToggle(g, v)} />
+              <div className="flex shrink-0 items-center justify-end">
+                <ListRowActions>
+                  <ListRowActionMenu label={t("groupStatus", { name: g.name })}>
+                    {!g.enabled && (
+                      <DropdownMenuItem onClick={() => handleToggle(g, true)}>
+                        <Power className="size-4" aria-hidden="true" />
+                        {zh ? "启用" : "Enable"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => openEdit(g)}>
+                      <Pencil className="size-4" aria-hidden="true" />
+                      {zh ? "编辑" : "Edit"}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {g.enabled && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => {
+                          if (!confirm(zh ? `确定停用路由组“${g.name}”吗？` : `Disable route group "${g.name}"?`)) return;
+                          void handleToggle(g, false);
+                        }}
+                      >
+                        <PowerOff className="size-4" aria-hidden="true" />
+                        {zh ? "停用" : "Disable"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem variant="destructive" onClick={() => handleDelete(g)}>
+                      <Trash2 className="size-4" aria-hidden="true" />
+                      {zh ? "删除" : "Delete"}
+                    </DropdownMenuItem>
+                  </ListRowActionMenu>
+                </ListRowActions>
               </div>
             </div>
           </Card>
@@ -326,7 +356,7 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                 return (
                   <div
                     key={idx}
-                    className={`grid grid-cols-2 items-center gap-2 rounded-lg border border-border bg-secondary/35 px-2 py-2 ${
+                    className={`group/row grid grid-cols-2 items-center gap-2 rounded-lg border border-border bg-secondary/35 px-2 py-2 ${
                       strategy === "weighted"
                         ? "@xl/route-editor:grid-cols-[auto_minmax(0,1.25fr)_minmax(0,1fr)_4.5rem_auto]"
                         : "@xl/route-editor:grid-cols-[auto_minmax(0,1.25fr)_minmax(0,1fr)_auto]"
@@ -384,40 +414,35 @@ export function RoutingGroupsPage({ groups, providers, onRefresh }: RoutingGroup
                       />
                     )}
 
-                    <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @xl/route-editor:col-start-auto @xl/route-editor:row-auto">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={t("moveCandidateUp", { n: idx + 1 })}
-                        onClick={() => moveMember(idx, -1)}
-                        disabled={idx === 0}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={t("moveCandidateDown", { n: idx + 1 })}
-                        onClick={() => moveMember(idx, 1)}
-                        disabled={idx === members.length - 1}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={t("removeCandidate", { n: idx + 1 })}
-                        onClick={() => removeMember(idx)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                      </Button>
-                    </div>
+                    <ListRowActions className="col-start-2 row-start-1 @xl/route-editor:col-start-auto @xl/route-editor:row-auto">
+                      <ListRowActionMenu label={t("removeCandidate", { n: idx + 1 })}>
+                        <DropdownMenuItem
+                          disabled={idx === 0}
+                          onClick={() => moveMember(idx, -1)}
+                        >
+                          <ArrowUp className="size-4" aria-hidden="true" />
+                          {t("moveCandidateUp", { n: idx + 1 })}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={idx === members.length - 1}
+                          onClick={() => moveMember(idx, 1)}
+                        >
+                          <ArrowDown className="size-4" aria-hidden="true" />
+                          {t("moveCandidateDown", { n: idx + 1 })}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => {
+                            if (!confirm(zh ? `确定从路由组移除候选 ${idx + 1} 吗？` : `Remove candidate ${idx + 1} from this route group?`)) return;
+                            removeMember(idx);
+                          }}
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                          {t("removeCandidate", { n: idx + 1 })}
+                        </DropdownMenuItem>
+                      </ListRowActionMenu>
+                    </ListRowActions>
                   </div>
                 );
               })}

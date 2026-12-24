@@ -63,6 +63,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -88,12 +92,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   buildDepartmentTree,
   collectDepartmentDescendantIds,
@@ -277,7 +283,7 @@ export function DepartmentsPage({
       const isExpanded = Boolean(keyword.trim()) || !collapsedIds.has(dept.id)
 
       out.push(
-        <TableRow key={dept.id}>
+        <TableRow key={dept.id} className='group/row'>
           <TableCell className='min-w-60'>
             <div
               className='flex items-center gap-1.5'
@@ -365,13 +371,11 @@ export function DepartmentsPage({
             {dept.remark || '—'}
           </TableCell>
 
-          <TableCell className='text-end'>
-            <div className='inline-flex items-center justify-end gap-1'>
+          <TableCell className={listActionCellClass}>
+            <ListRowActions>
               {canCreate && (
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='sm'
+                <ListIconAction
+                  label={t('rbac.depts.addChild')}
                   onClick={() =>
                     setFormState({
                       open: true,
@@ -381,59 +385,53 @@ export function DepartmentsPage({
                     })
                   }
                 >
-                  <FolderPlus className='me-1 size-3.5' aria-hidden='true' />
-                  {t('rbac.depts.addChild')}
-                </Button>
+                  <FolderPlus className='size-4' aria-hidden='true' />
+                </ListIconAction>
               )}
-              {canUpdate && (
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='sm'
-                  onClick={() =>
-                    setFormState({
-                      open: true,
-                      mode: 'edit',
-                      department: dept,
-                      defaultParentId: dept.parent_id ?? null,
-                    })
-                  }
-                >
-                  <Pencil className='me-1 size-3.5' aria-hidden='true' />
-                  {t('tenants.common.edit')}
-                </Button>
+              {(canUpdate || canDelete) && (
+                <ListRowActionMenu label={t('tenants.table.actions')}>
+                  {canUpdate && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        setFormState({
+                          open: true,
+                          mode: 'edit',
+                          department: dept,
+                          defaultParentId: dept.parent_id ?? null,
+                        })
+                      }
+                    >
+                      <Pencil className='size-4' aria-hidden='true' />
+                      {t('tenants.common.edit')}
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete &&
+                    (hasChildren ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem disabled>
+                          <Lock className='size-4' aria-hidden='true' />
+                          {t('rbac.depts.hasChildrenHint')}
+                        </DropdownMenuItem>
+                      </>
+                    ) : (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant='destructive'
+                          onClick={() => {
+                            setDeleteError(null)
+                            setDeleteTarget(dept)
+                          }}
+                        >
+                          <Trash2 className='size-4' aria-hidden='true' />
+                          {t('tenants.common.delete')}
+                        </DropdownMenuItem>
+                      </>
+                    ))}
+                </ListRowActionMenu>
               )}
-              {canDelete &&
-                (hasChildren ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className='inline-flex size-8 items-center justify-center text-muted-foreground'>
-                        <Lock
-                          className='size-3.5'
-                          aria-label={t('rbac.depts.hasChildrenHint')}
-                        />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {t('rbac.depts.hasChildrenHint')}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon'
-                    className='size-8 text-destructive hover:text-destructive'
-                    aria-label={t('tenants.common.delete')}
-                    onClick={() => {
-                      setDeleteError(null)
-                      setDeleteTarget(dept)
-                    }}
-                  >
-                    <Trash2 className='size-4' aria-hidden='true' />
-                  </Button>
-                ))}
-            </div>
+            </ListRowActions>
           </TableCell>
         </TableRow>
       )
@@ -548,7 +546,7 @@ export function DepartmentsPage({
                     <TableHead>{t('rbac.roles.colSort')}</TableHead>
                     <TableHead>{t('rbac.users.colStatus')}</TableHead>
                     <TableHead>{t('rbac.depts.colRemark')}</TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('tenants.table.actions')}
                     </TableHead>
                   </TableRow>

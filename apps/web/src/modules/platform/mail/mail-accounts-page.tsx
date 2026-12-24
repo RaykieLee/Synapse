@@ -14,7 +14,7 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { MailAccountPublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -33,6 +33,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Table,
   TableBody,
   TableCell,
@@ -41,6 +45,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { MailAccountDialog, closedMailAccountForm } from './mail-account-dialog'
 import { getMailErrorMessage, mailAccountsQueryKey } from './mail-helpers'
 
@@ -147,7 +157,7 @@ export function MailAccountsPage() {
                   <TableHead>{t('mail.accounts.colHost')}</TableHead>
                   <TableHead>{t('mail.accounts.colDefault')}</TableHead>
                   <TableHead>{t('mail.accounts.colStatus')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -169,7 +179,7 @@ export function MailAccountsPage() {
                   </TableRow>
                 ) : (
                   items.map((account) => (
-                    <TableRow key={account.id}>
+                    <TableRow key={account.id} className='group/row'>
                       <TableCell className='font-medium'>
                         {account.name}
                       </TableCell>
@@ -208,36 +218,51 @@ export function MailAccountsPage() {
                             : t('tenants.common.disabled')}
                         </Badge>
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
-                          {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              onClick={() =>
-                                setForm({ open: true, mode: 'edit', account })
-                              }
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          {(canUpdate ||
+                            (canDelete && !account.is_default)) && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              {t('tenants.common.edit')}
-                            </Button>
+                              {canUpdate && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    setForm({
+                                      open: true,
+                                      mode: 'edit',
+                                      account,
+                                    })
+                                  }
+                                >
+                                  <Pencil
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.edit')}
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && !account.is_default && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    onClick={() => {
+                                      setDeleteError(null)
+                                      setDeleteTarget(account)
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </ListRowActionMenu>
                           )}
-                          {canDelete && !account.is_default && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(account)
-                              }}
-                            >
-                              {t('tenants.common.delete')}
-                            </Button>
-                          )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

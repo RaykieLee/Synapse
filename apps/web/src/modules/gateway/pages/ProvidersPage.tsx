@@ -14,6 +14,8 @@ import {
   Lock,
   RotateCw,
   Search,
+  Power,
+  PowerOff,
 } from "lucide-react";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -44,6 +46,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from "@/components/list-row-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -1139,6 +1147,11 @@ export function ProvidersPage({
     await onRefresh();
   }
 
+  function handleToggleWithConfirm(enabled: boolean, name: string, action: () => Promise<void>) {
+    if (!enabled && !confirm(zh ? `确定停用“${name}”吗？` : `Disable "${name}"?`)) return;
+    void action();
+  }
+
   async function handleTest(p: Provider) {
     setTestResults((prev) => ({ ...prev, [p.id]: { loading: true } }));
     try {
@@ -1194,7 +1207,7 @@ export function ProvidersPage({
           const isSimulatingError = Boolean(p.extra_config?.simulate_error);
           const isCheckingAll = Boolean(balanceLoading[`p:${p.id}`]);
           return (
-            <Card key={p.id} className="p-4 transition-colors hover:border-border/80">
+            <Card key={p.id} className="group/row p-4 transition-colors hover:border-border/80">
               <div className="flex flex-col gap-4">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   {/* Official LobeHub Vendor Icon */}
@@ -1256,7 +1269,7 @@ export function ProvidersPage({
                           return (
                             <div
                               key={k.id}
-                              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-xs @lg/keys:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto_minmax(0,1fr)_auto] ${
+                              className={`group/row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-xs @lg/keys:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto_minmax(0,1fr)_auto] ${
                                 !k.enabled ? "opacity-55" : ""
                               }`}
                             >
@@ -1319,24 +1332,38 @@ export function ProvidersPage({
                                 )}
                               </div>
 
-                              <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-2 @lg/keys:col-start-auto @lg/keys:row-auto">
-                                <button
-                                  type="button"
-                                  onClick={() => handleCheckSingleKeyBalance(p.id, k.id)}
-                                  disabled={checkingK}
-                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                                  aria-label={zh ? "查询此 Key 余额" : "Query this key's balance"}
-                                  title={zh ? "查询此 Key 余额" : "Query this key's balance"}
-                                >
-                                  <RefreshCw className={`h-3 w-3 ${checkingK ? "animate-spin" : ""}`} />
-                                </button>
-                                {canManage && (
-                                  <Switch
-                                    aria-label={t("keyStatus", { name: k.label || k.api_key_masked })}
-                                    checked={k.enabled}
-                                    onCheckedChange={(v) => handleToggleKey(p.id, k, v)}
-                                  />
-                                )}
+                              <div className="col-start-2 row-start-1 shrink-0 @lg/keys:col-start-auto @lg/keys:row-auto">
+                                <ListRowActions>
+                                  <ListIconAction
+                                    label={zh ? "查询此 Key 余额" : "Query this key's balance"}
+                                    disabled={checkingK}
+                                    onClick={() => handleCheckSingleKeyBalance(p.id, k.id)}
+                                  >
+                                    <RefreshCw className={`size-4 ${checkingK ? "animate-spin" : ""}`} aria-hidden="true" />
+                                  </ListIconAction>
+                                  {canManage && (
+                                    <ListRowActionMenu label={t("keyStatus", { name: k.label || k.api_key_masked })}>
+                                      {!k.enabled && (
+                                        <>
+                                          <DropdownMenuItem onClick={() => handleToggleKey(p.id, k, true)}>
+                                            <Power className="size-4" aria-hidden="true" />
+                                            {zh ? "启用" : "Enable"}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuSeparator />
+                                        </>
+                                      )}
+                                      {k.enabled && (
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          onClick={() => handleToggleWithConfirm(false, k.label || k.api_key_masked, () => handleToggleKey(p.id, k, false))}
+                                        >
+                                          <PowerOff className="size-4" aria-hidden="true" />
+                                          {zh ? "停用" : "Disable"}
+                                        </DropdownMenuItem>
+                                      )}
+                                    </ListRowActionMenu>
+                                  )}
+                                </ListRowActions>
                               </div>
                             </div>
                           );
@@ -1375,31 +1402,52 @@ export function ProvidersPage({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleCheckProviderBalance(p)}
-                    disabled={isCheckingAll || p.keys.length === 0}
-                    title={zh ? "查询该供应商全部 Key 余额" : "Check balance for all keys"}
-                  >
-                    <Wallet className={`h-3.5 w-3.5 ${isCheckingAll ? "animate-pulse" : ""}`} />
-                    {zh ? "查余额" : "Balance"}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => handleTest(p)} disabled={tr?.loading}>
-                    <Zap className="h-3.5 w-3.5" />
-                    {tr?.loading ? t("testingBtn") : t("testBtn")}
-                  </Button>
-                  {canManage && (
-                    <>
-                      <Button variant="ghost" size="icon" aria-label={t("editProvider", { name: p.name })} onClick={() => openEdit(p)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label={t("deleteProvider", { name: p.name })} onClick={() => handleDelete(p)}>
-                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                      </Button>
-                      <Switch aria-label={t("providerStatus", { name: p.name })} checked={p.enabled} onCheckedChange={(v) => handleToggle(p, v)} />
-                    </>
-                  )}
+                  <ListRowActions>
+                    <ListIconAction
+                      label={tr?.loading ? t("testingBtn") : t("testBtn")}
+                      disabled={tr?.loading}
+                      onClick={() => handleTest(p)}
+                    >
+                      <Zap className={`size-4 ${tr?.loading ? "animate-pulse" : ""}`} aria-hidden="true" />
+                    </ListIconAction>
+                    <ListRowActionMenu label={t("editProvider", { name: p.name })}>
+                      <DropdownMenuItem
+                        disabled={isCheckingAll || p.keys.length === 0}
+                        onClick={() => handleCheckProviderBalance(p)}
+                      >
+                        <Wallet className={`size-4 ${isCheckingAll ? "animate-pulse" : ""}`} aria-hidden="true" />
+                        {zh ? "查询全部 Key 余额" : "Check all key balances"}
+                      </DropdownMenuItem>
+                      {canManage && (
+                        <DropdownMenuItem onClick={() => openEdit(p)}>
+                          <Pencil className="size-4" aria-hidden="true" />
+                          {zh ? "编辑" : "Edit"}
+                        </DropdownMenuItem>
+                      )}
+                      {canManage && !p.enabled && (
+                        <DropdownMenuItem onClick={() => handleToggle(p, true)}>
+                          <Power className="size-4" aria-hidden="true" />
+                          {zh ? "启用" : "Enable"}
+                        </DropdownMenuItem>
+                      )}
+                      {canManage && <DropdownMenuSeparator />}
+                      {canManage && p.enabled && (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => handleToggleWithConfirm(false, p.name, () => handleToggle(p, false))}
+                        >
+                          <PowerOff className="size-4" aria-hidden="true" />
+                          {zh ? "停用" : "Disable"}
+                        </DropdownMenuItem>
+                      )}
+                      {canManage && (
+                        <DropdownMenuItem variant="destructive" onClick={() => handleDelete(p)}>
+                          <Trash2 className="size-4" aria-hidden="true" />
+                          {zh ? "删除" : "Delete"}
+                        </DropdownMenuItem>
+                      )}
+                    </ListRowActionMenu>
+                  </ListRowActions>
                 </div>
               </div>
             </Card>
@@ -1877,7 +1925,7 @@ export function ProvidersPage({
                   const config = keyConfigs[k.id] ?? keyConfigFromItem(k);
                   const labelPrefix = `Key ${keyIndex + 1}`;
                   return (
-                    <div key={k.id} className="rounded-lg border border-border bg-card p-2.5 space-y-2">
+                    <div key={k.id} className="group/row rounded-lg border border-border bg-card p-2.5 space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Input
                           value={editingLabelMap[k.id] ?? k.label}
@@ -1902,29 +1950,41 @@ export function ProvidersPage({
                             title={zh ? "权重" : "Weight"}
                           />
                         )}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2 text-[11.5px]"
-                          onClick={() => {
-                            setReplacingKeyId(isReplacing ? null : k.id);
-                            setReplaceKeyValue("");
-                          }}
-                        >
-                          {isReplacing ? t("cancel") : zh ? "替换" : "Replace"}
-                        </Button>
-                        <Switch checked={k.enabled} onCheckedChange={(v) => handleToggleKey(editing.id, k, v)} />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={zh ? `删除 Key ${k.label}` : `Delete key ${k.label}`}
-                          onClick={() => handleDeleteKey(editing.id, k)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                        </Button>
+                        <ListRowActions>
+                          <ListRowActionMenu
+                            label={zh ? `Key 操作：${k.label || labelPrefix}` : `Key actions: ${k.label || labelPrefix}`}
+                          >
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setReplacingKeyId(isReplacing ? null : k.id);
+                                setReplaceKeyValue("");
+                              }}
+                            >
+                              <RotateCw className="size-4" aria-hidden="true" />
+                              {isReplacing ? (zh ? "取消替换" : "Cancel replace") : (zh ? "替换" : "Replace")}
+                            </DropdownMenuItem>
+                            {!k.enabled && (
+                              <DropdownMenuItem onClick={() => handleToggleKey(editing.id, k, true)}>
+                                <Power className="size-4" aria-hidden="true" />
+                                {zh ? "启用" : "Enable"}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
+                            {k.enabled && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => handleToggleWithConfirm(false, k.label || labelPrefix, () => handleToggleKey(editing.id, k, false))}
+                              >
+                                <PowerOff className="size-4" aria-hidden="true" />
+                                {zh ? "停用" : "Disable"}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem variant="destructive" onClick={() => handleDeleteKey(editing.id, k)}>
+                              <Trash2 className="size-4" aria-hidden="true" />
+                              {zh ? "删除" : "Delete"}
+                            </DropdownMenuItem>
+                          </ListRowActionMenu>
+                        </ListRowActions>
                       </div>
 
                       {isReplacing && (
@@ -2037,7 +2097,7 @@ export function ProvidersPage({
                   return (
                     <div
                       key={idx}
-                      className="rounded-lg border border-border bg-card p-2.5 space-y-2"
+                      className="group/row rounded-lg border border-border bg-card p-2.5 space-y-2"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <Input
@@ -2086,20 +2146,20 @@ export function ProvidersPage({
                           />
                         )}
                         {draftKeys.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            aria-label={zh ? `删除 ${labelPrefix}` : `Delete ${labelPrefix}`}
-                            onClick={() =>
-                              setDraftKeys((prev) =>
-                                prev.filter((_, i) => i !== idx)
-                              )
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <ListRowActions>
+                            <ListRowActionMenu label={zh ? `草稿 Key 操作：${labelPrefix}` : `Draft key actions: ${labelPrefix}`}>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => {
+                                  if (!confirm(zh ? `确定删除草稿 ${labelPrefix} 吗？` : `Delete draft ${labelPrefix}?`)) return;
+                                  setDraftKeys((prev) => prev.filter((_, i) => i !== idx));
+                                }}
+                              >
+                                <Trash2 className="size-4" aria-hidden="true" />
+                                {zh ? "删除" : "Delete"}
+                              </DropdownMenuItem>
+                            </ListRowActionMenu>
+                          </ListRowActions>
                         )}
                       </div>
                       <details className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-2">

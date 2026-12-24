@@ -45,6 +45,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
+import {
   createClientRequestId,
   extractErrorRequestId,
   formatApiErrorMessage,
@@ -410,7 +419,7 @@ export function SessionsPage({
               {sessions.map((item) => (
                 <div
                   key={item.id}
-                  className='flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between'
+                  className='group/row flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between'
                 >
                   <div className='min-w-0 space-y-1.5'>
                     <div className='flex flex-wrap items-center gap-2'>
@@ -445,53 +454,49 @@ export function SessionsPage({
                     </div>
                   </div>
 
-                  <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
-                    <Button size='sm' asChild className='min-h-11 gap-1.5 sm:min-h-8'>
+                  <ListRowActions className='shrink-0'>
+                    <ListIconAction
+                      asChild
+                      label={perms.canExecute ? '继续对话' : '查看记录'}
+                    >
                       <Link
                         to='/w/$workspaceId/chat'
                         params={{ workspaceId }}
                         search={{ sessionId: item.id }}
                       >
                         <MessageSquare
-                          className='size-3.5'
+                          className='size-4'
                           aria-hidden='true'
                         />
-                        <span>{perms.canExecute ? '继续对话' : '查看记录'}</span>
                       </Link>
-                    </Button>
+                    </ListIconAction>
                     {perms.canExecute && (
-                      <>
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
+                      <ListRowActionMenu label='会话操作'>
+                        <DropdownMenuItem
                           onClick={() => {
                             setRenameError(null)
                             setRenameTitle(item.name)
                             setRenameTarget(item)
                           }}
-                          className='min-h-11 gap-1 sm:min-h-8'
                         >
-                          <Pencil className='size-3.5' aria-hidden='true' />
-                          <span>重命名</span>
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
+                          <Pencil className='size-4' aria-hidden='true' />
+                          重命名
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant='destructive'
                           onClick={() => {
                             setDeleteError(null)
                             setDeleteConflictRunning(false)
                             setDeleteTarget(item)
                           }}
-                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
                         >
-                          <Trash2 className='size-3.5' aria-hidden='true' />
-                          <span>删除</span>
-                        </Button>
-                      </>
+                          <Trash2 className='size-4' aria-hidden='true' />
+                          删除
+                        </DropdownMenuItem>
+                      </ListRowActionMenu>
                     )}
-                  </div>
+                  </ListRowActions>
                 </div>
               ))}
             </div>

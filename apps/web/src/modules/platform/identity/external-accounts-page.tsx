@@ -61,6 +61,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { BindAccountDialog } from './bind-account-dialog'
 import {
   externalAccountsKey,
@@ -415,7 +421,7 @@ export function ExternalAccountsPage({
                     </TableHead>
                     <TableHead>{t('identity.accounts.boundTo')}</TableHead>
                     <TableHead>{t('identity.accounts.lastSeen')}</TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('identity.connections.actions')}
                     </TableHead>
                   </TableRow>
@@ -449,7 +455,7 @@ export function ExternalAccountsPage({
                     </TableRow>
                   ) : (
                     rows.map((account) => (
-                      <TableRow key={account.id}>
+                      <TableRow key={account.id} className='group/row'>
                         <TableCell className='min-w-44'>
                           <div className='font-medium'>
                             {bindingUserLabel(account)}
@@ -493,40 +499,38 @@ export function ExternalAccountsPage({
                             {formatIdentityTimestamp(account.last_login_at)}
                           </div>
                         </TableCell>
-                        <TableCell className='text-end'>
-                          {canBind &&
-                            (account.internal_id ? (
-                              <Button
-                                size='sm'
-                                variant='outline'
-                                onClick={() => {
-                                  setError(null)
-                                  setUnbindTarget(account)
-                                }}
-                              >
-                                <Link2Off
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('identity.accounts.unbind')}
-                              </Button>
-                            ) : (
-                              <Button
-                                size='sm'
-                                variant='outline'
-                                onClick={() => {
-                                  setUserSearch('')
-                                  setError(null)
-                                  setBindTarget(account)
-                                }}
-                              >
-                                <UserRoundCheck
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('identity.accounts.bind')}
-                              </Button>
-                            ))}
+                        <TableCell className={listActionCellClass}>
+                          <ListRowActions>
+                            {canBind &&
+                              (account.internal_id ? (
+                                <ListIconAction
+                                  label={t('identity.accounts.unbind')}
+                                  onClick={() => {
+                                    setError(null)
+                                    setUnbindTarget(account)
+                                  }}
+                                >
+                                  <Link2Off
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                </ListIconAction>
+                              ) : (
+                                <ListIconAction
+                                  label={t('identity.accounts.bind')}
+                                  onClick={() => {
+                                    setUserSearch('')
+                                    setError(null)
+                                    setBindTarget(account)
+                                  }}
+                                >
+                                  <UserRoundCheck
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                </ListIconAction>
+                              ))}
+                          </ListRowActions>
                         </TableCell>
                       </TableRow>
                     ))

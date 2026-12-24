@@ -20,7 +20,7 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Copy, Link2, Search, Trash2, Upload, X } from 'lucide-react'
+import { Check, Copy, Link2, Search, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { FileAssetPublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Table,
@@ -48,6 +49,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   filesQueryKey,
   formatFileSize,
@@ -79,6 +87,7 @@ export function FileListPage({
   const [deleteTarget, setDeleteTarget] = useState<FileAssetPublic | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [linkLoadingId, setLinkLoadingId] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const filesQuery = useQuery({
     queryKey: filesQueryKey(actorId, tenantId, {
@@ -126,7 +135,10 @@ export function FileListPage({
     try {
       const result = await getFileDownloadUrl(file.id)
       await navigator.clipboard.writeText(result.url)
-      toast.success(t('files.list.linkCopied'))
+      setCopiedId(file.id)
+      setTimeout(() => {
+        setCopiedId((current) => (current === file.id ? null : current))
+      }, 1500)
     } catch (error) {
       toast.error(getFileErrorMessage(error, t))
     } finally {
@@ -250,7 +262,7 @@ export function FileListPage({
                   <TableHead>{t('files.list.colProvider')}</TableHead>
                   <TableHead>{t('files.list.colVisibility')}</TableHead>
                   <TableHead>{t('files.list.colCreated')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -274,7 +286,7 @@ export function FileListPage({
                   </TableRow>
                 ) : (
                   items.map((file) => (
-                    <TableRow key={file.id}>
+                    <TableRow key={file.id} className='group/row'>
                       <TableCell className='max-w-64'>
                         <p
                           className='truncate font-medium'
@@ -315,45 +327,47 @@ export function FileListPage({
                       <TableCell className='text-xs text-muted-foreground'>
                         {formatShortDate(file.created_at ?? null)}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='sm'
-                            className='h-8 px-2 text-xs'
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          <ListIconAction
+                            label={t('files.list.download')}
                             disabled={linkLoadingId === file.id}
                             onClick={() => copyDownloadLink(file)}
                           >
-                            {linkLoadingId === file.id ? (
+                            {copiedId === file.id ? (
+                              <Check
+                                className='size-4 text-emerald-600'
+                                aria-hidden='true'
+                              />
+                            ) : linkLoadingId === file.id ? (
                               <Copy
-                                className='me-1 size-3.5 animate-pulse'
+                                className='size-4 animate-pulse'
                                 aria-hidden='true'
                               />
                             ) : (
-                              <Link2
-                                className='me-1 size-3.5'
-                                aria-hidden='true'
-                              />
+                              <Link2 className='size-4' aria-hidden='true' />
                             )}
-                            {t('files.list.download')}
-                          </Button>
+                          </ListIconAction>
                           {canDelete && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='size-8 text-destructive hover:text-destructive'
-                              aria-label={t('tenants.common.delete')}
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(file)
-                              }}
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              <Trash2 className='size-4' aria-hidden='true' />
-                            </Button>
+                              <DropdownMenuItem
+                                variant='destructive'
+                                onClick={() => {
+                                  setDeleteError(null)
+                                  setDeleteTarget(file)
+                                }}
+                              >
+                                <Trash2
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                {t('tenants.common.delete')}
+                              </DropdownMenuItem>
+                            </ListRowActionMenu>
                           )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

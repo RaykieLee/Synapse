@@ -53,6 +53,10 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -62,6 +66,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   Table,
   TableBody,
@@ -802,7 +812,7 @@ export function WorkspaceMembersPage({
                   <TableHead>{t('workspaces.members.col.role')}</TableHead>
                   <TableHead>{t('workspaces.members.col.status')}</TableHead>
                   <TableHead>{t('workspaces.members.col.joinedAt')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('workspaces.members.col.actions')}
                   </TableHead>
                 </TableRow>
@@ -847,7 +857,7 @@ export function WorkspaceMembersPage({
                   })
 
                   return (
-                    <TableRow key={member.id}>
+                    <TableRow key={member.id} className='group/row'>
                       <TableCell className='whitespace-normal'>
                         <div className='flex items-center gap-3 py-1'>
                           <Avatar className='size-8 shrink-0'>
@@ -917,88 +927,111 @@ export function WorkspaceMembersPage({
                         {formatWorkspaceTimestamp(member.joined_at, locale)}
                       </TableCell>
 
-                      <TableCell className='text-end'>
-                        <div className='flex flex-wrap items-center justify-end gap-1.5'>
-                          {member.status === 'active' &&
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          {(member.status === 'active' &&
                             actorCanManage &&
                             (suspendPerm.allowed ||
-                              suspendPerm.reason === 'last_owner') && (
-                              <Button
-                                type='button'
-                                size='sm'
-                                variant='outline'
-                                disabled={isMutating || !suspendPerm.allowed}
-                                title={
-                                  suspendPerm.reason === 'last_owner'
-                                    ? t('workspaces.members.lastOwnerHint')
-                                    : undefined
-                                }
-                                onClick={() => {
-                                  setActionError(null)
-                                  setPendingAction({ kind: 'suspend', member })
-                                }}
-                              >
-                                <PauseCircle
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('workspaces.members.action.suspend')}
-                              </Button>
-                            )}
-
-                          {member.status !== 'active' &&
-                            reactivatePerm.allowed && (
-                              <Button
-                                type='button'
-                                size='sm'
-                                variant='outline'
-                                disabled={isMutating}
-                                onClick={() => {
-                                  setActionError(null)
-                                  setPendingAction({
-                                    kind: 'reactivate',
-                                    member,
-                                  })
-                                }}
-                              >
-                                <PlayCircle
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {member.status === 'removed'
-                                  ? t('workspaces.members.action.readd')
-                                  : t('workspaces.members.action.reactivate')}
-                              </Button>
-                            )}
-
-                          {member.status !== 'removed' &&
+                              suspendPerm.reason === 'last_owner')) ||
+                          (member.status !== 'active' &&
+                            reactivatePerm.allowed) ||
+                          (member.status !== 'removed' &&
                             actorCanManage &&
                             (removePerm.allowed ||
-                              removePerm.reason === 'last_owner') && (
-                              <Button
-                                type='button'
-                                size='sm'
-                                variant='ghost'
-                                className='text-destructive hover:bg-destructive/10 hover:text-destructive'
-                                disabled={isMutating || !removePerm.allowed}
-                                title={
-                                  removePerm.reason === 'last_owner'
-                                    ? t('workspaces.members.lastOwnerHint')
-                                    : undefined
-                                }
-                                onClick={() => {
-                                  setActionError(null)
-                                  setPendingAction({ kind: 'remove', member })
-                                }}
-                              >
-                                <Trash2
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('workspaces.members.action.remove')}
-                              </Button>
-                            )}
-                        </div>
+                              removePerm.reason === 'last_owner')) ? (
+                            <ListRowActionMenu
+                              label={t('workspaces.members.col.actions')}
+                            >
+                              {member.status === 'active' &&
+                                actorCanManage &&
+                                (suspendPerm.allowed ||
+                                  suspendPerm.reason === 'last_owner') && (
+                                  <DropdownMenuItem
+                                    disabled={
+                                      isMutating || !suspendPerm.allowed
+                                    }
+                                    title={
+                                      suspendPerm.reason === 'last_owner'
+                                        ? t(
+                                            'workspaces.members.lastOwnerHint',
+                                          )
+                                        : undefined
+                                    }
+                                    onClick={() => {
+                                      setActionError(null)
+                                      setPendingAction({
+                                        kind: 'suspend',
+                                        member,
+                                      })
+                                    }}
+                                  >
+                                    <PauseCircle
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('workspaces.members.action.suspend')}
+                                  </DropdownMenuItem>
+                                )}
+                              {member.status !== 'active' &&
+                                reactivatePerm.allowed && (
+                                  <DropdownMenuItem
+                                    disabled={isMutating}
+                                    onClick={() => {
+                                      setActionError(null)
+                                      setPendingAction({
+                                        kind: 'reactivate',
+                                        member,
+                                      })
+                                    }}
+                                  >
+                                    <PlayCircle
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {member.status === 'removed'
+                                      ? t('workspaces.members.action.readd')
+                                      : t(
+                                          'workspaces.members.action.reactivate',
+                                        )}
+                                  </DropdownMenuItem>
+                                )}
+                              {member.status !== 'removed' &&
+                                actorCanManage &&
+                                (removePerm.allowed ||
+                                  removePerm.reason === 'last_owner') && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant='destructive'
+                                      disabled={
+                                        isMutating || !removePerm.allowed
+                                      }
+                                      title={
+                                        removePerm.reason === 'last_owner'
+                                          ? t(
+                                              'workspaces.members.lastOwnerHint',
+                                            )
+                                          : undefined
+                                      }
+                                      onClick={() => {
+                                        setActionError(null)
+                                        setPendingAction({
+                                          kind: 'remove',
+                                          member,
+                                        })
+                                      }}
+                                    >
+                                      <Trash2
+                                        className='size-4'
+                                        aria-hidden='true'
+                                      />
+                                      {t('workspaces.members.action.remove')}
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                            </ListRowActionMenu>
+                          ) : null}
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   )
@@ -1050,7 +1083,7 @@ export function WorkspaceMembersPage({
               })
 
               return (
-                <Card key={member.id} className='overflow-hidden'>
+                <Card key={member.id} className='group/row overflow-hidden'>
                   <CardContent className='space-y-3 p-4'>
                     <div className='flex items-start justify-between gap-2'>
                       <div className='flex min-w-0 items-center gap-3'>
@@ -1116,73 +1149,110 @@ export function WorkspaceMembersPage({
                       </p>
                     )}
 
-                    {actorCanManage && (
-                      <div className='grid grid-cols-2 gap-2 pt-1'>
-                        {member.status === 'active' &&
-                          (suspendPerm.allowed ||
-                            suspendPerm.reason === 'last_owner') && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              className='min-h-11 w-full'
-                              disabled={isMutating || !suspendPerm.allowed}
-                              onClick={() => {
-                                setActionError(null)
-                                setPendingAction({ kind: 'suspend', member })
-                              }}
-                            >
-                              <PauseCircle
-                                className='me-1.5 size-4'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.members.action.suspend')}
-                            </Button>
-                          )}
-
-                        {member.status !== 'active' &&
-                          reactivatePerm.allowed && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              className='min-h-11 w-full'
-                              disabled={isMutating}
-                              onClick={() => {
-                                setActionError(null)
-                                setPendingAction({ kind: 'reactivate', member })
-                              }}
-                            >
-                              <PlayCircle
-                                className='me-1.5 size-4'
-                                aria-hidden='true'
-                              />
-                              {member.status === 'removed'
-                                ? t('workspaces.members.action.readd')
-                                : t('workspaces.members.action.reactivate')}
-                            </Button>
-                          )}
-
-                        {member.status !== 'removed' &&
-                          (removePerm.allowed ||
-                            removePerm.reason === 'last_owner') && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              className='min-h-11 w-full text-destructive hover:bg-destructive/10 hover:text-destructive'
-                              disabled={isMutating || !removePerm.allowed}
-                              onClick={() => {
-                                setActionError(null)
-                                setPendingAction({ kind: 'remove', member })
-                              }}
-                            >
-                              <Trash2
-                                className='me-1.5 size-4'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.members.action.remove')}
-                            </Button>
-                          )}
+                    {(member.status === 'active' &&
+                      actorCanManage &&
+                      (suspendPerm.allowed ||
+                        suspendPerm.reason === 'last_owner')) ||
+                    (member.status !== 'active' &&
+                      reactivatePerm.allowed) ||
+                    (member.status !== 'removed' &&
+                      actorCanManage &&
+                      (removePerm.allowed ||
+                        removePerm.reason === 'last_owner')) ? (
+                      <div className='flex items-center justify-end pt-1'>
+                        <ListRowActions>
+                          <ListRowActionMenu
+                            label={t('workspaces.members.col.actions')}
+                          >
+                            {member.status === 'active' &&
+                              actorCanManage &&
+                              (suspendPerm.allowed ||
+                                suspendPerm.reason === 'last_owner') && (
+                                <DropdownMenuItem
+                                  disabled={isMutating || !suspendPerm.allowed}
+                                  title={
+                                    suspendPerm.reason === 'last_owner'
+                                      ? t(
+                                          'workspaces.members.lastOwnerHint',
+                                        )
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    setActionError(null)
+                                    setPendingAction({
+                                      kind: 'suspend',
+                                      member,
+                                    })
+                                  }}
+                                >
+                                  <PauseCircle
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('workspaces.members.action.suspend')}
+                                </DropdownMenuItem>
+                              )}
+                            {member.status !== 'active' &&
+                              reactivatePerm.allowed && (
+                                <DropdownMenuItem
+                                  disabled={isMutating}
+                                  onClick={() => {
+                                    setActionError(null)
+                                    setPendingAction({
+                                      kind: 'reactivate',
+                                      member,
+                                    })
+                                  }}
+                                >
+                                  <PlayCircle
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {member.status === 'removed'
+                                    ? t('workspaces.members.action.readd')
+                                    : t(
+                                        'workspaces.members.action.reactivate',
+                                      )}
+                                </DropdownMenuItem>
+                              )}
+                            {member.status !== 'removed' &&
+                              actorCanManage &&
+                              (removePerm.allowed ||
+                                removePerm.reason === 'last_owner') && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    disabled={
+                                      isMutating || !removePerm.allowed
+                                    }
+                                    title={
+                                      removePerm.reason === 'last_owner'
+                                        ? t(
+                                            'workspaces.members.lastOwnerHint',
+                                          )
+                                        : undefined
+                                    }
+                                    onClick={() => {
+                                      setActionError(null)
+                                      setPendingAction({
+                                        kind: 'remove',
+                                        member,
+                                      })
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('workspaces.members.action.remove')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                          </ListRowActionMenu>
+                        </ListRowActions>
                       </div>
-                    )}
+                    ) : null}
                   </CardContent>
                 </Card>
               )

@@ -37,6 +37,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Table,
   TableBody,
   TableCell,
@@ -45,6 +49,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   FileChannelDialog,
   closedChannelForm,
@@ -170,7 +181,7 @@ export function FileChannelsPage() {
                   <TableHead>{t('files.channels.colDefault')}</TableHead>
                   <TableHead>{t('files.channels.colStatus')}</TableHead>
                   <TableHead>{t('files.list.colCreated')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -192,7 +203,7 @@ export function FileChannelsPage() {
                   </TableRow>
                 ) : (
                   items.map((channel) => (
-                    <TableRow key={channel.id}>
+                    <TableRow key={channel.id} className='group/row'>
                       <TableCell className='font-medium'>
                         {channel.name}
                       </TableCell>
@@ -239,15 +250,11 @@ export function FileChannelsPage() {
                       <TableCell className='text-xs text-muted-foreground'>
                         {formatShortDate(channel.updated_at ?? null)}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
                           {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='size-8'
-                              aria-label={t('files.channels.test')}
+                            <ListIconAction
+                              label={t('files.channels.test')}
                               disabled={testingId === channel.id}
                               onClick={() => handleTest(channel)}
                             >
@@ -259,38 +266,51 @@ export function FileChannelsPage() {
                               ) : (
                                 <Zap className='size-4' aria-hidden='true' />
                               )}
-                            </Button>
+                            </ListIconAction>
                           )}
-                          {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='size-8'
-                              aria-label={t('tenants.common.edit')}
-                              onClick={() =>
-                                setForm({ open: true, mode: 'edit', channel })
-                              }
+                          {(canUpdate ||
+                            (canDelete && !channel.is_default)) && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              <Pencil className='size-4' aria-hidden='true' />
-                            </Button>
+                              {canUpdate && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    setForm({
+                                      open: true,
+                                      mode: 'edit',
+                                      channel,
+                                    })
+                                  }
+                                >
+                                  <Pencil
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.edit')}
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && !channel.is_default && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    onClick={() => {
+                                      setDeleteError(null)
+                                      setDeleteTarget(channel)
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </ListRowActionMenu>
                           )}
-                          {canDelete && !channel.is_default && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='size-8 text-destructive hover:text-destructive'
-                              aria-label={t('tenants.common.delete')}
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(channel)
-                              }}
-                            >
-                              <Trash2 className='size-4' aria-hidden='true' />
-                            </Button>
-                          )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

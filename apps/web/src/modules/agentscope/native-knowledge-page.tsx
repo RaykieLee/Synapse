@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { AlertCircle, BookOpen, CheckCircle2, Clock3, Loader2, Upload } from 'lucide-react'
+import { AlertCircle, BookOpen, CheckCircle2, Clock3, Eye, Loader2, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ListIconAction, ListRowActionMenu, ListRowActions } from '@/components/list-row-actions'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
@@ -404,7 +406,7 @@ function Documents({ workspaceId, base }: { workspaceId: string; base: NativeBas
     {Boolean(query.data?.items.length) && <Card className='overflow-hidden py-0'><div className='divide-y divide-border/70'>
     {query.data?.items.map((doc) => {
       const [Icon, label] = states[doc.status]
-      return <article key={doc.id} aria-label={doc.filename} className='flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/25'>
+      return <article key={doc.id} aria-label={doc.filename} className='group/row flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/25'>
         <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <p className='break-all text-sm font-medium'>{doc.filename}</p>
@@ -413,11 +415,35 @@ function Documents({ workspaceId, base }: { workspaceId: string; base: NativeBas
           <p className='text-xs text-muted-foreground tabular-nums'>{formatPlatformFileSize(doc.size ?? 0)} · {doc.chunk_count ?? 0} 个切片</p>
           {doc.error && <p className='break-all text-xs text-destructive'>{doc.error}</p>}
         </div>
-        <div className='flex shrink-0 flex-wrap gap-1.5'>
-          {doc.status === 'ready' && <Button size='sm' variant='outline' onClick={() => setPreview(doc)}>查看切片</Button>}
-          {base.can_edit && doc.status === 'failed' && <Button size='sm' disabled={retry.isPending && retry.variables === doc.id} onClick={() => retry.mutate(doc.id)}>重试索引</Button>}
-          {base.can_edit && <Button size='sm' variant='ghost' className='text-destructive hover:bg-destructive/10 hover:text-destructive' disabled={indexing(doc.status)} title={indexing(doc.status) ? '待索引结束后可删除' : undefined} onClick={() => { remove.reset(); setDeleting(doc) }}>删除文档</Button>}
-        </div>
+        <ListRowActions className='shrink-0'>
+          {doc.status === 'ready' && (
+            <ListIconAction label='查看切片' onClick={() => setPreview(doc)}>
+              <Eye className='size-4' aria-hidden='true' />
+            </ListIconAction>
+          )}
+          {base.can_edit && doc.status === 'failed' && (
+            <ListIconAction
+              label='重试索引'
+              disabled={retry.isPending && retry.variables === doc.id}
+              onClick={() => retry.mutate(doc.id)}
+            >
+              <RefreshCw className='size-4' aria-hidden='true' />
+            </ListIconAction>
+          )}
+          {base.can_edit && (
+            <ListRowActionMenu label='文档操作'>
+              <DropdownMenuItem
+                variant='destructive'
+                disabled={indexing(doc.status)}
+                title={indexing(doc.status) ? '待索引结束后可删除' : undefined}
+                onClick={() => { remove.reset(); setDeleting(doc) }}
+              >
+                <Trash2 className='size-4' aria-hidden='true' />
+                删除文档
+              </DropdownMenuItem>
+            </ListRowActionMenu>
+          )}
+        </ListRowActions>
       </article>
     })}</div></Card>}
     {query.data && <Pages page={page} total={query.data.total} size={query.data.page_size} change={setPage} />}
@@ -454,7 +480,7 @@ function Detail({ workspaceId, id, back }: { workspaceId: string; id: string; ba
             {hasKnowledgeRerankConfig(base) && <Badge variant='secondary' className='font-normal'>已启用 Rerank</Badge>}
           </div>
           <p className='text-sm text-muted-foreground'>所有者 {base.owner_display_name || '—'}{!base.can_edit && ' · 当前仅可读取和检索'}</p>
-          {base.can_edit && <div className='flex flex-wrap gap-2'><Button variant='outline' onClick={() => setEdit(true)}>编辑知识库</Button><Button variant='destructive' onClick={() => setDeleting(true)}>删除知识库</Button></div>}
+          {base.can_edit && <div className='flex justify-end'><ListRowActions><ListRowActionMenu label='知识库操作'><DropdownMenuItem onClick={() => setEdit(true)}><Pencil className='size-4' aria-hidden='true' />编辑知识库</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem variant='destructive' onClick={() => setDeleting(true)}><Trash2 className='size-4' aria-hidden='true' />删除知识库</DropdownMenuItem></ListRowActionMenu></ListRowActions></div>}
         </TabsContent>
       </Tabs>
       {edit && <KnowledgeForm workspaceId={workspaceId} target={base} close={() => setEdit(false)} saved={() => { setEdit(false); refresh() }} />}

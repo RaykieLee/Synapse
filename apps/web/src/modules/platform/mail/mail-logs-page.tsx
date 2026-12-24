@@ -13,12 +13,13 @@ import {
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
 import { toast } from 'sonner'
+import { Eye, Loader2, Send } from 'lucide-react'
 import type { MailLogPublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -28,6 +29,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   getMailErrorMessage,
   MAIL_SEND_STATUSES,
@@ -143,7 +151,7 @@ export function MailLogsPage() {
                   <TableHead>{t('mail.logs.colSubject')}</TableHead>
                   <TableHead>{t('mail.logs.colStatus')}</TableHead>
                   <TableHead>{t('mail.logs.colMessage')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -165,7 +173,7 @@ export function MailLogsPage() {
                   </TableRow>
                 ) : (
                   items.map((log) => (
-                    <TableRow key={log.id}>
+                    <TableRow key={log.id} className='group/row'>
                       <TableCell className='text-xs whitespace-nowrap text-muted-foreground'>
                         {new Date(log.created_at ?? '').toLocaleString(
                           'zh-CN',
@@ -200,33 +208,41 @@ export function MailLogsPage() {
                       >
                         {log.send_message || '—'}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='sm'
-                            className='h-8 px-2 text-xs'
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          <ListIconAction
+                            label={t('logs.detail.view')}
                             onClick={() => setDetail(log)}
                           >
-                            {t('logs.detail.view')}
-                          </Button>
+                            <Eye className='size-4' aria-hidden='true' />
+                          </ListIconAction>
                           {canResend && log.send_status === 'failed' && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              disabled={resendingId === log.id}
-                              onClick={() => {
-                                setResendingId(log.id)
-                                resendMutation.mutate(log.id)
-                              }}
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              {t('mail.logs.resend')}
-                            </Button>
+                              <DropdownMenuItem
+                                disabled={resendingId === log.id}
+                                onClick={() => {
+                                  setResendingId(log.id)
+                                  resendMutation.mutate(log.id)
+                                }}
+                              >
+                                {resendingId === log.id ? (
+                                  <Loader2
+                                    className='size-4 animate-spin'
+                                    aria-hidden='true'
+                                  />
+                                ) : (
+                                  <Send
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                )}
+                                {t('mail.logs.resend')}
+                              </DropdownMenuItem>
+                            </ListRowActionMenu>
                           )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

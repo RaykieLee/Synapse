@@ -16,6 +16,7 @@ import emptyChannels from '@/assets/empty/empty-channels.webp'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Card,
   CardContent,
@@ -50,6 +51,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { listAgents } from './api/agents'
 import {
   channelApi,
@@ -406,7 +412,10 @@ export function ChannelsPage({
       ) : (
         <section className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
           {items.map((channel) => (
-            <Card key={channel.id} className='flex flex-col justify-between'>
+            <Card
+              key={channel.id}
+              className='group/row flex flex-col justify-between'
+            >
               <CardHeader className='space-y-2 pb-3'>
                 <div className='flex items-start justify-between gap-2'>
                   <div className='flex min-w-0 items-center gap-2.5'>
@@ -431,22 +440,21 @@ export function ChannelsPage({
                 <span className='text-[11px] text-muted-foreground tabular-nums'>
                   入站 {channel.inbound_count} · 出站 {channel.outbound_count}
                 </span>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  className='gap-1.5'
-                  onClick={() => {
-                    setActionError(null)
-                    setSimResult(null)
-                    setSelectedChannel(channel)
-                    if (!routeAgentId && sharedAgents[0]) {
-                      setRouteAgentId(sharedAgents[0].id)
-                    }
-                  }}
-                >
-                  <Settings2 className='size-3.5' aria-hidden='true' />
-                  <span>配置与路由</span>
-                </Button>
+                <ListRowActions>
+                  <ListIconAction
+                    label='配置与路由'
+                    onClick={() => {
+                      setActionError(null)
+                      setSimResult(null)
+                      setSelectedChannel(channel)
+                      if (!routeAgentId && sharedAgents[0]) {
+                        setRouteAgentId(sharedAgents[0].id)
+                      }
+                    }}
+                  >
+                    <Settings2 className='size-4' aria-hidden='true' />
+                  </ListIconAction>
+                </ListRowActions>
               </CardContent>
             </Card>
           ))}
@@ -715,7 +723,7 @@ export function ChannelsPage({
                       (routesQuery.data?.items ?? []).map((rule) => (
                         <div
                           key={rule.id}
-                          className='flex items-center justify-between gap-3 rounded-lg border p-3 text-xs'
+                          className='group/row flex items-center justify-between gap-3 rounded-lg border p-3 text-xs'
                         >
                           <div className='min-w-0 space-y-1'>
                             <div className='flex flex-wrap items-center gap-1.5'>
@@ -739,16 +747,31 @@ export function ChannelsPage({
                                 .join(' · ')}
                             </p>
                           </div>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='sm'
-                            aria-label='删除规则'
-                            className='h-8 w-8 p-0 text-muted-foreground hover:text-destructive'
-                            onClick={() => deleteRouteMutation.mutate(rule.id)}
-                          >
-                            <Trash2 className='size-3.5' aria-hidden='true' />
-                          </Button>
+                          <div className='w-[88px] min-w-[88px] shrink-0 text-end'>
+                            <ListRowActions>
+                              <ListRowActionMenu label='路由规则操作'>
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() => {
+                                    if (
+                                      !window.confirm(
+                                        '确定删除这条路由规则？删除后消息将按后续规则或默认智能体处理。'
+                                      )
+                                    ) {
+                                      return
+                                    }
+                                    deleteRouteMutation.mutate(rule.id)
+                                  }}
+                                >
+                                  <Trash2
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  删除规则
+                                </DropdownMenuItem>
+                              </ListRowActionMenu>
+                            </ListRowActions>
+                          </div>
                         </div>
                       ))
                     )}
@@ -841,17 +864,27 @@ export function ChannelsPage({
                       ))
                     )}
                   </div>
-                  <div className='border-t pt-3'>
-                    <Button
-                      type='button'
-                      variant='destructive'
-                      size='sm'
-                      className='gap-1.5'
-                      onClick={() => deleteChannelMutation.mutate(selectedChannel.id)}
-                    >
-                      <Trash2 className='size-3.5' aria-hidden='true' />
-                      <span>删除此渠道</span>
-                    </Button>
+                  <div className='flex justify-end border-t pt-3'>
+                    <ListRowActions>
+                      <ListRowActionMenu label='渠道操作'>
+                        <DropdownMenuItem
+                          variant='destructive'
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `确定删除渠道「${selectedChannel.name}」？其路由规则与模拟配置将一并移除。`
+                              )
+                            ) {
+                              return
+                            }
+                            deleteChannelMutation.mutate(selectedChannel.id)
+                          }}
+                        >
+                          <Trash2 className='size-4' aria-hidden='true' />
+                          删除此渠道
+                        </DropdownMenuItem>
+                      </ListRowActionMenu>
+                    </ListRowActions>
                   </div>
                 </TabsContent>
               </Tabs>

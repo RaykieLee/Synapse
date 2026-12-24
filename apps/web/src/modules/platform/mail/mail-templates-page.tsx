@@ -15,7 +15,7 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Plus, Send } from 'lucide-react'
+import { Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { MailTemplatePublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -34,6 +34,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Table,
   TableBody,
   TableCell,
@@ -42,6 +46,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   getMailErrorMessage,
   mailAccountsQueryKey,
@@ -166,7 +177,7 @@ export function MailTemplatesPage() {
                   <TableHead>{t('mail.templates.colAccount')}</TableHead>
                   <TableHead>{t('mail.templates.colTitle')}</TableHead>
                   <TableHead>{t('mail.templates.colStatus')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -188,7 +199,7 @@ export function MailTemplatesPage() {
                   </TableRow>
                 ) : (
                   items.map((template) => (
-                    <TableRow key={template.id}>
+                    <TableRow key={template.id} className='group/row'>
                       <TableCell className='font-medium'>
                         {template.name}
                       </TableCell>
@@ -218,51 +229,58 @@ export function MailTemplatesPage() {
                             : t('tenants.common.disabled')}
                         </Badge>
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
                           {canSend && template.is_active && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
+                            <ListIconAction
+                              label={t('mail.templates.sendTest')}
                               onClick={() => setSendTestTarget(template)}
                             >
-                              <Send
-                                className='me-1 size-3'
-                                aria-hidden='true'
-                              />
-                              {t('mail.templates.sendTest')}
-                            </Button>
+                              <Send className='size-4' aria-hidden='true' />
+                            </ListIconAction>
                           )}
-                          {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              onClick={() =>
-                                setForm({ open: true, mode: 'edit', template })
-                              }
+                          {(canUpdate || canDelete) && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              {t('tenants.common.edit')}
-                            </Button>
+                              {canUpdate && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    setForm({
+                                      open: true,
+                                      mode: 'edit',
+                                      template,
+                                    })
+                                  }
+                                >
+                                  <Pencil
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.edit')}
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    onClick={() => {
+                                      setDeleteError(null)
+                                      setDeleteTarget(template)
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </ListRowActionMenu>
                           )}
-                          {canDelete && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(template)
-                              }}
-                            >
-                              {t('tenants.common.delete')}
-                            </Button>
-                          )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

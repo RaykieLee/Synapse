@@ -42,6 +42,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -60,6 +64,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   DataTableSkeletonRows,
   SortableTableHead,
@@ -321,7 +331,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                       sorting={sorting}
                       onSortingChange={setSorting}
                     />
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('tenants.table.actions')}
                     </TableHead>
                   </TableRow>
@@ -361,7 +371,7 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                     </TableRow>
                   ) : (
                     rows.map((post) => (
-                      <TableRow key={post.id}>
+                      <TableRow key={post.id} className='group/row'>
                         <TableCell className='font-medium'>
                           <div className='space-y-1'>
                             <div>{post.name}</div>
@@ -402,44 +412,50 @@ export function PostsPage({ search }: { search: PostsSearchParams }) {
                         <TableCell className='text-xs text-muted-foreground tabular-nums'>
                           {formatShortDate(post.created_at)}
                         </TableCell>
-                        <TableCell className='text-end'>
-                          <div className='inline-flex items-center justify-end gap-1'>
-                            {canUpdate && (
-                              <Button
-                                type='button'
-                                variant='ghost'
-                                size='sm'
-                                onClick={() =>
-                                  setFormState({
-                                    open: true,
-                                    mode: 'edit',
-                                    post,
-                                  })
-                                }
+                        <TableCell className={listActionCellClass}>
+                          <ListRowActions>
+                            {(canUpdate || canDelete) && (
+                              <ListRowActionMenu
+                                label={t('tenants.table.actions')}
                               >
-                                <Pencil
-                                  className='me-1 size-3.5'
-                                  aria-hidden='true'
-                                />
-                                {t('tenants.common.edit')}
-                              </Button>
+                                {canUpdate && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setFormState({
+                                        open: true,
+                                        mode: 'edit',
+                                        post,
+                                      })
+                                    }
+                                  >
+                                    <Pencil
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.edit')}
+                                  </DropdownMenuItem>
+                                )}
+                                {canDelete && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant='destructive'
+                                      onClick={() => {
+                                        setDeleteError(null)
+                                        setDeleteTarget(post)
+                                      }}
+                                    >
+                                      <Trash2
+                                        className='size-4'
+                                        aria-hidden='true'
+                                      />
+                                      {t('tenants.common.delete')}
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </ListRowActionMenu>
                             )}
-                            {canDelete && (
-                              <Button
-                                type='button'
-                                variant='ghost'
-                                size='icon'
-                                className='size-8 text-destructive hover:text-destructive'
-                                aria-label={t('tenants.common.delete')}
-                                onClick={() => {
-                                  setDeleteError(null)
-                                  setDeleteTarget(post)
-                                }}
-                              >
-                                <Trash2 className='size-4' aria-hidden='true' />
-                              </Button>
-                            )}
-                          </div>
+                          </ListRowActions>
                         </TableCell>
                       </TableRow>
                     ))

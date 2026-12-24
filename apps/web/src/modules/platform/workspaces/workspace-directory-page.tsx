@@ -37,6 +37,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -58,6 +62,13 @@ import {
 } from '@/components/ui/table'
 import { listWorkspaces } from '@/modules/platform/api/workspaces'
 import { MenuIcon } from '@/modules/platform/shell/icon-map'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { WorkspaceArchiveDialog } from './workspace-archive-dialog'
 import { WorkspaceFormDialog } from './workspace-form-dialog'
 import {
@@ -446,7 +457,7 @@ export function WorkspaceDirectoryPage({
                   <TableHead>{t('workspaces.col.myRole')}</TableHead>
                   <TableHead>{t('workspaces.col.stats')}</TableHead>
                   <TableHead>{t('workspaces.col.updatedAt')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('workspaces.col.actions')}
                   </TableHead>
                 </TableRow>
@@ -458,7 +469,7 @@ export function WorkspaceDirectoryPage({
                   const archivable = canArchiveWorkspace(ws)
                   const restorable = canRestoreWorkspace(ws)
                   return (
-                    <TableRow key={ws.id}>
+                    <TableRow key={ws.id} className='group/row'>
                       <TableCell className='max-w-xs whitespace-normal'>
                         <div className='flex items-start gap-3 py-1'>
                           <div className='flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-foreground'>
@@ -539,100 +550,86 @@ export function WorkspaceDirectoryPage({
                         {formatWorkspaceTimestamp(ws.updated_at, locale)}
                       </TableCell>
 
-                      <TableCell className='text-end'>
-                        <div className='flex flex-wrap items-center justify-end gap-1.5'>
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant={
-                              ws.status === 'archived' ? 'outline' : 'default'
-                            }
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          <ListIconAction
+                            label={getEnterLabel(ws)}
                             onClick={() => void handleEnterWorkspace(ws)}
                           >
-                            <span>{getEnterLabel(ws)}</span>
-                            <ArrowRight
-                              className='ms-1 size-3.5'
-                              aria-hidden='true'
-                            />
-                          </Button>
-
-                          <Button asChild size='sm' variant='outline'>
-                            <Link
-                              to='/workspaces/$workspaceId/members'
-                              params={{ workspaceId: ws.id }}
-                            >
-                              <Users
-                                className='me-1 size-3.5'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.action.members')}
-                            </Link>
-                          </Button>
-
-                          {editable && (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='ghost'
-                              onClick={() =>
-                                setFormState({
-                                  open: true,
-                                  mode: 'edit',
-                                  workspace: ws,
-                                })
-                              }
-                            >
-                              <Pencil
-                                className='me-1 size-3.5'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.action.edit')}
-                            </Button>
-                          )}
-
-                          {archivable && (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='ghost'
-                              className='text-amber-700 hover:text-amber-800 dark:text-amber-400'
-                              onClick={() =>
-                                setArchiveState({
-                                  open: true,
-                                  mode: 'archive',
-                                  workspace: ws,
-                                })
-                              }
-                            >
-                              <Archive
-                                className='me-1 size-3.5'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.action.archive')}
-                            </Button>
-                          )}
-
-                          {restorable && (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='outline'
-                              onClick={() =>
-                                setArchiveState({
-                                  open: true,
-                                  mode: 'restore',
-                                  workspace: ws,
-                                })
-                              }
-                            >
-                              <RotateCcw
-                                className='me-1 size-3.5'
-                                aria-hidden='true'
-                              />
-                              {t('workspaces.action.restore')}
-                            </Button>
-                          )}
-                        </div>
+                            <ArrowRight className='size-4' aria-hidden='true' />
+                          </ListIconAction>
+                          <ListRowActionMenu
+                            label={t('workspaces.col.actions')}
+                          >
+                            <DropdownMenuItem asChild>
+                              <Link
+                                to='/workspaces/$workspaceId/members'
+                                params={{ workspaceId: ws.id }}
+                              >
+                                <Users
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                {t('workspaces.action.members')}
+                              </Link>
+                            </DropdownMenuItem>
+                            {editable && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  setFormState({
+                                    open: true,
+                                    mode: 'edit',
+                                    workspace: ws,
+                                  })
+                                }
+                              >
+                                <Pencil
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                {t('workspaces.action.edit')}
+                              </DropdownMenuItem>
+                            )}
+                            {restorable && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  setArchiveState({
+                                    open: true,
+                                    mode: 'restore',
+                                    workspace: ws,
+                                  })
+                                }
+                              >
+                                <RotateCcw
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                {t('workspaces.action.restore')}
+                              </DropdownMenuItem>
+                            )}
+                            {archivable && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() =>
+                                    setArchiveState({
+                                      open: true,
+                                      mode: 'archive',
+                                      workspace: ws,
+                                    })
+                                  }
+                                >
+                                  <Archive
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('workspaces.action.archive')}
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </ListRowActionMenu>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   )
@@ -651,7 +648,7 @@ export function WorkspaceDirectoryPage({
               const archivable = canArchiveWorkspace(ws)
               const restorable = canRestoreWorkspace(ws)
               return (
-                <Card key={ws.id} className='overflow-hidden'>
+                <Card key={ws.id} className='group/row overflow-hidden'>
                   <CardContent className='space-y-3 p-4'>
                     <div className='flex items-start gap-3'>
                       <div className='flex size-10 shrink-0 items-center justify-center rounded-md border bg-muted/50'>
@@ -728,107 +725,78 @@ export function WorkspaceDirectoryPage({
                       </span>
                     </div>
 
-                    <div className='grid grid-cols-2 gap-2 pt-1'>
-                      <Button
-                        type='button'
-                        variant={
-                          ws.status === 'archived' ? 'outline' : 'default'
-                        }
-                        className='min-h-11 w-full'
+                    <div className='flex items-center justify-end gap-1 pt-1'>
+                      <ListIconAction
+                        label={getEnterLabel(ws)}
                         onClick={() => void handleEnterWorkspace(ws)}
                       >
-                        <span className='truncate'>{getEnterLabel(ws)}</span>
-                        <ArrowRight
-                          className='ms-1 size-4 shrink-0'
-                          aria-hidden='true'
-                        />
-                      </Button>
-
-                      <Button
-                        asChild
-                        variant='outline'
-                        className='min-h-11 w-full'
+                        <ArrowRight className='size-4' aria-hidden='true' />
+                      </ListIconAction>
+                      <ListRowActionMenu
+                        label={t('workspaces.col.actions')}
                       >
-                        <Link
-                          to='/workspaces/$workspaceId/members'
-                          params={{ workspaceId: ws.id }}
-                        >
-                          <Users
-                            className='me-1.5 size-4 shrink-0'
-                            aria-hidden='true'
-                          />
-                          <span className='truncate'>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            to='/workspaces/$workspaceId/members'
+                            params={{ workspaceId: ws.id }}
+                          >
+                            <Users className='size-4' aria-hidden='true' />
                             {t('workspaces.action.members')}
-                          </span>
-                        </Link>
-                      </Button>
-
-                      {editable && (
-                        <Button
-                          type='button'
-                          variant='outline'
-                          className='min-h-11 w-full'
-                          onClick={() =>
-                            setFormState({
-                              open: true,
-                              mode: 'edit',
-                              workspace: ws,
-                            })
-                          }
-                        >
-                          <Pencil
-                            className='me-1.5 size-4 shrink-0'
-                            aria-hidden='true'
-                          />
-                          <span className='truncate'>
+                          </Link>
+                        </DropdownMenuItem>
+                        {editable && (
+                          <DropdownMenuItem
+                            onClick={() =>
+                              setFormState({
+                                open: true,
+                                mode: 'edit',
+                                workspace: ws,
+                              })
+                            }
+                          >
+                            <Pencil className='size-4' aria-hidden='true' />
                             {t('workspaces.action.edit')}
-                          </span>
-                        </Button>
-                      )}
-
-                      {archivable && (
-                        <Button
-                          type='button'
-                          variant='outline'
-                          className='min-h-11 w-full text-amber-700 dark:text-amber-400'
-                          onClick={() =>
-                            setArchiveState({
-                              open: true,
-                              mode: 'archive',
-                              workspace: ws,
-                            })
-                          }
-                        >
-                          <Archive
-                            className='me-1.5 size-4 shrink-0'
-                            aria-hidden='true'
-                          />
-                          <span className='truncate'>
-                            {t('workspaces.action.archive')}
-                          </span>
-                        </Button>
-                      )}
-
-                      {restorable && (
-                        <Button
-                          type='button'
-                          variant='outline'
-                          className='col-span-2 min-h-11 w-full'
-                          onClick={() =>
-                            setArchiveState({
-                              open: true,
-                              mode: 'restore',
-                              workspace: ws,
-                            })
-                          }
-                        >
-                          <RotateCcw
-                            className='me-1.5 size-4 shrink-0'
-                            aria-hidden='true'
-                          />
-                          <span>{t('workspaces.action.restore')}</span>
-                        </Button>
-                      )}
+                          </DropdownMenuItem>
+                        )}
+                        {restorable && (
+                          <DropdownMenuItem
+                            onClick={() =>
+                              setArchiveState({
+                                open: true,
+                                mode: 'restore',
+                                workspace: ws,
+                              })
+                            }
+                          >
+                            <RotateCcw
+                              className='size-4'
+                              aria-hidden='true'
+                            />
+                            {t('workspaces.action.restore')}
+                          </DropdownMenuItem>
+                        )}
+                        {archivable && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant='destructive'
+                              onClick={() =>
+                                setArchiveState({
+                                  open: true,
+                                  mode: 'archive',
+                                  workspace: ws,
+                                })
+                              }
+                            >
+                              <Archive
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              {t('workspaces.action.archive')}
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </ListRowActionMenu>
                     </div>
                   </CardContent>
                 </Card>

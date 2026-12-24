@@ -14,6 +14,10 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Table,
   TableBody,
   TableCell,
@@ -22,6 +26,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { getConfigurationErrorMessage } from './configuration-helpers'
 
 export function DictionaryItemsPanel({
@@ -129,7 +139,7 @@ export function DictionaryItemsPanel({
                 <TableHead>
                   {t('configuration.dictionaries.colExtra')}
                 </TableHead>
-                <TableHead className='text-end'>
+                <TableHead className={listActionHeaderClass}>
                   {t('tenants.table.actions')}
                 </TableHead>
               </TableRow>
@@ -151,7 +161,7 @@ export function DictionaryItemsPanel({
                 </TableRow>
               ) : (
                 items.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} className='group/row'>
                     <TableCell className='font-medium'>{item.label}</TableCell>
                     <TableCell className='font-mono text-xs'>
                       {item.value}
@@ -188,33 +198,38 @@ export function DictionaryItemsPanel({
                     >
                       {item.extra_data || '—'}
                     </TableCell>
-                    <TableCell className='text-end'>
-                      <div className='inline-flex items-center justify-end gap-1'>
-                        {canUpdate && (
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            className='size-8'
-                            aria-label={t('tenants.common.edit')}
-                            onClick={() => onEditItem(item)}
+                    <TableCell className={listActionCellClass}>
+                      <ListRowActions>
+                        {(canUpdate || canDelete) && (
+                          <ListRowActionMenu
+                            label={t('tenants.table.actions')}
                           >
-                            <Pencil className='size-4' aria-hidden='true' />
-                          </Button>
+                            {canUpdate && (
+                              <DropdownMenuItem
+                                onClick={() => onEditItem(item)}
+                              >
+                                <Pencil className='size-4' aria-hidden='true' />
+                                {t('tenants.common.edit')}
+                              </DropdownMenuItem>
+                            )}
+                            {canDelete && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() => onDeleteItem(item)}
+                                >
+                                  <Trash2
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.delete')}
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </ListRowActionMenu>
                         )}
-                        {canDelete && (
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            className='size-8 text-destructive hover:text-destructive'
-                            aria-label={t('tenants.common.delete')}
-                            onClick={() => onDeleteItem(item)}
-                          >
-                            <Trash2 className='size-4' aria-hidden='true' />
-                          </Button>
-                        )}
-                      </div>
+                      </ListRowActions>
                     </TableCell>
                   </TableRow>
                 ))

@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
+  Power,
+  PowerOff,
 } from "lucide-react";
 import { api, type ApiKeyItem, type PlaygroundResult, type RouteGroup } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
@@ -19,10 +21,16 @@ import { PageHeader } from "@/modules/gateway/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from "@/components/list-row-actions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -351,12 +359,12 @@ export function GatewayPage({
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "限流" : "Rate Limit"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "调用 / Tokens" : "Calls / Tokens"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "最近使用" : "Last Used"}</th>
-                    <th className="sticky end-0 bg-card px-2 py-2.5 text-end @3xl/gateway:static">{locale === "zh" ? "操作" : "Actions"}</th>
+                    <th className={`sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static ${listActionHeaderClass}`}>{locale === "zh" ? "操作" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-[12.5px]">
                   {apiKeys.map((k) => (
-                    <tr key={k.id} className="hover:bg-secondary/25 transition-colors">
+                    <tr key={k.id} className="group/row hover:bg-secondary/25 transition-colors">
                       <td className="py-2.5 pl-4 pr-2">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
@@ -399,13 +407,34 @@ export function GatewayPage({
                       <td className="py-2.5 px-2 text-right text-[12px] text-muted-foreground whitespace-nowrap">
                         {formatRelativeTime(k.last_used_at)}
                       </td>
-                      <td className="sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button variant="ghost" size="icon" className="size-8" aria-label={t("revokeKey", { name: k.name })} onClick={() => handleDeleteKey(k)}>
-                            <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                          </Button>
-                          <Switch aria-label={t("keyStatus", { name: k.name })} checked={k.enabled} onCheckedChange={(v) => handleToggleKey(k, v)} />
-                        </div>
+                      <td className={`sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static ${listActionCellClass}`}>
+                        <ListRowActions>
+                          <ListRowActionMenu label={t("keyStatus", { name: k.name })}>
+                            {!k.enabled && (
+                              <DropdownMenuItem onClick={() => handleToggleKey(k, true)}>
+                                <Power className="size-4" aria-hidden="true" />
+                                {locale === "zh" ? "启用" : "Enable"}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
+                            {k.enabled && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => {
+                                  if (!confirm(locale === "zh" ? `确定停用 API Key ${k.name}？` : `Disable API key ${k.name}?`)) return;
+                                  void handleToggleKey(k, false);
+                                }}
+                              >
+                                <PowerOff className="size-4" aria-hidden="true" />
+                                {locale === "zh" ? "停用" : "Disable"}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem variant="destructive" onClick={() => handleDeleteKey(k)}>
+                              <Trash2 className="size-4" aria-hidden="true" />
+                              {t("revokeKey", { name: k.name })}
+                            </DropdownMenuItem>
+                          </ListRowActionMenu>
+                        </ListRowActions>
                       </td>
                     </tr>
                   ))}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2, Shield, ShieldAlert, FlaskConical, Database, Cpu, Eraser } from "lucide-react";
+import { Plus, Trash2, Shield, ShieldAlert, FlaskConical, Database, Cpu, Eraser, Power, PowerOff } from "lucide-react";
 import { api, type RedactionConfig, type RedactionRule, type RedactionTestResult } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
 import { PageHeader } from "@/modules/gateway/components/PageHeader";
@@ -10,6 +10,11 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  ListRowActionMenu,
+  ListRowActions,
+} from "@/components/list-row-actions";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +39,8 @@ const VALIDATOR_LABELS: Record<string, string> = {
 };
 
 export function MaskingPage({ config, rules, onRefresh }: MaskingPageProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = locale === "zh";
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<"secret" | "personal" | "network" | "crypto" | "custom">("custom");
@@ -359,7 +365,7 @@ export function MaskingPage({ config, rules, onRefresh }: MaskingPageProps) {
         </div>
 
         {filteredRules.map((r) => (
-          <Card key={r.id} className="p-3.5">
+          <Card key={r.id} className="group/row p-3.5">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -381,13 +387,36 @@ export function MaskingPage({ config, rules, onRefresh }: MaskingPageProps) {
                 </code>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {!r.is_builtin && (
-                  <Button variant="ghost" size="icon" onClick={() => handleDeleteRule(r)}>
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                  </Button>
-                )}
-                <Switch checked={r.enabled} onCheckedChange={(v) => handleToggleRule(r, v)} />
+              <div className="flex shrink-0 items-center justify-end">
+                <ListRowActions>
+                  <ListRowActionMenu label={zh ? `规则操作：${r.name}` : `Rule actions: ${r.name}`}>
+                    {!r.enabled && (
+                      <DropdownMenuItem onClick={() => handleToggleRule(r, true)}>
+                        <Power className="size-4" aria-hidden="true" />
+                        {zh ? "启用" : "Enable"}
+                      </DropdownMenuItem>
+                    )}
+                    {(r.enabled || !r.is_builtin) && <DropdownMenuSeparator />}
+                    {r.enabled && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => {
+                          if (!confirm(zh ? `确定停用规则“${r.name}”吗？` : `Disable rule "${r.name}"?`)) return;
+                          void handleToggleRule(r, false);
+                        }}
+                      >
+                        <PowerOff className="size-4" aria-hidden="true" />
+                        {zh ? "停用" : "Disable"}
+                      </DropdownMenuItem>
+                    )}
+                    {!r.is_builtin && (
+                      <DropdownMenuItem variant="destructive" onClick={() => handleDeleteRule(r)}>
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        {zh ? "删除" : "Delete"}
+                      </DropdownMenuItem>
+                    )}
+                  </ListRowActionMenu>
+                </ListRowActions>
               </div>
             </div>
           </Card>

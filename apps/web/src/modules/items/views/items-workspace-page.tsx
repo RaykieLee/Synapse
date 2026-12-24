@@ -14,9 +14,11 @@ import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guar
 import {
   Layers,
   ListTodo,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react'
@@ -38,7 +40,17 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   Table,
   TableBody,
@@ -305,7 +317,7 @@ export function ItemsWorkspacePage({ workspaceId }: { workspaceId: string }) {
                   <TableHead>{t('items.colTitle')}</TableHead>
                   <TableHead>{t('items.colDescription')}</TableHead>
                   <TableHead>{t('items.colUpdated')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -327,7 +339,7 @@ export function ItemsWorkspacePage({ workspaceId }: { workspaceId: string }) {
                   </TableRow>
                 ) : (
                   items.map((item) => (
-                    <TableRow key={item.id}>
+                    <TableRow key={item.id} className='group/row'>
                       <TableCell className='max-w-72'>
                         <p className='truncate font-medium' title={item.title}>
                           {item.title}
@@ -342,38 +354,52 @@ export function ItemsWorkspacePage({ workspaceId }: { workspaceId: string }) {
                       <TableCell className='text-xs whitespace-nowrap text-muted-foreground'>
                         {formatShortDate(item.updated_at ?? null)}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
-                          {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              disabled={!canWrite}
-                              onClick={() =>
-                                setForm({ open: true, mode: 'edit', item })
-                              }
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          {(canUpdate || canDelete) && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              {t('tenants.common.edit')}
-                            </Button>
+                              {canUpdate && (
+                                <DropdownMenuItem
+                                  disabled={!canWrite}
+                                  onClick={() =>
+                                    setForm({
+                                      open: true,
+                                      mode: 'edit',
+                                      item,
+                                    })
+                                  }
+                                >
+                                  <Pencil
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.edit')}
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    disabled={!canWrite}
+                                    onClick={() => {
+                                      setDeleteError(null)
+                                      setDeleteTarget(item)
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </ListRowActionMenu>
                           )}
-                          {canDelete && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                              disabled={!canWrite}
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(item)
-                              }}
-                            >
-                              {t('tenants.common.delete')}
-                            </Button>
-                          )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

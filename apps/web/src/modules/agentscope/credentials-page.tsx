@@ -31,6 +31,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Card,
   CardContent,
   CardDescription,
@@ -48,6 +52,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   createCredential,
   deleteCredential,
@@ -514,7 +523,7 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
                 : '仅自己可见'
 
             return (
-              <Card key={item.id}>
+              <Card key={item.id} className='group/row'>
                 <CardHeader className='gap-2 pb-3'>
                   <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
                     <div className='flex min-w-0 items-start gap-3'>
@@ -540,46 +549,53 @@ export function CredentialsPage({ workspaceId }: { workspaceId: string }) {
                       </div>
                     </div>
 
-                    <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
+                    <ListRowActions className='shrink-0'>
+                      <ListIconAction
+                        label={isTesting ? '收起可用模型' : '查看可用模型'}
                         onClick={() =>
                           setTestedCredentialId(isTesting ? null : item.id)
                         }
-                        className='min-h-11 sm:min-h-8'
                       >
-                        {isTesting ? '收起可用模型' : '查看可用模型'}
-                      </Button>
-                      {item.can_edit && (
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => openEditDialog(item)}
-                          className='min-h-11 gap-1 sm:min-h-8'
-                        >
-                          <Pencil className='size-3.5' aria-hidden='true' />
-                          <span>编辑</span>
-                        </Button>
+                        {isTesting ? (
+                          <EyeOff className='size-4' aria-hidden='true' />
+                        ) : (
+                          <Eye className='size-4' aria-hidden='true' />
+                        )}
+                      </ListIconAction>
+                      {(item.can_edit || item.can_delete) && (
+                        <ListRowActionMenu label='凭据操作'>
+                          {item.can_edit && (
+                            <DropdownMenuItem
+                              onClick={() => openEditDialog(item)}
+                            >
+                              <Pencil
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              编辑
+                            </DropdownMenuItem>
+                          )}
+                          {item.can_delete && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant='destructive'
+                                onClick={() => {
+                                  setDeleteError(null)
+                                  setDeleteTarget(item)
+                                }}
+                              >
+                                <Trash2
+                                  className='size-4'
+                                  aria-hidden='true'
+                                />
+                                删除
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </ListRowActionMenu>
                       )}
-                      {item.can_delete && (
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => {
-                            setDeleteError(null)
-                            setDeleteTarget(item)
-                          }}
-                          className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
-                        >
-                          <Trash2 className='size-3.5' aria-hidden='true' />
-                          <span>删除</span>
-                        </Button>
-                      )}
-                    </div>
+                    </ListRowActions>
                   </div>
                 </CardHeader>
 

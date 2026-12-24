@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Loader2, Power, PowerOff } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { ManagedResourcePublic } from './api/generated'
 import { updateManagedResource } from './api/resources'
 
@@ -20,11 +22,31 @@ export function ResourceToggle({ item }: { item: ManagedResourcePublic }) {
     mutationFn: () => updateManagedResource({ workspaceId: item.workspace_id, kind: item.kind,
       resourceId: item.id, body: { enabled: item.enabled === false } }),
     onSuccess: () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(item.workspace_id) && queryKey.includes('resources') }),
+    onError: (error) => toast.error(error.message),
   })
   if (!item.can_edit) return null
-  return <>
-    <Button variant='outline' size='sm' disabled={mutation.isPending} aria-label={(item.enabled === false ? '启用 ' : '停用 ') + item.name}
-      onClick={() => mutation.mutate()}>{item.enabled === false ? '启用' : '停用'}</Button>
-    {mutation.isError && <span role='alert' className='text-xs text-destructive'>{mutation.error.message}</span>}
-  </>
+  const label = item.enabled === false ? '启用' : '停用'
+  return (
+    <DropdownMenuItem
+      disabled={mutation.isPending}
+      onSelect={() => {
+        if (
+          item.enabled !== false &&
+          !window.confirm(`确定停用「${item.name}」？停用后该资源将不再参与新会话装配。`)
+        ) {
+          return
+        }
+        mutation.mutate()
+      }}
+    >
+      {mutation.isPending ? (
+        <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+      ) : item.enabled === false ? (
+        <Power className='size-4' aria-hidden='true' />
+      ) : (
+        <PowerOff className='size-4' aria-hidden='true' />
+      )}
+      {label}
+    </DropdownMenuItem>
+  )
 }

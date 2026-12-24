@@ -30,6 +30,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
+import {
   Card,
   CardContent,
   CardDescription,
@@ -48,6 +52,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { ResourceMountBadges, ResourceToggle } from './resource-mount-badges'
 import {
   createClientRequestId,
@@ -479,7 +488,10 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
       ) : (
         <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
           {filtered.map((item) => (
-            <Card key={item.id} className='flex h-full flex-col justify-between'>
+            <Card
+              key={item.id}
+              className='group/row flex h-full flex-col justify-between'
+            >
               <CardHeader className='space-y-2 pb-3'>
                 <div className='flex items-start justify-between gap-2'>
                   <div className='flex min-w-0 items-center gap-2.5'>
@@ -513,47 +525,46 @@ export function SkillsPage({ workspaceId }: { workspaceId: string }) {
                     </pre>
                   )}
                 </div>
-                <div className='flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-3'>
-                  <div className='flex flex-wrap items-center gap-1.5'>
-                    <Button
-                      type='button'
-                      size='sm'
-                      variant='ghost'
+                <div className='flex items-center justify-end border-t border-border/60 pt-3'>
+                  <ListRowActions>
+                    <ListIconAction
+                      label='详情'
                       onClick={() => setViewTarget(item)}
-                      className='min-h-11 gap-1 sm:min-h-8'
                     >
-                      <FileText className='size-3.5' aria-hidden='true' />
-                      <span>详情</span>
-                    </Button>
-                    {item.can_edit && (
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='ghost'
-                        onClick={() => openEdit(item)}
-                        className='min-h-11 gap-1 sm:min-h-8'
-                      >
-                        <Pencil className='size-3.5' aria-hidden='true' />
-                        <span>编辑</span>
-                      </Button>
+                      <FileText className='size-4' aria-hidden='true' />
+                    </ListIconAction>
+                    {(item.can_edit || item.can_delete) && (
+                      <ListRowActionMenu label='技能操作'>
+                        {item.can_edit && <ResourceToggle item={item} />}
+                        {item.can_edit && (
+                          <DropdownMenuItem
+                            onClick={() => openEdit(item)}
+                          >
+                            <Pencil className='size-4' aria-hidden='true' />
+                            编辑
+                          </DropdownMenuItem>
+                        )}
+                        {item.can_delete && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant='destructive'
+                              onClick={() => {
+                                setDeleteError(null)
+                                setDeleteTarget(item)
+                              }}
+                            >
+                              <Trash2
+                                className='size-4'
+                                aria-hidden='true'
+                              />
+                              删除
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </ListRowActionMenu>
                     )}
-                    <ResourceToggle item={item} />
-                  </div>
-                  {item.can_delete && (
-                    <Button
-                      type='button'
-                      size='sm'
-                      variant='ghost'
-                      onClick={() => {
-                        setDeleteError(null)
-                        setDeleteTarget(item)
-                      }}
-                      className='min-h-11 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8'
-                    >
-                      <Trash2 className='size-3.5' aria-hidden='true' />
-                      <span>删除</span>
-                    </Button>
-                  )}
+                  </ListRowActions>
                 </div>
               </CardContent>
             </Card>

@@ -20,7 +20,16 @@ import {
   TablePager,
   panelClass,
 } from '@/modules/platform/tenants/tenant-shared'
-import { Loader2, Plus, Search, X } from 'lucide-react'
+import {
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import type { NoticePublic } from '@/api/generated'
 import { useAuthStore } from '@/stores/auth-store'
@@ -38,6 +47,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Table,
@@ -48,6 +61,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { NoticeDialog, closedNoticeForm } from './notice-dialog'
 import {
   getNoticesErrorMessage,
@@ -222,7 +242,7 @@ export function NoticesPage({
                   <TableHead>{t('notices.colStatus')}</TableHead>
                   <TableHead>{t('notices.colPublishedAt')}</TableHead>
                   <TableHead>{t('notices.colUpdated')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -244,7 +264,7 @@ export function NoticesPage({
                   </TableRow>
                 ) : (
                   items.map((notice) => (
-                    <TableRow key={notice.id}>
+                    <TableRow key={notice.id} className='group/row'>
                       <TableCell className='max-w-80'>
                         <p
                           className='truncate font-medium'
@@ -274,74 +294,88 @@ export function NoticesPage({
                       <TableCell className='text-xs text-muted-foreground'>
                         {formatShortDate(notice.updated_at ?? null)}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <div className='inline-flex items-center justify-end gap-1'>
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
                           {canUpdate && notice.status === 'draft' && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
+                            <ListIconAction
+                              label={t('notices.publish')}
                               disabled={Boolean(pendingAction)}
                               onClick={() => runStatusAction(notice, 'publish')}
                             >
                               {pendingAction === `publish:${notice.id}` ? (
                                 <Loader2
-                                  className='me-1 size-3 animate-spin'
+                                  className='size-4 animate-spin'
                                   aria-hidden='true'
                                 />
-                              ) : null}
-                              {t('notices.publish')}
-                            </Button>
+                              ) : (
+                                <Send className='size-4' aria-hidden='true' />
+                              )}
+                            </ListIconAction>
                           )}
-                          {canUpdate && notice.status === 'published' && (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              disabled={Boolean(pendingAction)}
-                              onClick={() =>
-                                runStatusAction(notice, 'withdraw')
-                              }
+                          {(canUpdate || canDelete) && (
+                            <ListRowActionMenu
+                              label={t('tenants.table.actions')}
                             >
-                              {pendingAction === `withdraw:${notice.id}` ? (
-                                <Loader2
-                                  className='me-1 size-3 animate-spin'
-                                  aria-hidden='true'
-                                />
-                              ) : null}
-                              {t('notices.withdraw')}
-                            </Button>
+                              {canUpdate && notice.status === 'published' && (
+                                <DropdownMenuItem
+                                  disabled={Boolean(pendingAction)}
+                                  onClick={() =>
+                                    runStatusAction(notice, 'withdraw')
+                                  }
+                                >
+                                  {pendingAction ===
+                                  `withdraw:${notice.id}` ? (
+                                    <Loader2
+                                      className='size-4 animate-spin'
+                                      aria-hidden='true'
+                                    />
+                                  ) : (
+                                    <RotateCcw
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                  )}
+                                  {t('notices.withdraw')}
+                                </DropdownMenuItem>
+                              )}
+                              {canUpdate && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    setForm({
+                                      open: true,
+                                      mode: 'edit',
+                                      notice,
+                                    })
+                                  }
+                                >
+                                  <Pencil
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.edit')}
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant='destructive'
+                                    onClick={() => {
+                                      setDeleteError(null)
+                                      setDeleteTarget(notice)
+                                    }}
+                                  >
+                                    <Trash2
+                                      className='size-4'
+                                      aria-hidden='true'
+                                    />
+                                    {t('tenants.common.delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </ListRowActionMenu>
                           )}
-                          {canUpdate && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs'
-                              onClick={() =>
-                                setForm({ open: true, mode: 'edit', notice })
-                              }
-                            >
-                              {t('tenants.common.edit')}
-                            </Button>
-                          )}
-                          {canDelete && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(notice)
-                              }}
-                            >
-                              {t('tenants.common.delete')}
-                            </Button>
-                          )}
-                        </div>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   ))

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   listOAuth2Tokens,
@@ -30,7 +31,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -40,6 +41,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableSkeletonRows } from '@/components/data-table'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   getOAuth2ErrorMessage,
   maskToken,
@@ -134,7 +141,7 @@ export function OAuth2TokensPage() {
                   <TableHead>{t('oauth2.tokens.colAccessToken')}</TableHead>
                   <TableHead>{t('oauth2.tokens.colExpires')}</TableHead>
                   <TableHead>{t('oauth2.tokens.colStatus')}</TableHead>
-                  <TableHead className='text-end'>
+                  <TableHead className={listActionHeaderClass}>
                     {t('tenants.table.actions')}
                   </TableHead>
                 </TableRow>
@@ -158,7 +165,7 @@ export function OAuth2TokensPage() {
                   items.map((token) => {
                     const state = resolveTokenState(token, now)
                     return (
-                      <TableRow key={token.id}>
+                      <TableRow key={token.id} className='group/row'>
                         <TableCell className='text-xs'>
                           {token.user_full_name || token.user_email || '—'}
                         </TableCell>
@@ -196,21 +203,28 @@ export function OAuth2TokensPage() {
                                 : t('oauth2.tokens.expired')}
                           </Badge>
                         </TableCell>
-                        <TableCell className='text-end'>
-                          {canRevoke && state === 'active' && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              className='h-8 px-2 text-xs text-destructive hover:text-destructive'
-                              onClick={() => {
-                                setRevokeError(null)
-                                setRevokeTarget(token)
-                              }}
-                            >
-                              {t('oauth2.tokens.revoke')}
-                            </Button>
-                          )}
+                        <TableCell className={listActionCellClass}>
+                          <ListRowActions>
+                            {canRevoke && state === 'active' && (
+                              <ListRowActionMenu
+                                label={t('tenants.table.actions')}
+                              >
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() => {
+                                    setRevokeError(null)
+                                    setRevokeTarget(token)
+                                  }}
+                                >
+                                  <Trash2
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('oauth2.tokens.revoke')}
+                                </DropdownMenuItem>
+                              </ListRowActionMenu>
+                            )}
+                          </ListRowActions>
                         </TableCell>
                       </TableRow>
                     )

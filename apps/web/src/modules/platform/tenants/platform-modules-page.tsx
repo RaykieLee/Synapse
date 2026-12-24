@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   Copy,
   Layers,
@@ -40,6 +41,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   Collapsible,
   CollapsibleContent,
@@ -78,6 +80,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+  listActionCellClass,
+  listActionHeaderClass,
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import {
   createTenantModuleOverride,
   deleteTenantModuleOverride,
@@ -226,6 +235,7 @@ function ModuleRegistryTab({ enabled }: { enabled: boolean }) {
   const [stateTarget, setStateTarget] = useState<ModuleRegistryPublic | null>(
     null,
   )
+  const [copiedDigest, setCopiedDigest] = useState<string | null>(null)
 
   const registryQuery = useQuery({
     queryKey: synapseQueryKey(
@@ -259,7 +269,7 @@ function ModuleRegistryTab({ enabled }: { enabled: boolean }) {
                 <TableHead>{t('tenants.modules.colObserved')}</TableHead>
                 <TableHead>{t('tenants.modules.colDigest')}</TableHead>
                 <TableHead>{t('tenants.modules.colHealth')}</TableHead>
-                <TableHead className='text-end'>
+                <TableHead className={listActionHeaderClass}>
                   {t('tenants.table.actions')}
                 </TableHead>
               </TableRow>
@@ -277,7 +287,7 @@ function ModuleRegistryTab({ enabled }: { enabled: boolean }) {
                 items.map((mod) => {
                   const isCore = mod.code === 'platform'
                   return (
-                    <TableRow key={mod.code}>
+                    <TableRow key={mod.code} className='group/row'>
                       <TableCell>
                         <div className='flex items-center gap-2'>
                           <span className='font-mono text-sm font-medium'>
@@ -318,16 +328,33 @@ function ModuleRegistryTab({ enabled }: { enabled: boolean }) {
                             type='button'
                             variant='ghost'
                             size='icon'
-                            className='size-6'
+                            className='size-8'
                             aria-label={t('tenants.modules.copyDigest')}
                             onClick={() => {
-                              void navigator.clipboard?.writeText(
-                                mod.manifest_digest,
-                              )
-                              toast.success(t('common.copied'))
+                              void navigator.clipboard
+                                ?.writeText(mod.manifest_digest)
+                                .then(() => {
+                                  setCopiedDigest(mod.manifest_digest)
+                                  window.setTimeout(
+                                    () =>
+                                      setCopiedDigest((current) =>
+                                        current === mod.manifest_digest
+                                          ? null
+                                          : current,
+                                      ),
+                                    1500,
+                                  )
+                                })
                             }}
                           >
-                            <Copy className='size-3' aria-hidden='true' />
+                            {copiedDigest === mod.manifest_digest ? (
+                              <Check
+                                className='size-4 text-emerald-600'
+                                aria-hidden='true'
+                              />
+                            ) : (
+                              <Copy className='size-4' aria-hidden='true' />
+                            )}
                           </Button>
                         </div>
                       </TableCell>
@@ -347,27 +374,20 @@ function ModuleRegistryTab({ enabled }: { enabled: boolean }) {
                           </p>
                         )}
                       </TableCell>
-                      <TableCell className='text-end'>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          disabled={isCore}
-                          onClick={() => setStateTarget(mod)}
-                        >
-                          {isCore ? (
-                            <Lock
-                              className='me-1.5 size-3.5'
-                              aria-hidden='true'
-                            />
-                          ) : (
-                            <Sliders
-                              className='me-1.5 size-3.5'
-                              aria-hidden='true'
-                            />
-                          )}
-                          {t('tenants.modules.changeState')}
-                        </Button>
+                      <TableCell className={listActionCellClass}>
+                        <ListRowActions>
+                          <ListIconAction
+                            label={t('tenants.modules.changeState')}
+                            disabled={isCore}
+                            onClick={() => setStateTarget(mod)}
+                          >
+                            {isCore ? (
+                              <Lock className='size-4' aria-hidden='true' />
+                            ) : (
+                              <Sliders className='size-4' aria-hidden='true' />
+                            )}
+                          </ListIconAction>
+                        </ListRowActions>
                       </TableCell>
                     </TableRow>
                   )
@@ -968,7 +988,7 @@ function TenantModulesTab({
                     <TableHead>{t('tenants.modules.overrideWindow')}</TableHead>
                     <TableHead>{t('tenants.list.colStatus')}</TableHead>
                     <TableHead>{t('tenants.modules.colReason')}</TableHead>
-                    <TableHead className='text-end'>
+                    <TableHead className={listActionHeaderClass}>
                       {t('tenants.table.actions')}
                     </TableHead>
                   </TableRow>
@@ -986,7 +1006,7 @@ function TenantModulesTab({
                     overrides.map((ov) => {
                       const status = getOverrideWindowStatus(ov)
                       return (
-                        <TableRow key={ov.id}>
+                        <TableRow key={ov.id} className='group/row'>
                           <TableCell className='font-mono text-sm font-medium'>
                             {ov.module_code}
                           </TableCell>
@@ -1034,17 +1054,23 @@ function TenantModulesTab({
                           <TableCell className='max-w-xs truncate text-xs text-muted-foreground'>
                             {ov.reason}
                           </TableCell>
-                          <TableCell className='text-end'>
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='size-8 text-destructive hover:text-destructive'
-                              aria-label={t('tenants.common.delete')}
-                              onClick={() => setDeleteOverrideTarget(ov)}
-                            >
-                              <Trash2 className='size-4' aria-hidden='true' />
-                            </Button>
+                          <TableCell className={listActionCellClass}>
+                            <ListRowActions>
+                              <ListRowActionMenu
+                                label={t('tenants.table.actions')}
+                              >
+                                <DropdownMenuItem
+                                  variant='destructive'
+                                  onClick={() => setDeleteOverrideTarget(ov)}
+                                >
+                                  <Trash2
+                                    className='size-4'
+                                    aria-hidden='true'
+                                  />
+                                  {t('tenants.common.delete')}
+                                </DropdownMenuItem>
+                              </ListRowActionMenu>
+                            </ListRowActions>
                           </TableCell>
                         </TableRow>
                       )
