@@ -112,9 +112,12 @@ export function WorkspaceGuard({
 
   return (
     <ActiveWorkspaceContext.Provider value={workspace}>
-      <div className='space-y-4'>
+      <div className='space-y-4 in-data-[layout=fixed]:flex in-data-[layout=fixed]:min-h-0 in-data-[layout=fixed]:flex-1 in-data-[layout=fixed]:flex-col in-data-[layout=fixed]:space-y-0'>
         {isArchived && (
-          <Alert role='status' className='border-amber-500/40 bg-amber-500/10'>
+          <Alert
+            role='status'
+            className='border-amber-500/40 bg-amber-500/10 in-data-[layout=fixed]:mx-3 in-data-[layout=fixed]:mt-3 in-data-[layout=fixed]:w-auto in-data-[layout=fixed]:shrink-0'
+          >
             <Archive className='size-4' aria-hidden='true' />
             <AlertDescription>{t('workspace.archivedBanner')}</AlertDescription>
           </Alert>

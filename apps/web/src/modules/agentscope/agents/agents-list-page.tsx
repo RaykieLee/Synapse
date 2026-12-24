@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import agentsHero from '@/assets/brand/agents-hero.webp'
+import agentsHeroDark from '@/assets/brand/agents-hero-dark.webp'
 import emptyAgents from '@/assets/empty/empty-agents.webp'
 import { ApiError } from '@/lib/api-client'
 import { synapseQueryKey } from '@/lib/query-keys'
@@ -69,6 +70,39 @@ interface AgentStatusMeta {
   textClass: string
 }
 
+function AgentsHeroArt({
+  className,
+  loading,
+}: {
+  className: string
+  loading?: 'lazy'
+}) {
+  return (
+    <>
+      <img
+        src={agentsHero}
+        alt=''
+        aria-hidden='true'
+        width={960}
+        height={640}
+        loading={loading}
+        decoding='async'
+        className={`${className} mix-blend-multiply dark:hidden`}
+      />
+      <img
+        src={agentsHeroDark}
+        alt=''
+        aria-hidden='true'
+        width={960}
+        height={640}
+        loading={loading}
+        decoding='async'
+        className={`hidden opacity-90 dark:block ${className}`}
+      />
+    </>
+  )
+}
+
 function resolveAgentStatus(agent: AgentPublic): AgentStatusMeta {
   if (agent.status && agent.status !== 'active') {
     return {
@@ -96,34 +130,8 @@ function resolveAgentStatus(agent: AgentPublic): AgentStatusMeta {
   }
   return {
     kind: 'idle',
-    label: '待绑模型',
+    label: '待配置',
     textClass: 'text-muted-foreground',
-  }
-}
-
-function resolveAgentFooterMeta(
-  agent: AgentPublic,
-  currentUserId?: string,
-): { text: string; title: string } {
-  const ownerSummary =
-    agent.scope === 'workspace'
-      ? `${agent.owner_display_name || '空间成员'}${agent.owner_user_id === currentUserId ? '（我）' : ''}`
-      : '个人专属'
-
-  if (agent.default_model) {
-    const routeSource = agent.default_credential_id
-      ? agent.default_credential_name || '已绑凭据'
-      : '网关路由'
-    const label = `${routeSource} · ${agent.default_model}`
-    return {
-      text: label,
-      title: `${label} · ${ownerSummary}`,
-    }
-  }
-
-  return {
-    text: `${ownerSummary} · 未预设模型`,
-    title: `${ownerSummary} · 未预设默认模型（发起对话时选择）`,
   }
 }
 
@@ -260,15 +268,9 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
           </p>
         </div>
 
-        <img
-          src={agentsHero}
-          alt=''
-          aria-hidden='true'
-          width={960}
-          height={640}
-          decoding='async'
-          className='pointer-events-none hidden h-20 w-auto shrink-0 select-none object-contain mix-blend-multiply md:block lg:h-24 dark:invert dark:mix-blend-screen dark:opacity-85'
-        />
+        <div className='hidden shrink-0 md:block' data-testid='agents-hero'>
+          <AgentsHeroArt className='pointer-events-none h-24 w-auto select-none object-contain lg:h-28' />
+        </div>
       </header>
 
       <WorkspaceReadOnlyBanner reason={perms.configReadOnlyReason} />
@@ -416,18 +418,21 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
       ) : filteredAgents.length === 0 ? (
         <Card className='rounded-2xl border-0 bg-muted/20 shadow-none'>
           <CardContent className='flex flex-col items-center gap-4 px-6 py-12 text-center'>
-            <img
-              src={allAgents.length === 0 ? agentsHero : emptyAgents}
-              alt=''
-              aria-hidden='true'
-              loading='lazy'
-              decoding='async'
-              className={
-                allAgents.length === 0
-                  ? 'h-32 w-auto object-contain mix-blend-multiply dark:invert dark:mix-blend-screen dark:opacity-85'
-                  : 'h-28 w-auto object-contain dark:opacity-90'
-              }
-            />
+            {allAgents.length === 0 ? (
+              <AgentsHeroArt
+                loading='lazy'
+                className='h-32 w-auto object-contain'
+              />
+            ) : (
+              <img
+                src={emptyAgents}
+                alt=''
+                aria-hidden='true'
+                loading='lazy'
+                decoding='async'
+                className='h-28 w-auto object-contain dark:opacity-90'
+              />
+            )}
             <div className='max-w-md space-y-1'>
               <p className='text-sm font-medium text-foreground'>
                 {allAgents.length === 0
@@ -473,7 +478,6 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
         <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
           {filteredAgents.map((agent) => {
             const statusMeta = resolveAgentStatus(agent)
-            const footerMeta = resolveAgentFooterMeta(agent, user?.id)
             const hasCredentialWarning = Boolean(
               agent.default_credential_id &&
                 agent.default_credential_available === false,
@@ -623,15 +627,8 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                   </div>
                 </div>
 
-                {/* Card Footer: Route/Model metadata + Primary CTA */}
-                <div className='mt-5 flex items-center justify-between gap-3'>
-                  <span
-                    className='min-w-0 flex-1 truncate text-xs text-muted-foreground'
-                    title={footerMeta.title}
-                  >
-                    {footerMeta.text}
-                  </span>
-
+                {/* Card Footer: Primary CTA only (no model/route metadata) */}
+                <div className='mt-5 flex items-center justify-end gap-3'>
                   {perms.canExecute ? (
                     <Button
                       size='sm'

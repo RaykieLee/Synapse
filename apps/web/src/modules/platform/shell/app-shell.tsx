@@ -429,6 +429,7 @@ function AppShellInner() {
     t,
   ])
 
+  const isChatRoute = /^\/w\/[^/]+\/chat\/?$/.test(location.pathname)
   const displayName =
     user?.full_name?.trim() || user?.email || t('shell.account')
 
@@ -561,7 +562,7 @@ function AppShellInner() {
           'peer-data-[variant=inset]:has-data-[layout=fixed]:h-[calc(100svh-(var(--spacing)*4))]',
         )}
       >
-        <Header fixed className='border-b bg-background/95 backdrop-blur'>
+        <Header fixed className='shrink-0 border-b bg-background/95 backdrop-blur'>
           <RouteBackButton pathname={location.pathname} />
           <nav
             aria-label={t('shell.breadcrumb')}
@@ -646,7 +647,15 @@ function AppShellInner() {
           </div>
         )}
 
-        <Main id='content' className='min-w-0 flex-1 overflow-x-hidden'>
+        <Main
+          id='content'
+          fixed={isChatRoute}
+          fluid={isChatRoute}
+          className={cn(
+            'min-w-0 flex-1 overflow-x-hidden',
+            isChatRoute && 'p-0',
+          )}
+        >
           <Outlet />
         </Main>
 

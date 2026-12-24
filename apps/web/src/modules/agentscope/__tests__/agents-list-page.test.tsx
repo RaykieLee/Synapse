@@ -111,7 +111,10 @@ function makeAgent(overrides: Partial<AgentPublic> = {}): AgentPublic {
   }
 }
 
-function renderAgentsPage(permissions: string[]): string {
+function renderAgentsPage(
+  permissions: string[],
+  agents: AgentPublic[] = [makeAgent()],
+): string {
   useAuthStore.setState({
     accessToken: 'mock-token',
     tenantId: 'tenant-1',
@@ -138,7 +141,7 @@ function renderAgentsPage(permissions: string[]): string {
   })
   queryClient.setQueryData<AgentListResponse>(
     synapseQueryKey('user-1', 'tenant-1', 'ws-1', 'agentscope', 'agents'),
-    { items: [makeAgent()] },
+    { items: agents },
   )
 
   return renderToStaticMarkup(
@@ -270,5 +273,98 @@ describe('AgentsPage toolbar layout and permissions', () => {
     expect(html).toContain('placeholder="搜索智能体名称或简介…"')
     expect(html).not.toContain('新建智能体')
     expect(html).toContain('agent:configure')
+  })
+
+  it('does not render any model, route or credential-model text on agent cards', () => {
+    const html = renderAgentsPage(
+      ['agent:read', 'agent:configure', 'agent:execute'],
+      [
+        makeAgent({
+          default_credential_id: 'cred-1',
+          default_credential_name: 'deepseek',
+          default_model: 'deepseek-v4.1-flash-1214',
+        }),
+        makeAgent({
+          id: 'agent-2',
+          name: '空配置助手',
+          scope: 'personal',
+          default_model: null,
+        }),
+        makeAgent({ id: 'agent-3', name: '路由助手', default_model: 'gpt-4o' }),
+      ],
+    )
+    const bodyHtml = html.slice(html.indexOf('</header>'))
+    expect(bodyHtml).toContain('架构助手')
+    expect(bodyHtml).toContain('空配置助手')
+    for (const text of [
+      'deepseek-v4.1-flash-1214',
+      'claude-3-5-sonnet',
+      'gpt-4o',
+      'default_model',
+      '网关路由',
+      '已绑凭据',
+      '未预设模型',
+      '待绑模型',
+      '模型',
+    ]) {
+      expect(bodyHtml).not.toContain(text)
+    }
+    expect(bodyHtml).not.toMatch(/title="[^"]*(?:·)[^"]*"/)
+  })
+
+  it('keeps start-chat and configure links and permission behaviour unchanged', () => {
+    const full = renderAgentsPage(['agent:read', 'agent:configure', 'agent:execute'])
+    expect(full).toContain('开始对话')
+    expect(full).toContain('href="/w/ws-1/agent-library/agent-1"')
+    expect(full).toContain('href="/w/ws-1/chat"')
+
+    const readOnly = renderAgentsPage(
+      ['agent:read'],
+      [makeAgent({ can_edit: false, can_delete: false })],
+    )
+    expect(readOnly).not.toContain('开始对话')
+    expect(readOnly).toContain('href="/w/ws-1/agent-library/agent-1"')
+    expect(readOnly).toContain('>查看<')
+    expect(readOnly).not.toContain('>配置<')
+  })
+
+  it('keeps the credential warning without leaking the model', () => {
+    const html = renderAgentsPage(
+      ['agent:read', 'agent:execute'],
+      [
+        makeAgent({
+          default_credential_id: 'cred-1',
+          default_credential_available: false,
+        }),
+      ],
+    )
+    expect(html).toContain('凭据异常')
+    expect(html).toContain('关联凭据不可用，请检查配置')
+    expect(html).not.toContain('claude-3-5-sonnet')
+  })
+
+  it('renders separate light and dark hero assets enlarged and class-driven', () => {
+    const html = renderAgentsPage(['agent:read', 'agent:execute'])
+    const headerHtml = /<header\b[^>]*>([\s\S]*?)<\/header>/.exec(html)![1]
+    const imgs = [...headerHtml.matchAll(/<img\b[^>]*>/g)].map((m) => m[0])
+    expect(imgs).toHaveLength(2)
+    const [light, dark] = imgs
+    expect(headerHtml).toMatch(/<div class="hidden shrink-0 md:block"/)
+    expect(light).toContain('agents-hero.webp')
+    expect(light).toContain('dark:hidden')
+    expect(light).toContain('h-24')
+    expect(light).toContain('lg:h-28')
+    expect(light).not.toContain('dark:invert')
+    expect(light).not.toContain('dark:mix-blend-screen')
+    expect(dark).toContain('agents-hero-dark.webp')
+    expect(dark).toContain('hidden')
+    expect(dark).toContain('dark:block')
+    expect(dark).toContain('h-24')
+    expect(dark).toContain('lg:h-28')
+    for (const img of imgs) {
+      expect(img).toContain('alt=""')
+      expect(img).toContain('aria-hidden="true"')
+      expect(img).toContain('decoding="async"')
+    }
   })
 })

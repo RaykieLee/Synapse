@@ -73,6 +73,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
   const [ctxData, setCtxData] = useState<UsageContextData | null>(null);
   const [ctxLoading, setCtxLoading] = useState(false);
   const [selectedAgentFilter, setSelectedAgentFilter] = useState<string | null>(null);
+  const [expandedAgent, setExpandedAgent] = useState<string | null>(null);
   const [selectedSessionKey, setSelectedSessionKey] = useState<string | null>(null);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const sessionDetailRef = useRef<HTMLDivElement | null>(null);
@@ -929,26 +930,34 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                   </Button>
                 )}
               </div>
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {ctxData.agents.map((ag) => (
-                  <AgentEvaluationCard
-                    key={ag.agent}
-                    evaluation={ag}
-                    selected={selectedAgentFilter === ag.agent}
-                    onSelect={() =>
-                      setSelectedAgentFilter((cur) => (cur === ag.agent ? null : ag.agent))
-                    }
-                    onInspectLatest={() => {
-                      setSelectedAgentFilter(ag.agent);
-                      const sessId = ag.latest_session_id || "default";
-                      setSelectedSessionKey(`${sessId}::${ag.agent}`);
-                      if (ag.latest_request_id) {
-                        setSelectedRequestId(ag.latest_request_id);
+              <div className="grid grid-cols-1 items-start gap-3.5 grid-flow-dense md:grid-cols-2 xl:grid-cols-3">
+                {ctxData.agents.map((ag) => {
+                  const isExpanded = expandedAgent === ag.agent;
+                  return (
+                    <AgentEvaluationCard
+                      key={ag.agent}
+                      evaluation={ag}
+                      expanded={isExpanded}
+                      onToggleExpand={() =>
+                        setExpandedAgent((cur) => (cur === ag.agent ? null : ag.agent))
                       }
-                      sessionDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    }}
-                  />
-                ))}
+                      className={isExpanded ? "col-span-full" : undefined}
+                      selected={selectedAgentFilter === ag.agent}
+                      onSelect={() =>
+                        setSelectedAgentFilter((cur) => (cur === ag.agent ? null : ag.agent))
+                      }
+                      onInspectLatest={() => {
+                        setSelectedAgentFilter(ag.agent);
+                        const sessId = ag.latest_session_id || "default";
+                        setSelectedSessionKey(`${sessId}::${ag.agent}`);
+                        if (ag.latest_request_id) {
+                          setSelectedRequestId(ag.latest_request_id);
+                        }
+                        sessionDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}

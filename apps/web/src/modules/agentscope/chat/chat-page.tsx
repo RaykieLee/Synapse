@@ -1,16 +1,27 @@
 import { transcribeAudio, type ImageAttachment } from '../api/media'
 import { DEFAULT_MEDIA_SETTINGS, MAX_AUDIO_BYTES, MAX_IMAGES, readImage, useSpeechPlayback } from './media'
-import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   ArrowDown,
   Lock,
-  PanelLeft,
-  PanelRight,
+  MessagesSquare,
+  MoreHorizontal,
+  Pencil,
   Plus,
-  Settings2,
+  RefreshCw,
+  SlidersHorizontal,
+  Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
@@ -19,8 +30,33 @@ import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guar
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Sheet,
@@ -30,8 +66,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { DigitalEmployeeAvatar } from '../agents/components/digital-employee-avatar'
 import { listAgents, type AgentPublic } from '../api/agents'
-import { listCredentials } from '../api/credentials'
 import {
   createClientRequestId,
   extractErrorRequestId,
@@ -39,6 +75,7 @@ import {
 } from '../api/request-meta'
 import {
   createSession,
+  deleteSession,
   getSession,
   interruptSession,
   listSessionMessages,
@@ -50,18 +87,15 @@ import {
 import { streamSessionEvents } from '../api/stream'
 import { ChatComposer } from './chat-composer'
 import { EmptyMessage } from './empty-message'
+import { formatMessageTimestamp, groupSessionsByDate } from './format-utils'
 import { InteractionCard } from './interaction-card'
 import { ChatMessageBubble } from './message-bubble'
-import { AgentFeaturePanels, featureKey } from './agent-feature-panels'
-import { BackgroundTasks, QueueBar } from './queue-and-tasks'
-import { ModelSelector } from '../model-selector'
-import { ChatRagSettings } from '../rag-binding'
-import { WorkspaceFileExplorer } from './workspace-file-explorer'
+import { featureKey } from './agent-feature-panels'
+import { QueueBar } from './queue-and-tasks'
 import { computeAgentScopePermissions } from '../permissions'
 import {
   MissingReadPermissionCard,
   RequestIdCopyLine,
-  ScopeBadge,
   WorkspaceReadOnlyBanner,
 } from '../shared-badges'
 import {
@@ -84,6 +118,143 @@ function historyToTimeline(
     type: 'LOAD_HISTORY',
     messages,
   }).messages
+}
+
+function resolveChatAgentStatus(params: {
+  streamPhase: string
+  sessionId?: string
+  activeSession?: SessionPublic
+  selectedAgentObj?: AgentPublic
+  resolvedCredentialId: string
+  resolvedModel: string
+}): { dotClass: string; textClass: string; label: string } {
+  const {
+    streamPhase,
+    sessionId,
+    activeSession,
+    selectedAgentObj,
+    resolvedCredentialId,
+    resolvedModel,
+  } = params
+
+  if (streamPhase === 'streaming') {
+    return {
+      dotClass: 'bg-emerald-500 animate-pulse',
+      textClass: 'text-emerald-700 dark:text-emerald-400',
+      label: '回复中',
+    }
+  }
+  if (streamPhase === 'reconnecting') {
+    return {
+      dotClass: 'bg-amber-500 animate-pulse',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      label: '重连中',
+    }
+  }
+  if (streamPhase === 'interrupting') {
+    return {
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      label: '停止中',
+    }
+  }
+  if (sessionId && activeSession && activeSession.agent_available === false) {
+    return {
+      dotClass: 'bg-destructive',
+      textClass: 'text-destructive',
+      label: '智能体已移除',
+    }
+  }
+  if (!selectedAgentObj) {
+    return {
+      dotClass: 'bg-muted-foreground/50',
+      textClass: 'text-muted-foreground',
+      label: '未选智能体',
+    }
+  }
+  if (selectedAgentObj.status && selectedAgentObj.status !== 'active') {
+    return {
+      dotClass: 'bg-muted-foreground/50',
+      textClass: 'text-muted-foreground',
+      label: selectedAgentObj.status === 'archived' ? '已归档' : '未启用',
+    }
+  }
+  if (
+    selectedAgentObj.default_credential_id &&
+    selectedAgentObj.default_credential_available === false &&
+    !resolvedCredentialId
+  ) {
+    return {
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      label: '凭据异常',
+    }
+  }
+  if (
+    activeSession?.credential_id &&
+    activeSession.credential_available === false &&
+    resolvedCredentialId === activeSession.credential_id
+  ) {
+    return {
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      label: '凭据异常',
+    }
+  }
+  if (resolvedModel) {
+    return {
+      dotClass: 'bg-emerald-500',
+      textClass: 'text-emerald-700 dark:text-emerald-400',
+      label: '就绪',
+    }
+  }
+  return {
+    dotClass: 'bg-muted-foreground/50',
+    textClass: 'text-muted-foreground',
+    label: '待配置',
+  }
+}
+
+/**
+ * Navigates to the current agent's configuration page, or to the agent list
+ * when no agent is resolved. Authorization is enforced by the target routes
+ * (read-only users land on the read-only configuration view).
+ */
+function ChatConfigLink({
+  workspaceId,
+  agentId,
+  className,
+  ariaLabel,
+  children,
+}: {
+  workspaceId: string
+  agentId?: string
+  className: string
+  ariaLabel?: string
+  children: ReactNode
+}) {
+  if (agentId) {
+    return (
+      <Link
+        to='/w/$workspaceId/agent-library/$agentId'
+        params={{ workspaceId, agentId }}
+        aria-label={ariaLabel}
+        className={className}
+      >
+        {children}
+      </Link>
+    )
+  }
+  return (
+    <Link
+      to='/w/$workspaceId/agent-library'
+      params={{ workspaceId }}
+      aria-label={ariaLabel}
+      className={className}
+    >
+      {children}
+    </Link>
+  )
 }
 
 export function ChatPage({
@@ -122,10 +293,13 @@ export function ChatPage({
   const renderSpeech = useSpeechPlayback(workspaceId, scope)
   useEffect(() => {
     mediaScope.current = scope
-    setAttachments([])
-    setMediaError('')
-    setReadingImages(false)
-    setTranscribing(false)
+    queueMicrotask(() => {
+      if (mediaScope.current !== scope) return
+      setAttachments([])
+      setMediaError('')
+      setReadingImages(false)
+      setTranscribing(false)
+    })
     return () => {
       mediaAbort.current?.abort()
       mediaAbort.current = null
@@ -138,13 +312,20 @@ export function ChatPage({
     requestId?: string
   } | null>(null)
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
-  const [mobileConfigOpen, setMobileConfigOpen] = useState(false)
-  const [desktopConfigOpen, setDesktopConfigOpen] = useState(true)
   const [notFoundSessionNotice, setNotFoundSessionNotice] = useState<string | null>(null)
-  const [selectedAgentOverride, setSelectedAgentOverride] = useState<string | null>(null)
-  const [selectedCredOverride, setSelectedCredOverride] = useState<string | null>(null)
-  const [selectedModelOverride, setSelectedModelOverride] = useState<string | null>(null)
   const [showScrollBottom, setShowScrollBottom] = useState(false)
+  const [renameTarget, setRenameTarget] = useState<SessionPublic | null>(null)
+  const [renameTitle, setRenameTitle] = useState('')
+  const [renameError, setRenameError] = useState<{
+    message: string
+    requestId?: string
+  } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<SessionPublic | null>(null)
+  const [deleteConflictRunning, setDeleteConflictRunning] = useState(false)
+  const [deleteError, setDeleteError] = useState<{
+    message: string
+    requestId?: string
+  } | null>(null)
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const streamSessionIdRef = useRef<string | null>(null)
@@ -152,9 +333,8 @@ export function ChatPage({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const agentSelectId = useId()
   const mobileDrawerId = useId()
-  const configDrawerId = useId()
+  const renameInputId = useId()
 
   const abortActiveStream = useCallback(() => {
     if (streamAbortRef.current) {
@@ -180,18 +360,6 @@ export function ChatPage({
       'agents',
     ),
     queryFn: () => listAgents({ workspaceId }),
-    enabled: Boolean(workspaceId && perms.canRead),
-  })
-
-  const credentialsQuery = useQuery({
-    queryKey: synapseQueryKey(
-      user?.id,
-      tenantId,
-      workspaceId,
-      'agentscope',
-      'credentials',
-    ),
-    queryFn: () => listCredentials({ workspaceId }),
     enabled: Boolean(workspaceId && perms.canRead),
   })
 
@@ -236,6 +404,171 @@ export function ChatPage({
       workspaceId && perms.canRead && sessionId && !activeSessionQuery.isError,
     ),
     retry: false,
+  })
+
+  const invalidateSessions = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: synapseQueryKey(
+        user?.id,
+        tenantId,
+        workspaceId,
+        'agentscope',
+        'sessions',
+      ),
+    })
+  }
+
+  const renameMutation = useMutation({
+    mutationFn: async ({
+      target,
+      title,
+    }: {
+      target: SessionPublic
+      title: string
+    }) => {
+      const requestId = createClientRequestId()
+      try {
+        return await updateSession({
+          workspaceId,
+          sessionId: target.id,
+          requestId,
+          body: { name: title.trim() },
+        })
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw Object.assign(err, { clientRequestId: requestId })
+        }
+        throw err
+      }
+    },
+    onSuccess: async (_data, { target }) => {
+      toast.success('会话名称已更新')
+      setRenameTarget(null)
+      setRenameError(null)
+      await Promise.all([
+        invalidateSessions(),
+        queryClient.invalidateQueries({
+          queryKey: synapseQueryKey(
+            user?.id,
+            tenantId,
+            workspaceId,
+            'agentscope',
+            'session',
+            target.id,
+          ),
+        }),
+      ])
+    },
+    onError: async (error: unknown) => {
+      const rid = extractErrorRequestId(
+        error,
+        (error as { clientRequestId?: string })?.clientRequestId,
+      )
+      if (error instanceof ApiError && error.status === 404) {
+        setRenameTarget(null)
+        toast.error('该会话不存在、已被删除，或不属于当前账号与工作空间')
+        await invalidateSessions()
+        return
+      }
+      setRenameError({
+        message: formatApiErrorMessage(error, '重命名失败，请稍后重试'),
+        requestId: rid,
+      })
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: async (target: SessionPublic) => {
+      const requestId = createClientRequestId()
+      try {
+        await deleteSession({
+          workspaceId,
+          sessionId: target.id,
+          requestId,
+        })
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw Object.assign(err, { clientRequestId: requestId })
+        }
+        throw err
+      }
+    },
+    onSuccess: async (_data, target) => {
+      toast.success(`已删除会话「${target.name}」`)
+      setDeleteTarget(null)
+      setDeleteError(null)
+      setDeleteConflictRunning(false)
+      if (target.id === sessionId) {
+        abortActiveStream()
+        dispatch({ type: 'RESET' })
+        setLiveOwnerKey(null)
+        setNotFoundSessionNotice(null)
+        setSubmitError(null)
+        queryClient.removeQueries({
+          queryKey: synapseQueryKey(
+            user?.id,
+            tenantId,
+            workspaceId,
+            'agentscope',
+            'session',
+            target.id,
+          ),
+        })
+        queryClient.removeQueries({
+          queryKey: synapseQueryKey(
+            user?.id,
+            tenantId,
+            workspaceId,
+            'agentscope',
+            'session-messages',
+            target.id,
+          ),
+        })
+        void navigate({
+          to: '/w/$workspaceId/chat',
+          params: { workspaceId },
+          search: {},
+          replace: true,
+        })
+      }
+      await invalidateSessions()
+    },
+    onError: async (error: unknown, target) => {
+      const rid = extractErrorRequestId(
+        error,
+        (error as { clientRequestId?: string })?.clientRequestId,
+      )
+      if (error instanceof ApiError && error.status === 404) {
+        setDeleteTarget(null)
+        toast.error('该会话不存在、已被删除，或不属于当前账号与工作空间')
+        if (target.id === sessionId) {
+          abortActiveStream()
+          dispatch({ type: 'RESET' })
+          setLiveOwnerKey(null)
+          void navigate({
+            to: '/w/$workspaceId/chat',
+            params: { workspaceId },
+            search: {},
+            replace: true,
+          })
+        }
+        await invalidateSessions()
+        return
+      }
+      if (error instanceof ApiError && error.status === 409) {
+        setDeleteConflictRunning(true)
+        setDeleteError({
+          message: '该会话正在生成回复，请先停止生成后再删除。',
+          requestId: rid,
+        })
+        return
+      }
+      setDeleteConflictRunning(false)
+      setDeleteError({
+        message: formatApiErrorMessage(error, '删除会话失败'),
+        requestId: rid,
+      })
+    },
   })
 
   const isSession404 =
@@ -304,12 +637,10 @@ export function ChatPage({
   ])
 
   const agents = agentsQuery.data?.items ?? []
-  const credentials = credentialsQuery.data?.items ?? []
   const sessions = sessionsQuery.data?.items ?? []
   const activeSession: SessionPublic | undefined = activeSessionQuery.data
 
   const resolvedAgentId =
-    selectedAgentOverride ??
     activeSession?.agent_id ??
     initialAgentId ??
     agents[0]?.id ??
@@ -319,17 +650,27 @@ export function ChatPage({
   )
 
   const resolvedCredentialId =
-    selectedCredOverride ??
     activeSession?.credential_id ??
     (selectedAgentObj?.default_credential_available
       ? selectedAgentObj.default_credential_id ?? ''
       : '')
   const resolvedModel =
-    selectedModelOverride ??
     activeSession?.model ??
     (selectedAgentObj?.default_credential_available
       ? selectedAgentObj.default_model ?? ''
       : '')
+
+  const resolvedAssistantName =
+    selectedAgentObj?.name || activeSession?.agent_name || '智能体'
+
+  const headerStatus = resolveChatAgentStatus({
+    streamPhase: streamState.phase,
+    sessionId,
+    activeSession,
+    selectedAgentObj,
+    resolvedCredentialId,
+    resolvedModel,
+  })
 
   const hasLiveOverlay = Boolean(liveOwnerKey && liveOwnerKey === (sessionId ?? null))
   const historyMessages: ChatTimelineMessage[] = sessionId && messagesQuery.data?.items
@@ -373,9 +714,6 @@ export function ChatPage({
     }
     setNotFoundSessionNotice(null)
     setSubmitError(null)
-    setSelectedAgentOverride(null)
-    setSelectedCredOverride(null)
-    setSelectedModelOverride(null)
     setSidebarDrawerOpen(false)
     void navigate({
       to: '/w/$workspaceId/chat',
@@ -390,83 +728,12 @@ export function ChatPage({
     setLiveOwnerKey(null)
     setNotFoundSessionNotice(null)
     setSubmitError(null)
-    setSelectedAgentOverride(null)
-    setSelectedCredOverride(null)
-    setSelectedModelOverride(null)
     setSidebarDrawerOpen(false)
     void navigate({
       to: '/w/$workspaceId/chat',
       params: { workspaceId },
       search: {},
     })
-  }
-
-  const handleAgentSelection = (nextAgentId: string) => {
-    const picked = agents.find((a) => a.id === nextAgentId)
-    const nextCred = picked?.default_credential_available
-      ? (picked.default_credential_id ?? '')
-      : resolvedCredentialId
-    const nextModel =
-      picked?.default_credential_available && picked.default_model
-        ? picked.default_model
-        : nextCred === resolvedCredentialId
-          ? resolvedModel
-          : ''
-
-    if (sessionId && !activeSession) return
-
-    if (sessionId && activeSession?.agent_id !== nextAgentId) {
-      abortActiveStream()
-      dispatch({ type: 'RESET' })
-      setLiveOwnerKey(null)
-      setNotFoundSessionNotice(null)
-      setSubmitError(null)
-      setSelectedAgentOverride(nextAgentId)
-      setSelectedCredOverride(nextCred)
-      setSelectedModelOverride(nextModel)
-      setSidebarDrawerOpen(false)
-      void navigate({
-        to: '/w/$workspaceId/chat',
-        params: { workspaceId },
-        search: { agentId: nextAgentId },
-      })
-      toast.info('已切换到新会话草稿，原会话仍保留在列表中')
-      return
-    }
-
-    setSelectedAgentOverride(nextAgentId)
-    setSelectedCredOverride(nextCred)
-    setSelectedModelOverride(nextModel)
-  }
-
-  const persistSessionModel = async (
-    nextCredentialId: string,
-    nextModel: string,
-  ) => {
-    if (!sessionId || !perms.canExecute || isStreaming) return
-    if (nextCredentialId && !nextModel) return
-    try {
-      await updateSession({
-        workspaceId,
-        sessionId,
-        body: {
-          credential_id: nextCredentialId || null,
-          model: nextModel || null,
-        },
-      })
-      await queryClient.invalidateQueries({
-        queryKey: synapseQueryKey(
-          user?.id,
-          tenantId,
-          workspaceId,
-          'agentscope',
-          'session',
-          sessionId,
-        ),
-      })
-    } catch (err) {
-      toast.error(formatApiErrorMessage(err, '更新会话模型配置失败'))
-    }
   }
 
   const openSseSubscription = useCallback(
@@ -787,213 +1054,191 @@ export function ChatPage({
 
   if (!perms.canRead) {
     return (
-      <div className='mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6'>
+      <div className='mx-auto flex w-full max-w-6xl flex-col gap-5 overflow-y-auto p-4 md:p-6'>
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
   }
 
+  const sessionGroups = groupSessionsByDate(sessions)
+
   const renderSessionSidebarContent = () => (
     <div className='flex h-full min-h-0 flex-col'>
-      <div className='flex items-center justify-between gap-2 border-b px-3 py-2.5'>
-        <span className='text-sm font-semibold'>会话</span>
-        {perms.canExecute && (
-          <Button
-            type='button'
-            size='sm'
-            variant='outline'
-            onClick={startNewSessionDraft}
-            className='h-8 gap-1 px-2.5 text-xs'
-          >
-            <Plus className='size-3.5' aria-hidden='true' />
-            <span>新会话</span>
-          </Button>
-        )}
-      </div>
-
-      <div className='flex-1 space-y-1 overflow-y-auto p-2'>
+      <div className='flex-1 space-y-4 overflow-y-auto px-2.5 pt-3 pb-4'>
         {sessionsQuery.isLoading ? (
-          <div className='space-y-2 p-1'>
-            <Skeleton className='h-11 w-full' />
-            <Skeleton className='h-11 w-full' />
-            <Skeleton className='h-11 w-full' />
+          <div className='space-y-2.5 px-1' aria-label='正在加载会话列表'>
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className='flex items-center gap-2.5 px-2 py-2'>
+                <Skeleton className='size-8 shrink-0 rounded-full' />
+                <div className='min-w-0 flex-1 space-y-1.5'>
+                  <Skeleton className='h-3.5 w-3/4' />
+                  <Skeleton className='h-3 w-1/2' />
+                </div>
+              </div>
+            ))}
           </div>
+        ) : sessionsQuery.isError ? (
+          <Alert variant='destructive' role='alert' className='mx-0.5'>
+            <AlertTitle className='text-xs'>无法加载会话</AlertTitle>
+            <AlertDescription className='space-y-2 text-xs'>
+              <p>
+                {formatApiErrorMessage(
+                  sessionsQuery.error,
+                  '读取个人会话列表失败。',
+                )}
+              </p>
+              <RequestIdCopyLine
+                requestId={extractErrorRequestId(sessionsQuery.error)}
+              />
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() => void sessionsQuery.refetch()}
+                className='h-8 gap-1.5 text-xs'
+              >
+                <RefreshCw className='size-3' aria-hidden='true' />
+                <span>重试</span>
+              </Button>
+            </AlertDescription>
+          </Alert>
         ) : sessions.length === 0 ? (
-          <p className='rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground'>
+          <p className='mx-1 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground'>
             暂无会话
           </p>
         ) : (
-          sessions.map((item) => {
-            const isSelected = item.id === sessionId
-            return (
-              <button
-                key={item.id}
-                type='button'
-                onClick={() => selectSession(item.id)}
-                className={`flex min-h-10 w-full flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors ${
-                  isSelected
-                    ? 'bg-primary/10 font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                }`}
-              >
-                <span className='w-full truncate text-[13px]'>{item.name}</span>
-                <span className='w-full truncate text-[11px] text-muted-foreground'>
-                  {item.agent_name || '已移除智能体'}
-                  {item.model ? ` · ${item.model}` : ''}
-                </span>
-              </button>
-            )
-          })
+          sessionGroups.map((group) => (
+            <section key={group.key} aria-label={group.label} className='space-y-1'>
+              <p className='px-2 pb-1 text-[11px] font-medium text-muted-foreground'>
+                {group.label}
+              </p>
+              <div className='space-y-1'>
+                {group.items.map((item) => {
+                  const isSelected = item.id === sessionId
+                  const matchedAgent = item.agent_id
+                    ? agents.find((a) => a.id === item.agent_id)
+                    : undefined
+                  const agentName =
+                    item.agent_name || matchedAgent?.name || '已移除智能体'
+                  const resolvedScope = item.agent_scope ?? matchedAgent?.scope
+                  const scopeLabel =
+                    resolvedScope === 'workspace'
+                      ? '空间共享'
+                      : resolvedScope === 'personal'
+                        ? '个人私有'
+                        : '个人会话'
+                  return (
+                    <div
+                      key={item.id}
+                      className={`group/session relative flex items-center rounded-xl transition-colors ${
+                        isSelected
+                          ? 'bg-secondary/90 shadow-2xs ring-1 ring-border/50 dark:bg-accent'
+                          : 'hover:bg-muted/60'
+                      }`}
+                    >
+                      <button
+                        type='button'
+                        aria-current={isSelected ? 'true' : undefined}
+                        onClick={() => selectSession(item.id)}
+                        className={`flex min-h-13 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+                          perms.canExecute ? 'pr-9' : ''
+                        }`}
+                      >
+                        <DigitalEmployeeAvatar
+                          name={agentName}
+                          description={matchedAgent?.description}
+                          size='sm'
+                          shape='circle'
+                          showStatusDot={false}
+                          className='size-8 shrink-0'
+                        />
+                        <div className='min-w-0 flex-1'>
+                          <span
+                            className={`block truncate text-[13.5px] leading-snug ${
+                              isSelected
+                                ? 'font-semibold text-foreground'
+                                : 'font-medium text-foreground/90'
+                            }`}
+                          >
+                            {item.name}
+                          </span>
+                          <span className='block truncate text-[11.5px] text-muted-foreground'>
+                            {agentName} · {scopeLabel}
+                          </span>
+                        </div>
+                      </button>
+
+                      {perms.canExecute && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='icon'
+                              aria-label={`更多操作：${item.name}`}
+                              className={`absolute right-1.5 size-7 shrink-0 rounded-lg text-muted-foreground transition-opacity hover:bg-background/80 hover:text-foreground focus-visible:opacity-100 ${
+                                isSelected
+                                  ? 'opacity-100'
+                                  : 'opacity-100 lg:opacity-0 lg:group-hover/session:opacity-100 lg:group-focus-within/session:opacity-100'
+                              }`}
+                            >
+                              <MoreHorizontal
+                                className='size-3.5'
+                                aria-hidden='true'
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end' className='w-36'>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setRenameError(null)
+                                setRenameTitle(item.name)
+                                setRenameTarget(item)
+                              }}
+                            >
+                              <Pencil className='size-3.5' aria-hidden='true' />
+                              <span>重命名</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant='destructive'
+                              onSelect={() => {
+                                setDeleteError(null)
+                                setDeleteConflictRunning(false)
+                                setDeleteTarget(item)
+                              }}
+                            >
+                              <Trash2 className='size-3.5' aria-hidden='true' />
+                              <span>删除</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          ))
         )}
       </div>
-    </div>
-  )
 
-  const renderConfigSidebarContent = () => (
-    <div className='flex h-full min-h-0 flex-col'>
-      <div className='flex items-center justify-between gap-2 border-b px-3.5 py-2.5'>
-        <span className='text-sm font-semibold'>对话配置</span>
-        <Badge variant='outline' className='gap-1 text-[11px] font-normal'>
-          <Lock className='size-3' aria-hidden='true' />
-          <span>个人私有</span>
-        </Badge>
-      </div>
-
-      <div className='flex-1 divide-y divide-border/70 overflow-y-auto'>
-        {/* Agent selection */}
-        <div className='space-y-2.5 p-3.5'>
-          <div className='flex items-center justify-between gap-2'>
-            <Label htmlFor={agentSelectId} className='text-xs font-semibold'>
-              智能体
-            </Label>
-            {selectedAgentObj && perms.canConfigure && (
-              <Link
-                to='/w/$workspaceId/agent-library/$agentId'
-                params={{ workspaceId, agentId: selectedAgentObj.id }}
-                className='text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline'
-              >
-                编辑配置
-              </Link>
-            )}
+      <div className='shrink-0 border-t border-border/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
+        {perms.canExecute ? (
+          <Button
+            type='button'
+            onClick={startNewSessionDraft}
+            className='h-10 w-full justify-center gap-1.5 rounded-xl font-medium shadow-xs'
+          >
+            <Plus className='size-4' aria-hidden='true' />
+            <span>新对话</span>
+          </Button>
+        ) : (
+          <div className='flex h-9 items-center gap-2 rounded-lg border bg-background/60 px-3 text-xs font-medium text-muted-foreground'>
+            <Lock className='size-3.5 shrink-0' aria-hidden='true' />
+            <span>个人会话（只读）</span>
           </div>
-          {agents.length === 0 ? (
-            <div className='flex min-h-10 items-center justify-between gap-2 rounded-md border px-3 text-xs text-muted-foreground'>
-              <span>暂无可用智能体</span>
-              {perms.canConfigure && (
-                <Link
-                  to='/w/$workspaceId/agent-library/new'
-                  params={{ workspaceId }}
-                  className='underline'
-                >
-                  前往创建
-                </Link>
-              )}
-            </div>
-          ) : (
-            <select
-              id={agentSelectId}
-              disabled={isStreaming || !perms.canExecute}
-              value={resolvedAgentId}
-              onChange={(e) => handleAgentSelection(e.target.value)}
-              className='border-input bg-background flex min-h-10 w-full min-w-0 rounded-md border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60'
-            >
-              {agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name}（{agent.scope === 'workspace' ? '空间共享' : '个人私有'}）
-                </option>
-              ))}
-            </select>
-          )}
-          {selectedAgentObj && (
-            <div className='space-y-1.5'>
-              <ScopeBadge scope={selectedAgentObj.scope} />
-              {selectedAgentObj.description && (
-                <p className='line-clamp-3 text-xs leading-relaxed text-muted-foreground'>
-                  {selectedAgentObj.description}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Model & Gateway routing */}
-        <div className='space-y-2.5 p-3.5'>
-          <p className='text-xs font-semibold'>模型与路由</p>
-          <ModelSelector
-            workspaceId={workspaceId}
-            credentials={credentials}
-            credentialId={resolvedCredentialId}
-            model={resolvedModel}
-            canConfigureCredentials={perms.canConfigure}
-            disabled={isStreaming || !perms.canExecute}
-            stacked
-            onCredentialChange={(nextCred) => {
-              setSelectedCredOverride(nextCred)
-              setSelectedModelOverride('')
-            }}
-            onModelChange={(nextModel) => {
-              setSelectedModelOverride(nextModel)
-              void persistSessionModel(resolvedCredentialId, nextModel)
-            }}
-          />
-        </div>
-
-        {/* Knowledge base override */}
-        <div className='space-y-2.5 p-3.5'>
-          <p className='text-xs font-semibold'>知识库检索</p>
-          {sessionId && activeSession ? (
-            <ChatRagSettings
-              key={sessionId}
-              workspaceId={workspaceId}
-              sessionId={sessionId}
-              defaultBinding={selectedAgentObj?.rag_binding}
-              disabled={!perms.canExecute || streamState.phase !== 'idle'}
-            />
-          ) : (
-            <p className='text-xs text-muted-foreground'>
-              创建会话后可单独覆盖知识库绑定。
-            </p>
-          )}
-        </div>
-
-        {/* Session tools & runtime observability */}
-        <div className='space-y-2.5 p-3.5'>
-          <p className='text-xs font-semibold'>会话工具与观测</p>
-          <div className='flex flex-wrap items-center gap-2'>
-            {sessionId && activeSession && (
-              <WorkspaceFileExplorer
-                key={'files-' + sessionId}
-                workspaceId={workspaceId}
-                sessionId={sessionId}
-                canConfigure={perms.canConfigure}
-              />
-            )}
-            {perms.canRead && (
-              <BackgroundTasks
-                key={workspaceId + ':' + (sessionId ?? '')}
-                workspaceId={workspaceId}
-                sessionId={sessionId}
-                canExecute={perms.canExecute}
-                scopeKey={synapseQueryKey(
-                  user?.id,
-                  tenantId,
-                  workspaceId,
-                  'agentscope',
-                  'background-tasks',
-                  sessionId ?? 'workspace',
-                )}
-              />
-            )}
-          </div>
-          {perms.canRead && (
-            <AgentFeaturePanels
-              key={JSON.stringify([user?.id, tenantId, workspaceId, sessionId])}
-              workspaceId={workspaceId}
-              sessionId={activeSession?.id}
-              queryKey={featureKey(user?.id, tenantId, workspaceId)}
-            />
-          )}
-        </div>
+        )}
       </div>
     </div>
   )
@@ -1017,25 +1262,31 @@ export function ChatPage({
       : null)
 
   return (
-    <div className='mx-auto flex h-[calc(100dvh-4.25rem)] min-h-[34rem] w-full max-w-[1600px] flex-col gap-3 p-3 md:p-4'>
+    <div className='flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background'>
       {/* Dedicated discrete screen-reader announcement region (never per-delta) */}
       <div className='sr-only' aria-live='polite' aria-atomic='true'>
         {streamState.a11yAnnouncement}
       </div>
 
-      <WorkspaceReadOnlyBanner reason={perms.chatReadOnlyReason} />
-
-      {notFoundSessionNotice && (
-        <Alert variant='destructive' role='alert'>
-          <AlertCircle className='size-4' aria-hidden='true' />
-          <AlertTitle>会话不可用</AlertTitle>
-          <AlertDescription>{notFoundSessionNotice}</AlertDescription>
-        </Alert>
+      {perms.chatReadOnlyReason && (
+        <div className='shrink-0 border-b px-3 py-2 md:px-4'>
+          <WorkspaceReadOnlyBanner reason={perms.chatReadOnlyReason} />
+        </div>
       )}
 
-      <div className='flex min-h-0 flex-1 gap-3'>
-        {/* Left: Simple Session List */}
-        <aside className='hidden w-64 shrink-0 overflow-hidden rounded-lg border bg-card lg:flex lg:flex-col'>
+      {notFoundSessionNotice && (
+        <div className='shrink-0 border-b px-3 py-2 md:px-4'>
+          <Alert variant='destructive' role='alert'>
+            <AlertCircle className='size-4' aria-hidden='true' />
+            <AlertTitle>会话不可用</AlertTitle>
+            <AlertDescription>{notFoundSessionNotice}</AlertDescription>
+          </Alert>
+        </div>
+      )}
+
+      <div className='flex min-h-0 flex-1 overflow-hidden'>
+        {/* Left: Full-height Session Sidebar */}
+        <aside className='hidden w-[268px] shrink-0 flex-col border-r border-border/70 bg-muted/20 lg:flex dark:bg-muted/10'>
           {renderSessionSidebarContent()}
         </aside>
 
@@ -1059,61 +1310,69 @@ export function ChatPage({
           </SheetContent>
         </Sheet>
 
-        {/* Center: Clean Chat Area */}
-        <section className='flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card'>
-          {/* Minimal Chat Header */}
-          <div className='flex items-center justify-between gap-2 border-b px-3 py-2.5 md:px-4'>
-            <div className='flex min-w-0 items-center gap-2'>
+        {/* Right: Clean Full-height Chat Main Area */}
+        <section className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background'>
+          {/* Chat Header */}
+          <header className='flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3 py-2 md:px-6'>
+            <div className='flex min-w-0 items-center gap-2 sm:gap-2.5'>
               <Button
                 ref={drawerTriggerRef}
                 type='button'
                 variant='outline'
-                size='icon'
+                size='sm'
                 aria-label='打开会话列表'
                 aria-expanded={sidebarDrawerOpen}
                 aria-controls={mobileDrawerId}
                 onClick={() => setSidebarDrawerOpen(true)}
-                className='size-9 shrink-0 lg:hidden'
+                className='h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium lg:hidden'
               >
-                <PanelLeft className='size-4' aria-hidden='true' />
+                <MessagesSquare className='size-3.5 shrink-0' aria-hidden='true' />
+                <span>会话</span>
               </Button>
-              <div className='min-w-0'>
-                <h1 className='truncate text-sm font-semibold md:text-base'>
-                  {activeSession?.name || '新对话'}
-                </h1>
-                <p className='truncate text-xs text-muted-foreground'>
-                  {selectedAgentObj?.name || '未选择智能体'}
-                  {resolvedModel ? ` · ${resolvedModel}` : ' · 未选模型'}
-                </p>
-              </div>
+
+              <h1 className='truncate text-[15px] font-semibold tracking-tight text-foreground'>
+                {activeSession?.name || '新对话'}
+              </h1>
+
+              <ChatConfigLink
+                workspaceId={workspaceId}
+                agentId={selectedAgentObj?.id}
+                ariaLabel={`当前智能体：${resolvedAssistantName}，状态：${headerStatus.label}，前往配置`}
+                className='hidden shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pr-2.5 pl-1 text-xs transition-colors hover:bg-muted/80 sm:inline-flex'
+              >
+                <DigitalEmployeeAvatar
+                  name={resolvedAssistantName}
+                  description={selectedAgentObj?.description}
+                  size='sm'
+                  shape='circle'
+                  showStatusDot={false}
+                  className='size-5'
+                />
+                <span className='max-w-28 truncate font-medium text-foreground'>
+                  {resolvedAssistantName}
+                </span>
+                <span
+                  aria-hidden='true'
+                  className={`size-1.5 shrink-0 rounded-full ${headerStatus.dotClass}`}
+                />
+                <span className={`font-medium ${headerStatus.textClass}`}>
+                  {headerStatus.label}
+                </span>
+              </ChatConfigLink>
             </div>
 
             <div className='flex shrink-0 items-center gap-1.5'>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                aria-expanded={mobileConfigOpen}
-                aria-controls={configDrawerId}
-                onClick={() => setMobileConfigOpen(true)}
-                className='h-9 gap-1.5 xl:hidden'
+              <ChatConfigLink
+                workspaceId={workspaceId}
+                agentId={selectedAgentObj?.id}
+                ariaLabel='前往配置'
+                className={`${buttonVariants({ variant: 'outline', size: 'sm' })} h-8 gap-1.5 rounded-lg px-3 text-xs font-medium`}
               >
-                <Settings2 className='size-4 shrink-0' aria-hidden='true' />
+                <SlidersHorizontal className='size-3.5 shrink-0' aria-hidden='true' />
                 <span>配置</span>
-              </Button>
-              <Button
-                type='button'
-                variant={desktopConfigOpen ? 'secondary' : 'outline'}
-                size='sm'
-                aria-expanded={desktopConfigOpen}
-                onClick={() => setDesktopConfigOpen((prev) => !prev)}
-                className='hidden h-9 gap-1.5 xl:inline-flex'
-              >
-                <PanelRight className='size-4 shrink-0' aria-hidden='true' />
-                <span>{desktopConfigOpen ? '收起配置' : '展开配置'}</span>
-              </Button>
+              </ChatConfigLink>
             </div>
-          </div>
+          </header>
 
           {/* Messages timeline */}
           <div className='relative min-h-0 flex-1'>
@@ -1122,13 +1381,13 @@ export function ChatPage({
               onScroll={handleTimelineScroll}
               role='log'
               aria-label='对话消息记录'
-              className='h-full overflow-y-auto px-3 py-4 md:px-6'
+              className='h-full overflow-x-auto overflow-y-auto px-4 py-6 md:px-8'
             >
-              <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4'>
+              <div className='mx-auto flex min-h-full w-full max-w-[900px] min-w-0 flex-col gap-5'>
                 {sessionId && messagesQuery.isLoading && !hasLiveOverlay ? (
                   <div className='space-y-3'>
-                    <Skeleton className='h-16 w-3/4' />
-                    <Skeleton className='ml-auto h-14 w-2/3' />
+                    <Skeleton className='ml-auto h-14 w-2/3 rounded-2xl' />
+                    <Skeleton className='h-24 w-3/4 rounded-xl' />
                   </div>
                 ) : renderedMessages.length === 0 ? (
                   <EmptyMessage />
@@ -1152,9 +1411,8 @@ export function ChatPage({
                           )
                         : null
 
-                    return (
+                    const bubble = (
                       <ChatMessageBubble
-                        key={msg.id}
                         message={msg}
                         workspaceId={workspaceId}
                         sessionId={sessionId}
@@ -1171,18 +1429,54 @@ export function ChatPage({
                         }
                       />
                     )
+
+                    if (msg.role === 'user') {
+                      return <div key={msg.id}>{bubble}</div>
+                    }
+
+                    const timestampLabel =
+                      msg.status === 'streaming'
+                        ? '生成中…'
+                        : msg.status === 'interrupted'
+                          ? '已停止'
+                          : formatMessageTimestamp(msg.createdAt)
+
+                    return (
+                      <div key={msg.id} className='flex w-full min-w-0 flex-col gap-1.5'>
+                        <div className='flex items-center gap-2.5'>
+                          <DigitalEmployeeAvatar
+                            name={resolvedAssistantName}
+                            description={selectedAgentObj?.description}
+                            size='sm'
+                            shape='circle'
+                            showStatusDot={false}
+                            className='size-8'
+                          />
+                          <span className='truncate text-[13.5px] font-semibold text-foreground'>
+                            {resolvedAssistantName}
+                          </span>
+                          {timestampLabel && (
+                            <span className='text-xs text-muted-foreground'>
+                              {timestampLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className='min-w-0 sm:pl-10'>{bubble}</div>
+                      </div>
+                    )
                   })
                 )}
                 {hasLiveOverlay &&
                   sessionId &&
                   streamState.interactions.map((item) => (
-                    <InteractionCard
-                      key={item.id}
-                      item={item}
-                      workspaceId={workspaceId}
-                      sessionId={sessionId}
-                      canExecute={perms.canExecute}
-                    />
+                    <div key={item.id} className='min-w-0 sm:pl-10'>
+                      <InteractionCard
+                        item={item}
+                        workspaceId={workspaceId}
+                        sessionId={sessionId}
+                        canExecute={perms.canExecute}
+                      />
+                    </div>
                   ))}
               </div>
             </div>
@@ -1194,7 +1488,7 @@ export function ChatPage({
                 variant='secondary'
                 onClick={scrollToBottom}
                 aria-label='回到底部'
-                className='absolute right-4 bottom-3 min-h-10 gap-1 shadow-md'
+                className='absolute right-4 bottom-3 min-h-9 gap-1 rounded-full shadow-md'
               >
                 <ArrowDown className='size-4' aria-hidden='true' />
                 <span>回到底部</span>
@@ -1206,7 +1500,7 @@ export function ChatPage({
           {streamState.phase === 'reconnecting' && (
             <div
               role='status'
-              className='border-t bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300'
+              className='shrink-0 border-t bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300'
             >
               连接中断，正在尝试恢复流式连接（第 {streamState.reconnectAttempt}/
               {streamState.maxReconnectAttempts} 次）…
@@ -1214,8 +1508,8 @@ export function ChatPage({
           )}
 
           {/* Composer footer */}
-          <div className='border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6'>
-            <div className='mx-auto w-full max-w-3xl space-y-2'>
+          <div className='shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-8'>
+            <div className='mx-auto w-full max-w-[900px] space-y-2'>
               {sessionId && (
                 <QueueBar
                   key={sessionId}
@@ -1249,8 +1543,25 @@ export function ChatPage({
                 </Alert>
               )}
 
+              {perms.canExecute && (!resolvedAgentId || !resolvedModel) && (
+                <ChatConfigLink
+                  workspaceId={workspaceId}
+                  agentId={selectedAgentObj?.id}
+                  className='flex w-full items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-left text-xs text-amber-800 transition-colors hover:bg-amber-500/15 dark:text-amber-300'
+                >
+                  <span>
+                    {!resolvedAgentId
+                      ? '请先选择智能体后再发送消息。'
+                      : '当前智能体尚未完成配置，请先完成配置后再发送消息。'}
+                  </span>
+                  <span className='shrink-0 font-medium underline underline-offset-2'>
+                    前往配置
+                  </span>
+                </ChatConfigLink>
+              )}
+
               {!perms.canExecute ? (
-                <p className='rounded-md bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground'>
+                <p className='rounded-xl bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground'>
                   {perms.chatReadOnlyReason ||
                     '当前为只读模式，仅可浏览个人历史对话。'}
                 </p>
@@ -1275,35 +1586,140 @@ export function ChatPage({
                   mediaError={mediaError}
                   mediaSettings={mediaSettings}
                   onMediaSettingsChange={setMediaSettings}
+                  placeholder={
+                    selectedAgentObj?.name
+                      ? `向${selectedAgentObj.name}发送消息…`
+                      : '输入消息…'
+                  }
                 />
               )}
             </div>
           </div>
         </section>
-
-        {/* Right: Independent Configuration Sidebar */}
-        {desktopConfigOpen && (
-          <aside className='hidden w-80 shrink-0 overflow-hidden rounded-lg border bg-card xl:flex xl:flex-col'>
-            {renderConfigSidebarContent()}
-          </aside>
-        )}
-
-        <Sheet open={mobileConfigOpen} onOpenChange={setMobileConfigOpen}>
-          <SheetContent
-            id={configDrawerId}
-            side='right'
-            className='flex w-[90vw] max-w-sm flex-col p-0'
-          >
-            <SheetHeader className='sr-only'>
-              <SheetTitle>对话配置</SheetTitle>
-              <SheetDescription>配置当前对话的智能体、模型、知识库与工具</SheetDescription>
-            </SheetHeader>
-            <div className='min-h-0 flex-1 pt-8'>
-              {renderConfigSidebarContent()}
-            </div>
-          </SheetContent>
-        </Sheet>
       </div>
+
+      {/* Rename Session Dialog */}
+      <Dialog
+        open={Boolean(renameTarget)}
+        onOpenChange={(open) => {
+          if (renameMutation.isPending) return
+          if (!open) setRenameTarget(null)
+        }}
+      >
+        <DialogContent className='max-w-[calc(100vw-1rem)] sm:max-w-md'>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!renameTarget || !renameTitle.trim()) return
+              renameMutation.mutate({ target: renameTarget, title: renameTitle })
+            }}
+            className='space-y-4'
+          >
+            <DialogHeader>
+              <DialogTitle>重命名个人会话</DialogTitle>
+              <DialogDescription>输入新的会话标题（1–120 个字符）。</DialogDescription>
+            </DialogHeader>
+            <div className='space-y-1.5'>
+              <Label htmlFor={renameInputId}>会话标题</Label>
+              <Input
+                id={renameInputId}
+                value={renameTitle}
+                maxLength={120}
+                onChange={(e) => setRenameTitle(e.target.value)}
+              />
+            </div>
+            {renameError && (
+              <Alert variant='destructive' role='alert'>
+                <AlertDescription>
+                  <p>{renameError.message}</p>
+                  <RequestIdCopyLine requestId={renameError.requestId} />
+                </AlertDescription>
+              </Alert>
+            )}
+            <DialogFooter>
+              <Button
+                type='button'
+                variant='outline'
+                disabled={renameMutation.isPending}
+                onClick={() => setRenameTarget(null)}
+                className='min-h-10'
+              >
+                取消
+              </Button>
+              <Button
+                type='submit'
+                disabled={renameMutation.isPending || !renameTitle.trim()}
+                className='min-h-10'
+              >
+                {renameMutation.isPending ? '保存中…' : '保存'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Session Confirm Dialog */}
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (deleteMutation.isPending) return
+          if (!open) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除个人会话？</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className='space-y-3 text-sm'>
+                <p>
+                  将永久删除会话「{deleteTarget?.name}」及全部历史消息记录，删除后不可恢复。
+                </p>
+                {deleteError && (
+                  <Alert variant='destructive' role='alert'>
+                    <AlertDescription className='space-y-2'>
+                      <p>{deleteError.message}</p>
+                      <RequestIdCopyLine requestId={deleteError.requestId} />
+                      {deleteConflictRunning && deleteTarget && (
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          onClick={() => {
+                            const targetId = deleteTarget.id
+                            setDeleteTarget(null)
+                            selectSession(targetId)
+                          }}
+                          className='min-h-9'
+                        >
+                          切换到该会话
+                        </Button>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={deleteMutation.isPending}
+              className='min-h-10'
+            >
+              取消
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault()
+                if (deleteTarget) deleteMutation.mutate(deleteTarget)
+              }}
+              className='min-h-10 bg-destructive text-destructive-foreground hover:bg-destructive/90'
+            >
+              {deleteMutation.isPending ? '正在删除…' : '确认删除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

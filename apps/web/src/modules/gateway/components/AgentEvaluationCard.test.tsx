@@ -52,14 +52,16 @@ describe('AgentEvaluationCard', () => {
     setLocale('zh-CN')
   })
 
-  it('renders Chinese evaluation card with score ring, 4 dimensions, tags, 6 facts, and models', () => {
+  it('renders compact collapsed Chinese card by default without lower details', () => {
     setLocale('zh-CN')
     const html = renderToStaticMarkup(
       <AgentEvaluationCard
         evaluation={SAMPLE_EVAL}
+        onSelect={() => {}}
         onInspectLatest={() => {}}
       />
     )
+    expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('Orca')
     expect(html).toContain('4672 个请求 · 34 个会话')
     expect(html).toContain('>97<')
@@ -69,23 +71,55 @@ describe('AgentEvaluationCard', () => {
     expect(html).toContain('缓存友好')
     expect(html).toContain('有会话接近满')
     expect(html).toContain('会压缩')
-    expect(html).toContain('97.23%')
-    expect(html).toContain('glm-5.3-flash')
-    expect(html).toContain('最新请求')
+    expect(html).not.toContain('典型提示词')
+    expect(html).not.toContain('缓存命中')
+    expect(html).not.toContain('窗口大小')
+    expect(html).not.toContain('每次增长')
+    expect(html).not.toContain('提示词构成')
+    expect(html).not.toContain('glm-5.3-flash')
+    expect(html).not.toContain('最新请求')
   })
 
-  it('renders English labels when locale is en', () => {
+  it('renders full details when expanded in Chinese', () => {
+    setLocale('zh-CN')
+    const html = renderToStaticMarkup(
+      <AgentEvaluationCard
+        evaluation={SAMPLE_EVAL}
+        expanded={true}
+        selected={true}
+        onSelect={() => {}}
+        onInspectLatest={() => {}}
+      />
+    )
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('已筛选')
+    expect(html).toContain('典型提示词')
+    expect(html).toContain('97.23%')
+    expect(html).toContain('提示词构成')
+    expect(html).toContain('glm-5.3-flash')
+    expect(html).toContain('取消筛选')
+    expect(html).toContain('最新请求')
+    expect(html).toContain('收起')
+  })
+
+  it('renders English labels when locale is en and expanded', () => {
     setLocale('en')
     const html = renderToStaticMarkup(
       <AgentEvaluationCard
         evaluation={SAMPLE_EVAL}
+        expanded={true}
+        onSelect={() => {}}
         onInspectLatest={() => {}}
       />
     )
+    expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('4672 requests · 34 sessions')
     expect(html).toContain('Excellent')
     expect(html).toContain('Cache-friendly')
     expect(html).toContain('A session near full')
+    expect(html).toContain('What its prompts hold')
+    expect(html).toContain('Filter sessions')
     expect(html).toContain('Latest request')
+    expect(html).toContain('Collapse')
   })
 })

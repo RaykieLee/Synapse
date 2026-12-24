@@ -1,4 +1,5 @@
-import { Bot, ArrowUpRight } from "lucide-react";
+import { useState } from "react";
+import { ArrowUpRight, Bot, ChevronDown, ChevronUp, ListFilter } from "lucide-react";
 import {
   type AgentEvaluation,
   type AgentScoreDimension,
@@ -10,6 +11,7 @@ import {
   PART_ORDER,
   fmtTokens,
 } from "@/modules/gateway/components/ContextMapCard";
+import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 
 function fmtHitPct(ratio: number): string {
@@ -206,20 +208,38 @@ function tagClasses(tone: AgentTag["tone"]): { chip: string; dot: string } {
 
 export interface AgentEvaluationCardProps {
   evaluation: AgentEvaluation;
+  expanded?: boolean;
+  defaultExpanded?: boolean;
+  onToggleExpand?: () => void;
   selected?: boolean;
   onSelect?: () => void;
   onInspectLatest?: () => void;
+  className?: string;
 }
 
 export function AgentEvaluationCard({
   evaluation: a,
+  expanded,
+  defaultExpanded = false,
+  onToggleExpand,
   selected = false,
   onSelect,
   onInspectLatest,
+  className,
 }: AgentEvaluationCardProps) {
   const { locale } = useI18n();
   const zh = locale === "zh";
   const g = gradeStyle(a.grade, locale);
+  const [internalExpanded, setInternalExpanded] = useState(defaultExpanded);
+  const isExpanded = expanded !== undefined ? expanded : internalExpanded;
+
+  const handleToggle = () => {
+    if (onToggleExpand) {
+      onToggleExpand();
+    } else {
+      setInternalExpanded((prev) => !prev);
+    }
+  };
 
   const radius = 25;
   const circumference = 2 * Math.PI * radius;
@@ -228,28 +248,63 @@ export function AgentEvaluationCard({
   const visibleParts = PART_ORDER.filter((k) => (a.shares?.[k] || 0) > 0.002);
   const legendParts = PART_ORDER.filter((k) => (a.shares?.[k] || 0) >= 0.01);
 
+  const ariaLabel = zh
+    ? `${a.agent}，评分 ${a.score}（${g.label}），点击${isExpanded ? "收起详情" : "展开详情"}`
+    : `${a.agent}, score ${a.score} (${g.label}), click to ${isExpanded ? "collapse" : "expand"} details`;
+
   return (
     <Card
-      className={`p-4 space-y-3.5 transition-all ${
-        onSelect ? "cursor-pointer" : ""
-      } ${
-        selected
-          ? "border-foreground/50 ring-1 ring-foreground/20 bg-secondary/20"
-          : "hover:border-foreground/25"
-      }`}
-      onClick={onSelect}
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
+      aria-label={ariaLabel}
+      className={cn(
+        "cursor-pointer gap-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isExpanded ? "space-y-3.5 p-4" : "space-y-2.5 p-3.5",
+        selected || isExpanded
+          ? "border-foreground/45 bg-secondary/20 ring-1 ring-foreground/15"
+          : "hover:border-foreground/25",
+        className
+      )}
+      onClick={() => {
+        if (typeof window !== "undefined" && window.getSelection()?.toString()) {
+          return;
+        }
+        handleToggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleToggle();
+        }
+      }}
     >
       {/* Header: Agent identity + Score ring */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-            <Bot className="h-4 w-4 text-foreground" />
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
+            <Bot className="h-4 w-4 text-foreground" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <div className="text-[15px] font-semibold tracking-tight truncate">
-              {a.agent}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-[14.5px] font-semibold tracking-tight">
+                {a.agent}
+              </span>
+              {selected && (
+                <span className="shrink-0 rounded-full border border-foreground/20 bg-foreground/8 px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground">
+                  {zh ? "已筛选" : "Filtered"}
+                </span>
+              )}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                  isExpanded && "rotate-180"
+                )}
+              />
             </div>
-            <div className="text-[12px] text-muted-foreground tabular-nums">
+            <div className="truncate text-[11.5px] tabular-nums text-muted-foreground">
               {zh
                 ? `${a.requests} 个请求 · ${a.sessions} 个会话`
                 : `${a.requests} ${a.requests === 1 ? "request" : "requests"} · ${a.sessions} ${a.sessions === 1 ? "session" : "sessions"}`}
@@ -257,9 +312,18 @@ export function AgentEvaluationCard({
           </div>
         </div>
 
-        <div className="flex flex-col items-center shrink-0">
-          <div className="relative h-14 w-14 flex items-center justify-center">
-            <svg viewBox="0 0 64 64" className="h-14 w-14 -rotate-90">
+        <div className="flex shrink-0 flex-col items-center">
+          <div
+            className={cn(
+              "relative flex items-center justify-center",
+              isExpanded ? "h-14 w-14" : "h-11 w-11"
+            )}
+          >
+            <svg
+              viewBox="0 0 64 64"
+              className={cn("-rotate-90", isExpanded ? "h-14 w-14" : "h-11 w-11")}
+              aria-hidden="true"
+            >
               <circle
                 cx="32"
                 cy="32"
@@ -280,18 +344,28 @@ export function AgentEvaluationCard({
                 className={`${g.stroke} transition-all duration-500`}
               />
             </svg>
-            <span className="absolute text-[16px] font-bold tabular-nums">
+            <span
+              className={cn(
+                "absolute font-bold tabular-nums",
+                isExpanded ? "text-[16px]" : "text-[13.5px]"
+              )}
+            >
               {a.score}
             </span>
           </div>
-          <span className={`text-[11px] font-medium -mt-0.5 ${g.text}`}>
+          <span className={cn("font-medium -mt-0.5 text-[10.5px]", g.text)}>
             {g.label}
           </span>
         </div>
       </div>
 
       {/* 4-Dimension Score Bars */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+      <div
+        className={cn(
+          "grid grid-cols-2",
+          isExpanded ? "gap-x-5 gap-y-2" : "gap-x-3.5 gap-y-1.5"
+        )}
+      >
         {a.scores.map((s) => {
           const ratio = s.most > 0 ? s.points / s.most : 0;
           const barColor =
@@ -304,19 +378,22 @@ export function AgentEvaluationCard({
           return (
             <div
               key={s.key}
-              className="grid grid-cols-[auto_1fr_auto] items-center gap-2 text-[11.5px]"
+              className={cn(
+                "grid grid-cols-[auto_1fr_auto] items-center text-[11.5px]",
+                isExpanded ? "gap-2" : "gap-1.5"
+              )}
               title={zh ? meta.noteZh : meta.noteEn}
             >
-              <span className="text-muted-foreground whitespace-nowrap">
+              <span className="whitespace-nowrap text-muted-foreground">
                 {zh ? meta.zh : meta.en}
               </span>
-              <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+              <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
                 <div
                   className={`h-full rounded-full ${barColor} transition-all duration-300`}
                   style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }}
                 />
               </div>
-              <span className="text-[11px] text-muted-foreground tabular-nums font-mono">
+              <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
                 {s.points}/{s.most}
               </span>
             </div>
@@ -334,9 +411,15 @@ export function AgentEvaluationCard({
               <span
                 key={tg.key}
                 title={tooltip}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${cls.chip}`}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border font-medium",
+                  isExpanded
+                    ? "px-2.5 py-0.5 text-[11px]"
+                    : "px-2 py-0.5 text-[10.5px]",
+                  cls.chip
+                )}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cls.dot}`} />
                 {label}
               </span>
             );
@@ -344,156 +427,199 @@ export function AgentEvaluationCard({
         </div>
       )}
 
-      {/* 6 Core Facts */}
-      <div className="grid grid-cols-3 gap-x-3 gap-y-2.5 pt-1 border-t border-border/60">
-        <div title={zh ? "请求提示词的中位数" : "Median request prompt"}>
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "典型提示词" : "Typical prompt"}
+      {/* Expanded Details */}
+      {isExpanded && (
+        <>
+          {/* 6 Core Facts */}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border/60 pt-3 sm:grid-cols-3">
+            <div title={zh ? "请求提示词的中位数" : "Median request prompt"}>
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "典型提示词" : "Typical prompt"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {fmtTokens(a.median_prompt)}
+              </div>
+            </div>
+            <div
+              title={
+                zh
+                  ? "90% 的请求提示词不超过这个大小（P90）"
+                  : "90% of requests are this size or smaller (P90)"
+              }
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "最大" : "Largest"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {fmtTokens(a.p90_prompt)}
+              </div>
+            </div>
+            <div
+              title={
+                zh
+                  ? "系统提示词、工具、技能与记忆：每个请求在对话前携带的固定开销（中位数）"
+                  : "System prompt, tools, skills & memory carried before conversation (median)"
+              }
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "起步" : "Starts with"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {fmtTokens(a.baseline)}
+              </div>
+            </div>
+            <div
+              title={
+                zh
+                  ? "同一会话中每个请求比上一个多出的量（中位数）"
+                  : "Median token growth per request in a session"
+              }
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "每次增长" : "Grows by"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {a.growth > 0 ? `+${fmtTokens(a.growth)}` : "—"}
+              </div>
+            </div>
+            <div
+              title={
+                zh
+                  ? "提示词中服务商从缓存读取的比例"
+                  : "Share of prompts read from vendor cache"
+              }
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "缓存命中" : "Cache hit"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {a.cache_hit_rate != null ? fmtHitPct(a.cache_hit_rate) : "—"}
+              </div>
+            </div>
+            <div
+              title={
+                zh
+                  ? "该 Agent 所用模型中最大的上下文窗口"
+                  : "Largest context window among models used"
+              }
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "窗口大小" : "Window size"}
+              </div>
+              <div className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                {a.window > 0 ? fmtTokens(a.window) : "—"}
+              </div>
+            </div>
           </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {fmtTokens(a.median_prompt)}
-          </div>
-        </div>
-        <div
-          title={
-            zh
-              ? "90% 的请求提示词不超过这个大小（P90）"
-              : "90% of requests are this size or smaller (P90)"
-          }
-        >
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "最大" : "Largest"}
-          </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {fmtTokens(a.p90_prompt)}
-          </div>
-        </div>
-        <div
-          title={
-            zh
-              ? "系统提示词、工具、技能与记忆：每个请求在对话前携带的固定开销（中位数）"
-              : "System prompt, tools, skills & memory carried before conversation (median)"
-          }
-        >
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "起步" : "Starts with"}
-          </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {fmtTokens(a.baseline)}
-          </div>
-        </div>
-        <div
-          title={
-            zh
-              ? "同一会话中每个请求比上一个多出的量（中位数）"
-              : "Median token growth per request in a session"
-          }
-        >
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "每次增长" : "Grows by"}
-          </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {a.growth > 0 ? `+${fmtTokens(a.growth)}` : "—"}
-          </div>
-        </div>
-        <div
-          title={
-            zh
-              ? "提示词中服务商从缓存读取的比例"
-              : "Share of prompts read from vendor cache"
-          }
-        >
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "缓存命中" : "Cache hit"}
-          </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {a.cache_hit_rate != null ? fmtHitPct(a.cache_hit_rate) : "—"}
-          </div>
-        </div>
-        <div
-          title={
-            zh
-              ? "该 Agent 所用模型中最大的上下文窗口"
-              : "Largest context window among models used"
-          }
-        >
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "窗口大小" : "Window size"}
-          </div>
-          <div className="text-[14px] font-semibold tabular-nums mt-0.5">
-            {a.window > 0 ? fmtTokens(a.window) : "—"}
-          </div>
-        </div>
-      </div>
 
-      {/* Prompt Composition Stacked Bar */}
-      {visibleParts.length > 0 && (
-        <div className="space-y-1.5 pt-1 border-t border-border/60">
-          <div className="text-[11px] text-muted-foreground">
-            {zh ? "提示词构成" : "What its prompts hold"}
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-secondary overflow-hidden flex gap-[1px]">
-            {visibleParts.map((kind) => {
-              const share = a.shares[kind] || 0;
-              return (
-                <div
-                  key={kind}
-                  style={{
-                    flexGrow: share,
-                    backgroundColor: PART_META[kind].color,
+          {/* Prompt Composition Stacked Bar */}
+          {visibleParts.length > 0 && (
+            <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+              <div className="text-[11px] text-muted-foreground">
+                {zh ? "提示词构成" : "What its prompts hold"}
+              </div>
+              <div className="flex h-2.5 w-full gap-[1px] overflow-hidden rounded-full bg-secondary">
+                {visibleParts.map((kind) => {
+                  const share = a.shares[kind] || 0;
+                  return (
+                    <div
+                      key={kind}
+                      style={{
+                        flexGrow: share,
+                        backgroundColor: PART_META[kind].color,
+                      }}
+                      title={`${zh ? PART_META[kind].zh : PART_META[kind].en} · ${fmtWholePct(share)}`}
+                    />
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                {legendParts.map((kind) => (
+                  <span key={kind} className="inline-flex items-center gap-1">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-xs"
+                      style={{ backgroundColor: PART_META[kind].color }}
+                    />
+                    <span>
+                      {zh ? PART_META[kind].zh : PART_META[kind].en}{" "}
+                      {fmtWholePct(a.shares[kind] || 0)}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Footer: Top 3 Models + Filter / Latest Request / Collapse */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {a.models.map((m) => {
+                const shortName = m.includes("/") ? m.split("/").pop() || m : m;
+                return (
+                  <code
+                    key={m}
+                    title={m}
+                    className="max-w-[160px] truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                  >
+                    {shortName}
+                  </code>
+                );
+              })}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {onSelect && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect();
                   }}
-                  title={`${zh ? PART_META[kind].zh : PART_META[kind].en} · ${fmtWholePct(share)}`}
-                />
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            {legendParts.map((kind) => (
-              <span key={kind} className="inline-flex items-center gap-1">
-                <span
-                  className="h-2 w-2 rounded-xs shrink-0"
-                  style={{ backgroundColor: PART_META[kind].color }}
-                />
-                <span>
-                  {zh ? PART_META[kind].zh : PART_META[kind].en}{" "}
-                  {fmtWholePct(a.shares[kind] || 0)}
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Footer: Top 3 Models + Latest Request */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {a.models.map((m) => {
-            const shortName = m.includes("/") ? m.split("/").pop() || m : m;
-            return (
-              <code
-                key={m}
-                title={m}
-                className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground truncate max-w-[160px]"
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] font-medium transition-colors",
+                    selected
+                      ? "border-foreground/40 bg-secondary text-foreground"
+                      : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                  )}
+                >
+                  <ListFilter className="h-3 w-3" aria-hidden="true" />
+                  {zh
+                    ? selected
+                      ? "取消筛选"
+                      : "筛选会话"
+                    : selected
+                    ? "Clear filter"
+                    : "Filter sessions"}
+                </button>
+              )}
+              {a.latest_request_id && onInspectLatest && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onInspectLatest();
+                  }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {zh ? "最新请求" : "Latest request"}
+                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggle();
+                }}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
               >
-                {shortName}
-              </code>
-            );
-          })}
-        </div>
-        {a.latest_request_id && onInspectLatest && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspectLatest();
-            }}
-            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground hover:text-foreground shrink-0 transition-colors"
-          >
-            {zh ? "最新请求" : "Latest request"}
-            <ArrowUpRight className="h-3 w-3" />
-          </button>
-        )}
-      </div>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                {zh ? "收起" : "Collapse"}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </Card>
   );
 }
