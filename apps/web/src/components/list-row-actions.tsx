@@ -13,9 +13,10 @@ import {
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-export const listActionCellClass = 'w-[88px] min-w-[88px] text-end'
+export const listActionCellClass =
+  'w-[96px] min-w-[96px] pe-4 text-end'
 export const listActionHeaderClass =
-  'w-[88px] min-w-[88px] text-end text-xs font-normal text-muted-foreground'
+  'w-[96px] min-w-[96px] pe-4 text-end text-xs font-normal text-muted-foreground'
 export const listPrimaryActionClass =
   'size-8 text-muted-foreground opacity-100 [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
 export const listMenuTriggerClass =

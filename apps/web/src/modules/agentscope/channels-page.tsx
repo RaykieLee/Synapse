@@ -747,7 +747,7 @@ export function ChannelsPage({
                                 .join(' · ')}
                             </p>
                           </div>
-                          <div className='w-[88px] min-w-[88px] shrink-0 text-end'>
+                          <div className='w-[96px] min-w-[96px] shrink-0 pe-2 text-end'>
                             <ListRowActions>
                               <ListRowActionMenu label='路由规则操作'>
                                 <DropdownMenuItem

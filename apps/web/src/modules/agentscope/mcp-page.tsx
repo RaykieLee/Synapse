@@ -936,7 +936,7 @@ export function McpPage({
                         )}
                       </div>
                       {perms.canConfigure && (
-                        <div className='w-[88px] min-w-[88px] shrink-0 text-end'>
+                        <div className='w-[96px] min-w-[96px] shrink-0 pe-2 text-end'>
                           <ListRowActions>
                             <ListRowActionMenu label='策略操作'>
                               <DropdownMenuItem

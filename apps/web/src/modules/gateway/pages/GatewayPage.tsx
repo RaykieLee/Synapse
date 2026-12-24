@@ -359,7 +359,7 @@ export function GatewayPage({
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "限流" : "Rate Limit"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "调用 / Tokens" : "Calls / Tokens"}</th>
                     <th className="py-2.5 px-2 text-right">{locale === "zh" ? "最近使用" : "Last Used"}</th>
-                    <th className={`sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static ${listActionHeaderClass}`}>{locale === "zh" ? "操作" : "Actions"}</th>
+                    <th className={`sticky end-0 bg-card ps-2 py-2.5 @3xl/gateway:static ${listActionHeaderClass}`}>{locale === "zh" ? "操作" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-[12.5px]">
@@ -407,7 +407,7 @@ export function GatewayPage({
                       <td className="py-2.5 px-2 text-right text-[12px] text-muted-foreground whitespace-nowrap">
                         {formatRelativeTime(k.last_used_at)}
                       </td>
-                      <td className={`sticky end-0 bg-card px-2 py-2.5 @3xl/gateway:static ${listActionCellClass}`}>
+                      <td className={`sticky end-0 bg-card ps-2 py-2.5 @3xl/gateway:static ${listActionCellClass}`}>
                         <ListRowActions>
                           <ListRowActionMenu label={t("keyStatus", { name: k.name })}>
                             {!k.enabled && (
