@@ -186,23 +186,14 @@ function gradeStyle(grade: AgentEvaluation["grade"], locale: "zh" | "en") {
   }
 }
 
-function tagClasses(tone: AgentTag["tone"]): { chip: string; dot: string } {
+function tagClasses(tone: AgentTag["tone"]): string {
   switch (tone) {
     case "good":
-      return {
-        chip: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
-        dot: "bg-emerald-500",
-      };
+      return "text-emerald-700 dark:text-emerald-300";
     case "warn":
-      return {
-        chip: "bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
-        dot: "bg-amber-500",
-      };
+      return "text-amber-800 dark:text-amber-300";
     default:
-      return {
-        chip: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20",
-        dot: "bg-indigo-500",
-      };
+      return "text-indigo-700 dark:text-indigo-300";
   }
 }
 
@@ -259,11 +250,11 @@ export function AgentEvaluationCard({
       aria-expanded={isExpanded}
       aria-label={ariaLabel}
       className={cn(
-        "cursor-pointer gap-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "cursor-pointer gap-0 border-0 shadow-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isExpanded ? "space-y-3.5 p-4" : "space-y-2.5 p-3.5",
         selected || isExpanded
-          ? "border-foreground/45 bg-secondary/20 ring-1 ring-foreground/15"
-          : "hover:border-foreground/25",
+          ? "bg-muted/50"
+          : "bg-muted/20 hover:bg-muted/35",
         className
       )}
       onClick={() => {
@@ -292,7 +283,7 @@ export function AgentEvaluationCard({
                 {a.agent}
               </span>
               {selected && (
-                <span className="shrink-0 rounded-full border border-foreground/20 bg-foreground/8 px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground">
+                <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground">
                   {zh ? "已筛选" : "Filtered"}
                 </span>
               )}
@@ -412,14 +403,13 @@ export function AgentEvaluationCard({
                 key={tg.key}
                 title={tooltip}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border font-medium",
+                  "inline-flex items-center rounded-full font-medium",
                   isExpanded
                     ? "px-2.5 py-0.5 text-[11px]"
                     : "px-2 py-0.5 text-[10.5px]",
-                  cls.chip
+                  cls
                 )}
               >
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cls.dot}`} />
                 {label}
               </span>
             );

@@ -1,19 +1,55 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Power, PowerOff } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { ManagedResourcePublic } from './api/generated'
 import { updateManagedResource } from './api/resources'
 
 export function ResourceMountBadges({ item }: { item: ManagedResourcePublic }) {
-  const state = item.enabled === false ? '已停用' : item.mount_state === 'synced' ? '已同步至工作区' : item.mount_state === 'failed' ? '同步失败' : '待同步'
-  return <div className='flex flex-wrap items-center gap-2' aria-live='polite'>
-    <Badge variant='outline'>{item.source === 'hub' ? 'Hub 安装' : '自定义'}</Badge>
-    {item.kind === 'skill' && <Badge variant='outline'>版本 {item.hub_version ?? item.version}</Badge>}
-    <Badge variant={item.mount_state === 'failed' ? 'destructive' : 'secondary'}
-      title={item.mount_state === 'synced' ? '当前账号已装配会话。其他会话在运行前装配。' : '资源将在有可用会话时装配。'}>{state}</Badge>
-  </div>
+  const failed = item.mount_state === 'failed'
+  const state =
+    item.enabled === false
+      ? '已停用'
+      : item.mount_state === 'synced'
+        ? '已同步至工作区'
+        : failed
+          ? '同步失败'
+          : '待同步'
+  return (
+    <div
+      className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-5'
+      aria-live='polite'
+    >
+      <span className='text-muted-foreground'>
+        {item.source === 'hub' ? 'Hub 安装' : '自定义'}
+      </span>
+      {item.kind === 'skill' && (
+        <>
+          <span aria-hidden='true' className='text-muted-foreground'>
+            ·
+          </span>
+          <span className='text-muted-foreground'>
+            版本 {item.hub_version ?? item.version}
+          </span>
+        </>
+      )}
+      <span aria-hidden='true' className='text-muted-foreground'>
+        ·
+      </span>
+      <span
+        className={
+          failed ? 'font-medium text-destructive' : 'text-foreground/80'
+        }
+        title={
+          item.mount_state === 'synced'
+            ? '当前账号已装配会话。其他会话在运行前装配。'
+            : '资源将在有可用会话时装配。'
+        }
+      >
+        {state}
+      </span>
+    </div>
+  )
 }
 
 export function ResourceToggle({ item }: { item: ManagedResourcePublic }) {

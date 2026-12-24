@@ -759,14 +759,12 @@ export function McpPage({
               {filteredMcp.map((item) => (
                 <Card
                   key={item.id}
-                  className='group/row flex h-full flex-col justify-between'
+                  className='group/row flex h-full flex-col justify-between border-0 bg-muted/20 shadow-none'
                 >
                   <CardHeader className='space-y-2.5 pb-3'>
                     <div className='flex items-start justify-between gap-2'>
                       <div className='flex min-w-0 items-center gap-2.5'>
-                        <div className='bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex size-8 shrink-0 items-center justify-center rounded-lg'>
-                          <Plug className='size-4' aria-hidden='true' />
-                        </div>
+                        <Plug className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
                         <CardTitle className='truncate text-base'>
                           {item.name}
                         </CardTitle>
@@ -779,7 +777,7 @@ export function McpPage({
                           ? `创建者：${item.owner_display_name || '空间成员'}${item.owner_user_id === user?.id ? '（由我创建）' : ''}`
                           : '仅自己可见'}
                       </p>
-                      <p className='bg-muted/60 rounded-md px-2.5 py-1.5 font-mono text-[11px] break-all text-foreground'>
+                      <p className='font-mono text-[11px] leading-relaxed break-all text-foreground/80'>
                         [{item.transport === 'http' ? 'streamable-http' : item.transport ?? '—'}]{' '}
                         {item.transport === 'stdio'
                           ? `${item.command ?? ''} ${(item.args ?? []).join(' ')}`.trim()
@@ -797,18 +795,18 @@ export function McpPage({
 
                       <div className='flex flex-wrap items-center gap-1.5 text-xs'>
                         <ResourceMountBadges item={item} />
-                        <Badge variant='outline' className='gap-1 text-[11px] font-normal'>
+                        <span className='inline-flex items-center gap-1 text-[11px] text-muted-foreground'>
                           <ShieldCheck className='size-3' aria-hidden='true' />
                           <span>
                             {item.has_auth_header
                               ? `已加密鉴权头：${item.auth_header_masked ?? '****'}`
                               : '未配置鉴权头'}
                           </span>
-                        </Badge>
+                        </span>
                       </div>
                     </div>
 
-                    <div className='flex items-center justify-end border-t border-border/60 pt-3'>
+                    <div className='flex items-center justify-end pt-3'>
                       <ListRowActions>
                         <ListIconAction
                           label='详情'
@@ -922,7 +920,7 @@ export function McpPage({
                   {policyItems.map((rule) => (
                     <div
                       key={rule.id}
-                      className='group/row flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between'
+                      className='group/row flex flex-col gap-2 rounded-lg bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between'
                     >
                       <div className='space-y-1 min-w-0'>
                         <div className='flex flex-wrap items-center gap-2'>
@@ -1117,7 +1115,7 @@ export function McpPage({
                   {auditItems.map((entry) => (
                     <div
                       key={entry.id}
-                      className='rounded-md border p-3 space-y-1.5 text-xs'
+                      className='space-y-1.5 rounded-lg bg-muted/20 p-3 text-xs'
                     >
                       <div className='flex flex-wrap items-center justify-between gap-2'>
                         <div className='flex flex-wrap items-center gap-2'>

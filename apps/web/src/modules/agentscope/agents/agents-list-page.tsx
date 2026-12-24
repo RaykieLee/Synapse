@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
-  MessageSquare,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -550,21 +549,6 @@ export function AgentsPage({ workspaceId }: { workspaceId: string }) {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-40'>
-                        {perms.canExecute && (
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to='/w/$workspaceId/chat'
-                              params={{ workspaceId }}
-                              search={{ agentId: agent.id }}
-                            >
-                              <MessageSquare
-                                className='size-3.5'
-                                aria-hidden='true'
-                              />
-                              <span>开始对话</span>
-                            </Link>
-                          </DropdownMenuItem>
-                        )}
                         <DropdownMenuItem asChild>
                           <Link
                             to='/w/$workspaceId/agent-library/$agentId'

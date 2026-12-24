@@ -315,8 +315,8 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
       {tab === "requests" ? (
         <div className="space-y-4">
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            <Card className="p-3">
+          <div className="grid grid-cols-2 gap-4 rounded-2xl bg-muted/20 p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-6">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">
                 {locale === "zh" ? "请求总数" : "Requests"}
               </div>
@@ -328,9 +328,9 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                   ? `故障转移 ${summary?.retried ?? 0} 次`
                   : `${summary?.retried ?? 0} failovers`}
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-3">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">
                 {locale === "zh" ? "成功率" : "Success Rate"}
               </div>
@@ -342,9 +342,9 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                   ? `失败 ${summary?.failed ?? 0} · 拦截 ${summary?.blocked ?? 0}`
                   : `${summary?.failed ?? 0} failed · ${summary?.blocked ?? 0} blocked`}
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-3">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">
                 {locale === "zh" ? "总 Tokens" : "Total Tokens"}
               </div>
@@ -354,9 +354,9 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
               <div className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
                 {fmtTokens(summary?.prompt_tokens ?? 0)} in / {fmtTokens(summary?.completion_tokens ?? 0)} out
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-3">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground flex items-center gap-1">
                 <Sparkles className="h-3 w-3 text-amber-500" />
                 {locale === "zh" ? "缓存命中" : "Cache Hit"}
@@ -368,9 +368,9 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                 {fmtTokens(summary?.cache_read_tokens ?? 0)}{" "}
                 {locale === "zh" ? "命中" : "cached"}
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-3">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">
                 {locale === "zh" ? "隐私脱敏" : "Items Masked"}
               </div>
@@ -380,9 +380,9 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
               <div className="text-[11px] text-muted-foreground mt-0.5">
                 {locale === "zh" ? "已自动还原响应" : "auto-restored"}
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-3">
+            <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">
                 {locale === "zh" ? "平均延迟 / 速度" : "Latency / Speed"}
               </div>
@@ -393,7 +393,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                 {summary?.avg_ttft_ms != null ? `TTFT ${summary.avg_ttft_ms}ms` : "TTFT —"}
                 {summary?.avg_tps != null ? ` · ${summary.avg_tps} tok/s` : ""}
               </div>
-            </Card>
+            </div>
           </div>
 
           {/* Volume & Token Trend Bar Chart */}
@@ -1009,10 +1009,10 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                         setSelectedSessionKey(key);
                         setSelectedRequestId(s.latest_request_id);
                       }}
-                      className={`w-full text-left rounded-xl border p-3 transition-colors space-y-2 ${
+                      className={`w-full text-left rounded-xl p-3 transition-colors space-y-2 ${
                         isSelected
-                          ? "border-foreground/40 bg-secondary/50 shadow-xs"
-                          : "border-border bg-card hover:bg-secondary/30"
+                          ? "bg-muted/70"
+                          : "bg-muted/20 hover:bg-muted/40"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">

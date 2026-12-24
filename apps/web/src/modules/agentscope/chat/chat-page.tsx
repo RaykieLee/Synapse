@@ -1103,7 +1103,7 @@ export function ChatPage({
             </AlertDescription>
           </Alert>
         ) : sessions.length === 0 ? (
-          <p className='mx-1 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground'>
+          <p className='mx-1 px-3 py-6 text-center text-xs text-muted-foreground'>
             暂无会话
           </p>
         ) : (
@@ -1132,8 +1132,8 @@ export function ChatPage({
                       key={item.id}
                       className={`group/session relative flex items-center rounded-xl transition-colors ${
                         isSelected
-                          ? 'bg-secondary/90 shadow-2xs ring-1 ring-border/50 dark:bg-accent'
-                          : 'hover:bg-muted/60'
+                          ? 'bg-muted/70'
+                          : 'hover:bg-muted/40'
                       }`}
                     >
                       <button
@@ -1338,7 +1338,7 @@ export function ChatPage({
                 workspaceId={workspaceId}
                 agentId={selectedAgentObj?.id}
                 ariaLabel={`当前智能体：${resolvedAssistantName}，状态：${headerStatus.label}，前往配置`}
-                className='hidden shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pr-2.5 pl-1 text-xs transition-colors hover:bg-muted/80 sm:inline-flex'
+                className='hidden shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:inline-flex'
               >
                 <DigitalEmployeeAvatar
                   name={resolvedAssistantName}

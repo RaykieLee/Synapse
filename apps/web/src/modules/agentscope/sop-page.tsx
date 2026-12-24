@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
@@ -251,14 +251,9 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0 space-y-1'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <h1 className='text-2xl font-semibold tracking-tight'>SOP 标准作业程序</h1>
-            <Badge variant='outline' className='font-normal'>
-              共 {sops.length} 条
-            </Badge>
-          </div>
+          <h1 className='text-2xl font-semibold tracking-tight'>SOP 标准作业程序</h1>
           <p className='text-sm text-muted-foreground'>
-            将复杂业务拆解为有序里程碑，每步可指定执行数字员工、AI 验收官或人工签核节点。
+            共 {sops.length} 条 · 将复杂业务拆解为有序里程碑，每步可指定执行数字员工、AI 验收官或人工签核节点。
           </p>
         </div>
         <div className='flex shrink-0 items-center gap-2'>
@@ -313,7 +308,7 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
           <AlertDescription>请稍后重试或检查后端服务状态。</AlertDescription>
         </Alert>
       ) : sops.length === 0 ? (
-        <Card>
+        <Card className='border-0 bg-muted/20 shadow-none'>
           <CardContent className='flex flex-col items-center gap-3 p-10 text-center'>
             <div className='bg-muted flex size-12 items-center justify-center rounded-xl'>
               <Workflow className='size-6 text-muted-foreground' aria-hidden='true' />
@@ -328,14 +323,12 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
           {sops.map((sop) => (
             <Card
               key={sop.id}
-              className='group/row flex flex-col justify-between'
+              className='group/row flex flex-col justify-between border-0 bg-muted/20 shadow-none'
             >
               <CardHeader className='space-y-2 pb-3'>
                 <div className='flex items-start justify-between gap-2'>
                   <div className='flex min-w-0 items-center gap-2.5'>
-                    <div className='bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-lg'>
-                      <Workflow className='size-4' aria-hidden='true' />
-                    </div>
+                    <Workflow className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
                     <CardTitle className='truncate text-base'>{sop.name}</CardTitle>
                   </div>
                   <Badge variant='outline' className='shrink-0 text-[10px] font-normal'>
@@ -350,21 +343,21 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
               </CardHeader>
               <CardContent className='space-y-4'>
                 {/* Visual Step Pipeline Preview */}
-                <div className='flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/20 p-2.5'>
+                <div className='flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-relaxed'>
                   {sop.steps.map((step, i) => (
-                    <div key={step.id} className='flex items-center gap-1.5'>
-                      <div className='flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px]'>
-                        <span className='font-medium'>{step.subject}</span>
+                    <Fragment key={step.id}>
+                      <span className='inline-flex items-center gap-1'>
+                        <span className='font-medium text-foreground'>{step.subject}</span>
                         {step.verifier_kind !== 'none' && (
-                          <Badge variant='secondary' className='px-1 py-0 text-[9px] font-normal'>
+                          <span className='text-muted-foreground'>
                             {VERIFIER_LABELS[step.verifier_kind]}
-                          </Badge>
+                          </span>
                         )}
-                      </div>
+                      </span>
                       {i < sop.steps.length - 1 && (
-                        <ArrowRight className='size-3 text-muted-foreground' aria-hidden='true' />
+                        <ArrowRight className='size-3 shrink-0 text-muted-foreground' aria-hidden='true' />
                       )}
-                    </div>
+                    </Fragment>
                   ))}
                 </div>
 
