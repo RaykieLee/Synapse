@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -16,6 +17,10 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import {
   Card,
   CardContent,
@@ -40,6 +45,11 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  ListIconAction,
+  ListRowActionMenu,
+  ListRowActions,
+} from '@/components/list-row-actions'
 import { listAgents } from './api/agents'
 import { listCredentials } from './api/credentials'
 import {
@@ -316,7 +326,10 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
       ) : (
         <section className='grid gap-4 md:grid-cols-2'>
           {sops.map((sop) => (
-            <Card key={sop.id} className='flex flex-col justify-between'>
+            <Card
+              key={sop.id}
+              className='group/row flex flex-col justify-between'
+            >
               <CardHeader className='space-y-2 pb-3'>
                 <div className='flex items-start justify-between gap-2'>
                   <div className='flex min-w-0 items-center gap-2.5'>
@@ -355,38 +368,47 @@ export function SopPage({ workspaceId }: { workspaceId: string }) {
                   ))}
                 </div>
 
-                <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-3'>
-                  <div className='flex items-center gap-1.5'>
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      className='h-8 text-xs'
-                      onClick={() => openEdit(sop)}
+                <div className='flex items-center justify-end border-t pt-3'>
+                  <ListRowActions>
+                    <ListIconAction
+                      label='运行与签核'
+                      onClick={() => {
+                        setErrorMsg(null)
+                        setActiveRunId(null)
+                        setRunDrawerSop(sop)
+                        if (!runCredId && creds[0]) setRunCredId(creds[0].id)
+                      }}
                     >
-                      编辑
-                    </Button>
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      className='h-8 text-xs text-muted-foreground hover:text-destructive'
-                      onClick={() => deleteSopMutation.mutate(sop.id)}
-                    >
-                      删除
-                    </Button>
-                  </div>
-                  <Button
-                    size='sm'
-                    className='h-8 gap-1.5 text-xs'
-                    onClick={() => {
-                      setErrorMsg(null)
-                      setActiveRunId(null)
-                      setRunDrawerSop(sop)
-                      if (!runCredId && creds[0]) setRunCredId(creds[0].id)
-                    }}
-                  >
-                    <Play className='size-3' aria-hidden='true' />
-                    <span>运行与签核</span>
-                  </Button>
+                      <Play className='size-4' aria-hidden='true' />
+                    </ListIconAction>
+                    <ListRowActionMenu label={`SOP 操作：${sop.name}`}>
+                      <DropdownMenuItem onClick={() => openEdit(sop)}>
+                        <Pencil className='size-4' aria-hidden='true' />
+                        编辑
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant='destructive'
+                        disabled={
+                          deleteSopMutation.isPending &&
+                          deleteSopMutation.variables === sop.id
+                        }
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `确定删除 SOP「${sop.name}」？删除后不可恢复。`
+                            )
+                          ) {
+                            return
+                          }
+                          deleteSopMutation.mutate(sop.id)
+                        }}
+                      >
+                        <Trash2 className='size-4' aria-hidden='true' />
+                        删除
+                      </DropdownMenuItem>
+                    </ListRowActionMenu>
+                  </ListRowActions>
                 </div>
               </CardContent>
             </Card>
