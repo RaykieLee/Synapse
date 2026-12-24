@@ -612,4 +612,55 @@ describe('AgentStudioPage redesign and feature retention', () => {
     expect(advHtml).toContain('团队协作、预算与追踪')
     expect(advHtml).toContain('请填写邀请说明')
   })
+
+  it('associates labels and accessible names for capability controls', () => {
+    setupAuth(['agent:read', 'agent:configure', 'agent:execute'])
+    const agent = makeAgent({
+      reme: {
+        enabled: true,
+        engine: 'reme',
+        mode: 'both',
+        top_k: 5,
+        memory_dir: 'Memory',
+      },
+      tool_groups: [
+        {
+          name: 'database',
+          description: '数据库工具',
+          instructions: '按需激活',
+          tool_patterns: ['Bash'],
+        },
+      ],
+    })
+    const draft = createInitialAgentDraft(agent)
+    const qc = seedStudioQueryClient(agent)
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <CapabilitiesTab
+          workspaceId='ws-1'
+          agentId={agent.id}
+          draft={draft}
+          readOnly={false}
+          onChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(html).toContain('aria-label="知识库绑定（RAG）"')
+    expect(html).toContain('aria-label="记忆检索方式"')
+    const labels = Array.from(
+      html.matchAll(/<label[^>]*\bfor="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g),
+      (match) => ({ htmlFor: match[1], text: match[2] }),
+    )
+    for (const text of [
+      '分组标识（非 basic）',
+      '匹配工具名（逗号分隔，支持 *）',
+      '分组描述',
+      '激活指令（可选）',
+    ]) {
+      const label = labels.find((candidate) => candidate.text === text)
+      if (!label) throw new Error(`missing label: ${text}`)
+      expect(html).toContain(`id="${label.htmlFor}"`)
+    }
+  })
 })

@@ -165,6 +165,7 @@ export function McpPage({
   const auditRequestIdInputId = useId()
   const auditFromInputId = useId()
   const auditToInputId = useId()
+  const auditDateErrorId = useId()
 
   const mcpListQuery = useQuery({
     queryKey: synapseQueryKey(
@@ -1038,6 +1039,7 @@ export function McpPage({
                       setAuditPage(1)
                     }}
                     aria-invalid={!auditDateValid}
+                    aria-describedby={auditDateValid ? undefined : auditDateErrorId}
                     className='min-h-11'
                   />
                 </div>
@@ -1054,13 +1056,18 @@ export function McpPage({
                       setAuditPage(1)
                     }}
                     aria-invalid={!auditDateValid}
+                    aria-describedby={auditDateValid ? undefined : auditDateErrorId}
                     className='min-h-11'
                   />
                 </div>
               </div>
 
               {!auditDateValid && (
-                <Alert variant='destructive' role='alert'>
+                <Alert
+                  variant='destructive'
+                  role='alert'
+                  id={auditDateErrorId}
+                >
                   <AlertDescription>
                     开始时间不能晚于结束时间，请调整时间范围筛选条件。
                   </AlertDescription>

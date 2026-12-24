@@ -9,6 +9,7 @@ import {
   migrateLegacyThemeCookie,
   resetThemeCookie,
 } from '@/lib/theme-preference'
+import { useThemeHotkey } from './theme-hotkey'
 
 type ResolvedTheme = Exclude<Theme, 'system'>
 
@@ -118,6 +119,8 @@ export function ThemeProvider({
     resetThemeCookie(storageKey)
     _setTheme(DEFAULT_THEME)
   }
+
+  useThemeHotkey({ theme, setTheme })
 
   const contextValue = {
     defaultTheme,

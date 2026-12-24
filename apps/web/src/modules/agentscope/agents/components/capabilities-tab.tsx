@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -68,6 +68,9 @@ export function CapabilitiesTab({
   const [a2aAuthHeaderValue, setA2aAuthHeaderValue] = useState('')
   const [a2aProbing, setA2aProbing] = useState(false)
   const [a2aResult, setA2aResult] = useState<A2AResolveResponse | null>(null)
+  const toolGroupsId = useId()
+  const toolGroupFieldId = (index: number, field: string) =>
+    `${toolGroupsId}-group-${index}-${field}`
 
   const mcpQuery = useQuery({
     queryKey: synapseQueryKey(user?.id, tenantId, workspaceId, 'agentscope', 'resources', 'mcp', {}),
@@ -183,7 +186,7 @@ export function CapabilitiesTab({
           </Button>
         </CardHeader>
         <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
-          <fieldset disabled={readOnly}>
+          <fieldset disabled={readOnly} aria-label='知识库绑定（RAG）'>
             <RagBindingFields
               workspaceId={workspaceId}
               binding={draft.ragBinding}
@@ -399,7 +402,7 @@ export function CapabilitiesTab({
                       }))
                     }
                   >
-                    <SelectTrigger className='w-full'>
+                    <SelectTrigger className='w-full' aria-label='记忆检索方式'>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -525,8 +528,9 @@ export function CapabilitiesTab({
                 </div>
                 <div className='grid gap-2.5 sm:grid-cols-2'>
                   <div className='space-y-1'>
-                    <Label className='text-xs'>分组标识（非 basic）</Label>
+                    <Label htmlFor={toolGroupFieldId(index, 'name')} className='text-xs'>分组标识（非 basic）</Label>
                     <Input
+                      id={toolGroupFieldId(index, 'name')}
                       disabled={readOnly}
                       value={group.name}
                       placeholder='如 database / shell'
@@ -545,8 +549,9 @@ export function CapabilitiesTab({
                     />
                   </div>
                   <div className='space-y-1'>
-                    <Label className='text-xs'>匹配工具名（逗号分隔，支持 *）</Label>
+                    <Label htmlFor={toolGroupFieldId(index, 'patterns')} className='text-xs'>匹配工具名（逗号分隔，支持 *）</Label>
                     <Input
+                      id={toolGroupFieldId(index, 'patterns')}
                       disabled={readOnly}
                       value={group.tool_patterns.join(', ')}
                       placeholder='如 Bash, Grep, mcp_github_*'
@@ -570,8 +575,9 @@ export function CapabilitiesTab({
                   </div>
                 </div>
                 <div className='space-y-1'>
-                  <Label className='text-xs'>分组描述</Label>
+                  <Label htmlFor={toolGroupFieldId(index, 'description')} className='text-xs'>分组描述</Label>
                   <Input
+                    id={toolGroupFieldId(index, 'description')}
                     disabled={readOnly}
                     value={group.description}
                     placeholder='向智能体说明这组工具的适用场景'
@@ -591,8 +597,9 @@ export function CapabilitiesTab({
                   />
                 </div>
                 <div className='space-y-1'>
-                  <Label className='text-xs'>激活指令（可选）</Label>
+                  <Label htmlFor={toolGroupFieldId(index, 'instructions')} className='text-xs'>激活指令（可选）</Label>
                   <Input
+                    id={toolGroupFieldId(index, 'instructions')}
                     disabled={readOnly}
                     value={group.instructions}
                     placeholder='激活该分组后返回给智能体的使用规范'
