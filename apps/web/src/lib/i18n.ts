@@ -467,6 +467,10 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'profile.password.new': ['新密码', 'New password'],
   'profile.password.confirm': ['确认新密码', 'Confirm new password'],
   'profile.password.submit': ['更新密码', 'Update password'],
+  'profile.password.confirmSubmit': [
+    '确认修改密码',
+    'Confirm password change',
+  ],
   'profile.mfa.serverDisabled': [
     '当前服务端已禁用 TOTP 双重身份验证。',
     'TOTP two-factor authentication is currently disabled on this server.',

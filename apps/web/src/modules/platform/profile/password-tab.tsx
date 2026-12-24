@@ -7,7 +7,17 @@ import { ApiError } from '@/lib/api-client'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -47,6 +57,11 @@ export function PasswordTab() {
     confirm_password?: string
   }>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [pendingPassword, setPendingPassword] = useState<{
+    current_password: string
+    new_password: string
+  } | null>(null)
 
   const mutation = useMutation({
     mutationFn: updateMyPassword,
@@ -61,6 +76,7 @@ export function PasswordTab() {
       })
     },
     onError: (err) => {
+      setConfirmOpen(false)
       if (err instanceof ApiError) {
         if (err.code === 'AUTH_CURRENT_PASSWORD_INVALID') {
           setFieldErrors((prev) => ({ ...prev, current_password: err.message }))
@@ -96,10 +112,16 @@ export function PasswordTab() {
     }
     setFieldErrors({})
     setFormError(null)
-    mutation.mutate({
+    setPendingPassword({
       current_password: parsed.data.current_password,
       new_password: parsed.data.new_password,
     })
+    setConfirmOpen(true)
+  }
+
+  const handleConfirmPasswordChange = () => {
+    if (!pendingPassword || mutation.isPending) return
+    mutation.mutate(pendingPassword)
   }
 
   return (
@@ -110,14 +132,6 @@ export function PasswordTab() {
       </CardHeader>
 
       <CardContent className='space-y-4'>
-        <Alert className='border-amber-500/40 bg-amber-500/10'>
-          <AlertTriangle className='size-4' aria-hidden='true' />
-          <AlertTitle>{t('profile.password.warningTitle')}</AlertTitle>
-          <AlertDescription>
-            {t('profile.password.warningDesc')}
-          </AlertDescription>
-        </Alert>
-
         {formError && (
           <Alert variant='destructive' role='alert'>
             <AlertCircle className='size-4' aria-hidden='true' />
@@ -214,6 +228,54 @@ export function PasswordTab() {
             {t('profile.password.submit')}
           </Button>
         </form>
+
+        <AlertDialog
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!open && mutation.isPending) return
+            setConfirmOpen(open)
+          }}
+        >
+          <AlertDialogContent className='max-w-[calc(100vw-1rem)] sm:max-w-md'>
+            <AlertDialogHeader>
+              <AlertDialogTitle className='flex items-start gap-2'>
+                <AlertTriangle
+                  className='mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400'
+                  aria-hidden='true'
+                />
+                <span>{t('profile.password.warningTitle')}</span>
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('profile.password.warningDesc')}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className='gap-2'>
+              <AlertDialogCancel
+                className='min-h-11'
+                disabled={mutation.isPending}
+              >
+                {t('common.cancel')}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                className='min-h-11'
+                disabled={mutation.isPending}
+                aria-busy={mutation.isPending}
+                onClick={(event) => {
+                  event.preventDefault()
+                  handleConfirmPasswordChange()
+                }}
+              >
+                {mutation.isPending && (
+                  <Loader2
+                    className='me-2 size-4 animate-spin'
+                    aria-hidden='true'
+                  />
+                )}
+                {t('profile.password.confirmSubmit')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   )
