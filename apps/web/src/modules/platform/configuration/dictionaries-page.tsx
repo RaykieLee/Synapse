@@ -13,7 +13,7 @@ import {
   ErrorBox,
   PageHeader,
 } from '@/modules/platform/tenants/tenant-shared'
-import { FolderPlus, Plus } from 'lucide-react'
+import { FolderPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
   DictionaryItemPublic,
@@ -167,17 +167,6 @@ export function DictionariesPage() {
           title={t('configuration.dictionaries.title')}
           description={t('configuration.dictionaries.desc')}
           showScopeBadge={false}
-          actions={
-            canCreate ? (
-              <Button
-                type='button'
-                onClick={() => setTypeForm({ open: true, mode: 'create' })}
-              >
-                <Plus className='size-4' aria-hidden='true' />
-                {t('configuration.dictionaries.createType')}
-              </Button>
-            ) : undefined
-          }
         />
         {!canManage && (
           <p className='text-xs text-muted-foreground'>
