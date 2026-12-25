@@ -1,143 +1,64 @@
-export type QueryKeyScope = {
-  actorId: string
-  tenantId?: string | null
-  workspaceId?: string | null
-  membershipVersion?: number | string | null
-}
+/**
+ * Canonical TanStack Query key helpers per docs/tenancy-contract.md §4:
+ * ['synapse', actorUserId, tenantId ?? 'global', workspaceId ?? 'tenant', resourceType, ...normalizedParams]
+ */
 
-export type QueryKey = readonly unknown[]
-export type QueryResourcePath = string | readonly string[]
-export type QueryKeyParams = Readonly<Record<string, unknown>>
+export type QueryScopeParam =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Record<string, unknown>
 
-type WorkspaceScopeSource = {
-  tenant_id: string
-  workspace_id: string
-  membership_version?: number
-}
-
-function assertScope(scope: QueryKeyScope) {
-  if (!scope.actorId.trim()) {
-    throw new Error('Query keys require an actor ID.')
+function normalizeParam(param: QueryScopeParam): unknown {
+  if (param && typeof param === 'object' && !Array.isArray(param)) {
+    return Object.fromEntries(
+      Object.entries(param)
+        .filter(([, value]) => value !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    )
   }
-  if (scope.workspaceId != null && scope.tenantId == null) {
-    throw new Error('Workspace query keys require a tenant ID.')
-  }
+  return param
 }
 
-function resourceParts(resource: QueryResourcePath): readonly string[] {
-  const parts = typeof resource === 'string' ? [resource] : resource
-  if (parts.length === 0 || parts.some((part) => !part.trim())) {
-    throw new Error('Query keys require a non-empty resource path.')
-  }
-  return parts
-}
-
-function normalizeValue(value: unknown): unknown {
-  if (value instanceof Date) return value.toISOString()
-  if (Array.isArray(value)) return value.map(normalizeValue)
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, entry]) => [key, normalizeValue(entry)] as const)
-    return Object.fromEntries(entries)
-  }
-  return value
-}
-
-export function normalizeQueryKeyParams(
-  params: QueryKeyParams = {}
-): Record<string, unknown> {
-  return normalizeValue(params) as Record<string, unknown>
-}
-
-export function queryScopeKey(scope: QueryKeyScope) {
-  assertScope(scope)
+export function synapseQueryKey(
+  actorUserId: string | null | undefined,
+  tenantId: string | null | undefined,
+  workspaceId: string | null | undefined,
+  resourceType: string,
+  ...params: QueryScopeParam[]
+): readonly unknown[] {
   return [
     'synapse',
-    scope.actorId,
-    scope.tenantId ?? 'global',
-    scope.workspaceId ?? 'personal',
+    actorUserId ?? 'anonymous',
+    tenantId ?? 'global',
+    workspaceId ?? 'tenant',
+    resourceType,
+    ...params.map(normalizeParam),
   ] as const
 }
 
-export function queryContextKey(scope: QueryKeyScope) {
-  return [
-    ...queryScopeKey(scope),
-    'membership',
-    scope.membershipVersion ?? 'unversioned',
-  ] as const
+export function actorQueryPrefix(actorUserId: string | null | undefined) {
+  return ['synapse', actorUserId ?? 'anonymous'] as const
 }
 
-export function queryDomainKey(scope: QueryKeyScope, domain: string) {
-  if (!domain.trim()) throw new Error('Query keys require a domain.')
-  return [...queryContextKey(scope), domain] as const
-}
-
-export function queryResourceKey(
-  scope: QueryKeyScope,
-  domain: string,
-  resource: QueryResourcePath
+export function tenantQueryPrefix(
+  actorUserId: string | null | undefined,
+  tenantId: string | null | undefined,
 ) {
-  return [...queryDomainKey(scope, domain), ...resourceParts(resource)] as const
+  return ['synapse', actorUserId ?? 'anonymous', tenantId ?? 'global'] as const
 }
 
-export function createQueryKey(
-  scope: QueryKeyScope,
-  domain: string,
-  resource: QueryResourcePath,
-  params: QueryKeyParams = {}
+export function workspaceQueryPrefix(
+  actorUserId: string | null | undefined,
+  tenantId: string | null | undefined,
+  workspaceId: string | null | undefined,
 ) {
   return [
-    ...queryResourceKey(scope, domain, resource),
-    normalizeQueryKeyParams(params),
+    'synapse',
+    actorUserId ?? 'anonymous',
+    tenantId ?? 'global',
+    workspaceId ?? 'tenant',
   ] as const
-}
-
-export function extendQueryKey(key: QueryKey, ...segments: readonly unknown[]) {
-  return [...key, ...segments] as const
-}
-
-export function actorQueryScope(actorId: string): QueryKeyScope {
-  return { actorId }
-}
-
-export function workspaceQueryScope(
-  actorId: string,
-  workspace: WorkspaceScopeSource
-): QueryKeyScope {
-  return {
-    actorId,
-    tenantId: workspace.tenant_id,
-    workspaceId: workspace.workspace_id,
-    membershipVersion: workspace.membership_version ?? 0,
-  }
-}
-
-function domainFactory(domain: string) {
-  return {
-    domain: (scope: QueryKeyScope) => queryDomainKey(scope, domain),
-    resource: (scope: QueryKeyScope, resource: QueryResourcePath) =>
-      queryResourceKey(scope, domain, resource),
-    query: (
-      scope: QueryKeyScope,
-      resource: QueryResourcePath,
-      params?: QueryKeyParams
-    ) => createQueryKey(scope, domain, resource, params),
-  }
-}
-
-export const queryKeys = {
-  scope: queryScopeKey,
-  context: queryContextKey,
-  domain: queryDomainKey,
-  resource: queryResourceKey,
-  query: createQueryKey,
-  extend: extendQueryKey,
-  actorScope: actorQueryScope,
-  workspaceScope: workspaceQueryScope,
-  tenant: domainFactory('tenant'),
-  global: domainFactory('global'),
-  workspace: domainFactory('workspace'),
-  agentscope: domainFactory('agentscope'),
 }

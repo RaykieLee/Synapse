@@ -39,3 +39,4 @@ deploy/infra/RustFS/data/
 deploy/docs-wiki/.db-secret
 deploy/docs-wiki/.env
 .artifacts/
+artifacts/

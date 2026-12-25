@@ -1,0 +1,45 @@
+export const DIRECTORY_MESSAGES: Record<string, readonly [string, string]> = {
+  'directory.allSources': ['全部来源', 'All sources'],
+  'directory.source': ['同步来源', 'Sync source'],
+  'directory.noSource': ['无同步来源', 'No sync source'],
+  'directory.loading': ['正在查询来源信息', 'Loading source information'],
+  'directory.loadFailed': [
+    '来源信息暂不可用',
+    'Source information is temporarily unavailable',
+  ],
+  'directory.retry': ['重试查询来源信息', 'Retry source lookup'],
+  'directory.details': ['来源详情', 'Source details'],
+  'directory.connection': ['来源连接', 'Source connection'],
+  'directory.externalCode': ['外部编码', 'External code'],
+  'directory.lastSeen': ['最近同步时间', 'Last seen'],
+  'directory.status': ['来源状态', 'Source status'],
+  'directory.externalEnabled': ['来源账号状态', 'External account status'],
+  'directory.enabled': ['启用', 'Enabled'],
+  'directory.disabled': ['停用', 'Disabled'],
+  'directory.openConnection': ['查看连接配置', 'Open connection'],
+  'directory.managedFields': [
+    '部分字段由来源“{name}”管理，已锁定。',
+    'Some fields are managed by “{name}” and are locked.',
+  ],
+  'directory.managedFieldsGeneric': [
+    '部分字段由同步来源管理，已锁定。',
+    'Some fields are managed by a sync source and are locked.',
+  ],
+  'directory.managedReason': [
+    '来源管理字段保持只读；本地账号启停仍可单独管理。',
+    'Source-managed fields are read-only. Local account activation remains independently managed.',
+  ],
+  'directory.userDetail': ['部门与来源岗位', 'Departments and source posts'],
+  'directory.primaryDepartment': ['主部门', 'Primary department'],
+  'directory.secondaryDepartments': ['兼职部门', 'Secondary departments'],
+  'directory.sourcePosts': ['来源岗位', 'Source posts'],
+  'directory.noMemberships': [
+    '没有额外的来源部门或岗位。',
+    'No additional source departments or posts.',
+  ],
+  'directory.detailLoadFailed': [
+    '部门和岗位详情加载失败。',
+    'Could not load department and post details.',
+  ],
+  'directory.readOnly': ['只读来源信息', 'Read-only source information'],
+}

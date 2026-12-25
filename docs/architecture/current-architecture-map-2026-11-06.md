@@ -24,7 +24,7 @@
 | AgentScope ACL | `apps/api/app/integrations/*` | 将外部模型、会话和运行时类型映射为 Synapse 内部身份/作用域的适配职责 |
 | Operations | health/setup、scheduler、platform-admin CLI | 平台运维与用户身份/租户管理的分界 |
 | Shared Kernel | `services/{errors,results}.py` 等共享概念 | 只保留语义稳定且确需共享的基础内容，避免变成通用业务层 |
-| Face Recognition | 当前 `apps/api/app`、`apps/web/src` 未发现实现 | 集成计划只允许迁入人脸识别业务；Synapt 加密管理不迁入 |
+| Face Recognition | 当前 `apps/api/app`、`apps/web/src` 未发现实现 | 集成计划只允许迁入人脸识别业务；原平台加密管理不迁入 |
 
 ## 当前耦合与已有守护
 

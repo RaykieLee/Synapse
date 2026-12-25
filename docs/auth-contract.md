@@ -6,9 +6,9 @@
 
 `users` 表字段包括 `user_id`, `user_name`, `nick_name`, `email`, `phonenumber`, `sex`, `avatar`, `status`, `del_flag`, `password_hash`, `platform_role`, `token_version`, `created_at`, `updated_at`。账号启用状态为 `status="active"` 且 `del_flag=false`。平台角色仅为全局平台权限标识；`platform_admin` 不自动成为任何租户/空间成员，也不获得其业务数据访问权。
 
-密码采用带随机盐的 scrypt。首登时接受旧 Synapt bcrypt `$2a$`、`$2b$`、`$2y$` 密文并在密码验证成功后升级为 scrypt。登录令牌是 HS256 JWT，包含字符串 `sub`、`ver`、`iat`、`exp`、`jti`。每次认证都会检查用户 active 状态和 token version。登出及改密递增 `token_version`，立即撤销用户此前全部令牌；改密后需重新登录。
+密码采用带随机盐的 scrypt。首登时接受历史 bcrypt `$2a$`、`$2b$`、`$2y$` 密文并在密码验证成功后升级为 scrypt。登录令牌是 HS256 JWT，包含字符串 `sub`、`ver`、`iat`、`exp`、`jti`。每次认证都会检查用户 active 状态和 token version。登出及改密递增 `token_version`，立即撤销用户此前全部令牌；改密后需重新登录。
 
-密钥使用环境变量 `SYNAPSE_JWT_SECRET`。生产环境 `SYNAPSE_ENV=production`（或 `prod`）缺少密钥、密钥不足 32 字节或仍使用示例占位符时，应用启动失败，不生成隐式生产密钥；`SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY` 同样必须存在、不能是占位符，并且必须是可解析的 Fernet key。开发环境未设置 JWT 密钥时，进程启动期间生成随机临时密钥，重启会使旧令牌失效。可用 `SYNAPSE_JWT_TTL_MINUTES` 设置有效期，默认 60 分钟。浏览器登录只通过 `Secure`、`HttpOnly`、`SameSite=Lax` 的 `synapse_session` Cookie 保持会话；API 客户端仍可用 `Authorization: Bearer <token>`，但令牌不返回给浏览器脚本。`SYNAPSE_AUTH_COOKIE_SECURE` 显式设置时优先于请求协议：HTTPS 部署设为 `true`，仅受信任的本地 HTTP 开发环境设 `false`；未设置时按请求 URL 或 `X-Forwarded-Proto` 是否为 HTTPS 自动判断。
+密钥使用环境变量 `SECRET_KEY`。非 `local` 环境缺少密钥、密钥不足 32 字节或仍使用示例占位符 `change-me` 时，应用启动失败，不生成隐式生产密钥；`AGENTSCOPE_INTERNAL_TOKEN` 等凭据同样不能保留示例占位符。可用 `ACCESS_TOKEN_EXPIRE_MINUTES` 设置令牌有效期。浏览器登录会话与 API `Authorization: Bearer <token>` 认证遵循统一安全策略；HTTPS 部署应开启 Cookie `Secure` 标志。
 
 ## 接口
 

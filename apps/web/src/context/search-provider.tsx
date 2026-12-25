@@ -25,25 +25,27 @@ export function SearchProvider({ children }: SearchProviderProps) {
         event.metaKey === event.ctrlKey ||
         event.isComposing ||
         event.keyCode === 229
-      )
+      ) {
         return
+      }
 
       const target = event.target
       if (target instanceof HTMLElement) {
         if (
           target.isContentEditable ||
           target.closest(
-            'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]'
+            'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]',
           )
-        )
+        ) {
           return
+        }
       }
 
       const quickNavigationOpen =
         document.querySelector('[data-quick-navigation][role="dialog"]') !==
         null
       const conflictingOverlay = document.querySelector(
-        '[aria-modal="true"]:not([data-quick-navigation]), [role="dialog"][data-state="open"]:not([data-quick-navigation]), [role="menu"][data-state="open"], [role="listbox"][data-state="open"]'
+        '[aria-modal="true"]:not([data-quick-navigation]), [role="dialog"][data-state="open"]:not([data-quick-navigation]), [role="menu"][data-state="open"], [role="listbox"][data-state="open"]',
       )
       if (conflictingOverlay && !quickNavigationOpen) return
 

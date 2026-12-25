@@ -1,36 +1,23 @@
-import React from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { ArrowRight, ChevronRight, Laptop, Moon, Sun, X } from 'lucide-react'
-import { getWorkspace } from '@/api/workspaces'
-import { api } from '@/lib/api'
-import { queryKeys } from '@/lib/query-keys'
+import { type Locale, translate, useI18n } from '@/lib/i18n'
+import { workspaceQueryPrefix } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth-store'
+import {
+  resolveWorkspaceSwitchPath,
+  setRecentWorkspaceId,
+  useContextStore,
+} from '@/stores/context-store'
 import { useSearch } from '@/context/search-provider'
 import { useTheme } from '@/context/theme-provider'
 import {
-  readRecentWorkspace,
-  useWorkspaceDirectory,
-  useWorkspaceSwitch,
-} from '@/features/workspaces/directory'
-import {
-  WORKSPACE_QUERY_STALE_TIME,
-  unresolvedWorkspaceDetailQueryKey,
-  workspaceDetailQueryKey,
-} from '@/features/workspaces/workspace-query-keys'
-import {
-  buildTenantNavigationGroup,
-  buildWorkspaceNavigationGroup,
-  selectAuthorizedNavigationCandidates,
-  selectPlatformNavigationGroup,
-  sidebarData,
-  type AuthorizedNavigationCandidate,
-  type NavigationMenuResponse,
-  type VerifiedNavigationScope,
-} from '@/components/layout/data/sidebar-data'
-import type { NavGroup, NavItem } from '@/components/layout/types'
-import { setLocale, translate, useLocale } from '@/lib/i18n'
-import { commandSearchMessage } from './command-search-messages'
+  buildDynamicMenuTree,
+  resolveMenuRoutePath,
+  type MenuTreeNode,
+} from '@/modules/platform/shell/menu-tree'
+import { Button } from '@/components/ui/button'
 import {
   Command,
   CommandGroup,
@@ -47,7 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { useSidebar } from '@/components/ui/sidebar'
 
 export type QuickNavigationEntry = {
   id: string
@@ -57,15 +44,14 @@ export type QuickNavigationEntry = {
   breadcrumbs: string[]
   href?: string
   workspaceId?: string
-  external?: boolean
   current?: boolean
   run?: () => void
 }
 
 export function filterQuickNavigationEntries(
   entries: QuickNavigationEntry[],
-  query: string
-) {
+  query: string,
+): QuickNavigationEntry[] {
   const search = query.trim()
   if (!search) return entries
   const lowerSearch = search.toLocaleLowerCase()
@@ -73,18 +59,23 @@ export function filterQuickNavigationEntries(
     [entry.title, ...entry.aliases, ...entry.breadcrumbs].some(
       (label) =>
         label.includes(search) ||
-        label.toLocaleLowerCase().includes(lowerSearch)
-    )
+        label.toLocaleLowerCase().includes(lowerSearch),
+    ),
   )
 }
 
-function navigationAliases(label: string) {
+function bilingualAliases(keyOrText: string, extra: string[] = []): string[] {
   return Array.from(
-    new Set([label, translate(label, 'zh-CN'), translate(label, 'en')])
+    new Set([
+      keyOrText,
+      translate(keyOrText, 'zh-CN'),
+      translate(keyOrText, 'en-US'),
+      ...extra,
+    ]),
   )
 }
 
-function isInternalRoute(href: string) {
+function isInternalRoute(href: string): boolean {
   return (
     href.startsWith('/') &&
     !href.startsWith('//') &&
@@ -92,624 +83,311 @@ function isInternalRoute(href: string) {
   )
 }
 
-function safeExternalRoute(href: string) {
-  try {
-    const url = new URL(href, window.location.origin)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
-  } catch {
-    return null
+function isActiveRoute(pathname: string, href: string): boolean {
+  if (href === '/dashboard' || href === '/') {
+    return pathname === href
   }
+  return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function flattenNavigationGroups(
-  groups: NavGroup[],
-  locale: ReturnType<typeof useLocale>,
-  pathname: string
-) {
+function flattenMenuTree(
+  nodes: readonly MenuTreeNode[],
+  activeWorkspaceId: string | null,
+  sectionLabel: string,
+  locale: Locale,
+  pathname: string,
+  ancestors: string[] = [],
+): QuickNavigationEntry[] {
   const entries: QuickNavigationEntry[] = []
-  for (const group of groups) {
-    const section = translate(group.title, locale)
-    for (const item of group.items) {
-      const parent = 'items' in item && item.items ? item : null
-      const links = parent ? parent.items : [item as NavItem & { url: string }]
-      for (const link of links) {
-        if (!('url' in link) || !link.url) continue
-        const href = String(link.url)
-        if (!isInternalRoute(href)) continue
-        const title = translate(link.title, locale)
-        const parentTitle = parent ? translate(parent.title, locale) : null
-        const breadcrumbs = parentTitle ? [section, parentTitle] : [section]
-        entries.push({
-          id: 'route:' + href,
-          kind: 'route',
-          title,
-          aliases: navigationAliases(link.title),
-          breadcrumbs,
-          href,
-          current: pathname === href || pathname.startsWith(href + '/'),
-        })
-      }
+  for (const node of nodes) {
+    const title = translate(node.title, locale)
+    if (node.children.length > 0) {
+      entries.push(
+        ...flattenMenuTree(
+          node.children,
+          activeWorkspaceId,
+          sectionLabel,
+          locale,
+          pathname,
+          [...ancestors, title],
+        ),
+      )
+      continue
     }
+
+    const href = resolveMenuRoutePath(node.routePath, activeWorkspaceId)
+    if (!href || !isInternalRoute(href)) continue
+    entries.push({
+      id: `route:${node.id}:${href}`,
+      kind: 'route',
+      title,
+      aliases: bilingualAliases(node.title, [href]),
+      breadcrumbs: [sectionLabel, ...ancestors],
+      href,
+      current: isActiveRoute(pathname, href),
+    })
   }
   return entries
 }
 
-function dynamicNavigationEntries(
-  candidates: AuthorizedNavigationCandidate[],
-  workspaceGroup: NavGroup,
-  locale: ReturnType<typeof useLocale>,
-  pathname: string
-) {
-  const existingUrls = new Set<string>()
-  for (const item of workspaceGroup.items) {
-    if ('url' in item && item.url) existingUrls.add(String(item.url))
-    if ('items' in item && item.items) {
-      for (const child of item.items) existingUrls.add(String(child.url))
-    }
-  }
-  const seenUrls = new Set(existingUrls)
-  return candidates.flatMap((candidate) => {
-    if (seenUrls.has(candidate.url) || !candidate.title) return []
-    const externalHref = candidate.external
-      ? safeExternalRoute(candidate.url)
-      : null
-    if (candidate.external ? !externalHref : !isInternalRoute(candidate.url))
-      return []
-    seenUrls.add(candidate.url)
-    return [
-      {
-        id: 'dynamic:' + candidate.id,
-        kind: 'route' as const,
-        title: candidate.title,
-        aliases: [candidate.title],
-        breadcrumbs: [translate(workspaceGroup.title, locale)],
-        href: externalHref ?? candidate.url,
-        external: candidate.external,
-        current:
-          !candidate.external &&
-          (pathname === candidate.url || pathname.startsWith(candidate.url + '/')),
-      },
-    ]
-  })
-}
-
-function activeWorkspaceId(pathname: string) {
-  return pathname.match(/^\/w\/([^/]+)/)?.[1]
-}
-
-function activeTenantId(pathname: string) {
-  return pathname.match(/^\/tenants\/([^/]+)/)?.[1]
-}
-
-function localizedScope(scope: VerifiedNavigationScope | null, tenantName: string | undefined, workspaceName: string | undefined, locale: ReturnType<typeof useLocale>) {
-  if (scope && workspaceName && tenantName) {
-    return commandSearchMessage(locale, 'workspace-scope', {
-      workspace: workspaceName,
-      tenant: tenantName,
-    })
-  }
-  if (tenantName) {
-    return commandSearchMessage(locale, 'tenant-scope', { tenant: tenantName })
-  }
-  return commandSearchMessage(locale, 'global-scope')
-}
-
 export function CommandMenu() {
   const navigate = useNavigate()
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  })
-  const authUser = useAuthStore((state) => state.auth.user)
-  const directory = useWorkspaceDirectory(true)
-  const switchWorkspace = useWorkspaceSwitch(directory)
-  const locale = useLocale()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const { t, locale, setLocale } = useI18n()
   const { setTheme } = useTheme()
   const { open, setOpen, triggerRef } = useSearch()
-  const workspaceId = activeWorkspaceId(pathname)
-  const routeTenantId = activeTenantId(pathname)
-  const directoryActorConfirmed = Boolean(
-    authUser?.user_id && directory.actorId === authUser.user_id
-  )
-  const workspace = workspaceId && directoryActorConfirmed
-    ? directory.workspaces.find((item) => item.workspace_id === workspaceId)
-    : undefined
+  const { setOpenMobile } = useSidebar()
 
-  const detail = useQuery({
-    queryKey: workspace
-      ? workspaceDetailQueryKey(directory.actorId, workspace)
-      : unresolvedWorkspaceDetailQueryKey(
-          directory.actorId,
-          workspaceId ?? 'none'
+  const user = useAuthStore((s) => s.user)
+  const tenantId = useAuthStore((s) => s.tenantId)
+  const menus = useContextStore((s) => s.menus)
+  const tenants = useContextStore((s) => s.tenants)
+  const workspaces = useContextStore((s) => s.workspaces)
+  const activeWorkspaceId = useContextStore((s) => s.workspaceId)
+  const setWorkspaceId = useContextStore((s) => s.setWorkspaceId)
+  const announce = useContextStore((s) => s.announce)
+
+  const [query, setQuery] = useState('')
+  const [activeEntryId, setActiveEntryId] = useState('')
+  const closeReason = useRef<'dismiss' | 'destination'>('dismiss')
+
+  const pathname = location.pathname
+
+  const currentTenant =
+    tenants.find((item) => item.is_current) ??
+    tenants.find((item) => item.tenant.id === tenantId)
+  const currentWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId)
+
+  const navigationEntries = useMemo(() => {
+    const { platformMenus, workspaceMenus } = buildDynamicMenuTree(menus)
+    const entries: QuickNavigationEntry[] = []
+
+    if (activeWorkspaceId && workspaceMenus.length > 0) {
+      entries.push(
+        ...flattenMenuTree(
+          workspaceMenus,
+          activeWorkspaceId,
+          currentWorkspace?.name ?? t('shell.workspaceSection'),
+          locale,
+          pathname,
         ),
-    queryFn: () => getWorkspace(workspaceId!),
-    enabled: Boolean(
-      authUser?.user_id &&
-        directoryActorConfirmed &&
-        workspaceId &&
-        workspace &&
-        directory.tenantQuery.isSuccess &&
-        directory.workspaceQuery.isSuccess
-    ),
-    staleTime: WORKSPACE_QUERY_STALE_TIME,
-    refetchOnMount: false,
-    refetchOnWindowFocus: true,
-  })
-  const detailVersion = detail.data?.membership_version
-  const workspaceContextReady = Boolean(
-    authUser?.user_id &&
-      directoryActorConfirmed &&
-      workspace &&
-      directory.tenantQuery.isSuccess &&
-      directory.workspaceQuery.isSuccess &&
-      detail.data &&
-      detail.isFetched &&
-      !detail.isFetching &&
-      !detail.isError &&
-      detail.data.workspace_id === workspaceId &&
-      detail.data.tenant_id === workspace.tenant_id &&
-      Number.isInteger(detailVersion) &&
-      detailVersion! >= 0 &&
-      directory.tenantById.has(detail.data.tenant_id)
-  )
-  const tenant =
-    routeTenantId && directoryActorConfirmed && directory.tenantQuery.isSuccess
-      ? directory.tenantById.get(routeTenantId)
-      : workspaceContextReady && detail.data
-        ? directory.tenantById.get(detail.data.tenant_id)
-        : undefined
-  const tenantContextReady = routeTenantId
-    ? Boolean(directoryActorConfirmed && directory.tenantQuery.isSuccess && tenant)
-    : workspaceId
-      ? workspaceContextReady
-      : Boolean(authUser?.user_id)
-  const contextReady = workspaceId
-    ? workspaceContextReady
-    : routeTenantId
-      ? tenantContextReady
-      : Boolean(authUser?.user_id)
-  const actorId = authUser?.user_id
-  const detailData = detail.data
-  const contextScope: VerifiedNavigationScope | null =
-    !workspaceContextReady ||
-    !actorId ||
-    !detailData ||
-    !workspaceId ||
-    !Number.isInteger(detailVersion) ||
-    detailVersion! < 0
-      ? null
-      : {
-          verified: true,
-          actorId,
-          tenantId: detailData.tenant_id,
-          workspaceId: detailData.workspace_id,
-          membershipVersion: detailVersion!,
-        }
-
-  const navigationScope = contextScope
-    ? queryKeys.workspaceScope(contextScope.actorId, {
-        tenant_id: contextScope.tenantId,
-        workspace_id: contextScope.workspaceId,
-        membership_version: contextScope.membershipVersion,
-      })
-    : {
-        actorId: authUser?.user_id ?? 'anonymous',
-        tenantId: 'unresolved',
-        workspaceId: workspaceId ?? 'none',
-        membershipVersion: 0,
-      }
-  const navigationKey = queryKeys.workspace.query(
-    navigationScope,
-    'tenant-navigation',
-    { tenantId: contextScope?.tenantId }
-  )
-  const navigation = useQuery({
-    queryKey: navigationKey,
-    queryFn: () =>
-      api<NavigationMenuResponse>(
-        '/tenants/' + contextScope!.tenantId + '/menus/visible-tree'
-      ),
-    enabled: Boolean(contextScope),
-    staleTime: WORKSPACE_QUERY_STALE_TIME,
-    refetchOnMount: false,
-    refetchOnWindowFocus: true,
-  })
-  const authorizedNavigation = selectAuthorizedNavigationCandidates(
-    navigation.data,
-    contextScope
-  )
-
-  const [searchState, setSearchState] = React.useState({
-    scopeKey: '',
-    value: '',
-    activeEntryId: '',
-    switchTargetUnavailable: false,
-  })
-  const closeReason = React.useRef<'dismiss' | 'destination'>('dismiss')
-  const stateScopeKey = JSON.stringify([
-    authUser?.user_id ?? 'anonymous',
-    pathname,
-    contextScope?.tenantId ?? routeTenantId ?? 'unresolved',
-    contextScope?.workspaceId ?? workspaceId ?? 'none',
-    contextScope?.membershipVersion ?? detailVersion ?? 0,
-  ])
-  const scopedState =
-    searchState.scopeKey === stateScopeKey
-      ? searchState
-      : {
-          scopeKey: stateScopeKey,
-          value: '',
-          activeEntryId: '',
-          switchTargetUnavailable: false,
-        }
-  const query = scopedState.value
-  const activeEntryId = scopedState.activeEntryId
-  const switchTargetUnavailable = scopedState.switchTargetUnavailable
-  const setQuery = (value: string) =>
-    setSearchState((prev) => ({
-      ...(prev.scopeKey === stateScopeKey
-        ? prev
-        : {
-            scopeKey: stateScopeKey,
-            value: '',
-            activeEntryId: '',
-            switchTargetUnavailable: false,
-          }),
-      value,
-    }))
-  const setActiveEntryId = (value: string) =>
-    setSearchState((prev) => ({
-      ...(prev.scopeKey === stateScopeKey
-        ? prev
-        : {
-            scopeKey: stateScopeKey,
-            value: '',
-            activeEntryId: '',
-            switchTargetUnavailable: false,
-          }),
-      activeEntryId: value,
-    }))
-  const setSwitchTargetUnavailable = (value: boolean) =>
-    setSearchState((prev) => ({
-      ...(prev.scopeKey === stateScopeKey
-        ? prev
-        : {
-            scopeKey: stateScopeKey,
-            value: '',
-            activeEntryId: '',
-            switchTargetUnavailable: false,
-          }),
-      switchTargetUnavailable: value,
-    }))
-
-  const navGroups: NavGroup[] = []
-  const platformGroup = selectPlatformNavigationGroup(
-    authUser?.platform_role === 'platform_admin'
-  )
-  if (platformGroup) {
-    navGroups.push(platformGroup)
-  } else if (authUser) {
-    navGroups.push({
-      title: '租户',
-      items: [{ title: '我的租户', url: '/tenants' }],
-    })
-  }
-  if (tenantContextReady && tenant?.tenant_role) {
-    const tenantGroup = buildTenantNavigationGroup(
-      tenant.tenant_id,
-      tenant.tenant_role
-    )
-    if (tenantGroup) navGroups.push(tenantGroup)
-  }
-  const workspaceGroup =
-    workspaceContextReady && workspaceId && detail.data
-      ? buildWorkspaceNavigationGroup(workspaceId, detail.data.workspace_role)
-      : null
-  if (workspaceGroup) navGroups.push(workspaceGroup)
-  const personalGroup = sidebarData.navGroups.find(
-    (group) => group.title === '个人'
-  )
-  if (personalGroup) navGroups.push(personalGroup)
-
-  const navigationEntries = flattenNavigationGroups(navGroups, locale, pathname)
-  if (
-    workspaceGroup &&
-    contextScope &&
-    navigation.isSuccess &&
-    !navigation.isFetching &&
-    authorizedNavigation
-  ) {
-    navigationEntries.push(
-      ...dynamicNavigationEntries(
-        authorizedNavigation,
-        workspaceGroup,
-        locale,
-        pathname
       )
+    }
+
+    entries.push(
+      ...flattenMenuTree(
+        platformMenus,
+        activeWorkspaceId,
+        t('shell.platformSection'),
+        locale,
+        pathname,
+      ),
     )
-  }
 
-  const directoryComplete = Boolean(
-    authUser &&
-      directoryActorConfirmed &&
-      directory.tenantQuery.isSuccess &&
-      directory.workspaceQuery.isSuccess
-  )
-  const directoryError = Boolean(
-    directory.tenantQuery.isError || directory.workspaceQuery.isError
-  )
-  const directoryLoading = Boolean(
-    authUser &&
-      !directoryError &&
-      (!directory.tenantQuery.isSuccess || !directory.workspaceQuery.isSuccess)
-  )
-  const confirmedDirectoryWorkspaces = directoryComplete
-    ? directory.workspaces.filter((item) => directory.tenantById.has(item.tenant_id))
-    : []
-  const recentWorkspace =
-    authUser && directoryComplete ? readRecentWorkspace(authUser.user_id) : null
-  const recentWorkspaceId = confirmedDirectoryWorkspaces.some(
-    (item) => item.workspace_id === recentWorkspace?.workspace_id
-  )
-    ? recentWorkspace?.workspace_id
-    : null
-  const workspaceEntries = directoryComplete
-    ? confirmedDirectoryWorkspaces
-        .sort(
-          (first, second) =>
-            Number(second.workspace_id === recentWorkspaceId) -
-            Number(first.workspace_id === recentWorkspaceId)
-        )
-        .map((item) => {
-          const tenantName = directory.tenantById.get(item.tenant_id)!.name
-          return {
-            id: 'workspace:' + item.workspace_id,
-            kind: 'workspace-switch' as const,
-            title: item.name,
-            aliases: [item.slug],
-            breadcrumbs: [tenantName],
-            workspaceId: item.workspace_id,
-            current: item.workspace_id === workspaceId,
-          }
-        })
-    : []
-
-  const text = (key: Parameters<typeof commandSearchMessage>[1]) =>
-    commandSearchMessage(locale, key)
-  const commandEntries: QuickNavigationEntry[] = [
-    {
-      id: 'command:theme-light',
-      kind: 'command',
-      title: text('light'),
-      aliases: navigationAliases('Light'),
-      breadcrumbs: [text('commands'), text('theme')],
-      run: () => setTheme('light'),
-    },
-    {
-      id: 'command:theme-dark',
-      kind: 'command',
-      title: text('dark'),
-      aliases: navigationAliases('Dark'),
-      breadcrumbs: [text('commands'), text('theme')],
-      run: () => setTheme('dark'),
-    },
-    {
-      id: 'command:theme-system',
-      kind: 'command',
-      title: text('system'),
-      aliases: navigationAliases('System'),
-      breadcrumbs: [text('commands'), text('theme')],
-      run: () => setTheme('system'),
-    },
-    {
-      id: 'command:language-zh',
-      kind: 'command',
-      title: text('switch-to-chinese'),
-      aliases: navigationAliases('Switch to Chinese').concat(['中文']),
-      breadcrumbs: [text('commands'), text('language')],
-      run: () => setLocale('zh-CN'),
-    },
-    {
-      id: 'command:language-en',
-      kind: 'command',
-      title: text('switch-to-english'),
-      aliases: navigationAliases('Switch to English').concat(['English']),
-      breadcrumbs: [text('commands'), text('language')],
-      run: () => setLocale('en'),
-    },
-  ]
-  const navigationResults = filterQuickNavigationEntries(
-    navigationEntries,
-    query
-  )
-  const switchResults = filterQuickNavigationEntries(workspaceEntries, query)
-  const commandResults = filterQuickNavigationEntries(commandEntries, query)
-  const allVisibleEntries = [...navigationResults, ...switchResults, ...commandResults]
-
-  const contextError = Boolean(
-    (workspaceId &&
-      (directory.tenantQuery.isError || directory.workspaceQuery.isError || detail.isError)) ||
-      (routeTenantId && directory.tenantQuery.isError)
-  )
-  const routeWorkspaceUnavailable = Boolean(
-    workspaceId &&
-      directoryActorConfirmed &&
-      directory.tenantQuery.isSuccess &&
-      directory.workspaceQuery.isSuccess &&
-      !workspace
-  )
-  const contextUnresolved = Boolean(
-    !authUser ||
-      (workspaceId && !contextReady && !contextError && !routeWorkspaceUnavailable) ||
-      (routeTenantId && !tenantContextReady && !contextError)
-  )
-  let contextMessage: string | null = null
-  let contextRetry: (() => void) | null = null
-  if (contextError) {
-    contextMessage = text('context-unavailable')
-    contextRetry = () => {
-      if (directory.tenantQuery.isError || directory.workspaceQuery.isError) {
-        void Promise.all([
-          directory.tenantQuery.refetch(),
-          directory.workspaceQuery.refetch(),
-        ])
-      } else {
-        void detail.refetch()
-      }
-    }
-  } else if (contextUnresolved) {
-    contextMessage = workspaceId
-      ? text('verify-workspace')
-      : routeTenantId
-        ? text('verify-tenant')
-        : text('verify-account')
-  } else if (routeWorkspaceUnavailable) {
-    contextMessage = text('workspace-unavailable')
-    contextRetry = () => {
-      void Promise.all([
-        directory.tenantQuery.refetch(),
-        directory.workspaceQuery.refetch(),
-      ])
-    }
-  } else if (routeTenantId && directory.tenantQuery.isSuccess && !tenant) {
-    contextMessage = text('tenant-unavailable')
-  }
-
-  const notices: Array<{
-    message: string
-    error?: boolean
-    retry?: () => void
-  }> = []
-  if (contextMessage) {
-    notices.push({
-      message: contextMessage,
-      error: contextError || contextMessage.includes('unavailable'),
-      retry: contextRetry ?? undefined,
-    })
-  }
-  if (directoryLoading && !contextUnresolved) {
-    notices.push({ message: text('loading-directory') })
-  }
-  if (directoryError && !workspaceId && !routeTenantId) {
-    notices.push({
-      message: text('directory-error'),
-      error: true,
-      retry: () => {
-        void Promise.all([
-          directory.tenantQuery.refetch(),
-          directory.workspaceQuery.refetch(),
-        ])
+    const seenHrefs = new Set(entries.map((entry) => entry.href))
+    const fallbackRoutes: Array<{
+      href: string
+      titleKey: string
+      sectionKey: string
+    }> = [
+      {
+        href: '/dashboard',
+        titleKey: 'menu.dashboard',
+        sectionKey: 'shell.platformSection',
       },
-    })
-  }
-  const navigationLoading = Boolean(
-    workspaceContextReady &&
-      !navigation.isError &&
-      (navigation.isLoading || navigation.isFetching || !navigation.isSuccess)
-  )
-  if (navigationLoading) notices.push({ message: text('loading-navigation') })
-  if (workspaceContextReady && navigation.isError) {
-    notices.push({
-      message: text('navigation-error'),
-      error: true,
-      retry: () => void navigation.refetch(),
-    })
-  }
-  if (
-    workspaceContextReady &&
-    navigation.isSuccess &&
-    !navigation.isFetching &&
-    authorizedNavigation === null
-  ) {
-    notices.push({
-      message: text('scope-mismatch'),
-      error: true,
-      retry: () => void navigation.refetch(),
-    })
-  }
-  const navigationEmpty = Boolean(
-    workspaceContextReady &&
-      navigation.isSuccess &&
-      !navigation.isFetching &&
-      authorizedNavigation?.length === 0
-  )
-  if (navigationEmpty) notices.push({ message: text('empty-navigation') })
-  const directoryEmpty = directoryComplete && workspaceEntries.length === 0
-  if (directoryEmpty) notices.push({ message: text('empty-workspaces') })
+      {
+        href: '/workspaces',
+        titleKey: 'menu.workspaces',
+        sectionKey: 'shell.platformSection',
+      },
+      {
+        href: '/profile',
+        titleKey: 'profile.title',
+        sectionKey: 'shell.nav.personal',
+      },
+    ]
 
-  const navigationSourceComplete = Boolean(
-    !workspaceId ||
-      (workspaceContextReady &&
-        navigation.isSuccess &&
-        !navigation.isFetching &&
-        authorizedNavigation !== null)
-  )
-  const searchSourcesComplete = Boolean(
-    authUser && contextReady && directoryComplete && navigationSourceComplete
-  )
-  const noResults = Boolean(
-    query.trim() &&
-      searchSourcesComplete &&
-      allVisibleEntries.length === 0
-  )
-  const noSearchResults = noResults ? text('no-results') : null
+    for (const fallback of fallbackRoutes) {
+      if (seenHrefs.has(fallback.href)) continue
+      seenHrefs.add(fallback.href)
+      entries.push({
+        id: `route:core:${fallback.href}`,
+        kind: 'route',
+        title: t(fallback.titleKey),
+        aliases: bilingualAliases(fallback.titleKey, [fallback.href]),
+        breadcrumbs: [t(fallback.sectionKey)],
+        href: fallback.href,
+        current: isActiveRoute(pathname, fallback.href),
+      })
+    }
 
-  const closeAndRun = (run: () => void) => {
-    closeReason.current = 'dismiss'
-    setOpen(false)
-    run()
+    return entries
+  }, [menus, activeWorkspaceId, currentWorkspace?.name, locale, pathname, t])
+
+  const workspaceEntries = useMemo<QuickNavigationEntry[]>(() => {
+    const tenantName = currentTenant?.tenant.name ?? t('shell.tenant')
+    return workspaces.map((ws) => ({
+      id: `workspace:${ws.id}`,
+      kind: 'workspace-switch',
+      title: ws.name,
+      aliases: [ws.slug, t(`role.${ws.my_role}`)],
+      breadcrumbs: [
+        tenantName,
+        t(`role.${ws.my_role}`),
+        ...(ws.status === 'archived' ? [t('common.archived')] : []),
+      ],
+      workspaceId: ws.id,
+      current: ws.id === activeWorkspaceId,
+    }))
+  }, [workspaces, currentTenant?.tenant.name, activeWorkspaceId, t])
+
+  const commandEntries = useMemo<QuickNavigationEntry[]>(
+    () => [
+      {
+        id: 'command:theme-light',
+        kind: 'command',
+        title: t('common.light'),
+        aliases: bilingualAliases('common.light', ['light', 'theme']),
+        breadcrumbs: [t('shell.quickNavGroupCommands'), t('shell.quickNavTheme')],
+        run: () => setTheme('light'),
+      },
+      {
+        id: 'command:theme-dark',
+        kind: 'command',
+        title: t('common.dark'),
+        aliases: bilingualAliases('common.dark', ['dark', 'theme']),
+        breadcrumbs: [t('shell.quickNavGroupCommands'), t('shell.quickNavTheme')],
+        run: () => setTheme('dark'),
+      },
+      {
+        id: 'command:theme-system',
+        kind: 'command',
+        title: t('common.system'),
+        aliases: bilingualAliases('common.system', ['system', 'theme']),
+        breadcrumbs: [t('shell.quickNavGroupCommands'), t('shell.quickNavTheme')],
+        run: () => setTheme('system'),
+      },
+      {
+        id: 'command:language-zh',
+        kind: 'command',
+        title: t('shell.quickNavLangZh'),
+        aliases: bilingualAliases('shell.quickNavLangZh', ['中文', 'zh-CN']),
+        breadcrumbs: [
+          t('shell.quickNavGroupCommands'),
+          t('shell.quickNavLanguage'),
+        ],
+        run: () => setLocale('zh-CN'),
+      },
+      {
+        id: 'command:language-en',
+        kind: 'command',
+        title: t('shell.quickNavLangEn'),
+        aliases: bilingualAliases('shell.quickNavLangEn', [
+          'English',
+          'en-US',
+        ]),
+        breadcrumbs: [
+          t('shell.quickNavGroupCommands'),
+          t('shell.quickNavLanguage'),
+        ],
+        run: () => setLocale('en-US'),
+      },
+    ],
+    [setLocale, setTheme, t],
+  )
+
+  const navigationResults = useMemo(
+    () => filterQuickNavigationEntries(navigationEntries, query),
+    [navigationEntries, query],
+  )
+  const switchResults = useMemo(
+    () => filterQuickNavigationEntries(workspaceEntries, query),
+    [workspaceEntries, query],
+  )
+  const commandResults = useMemo(
+    () => filterQuickNavigationEntries(commandEntries, query),
+    [commandEntries, query],
+  )
+  const allVisibleEntries = useMemo(
+    () => [...navigationResults, ...switchResults, ...commandResults],
+    [navigationResults, switchResults, commandResults],
+  )
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      setQuery('')
+      setActiveEntryId('')
+    }
   }
+
   const activateEntry = (entry: QuickNavigationEntry) => {
     if (entry.kind === 'command') {
-      closeAndRun(entry.run ?? (() => undefined))
+      closeReason.current = 'dismiss'
+      handleOpenChange(false)
+      entry.run?.()
       return
     }
+
     if (entry.kind === 'workspace-switch' && entry.workspaceId) {
-      void switchWorkspace(entry.workspaceId).then((switched) => {
-        if (!switched) {
-          setSwitchTargetUnavailable(true)
-          return
+      const targetWs = workspaces.find((ws) => ws.id === entry.workspaceId)
+      if (!targetWs) return
+      const oldWorkspaceId = activeWorkspaceId
+      if (targetWs.id !== activeWorkspaceId) {
+        setWorkspaceId(targetWs.id)
+        if (user?.id && tenantId) {
+          if (targetWs.status !== 'archived') {
+            setRecentWorkspaceId(user.id, tenantId, targetWs.id)
+          }
+          if (oldWorkspaceId) {
+            queryClient.removeQueries({
+              queryKey: workspaceQueryPrefix(user.id, tenantId, oldWorkspaceId),
+            })
+          }
         }
-        closeReason.current = 'destination'
-        setOpen(false)
-      })
+        announce(t('shell.switchedWorkspace', { name: targetWs.name }))
+      }
+      closeReason.current = 'destination'
+      handleOpenChange(false)
+      setOpenMobile(false)
+      const targetPath = resolveWorkspaceSwitchPath(pathname, targetWs.id)
+      if (targetPath) {
+        void navigate({ to: targetPath as '/dashboard' })
+      }
       return
     }
-    if (!entry.href) return
+
+    if (!entry.href || !isInternalRoute(entry.href)) return
     closeReason.current = 'destination'
-    setOpen(false)
-    if (entry.external) {
-      const safeHref = safeExternalRoute(entry.href)
-      if (safeHref) window.open(safeHref, '_blank', 'noopener,noreferrer')
-    } else if (isInternalRoute(entry.href)) {
-      void navigate({ to: entry.href as never })
-    }
+    handleOpenChange(false)
+    setOpenMobile(false)
+    void navigate({ to: entry.href as '/dashboard' })
   }
 
-  const scopeLabel = contextScope
-    ? localizedScope(contextScope, tenant?.name, workspace?.name, locale)
-    : routeTenantId
-      ? tenantContextReady && tenant
-        ? localizedScope(null, tenant.name, undefined, locale)
-        : null
-      : workspaceId && !workspaceContextReady
-        ? null
-        : text('global-scope')
+  const scopeLabel = currentTenant
+    ? currentWorkspace
+      ? `${currentWorkspace.name} · ${currentTenant.tenant.name}`
+      : currentTenant.tenant.name
+    : t('shell.quickNav')
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         data-quick-navigation='true'
-        className='w-[min(36rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] gap-0 overflow-hidden p-0 sm:max-w-xl'
+        className='max-h-[calc(100dvh-1rem)] w-[min(36rem,calc(100vw-1rem))] gap-0 overflow-hidden p-0 sm:max-w-xl'
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          if (closeReason.current !== 'destination') triggerRef.current?.focus()
+          if (closeReason.current !== 'destination') {
+            triggerRef.current?.focus()
+          }
           closeReason.current = 'dismiss'
         }}
       >
         <DialogHeader className='sr-only'>
-          <DialogTitle>{text('quick-navigation')}</DialogTitle>
-          <DialogDescription>{text('search-description')}</DialogDescription>
+          <DialogTitle>{t('shell.quickNav')}</DialogTitle>
+          <DialogDescription>{t('shell.quickNavDesc')}</DialogDescription>
         </DialogHeader>
         <Command
           shouldFilter={false}
@@ -719,8 +397,8 @@ export function CommandMenu() {
         >
           <div className='relative'>
             <CommandInput
-              aria-label={text('search-placeholder')}
-              placeholder={text('search-placeholder')}
+              aria-label={t('shell.quickNavPlaceholder')}
+              placeholder={t('shell.quickNavPlaceholder')}
               value={query}
               onValueChange={setQuery}
               onKeyDown={(event) => {
@@ -733,7 +411,7 @@ export function CommandMenu() {
                   setActiveEntryId(
                     event.key === 'Home'
                       ? allVisibleEntries[0].id
-                      : allVisibleEntries[allVisibleEntries.length - 1].id
+                      : allVisibleEntries[allVisibleEntries.length - 1].id,
                   )
                 }
               }}
@@ -745,116 +423,88 @@ export function CommandMenu() {
                 variant='ghost'
                 size='icon'
                 className='absolute inset-e-2 top-1/2 size-8 -translate-y-1/2'
-                aria-label={locale === 'en' ? 'Close quick navigation' : '关闭快速导航'}
+                aria-label={t('shell.quickNavClose')}
               >
                 <X aria-hidden='true' className='size-4' />
               </Button>
             </DialogClose>
           </div>
           <div className='border-b px-4 py-2'>
-            {scopeLabel ? (
-              <p className='text-xs font-medium text-foreground'>{scopeLabel}</p>
-            ) : null}
+            <p className='truncate text-xs font-medium text-foreground'>
+              {scopeLabel}
+            </p>
             <p className='text-xs text-muted-foreground'>
-              {text('search-description')}
+              {t('shell.quickNavDesc')}
             </p>
           </div>
-          {notices.map((notice, index) => (
-            <div
-              key={notice.message + ':' + index}
-              role={notice.error ? 'alert' : 'status'}
-              aria-live={notice.error ? 'assertive' : 'polite'}
-              className='flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground'
-            >
-              <span>{notice.message}</span>
-              {notice.retry ? (
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='outline'
-                  onClick={notice.retry}
-                >
-                  {text('retry')}
-                </Button>
-              ) : null}
-            </div>
-          ))}
-          {switchTargetUnavailable ? (
-            <div role='alert' className='border-b px-4 py-2 text-xs text-destructive'>
-              {text('switch-target-unavailable')}
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                className='ms-2'
-                onClick={() => {
-                  void Promise.all([
-                    directory.tenantQuery.refetch(),
-                    directory.workspaceQuery.refetch(),
-                  ])
-                }}
-              >
-                {text('retry')}
-              </Button>
-            </div>
-          ) : null}
-          {noSearchResults ? (
+          {query.trim() && allVisibleEntries.length === 0 ? (
             <div
               role='status'
               aria-live='polite'
               className='flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-muted-foreground'
             >
-              <span>{noSearchResults}</span>
-              <Button type='button' size='sm' variant='ghost' onClick={() => setQuery('')}>
-                {text('clear-search')}
+              <span>{t('shell.quickNavNoResults')}</span>
+              <Button
+                type='button'
+                size='sm'
+                variant='ghost'
+                onClick={() => setQuery('')}
+              >
+                {t('shell.quickNavClear')}
               </Button>
             </div>
           ) : null}
           <CommandList className='max-h-[min(65dvh,28rem)] overflow-y-auto px-1'>
-            {navigationResults.length ? (
-              <CommandGroup heading={text('navigation')}>
+            {navigationResults.length > 0 && (
+              <CommandGroup heading={t('shell.quickNavGroupRoutes')}>
                 {navigationResults.map((entry) => (
                   <CommandItem
                     key={entry.id}
                     value={entry.id}
                     aria-label={
-                      entry.title + ', ' + entry.breadcrumbs.join(' / ') +
-                      (entry.external ? ', ' + text('open-external') : '') +
-                      (entry.current ? ', ' + text('current') : '')
+                      entry.title +
+                      ', ' +
+                      entry.breadcrumbs.join(' / ') +
+                      (entry.current ? `, ${t('shell.quickNavCurrent')}` : '')
                     }
                     aria-current={entry.current ? 'page' : undefined}
                     onSelect={() => activateEntry(entry)}
                     className='items-start py-3'
                   >
-                    <ArrowRight aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
+                    <ArrowRight
+                      aria-hidden='true'
+                      className='mt-0.5 size-4 shrink-0'
+                    />
                     <span className='min-w-0 flex-1'>
                       <span className='block break-words'>{entry.title}</span>
                       <span className='block break-words text-xs text-muted-foreground'>
                         {entry.breadcrumbs.join(' / ')}
-                        {entry.external ? ' · ' + text('open-external') : ''}
                       </span>
                     </span>
                     {entry.current ? (
                       <span className='shrink-0 text-xs text-muted-foreground'>
-                        {text('current')}
+                        {t('shell.quickNavCurrent')}
                       </span>
                     ) : null}
                   </CommandItem>
                 ))}
               </CommandGroup>
-            ) : null}
-            {switchResults.length ? (
-              <CommandGroup heading={text('workspace-switch')}>
+            )}
+            {switchResults.length > 0 && (
+              <CommandGroup heading={t('shell.quickNavGroupWorkspaces')}>
                 {switchResults.map((entry) => (
                   <CommandItem
                     key={entry.id}
                     value={entry.id}
-                    aria-label={entry.title + ', ' + entry.breadcrumbs.join(' / ')}
+                    aria-label={`${entry.title}, ${entry.breadcrumbs.join(' / ')}`}
                     aria-current={entry.current ? 'page' : undefined}
                     onSelect={() => activateEntry(entry)}
                     className='items-start py-3'
                   >
-                    <ChevronRight aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
+                    <ChevronRight
+                      aria-hidden='true'
+                      className='mt-0.5 size-4 shrink-0'
+                    />
                     <span className='min-w-0 flex-1'>
                       <span className='block break-words'>{entry.title}</span>
                       <span className='block break-words text-xs text-muted-foreground'>
@@ -863,45 +513,67 @@ export function CommandMenu() {
                     </span>
                     {entry.current ? (
                       <span className='shrink-0 text-xs text-muted-foreground'>
-                        {text('current')}
+                        {t('shell.quickNavCurrent')}
                       </span>
                     ) : null}
                   </CommandItem>
                 ))}
               </CommandGroup>
-            ) : null}
-            {commandResults.length ? (
+            )}
+            {commandResults.length > 0 && (
               <>
-                {navigationResults.length || switchResults.length ? (
+                {(navigationResults.length > 0 || switchResults.length > 0) && (
                   <CommandSeparator />
-                ) : null}
-                <CommandGroup heading={text('commands')}>
-                  <div className='px-2 pb-1 text-xs font-medium text-muted-foreground'>
-                    {text('theme')}
-                  </div>
+                )}
+                <CommandGroup heading={t('shell.quickNavGroupCommands')}>
+                  {commandResults.some((entry) =>
+                    entry.id.startsWith('command:theme-'),
+                  ) && (
+                    <div className='px-2 pb-1 text-xs font-medium text-muted-foreground'>
+                      {t('shell.quickNavTheme')}
+                    </div>
+                  )}
                   {commandResults
                     .filter((entry) => entry.id.startsWith('command:theme-'))
                     .map((entry) => (
-                      <CommandItem key={entry.id} value={entry.id} onSelect={() => activateEntry(entry)}>
-                        {entry.id === 'command:theme-light' ? <Sun aria-hidden='true' /> : null}
-                        {entry.id === 'command:theme-dark' ? <Moon aria-hidden='true' /> : null}
-                        {entry.id === 'command:theme-system' ? <Laptop aria-hidden='true' /> : null}
+                      <CommandItem
+                        key={entry.id}
+                        value={entry.id}
+                        onSelect={() => activateEntry(entry)}
+                      >
+                        {entry.id === 'command:theme-light' ? (
+                          <Sun aria-hidden='true' />
+                        ) : null}
+                        {entry.id === 'command:theme-dark' ? (
+                          <Moon aria-hidden='true' />
+                        ) : null}
+                        {entry.id === 'command:theme-system' ? (
+                          <Laptop aria-hidden='true' />
+                        ) : null}
                         <span>{entry.title}</span>
                       </CommandItem>
                     ))}
-                  <div className='px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground'>
-                    {text('language')}
-                  </div>
+                  {commandResults.some((entry) =>
+                    entry.id.startsWith('command:language-'),
+                  ) && (
+                    <div className='px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground'>
+                      {t('shell.quickNavLanguage')}
+                    </div>
+                  )}
                   {commandResults
                     .filter((entry) => entry.id.startsWith('command:language-'))
                     .map((entry) => (
-                      <CommandItem key={entry.id} value={entry.id} onSelect={() => activateEntry(entry)}>
+                      <CommandItem
+                        key={entry.id}
+                        value={entry.id}
+                        onSelect={() => activateEntry(entry)}
+                      >
                         <span>{entry.title}</span>
                       </CommandItem>
                     ))}
                 </CommandGroup>
               </>
-            ) : null}
+            )}
           </CommandList>
         </Command>
       </DialogContent>

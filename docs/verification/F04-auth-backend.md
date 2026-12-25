@@ -3,7 +3,7 @@
 在 `Synapse/apps/api` 中使用项目环境运行：
 
 ```sh
-.venv/bin/python ../../docs/verification/verify_f04_auth.py
+# 历史验证脚本已随迁移归档移除；当前认证测试位于 apps/api/tests/api/routes/test_login.py。
 ```
 
 脚本使用新建的临时 SQLite 数据库，将 Alembic 迁移到 `0001_global_users`，测试 CLI 初始化及迁移失败场景，并通过 FastAPI TestClient 调用 API。CLI 会执行配置的 `head` 迁移（目前包含 `0002_tenants`）；本验收不检查租户行为。进程退出时会删除临时数据库。未使用真实凭据。
@@ -23,7 +23,7 @@
 | 修改密码 | 通过 | 当前密码正确时可修改密码，旧 token 随后返回 401，新密码可以登录；当前密码错误时返回 400。 |
 | 登出 | 通过 | 登出返回 204，同一 token 随后收到 401。 |
 | 旧版 bcrypt 升级 | 通过 | 使用生成的 bcrypt `$2b$` fixture 登录成功，存储的哈希改为 `scrypt$`。 |
-| 生产环境缺失 secret | 通过 | 生产环境未配置 secret 时，`signing_key()` 抛出提及 `SYNAPSE_JWT_SECRET` 的 `RuntimeError`。 |
+| 生产环境缺失 secret | 通过 | 生产环境未配置强密钥时，配置校验拒绝启动（现使用 `SECRET_KEY`）。 |
 | CLI 一次性密码处理 | 通过（源码检查） | CLI 现在会从自身进程环境中移除 `SYNAPSE_INITIAL_ADMIN_PASSWORD`，并提醒用户在调用 CLI 的 shell 中取消设置。子进程无法直接修改父 shell 的环境。 |
 
 运行环境备注：提供的 `.venv` 最初缺少声明的 `bcrypt` 和 `email-validator` 依赖，因此脚本无法启动。使用 `.venv/bin/pip install -e .` 按 `pyproject.toml` 安装项目后解决了环境问题。运行时出现 Starlette 关于通过 TestClient 使用 `httpx` 的弃用警告；所有检查均成功完成。

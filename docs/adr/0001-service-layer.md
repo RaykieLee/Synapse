@@ -6,7 +6,7 @@
 
 早期 router 直接组合权限判断、跨表写入、业务不变量、事务提交和响应序列化。租户创建需要同时写入租户、租户成员、默认 Workspace 和空间成员；成员停用还要同步撤销 Workspace 成员。这类多表用例放在 router 中会让关键规则难以测试，也容易在响应拼装中引入字段遗漏。
 
-Synapt 的 repository 层主要重复封装 SQLAlchemy Session，事务边界还被分散到多个方法中。它是参考来源，但不是目标形态。
+原有旧架构的 repository 层主要重复封装 SQLAlchemy Session，事务边界还被分散到多个方法中，不是目标形态。
 
 ## 决策
 

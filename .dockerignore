@@ -2,6 +2,7 @@
 .git/**
 .codex
 .agents
+.artifacts
 
 **/node_modules
 **/.venv

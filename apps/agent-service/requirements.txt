@@ -1,0 +1,4 @@
+agentscope[service,storage-sql,storage-redis,storage-s3,workspace-k8s,rag,vdb-qdrant,memory-reme]==2.0.13
+reme-ai==0.4.0.6
+asyncpg>=0.30,<1
+cryptography>=44,<49

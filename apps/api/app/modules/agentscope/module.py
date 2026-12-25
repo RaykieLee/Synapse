@@ -1,0 +1,127 @@
+from app.modules.agentscope.application.revocation_handler import (
+    register_agentscope_event_handlers,
+)
+from app.modules.agentscope.application.schedule_service import (
+    run_due_schedule_handler,
+)
+from app.modules.agentscope.proxy import router as native_proxy_router
+from app.modules.agentscope.routes import (
+    agents_router,
+    background_tasks_router,
+    channels_router,
+    credentials_router,
+    models_router,
+    resources_router,
+    schedules_router,
+    sessions_router,
+    sops_router,
+    tool_policies_router,
+)
+from app.modules.agentscope.routes.extensions_api import (
+    router as extensions_api_router,
+)
+from app.modules.agentscope.routes.agent_observations import (
+    router as agent_observations_router,
+)
+from app.modules.agentscope.routes.audio import router as audio_router
+from app.modules.agentscope.routes.hub import router as hub_router
+from app.modules.agentscope.routes.native_knowledge import (
+    router as native_knowledge_router,
+)
+from app.modules.agentscope.routes.rag_runtime import (
+    internal_router as rag_internal_router,
+)
+from app.modules.agentscope.routes.rag_runtime import (
+    session_router as session_rag_router,
+)
+from app.modules.agentscope.routes.workspace_files import (
+    router as workspace_files_router,
+)
+from app.modules.agentscope.routes.workspace_mounts import (
+    router as workspace_mounts_router,
+)
+from app.modules.contracts import (
+    EventContract,
+    LifecycleHooks,
+    MigrationSpec,
+    ModuleDefinition,
+    ScheduleHandler,
+)
+
+# Retain the historical schema and Alembic revisions for rollback/export.
+# Typed M1/M2 endpoints (/ai/agents, /ai/credentials, /ai/models, /ai/sessions,
+# /ai/resources, /ai/tool-policies, /ai/tool-audits, /ai/schedules) co-exist
+# with the bounded native bridge (/ai/native/*).
+definition = ModuleDefinition(
+    code="agentscope",
+    version="2.0.0",
+    dependencies=("platform", "gateway"),
+    routers=(
+        agents_router,
+        credentials_router,
+        models_router,
+        sessions_router,
+        audio_router,
+        resources_router,
+        tool_policies_router,
+        schedules_router,
+        native_knowledge_router,
+        rag_internal_router,
+        session_rag_router,
+        native_proxy_router,
+        background_tasks_router,
+        channels_router,
+        hub_router,
+        workspace_files_router,
+        workspace_mounts_router,
+        agent_observations_router,
+        sops_router,
+        extensions_api_router,
+    ),
+    api_prefix="/api/v1/ai",
+    permission_prefix="agent",
+    migration=MigrationSpec(
+        namespace="agentscope",
+        schema="agentscope",
+        owned_tables=(
+            "workflow",
+            "conversation",
+            "credential",
+            "resource",
+            "schedule",
+            "schedule_dispatch",
+            "run",
+            "run_event",
+            "run_dispatch",
+            "runtime_resource",
+            "runtime_credential",
+            "runtime_schedule",
+            "runtime_schedule_dispatch",
+            "runtime_tool_policy",
+            "runtime_tool_audit",
+            "runtime_knowledge_base",
+            "runtime_knowledge_document",
+            "runtime_channel",
+            "runtime_channel_route",
+            "runtime_channel_event",
+            "runtime_sop",
+            "runtime_sop_run",
+        ),
+    ),
+    menus=("agent:read", "agent:configure", "agent:execute"),
+    schedules=("agentscope.runtime-schedules",),
+    event_subscribers=(
+        EventContract("platform.workspace.archived", 1, True),
+        EventContract("platform.workspace_member.revoked", 1, True),
+    ),
+    schedule_handlers=(
+        ScheduleHandler(
+            code="agentscope.runtime-schedules",
+            interval_seconds=30,
+            handler=run_due_schedule_handler,
+        ),
+    ),
+    lifecycle=LifecycleHooks(
+        register_event_handlers=register_agentscope_event_handlers,
+    ),
+)

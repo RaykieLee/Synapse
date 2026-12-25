@@ -38,6 +38,8 @@ Repository port、aggregate、domain event 等模式按需采用，只有当业�
 
 ### AgentScope 与边界治理
 
+> **修订说明（2026-12-15）**：本节中“AgentScope 继续以内嵌方式运行在同一 FastAPI 进程中、拒绝另建独立 AI 后端服务”的部署约束已由 [ADR 0004](0004-independent-data-plane-services.md) 正式修订；本 ADR 其余战略 DDD、模块化单体、按需战术模式、渐进迁移与自动化边界校验决策继续有效。
+
 AgentScope 继续以内嵌方式运行在同一 FastAPI 进程中，并通过 AgentScope ACL/适配边界接入 Synapse；拒绝另建独立 AI 后端服务来替代该集成方向。各上下文的依赖边界最终必须由自动化架构测试或 import-linter 一类工具验证。本 ADR 记录方向，不规定测试实现、工具选型或落地时点。
 
 ## 参考资料及适配结论
@@ -45,12 +47,12 @@ AgentScope 继续以内嵌方式运行在同一 FastAPI 进程中，并通过 Ag
 2026-11-06 对照了下列文章、仓库说明、架构文档及公开目录结构。它们用于比较取舍，不作为直接复制代码或目录的指令：
 
 - [ToB 分层架构实践](https://www.whthomas-blog.com/blog/layered-architecture-tob)：最值得借鉴的是业务包自治、结构即文档、控制共享工具包规模，以及用 Strangler Fig 小步迁移。文章示例面向 Java/JVM，并采用较完整的 application/ACL/model/repository/service 组合；不应把该技术栈与固定五层目录原样移植到 Synapse。
-- [FastAPI Full Stack Template](https://github.com/fastapi/full-stack-fastapi-template)：适合作为 FastAPI、前后端联调、测试、CI 与部署基线的参考；当前后端仍按 API、core、CRUD、models 等技术职责组织，不提供有界上下文治理。其 SQLModel 与默认前端集成方式也不要求 Synapse 改变现有 SQLAlchemy/Alembic、Vite、TanStack Router/Query 技术选择。
-- [Vstorm Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template)：可参考 AI/RAG 集成、配置、观测性和项目生成器的工程实践；其架构文档采用 routes → services → repositories → database，且生成 Next.js、多种 AI 框架与向量库组合，不是 Synapse 的 DDD 蓝图，也不能替代“同一 FastAPI 进程内嵌 AgentScope”的集成约束。
-- [FastAPI Clean Architecture + DDD Template](https://github.com/BrunoTanabe/fastapi-clean-architecture-ddd-template)：四层模块、依赖向内、以 `Protocol` 表达应用端口和通过 fake 测用例，是最有价值的战术模式参考。模板为每个模块预置较完整骨架；其 README 也说明测试目录仍为空脚手架且 pytest 尚未加入依赖。因此只在存在业务不变量、可替换依赖或明确测试收益时选用对应模式，不强制所有上下文建立仓储、聚合或空层目录。
-- [FastAPI DDD Starter](https://github.com/EzyGang/fastapi-ddd-template)：README 明确展示 adapters/application/domain/core 的目录骨架，适合快速了解术语与依赖方向；但截至 2026-11-09，GitHub 页面显示仓库仅有一个提交、由 `EzyGang/fastapi-starter` 生成，且未见许可证声明。可作结构示意，不应仅凭 README 的 production-ready 描述认定其边界设计已经过成熟验证；许可证澄清前不复制代码。
+- 传统分层 FastAPI 基线：适合作为前后端联调、测试、CI 与部署参考；但按 API、core、CRUD、models 等技术职责组织时，不提供有界上下文治理，也不要求 Synapse 改变现有 SQLModel/Alembic、Vite、TanStack Router/Query 技术选择。
+- 全栈 AI Agent 分层脚手架方案：可参考 AI/RAG 集成、配置、观测性和工程化实践；但通常采用 routes → services → repositories → database 的技术分层并绑定多种外部框架组合，不是 Synapse 的 DDD 蓝图，也不能替代既有平台集成边界。
+- FastAPI Clean Architecture + DDD 分层方案：四层模块、依赖向内、以 `Protocol` 表达应用端口和通过 fake 测用例，是有价值的战术模式参考；但不应强制为所有上下文预置空骨架、仓储或聚合，只在存在业务不变量、可替换依赖或明确测试收益时选用。
+- 轻量级 adapters/application/domain/core 目录方案：适合快速梳理术语与依赖方向示意，但模板化空壳结构不代表边界设计经过生产验证，不直接照搬目录模板。
 
-综合结论：采纳“先按业务上下文组织、以依赖规则守边界、渐进迁移”的思路；不采纳任何一个模板的整套目录、ORM、前端或 AI 运行时。涉及外部参考的实现须保留来源与许可证信息。
+综合结论：采纳“先按业务上下文组织、以依赖规则守边界、渐进迁移”的思路；不采纳任何一个模板的整套目录、ORM、前端或 AI 运行时。
 
 ## 后果
 

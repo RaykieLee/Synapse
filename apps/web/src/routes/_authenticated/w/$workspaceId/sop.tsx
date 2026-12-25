@@ -1,7 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-
-import { AgentScopeSopPage } from '@/features/agentscope-sop'
+import { SopPage } from '@/modules/agentscope/sop-page'
 
 export const Route = createFileRoute('/_authenticated/w/$workspaceId/sop')({
-  component: AgentScopeSopPage,
+  component: SopRoute,
 })
+
+function SopRoute() {
+  const { workspaceId } = Route.useParams()
+  return <SopPage workspaceId={workspaceId} />
+}

@@ -13,6 +13,7 @@ type Team = {
 }
 
 type BaseNavItem = {
+  id?: string
   title: string
   badge?: string
   icon?: React.ElementType
@@ -23,10 +24,13 @@ type NavLink = BaseNavItem & {
   external?: boolean
   items?: never
 }
+
 type NavCollapsible = BaseNavItem & {
-  items: (BaseNavItem & { url: LinkProps['to'] | (string & {}); external?: boolean })[]
+  items: NavItem[]
+  defaultOpen?: boolean
   url?: never
 }
+
 type NavItem = NavCollapsible | NavLink
 
 type NavGroup = {

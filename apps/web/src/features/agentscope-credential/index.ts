@@ -1,1 +1,0 @@
-export { AgentScopeCredentialPage } from './page'

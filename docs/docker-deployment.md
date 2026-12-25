@@ -14,10 +14,10 @@ SQLite 数据库、附件、AgentScope Workspace/blob 文件、Redis 和 Qdrant 
 在仓库根目录执行：
 
 ```powershell
-Copy-Item .env.docker.example .env.docker
+Copy-Item .env.example .env
 ```
 
-`.env.docker.example` 中的两个密钥默认为空。启动前必须填写至少 32 字节的随机 JWT secret 和有效的 Fernet key：
+`.env.example` 中的密钥占位符为 `change-me`。启动前必须填写强随机 `SECRET_KEY`、`POSTGRES_PASSWORD`、`APP_RUNTIME_DB_PASSWORD` 和 `FIRST_SUPERUSER_PASSWORD`：
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"

@@ -93,7 +93,7 @@
 23. 状态分工：React 本地状态、URL、Context、Zustand、TanStack Query 各适合保存什么。
 24. React Hook Form 与 Zod：字段、默认值、校验、错误提示；前后端都要校验的原因。
 25. Tailwind CSS：工具类、设计变量、暗色主题、间距与响应式。
-26. shadcn/ui 与 Radix：组件源码归属、交互基础、弹窗焦点、键盘操作和可访问性。
+26. Radix UI 组件：组件源码归属、交互基础、弹窗焦点、键盘操作和可访问性。
 27. TanStack Table 及辅助库：筛选、排序、分页；Lucide 图标、Sonner 通知、Recharts 图表、date-fns 日期按实际需要学习。
 
 代码入口：apps/web/src/stores/、apps/web/src/components/ui/、apps/web/src/components/data-table/、apps/web/src/styles/、apps/web/src/features/users/。
@@ -171,7 +171,7 @@
 47. 交付：开发和生产配置、反向代理、迁移、启动顺序、健康检查、日志、备份、依赖锁定及 CI。
 48. 开源协作：许可证与来源保留、README、配置示例、贡献指南、变更记录、Issue/PR 和版本发布。
 
-代码与资料入口：package.json、pyproject.toml、infra/、docs/source-provenance.md、docs/verification/。部署与开源文件若尚不存在，应作为交付工作补齐。
+代码与资料入口：package.json、pyproject.toml、infra/、docs/verification/。部署文件若尚不存在，应作为交付工作补齐。
 
 练习：让另一位开发者依据文档从干净环境启动项目；审查一个小 PR，解释改动、验证证据和剩余限制。
 

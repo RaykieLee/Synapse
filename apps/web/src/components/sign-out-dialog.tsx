@@ -1,41 +1,65 @@
-import { useNavigate, useLocation } from '@tanstack/react-router'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/auth-store'
+import { useContextStore } from '@/stores/context-store'
+import { logoutSession } from '@/modules/platform/api/auth'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { api } from '@/lib/api'
-import { toast } from 'sonner'
 
 interface SignOutDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onConfirm?: () => Promise<void> | void
 }
 
-export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
+export function SignOutDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: SignOutDialogProps) {
+  const { t } = useI18n()
   const navigate = useNavigate()
-  const location = useLocation()
-  const { auth } = useAuthStore()
+  const queryClient = useQueryClient()
+  const clearSession = useAuthStore((s) => s.clearSession)
+  const resetContext = useContextStore((s) => s.resetContext)
+  const [signingOut, setSigningOut] = useState(false)
 
   const handleSignOut = async () => {
-    try { await api<void>('/auth/logout', { method: 'POST' }) }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Sign out failed.') }
-    finally { auth.reset() }
-    // Preserve current location for redirect after sign-in
-    const currentPath = location.href
-    navigate({
-      to: '/sign-in',
-      search: { redirect: currentPath },
-      replace: true,
-    })
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      if (onConfirm) {
+        await onConfirm()
+      } else {
+        try {
+          await logoutSession()
+        } catch {
+          // Logout is idempotent; proceed with local cleanup even if network fails
+        } finally {
+          clearSession()
+          resetContext()
+          queryClient.clear()
+          onOpenChange(false)
+          await navigate({ to: '/auth/login', replace: true })
+        }
+      }
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title='Sign out'
-      desc='Are you sure you want to sign out? You will need to sign in again to access your account.'
-      confirmText='Sign out'
+      title={t('shell.signOutTitle')}
+      desc={t('shell.signOutDesc')}
+      confirmText={t('shell.signOut')}
+      cancelBtnText={t('common.cancel')}
       destructive
-      handleConfirm={handleSignOut}
+      isLoading={signingOut}
+      handleConfirm={() => void handleSignOut()}
       className='sm:max-w-sm'
     />
   )

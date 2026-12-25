@@ -1,25 +1,15 @@
-import { createFileRoute, useRouteContext } from '@tanstack/react-router'
-import {
-  validateWorkspaceRoute,
-  WorkspaceRouteLayout,
-} from '@/features/workspaces/context'
-
-function WorkspaceRoute() {
-  const { actorId, failure, workspace, workspaceId } = useRouteContext({
-    from: '/_authenticated/w/$workspaceId',
-  })
-  return (
-    <WorkspaceRouteLayout
-      initialWorkspace={workspace}
-      initialFailure={failure}
-      routeActorId={actorId}
-      routeWorkspaceId={workspaceId}
-    />
-  )
-}
+import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { WorkspaceGuard } from '@/modules/platform/workspaces/workspace-guard'
 
 export const Route = createFileRoute('/_authenticated/w/$workspaceId')({
-  beforeLoad: ({ params, context, location }) =>
-    validateWorkspaceRoute(params.workspaceId, context.queryClient, location.href),
-  component: WorkspaceRoute,
+  component: WorkspaceRouteLayout,
 })
+
+function WorkspaceRouteLayout() {
+  const { workspaceId } = Route.useParams()
+  return (
+    <WorkspaceGuard workspaceId={workspaceId}>
+      <Outlet />
+    </WorkspaceGuard>
+  )
+}

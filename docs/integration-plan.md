@@ -4,12 +4,12 @@
 
 ## 目标与架构
 
-- 前端：以现有 shadcn-admin 为基础，使用 Vite、React、TypeScript、TanStack Router、TanStack Query、Tailwind CSS、shadcn/ui。
-- 业务后端：保留 Synapt 的 FastAPI、SQLAlchemy、Pydantic、Alembic 及指定业务模块。
+- 前端：使用 Vite、React、TypeScript、TanStack Router、TanStack Query、Tailwind CSS、Radix UI。
+- 业务后端：保留 FastAPI、SQLModel/SQLAlchemy、Pydantic、Alembic 及指定业务模块。
 - AgentScope：将 Demo 前端移植至同一个 React 应用；通过 AgentScope 应用工厂嵌入同一个 FastAPI 服务进程，使用一个后端启动入口。
 - 用户只使用一套 Synapse 账号、导航与权限体系。
 - 新增租户管理、协作 Workspace 管理，以及前端左上角 Workspace 切换器；先完成租户和空间隔离，再迁移各业务模块。
-- 项目名称为 Synapse；旧 Synapt 项目是迁移来源。
+- 项目名称为 Synapse。
 
 ## 目录落点
 
@@ -26,12 +26,12 @@ Synapse/
 │   │       │   ├── system/             # 用户、角色、部门、菜单等
 │   │       │   ├── face/               # 人脸库、人员、图片和识别
 │   │       │   └── ai/                 # AgentScope Demo 页面和交互
-│   │       ├── components/             # 布局、表格、shadcn 公共组件
+│   │       ├── components/             # 布局、表格、通用 UI 组件
 │   │       ├── lib/                    # 请求、查询缓存、权限工具
 │   │       └── stores/                 # 少量前端状态
 │   └── api/
 │       ├── app/
-│       │   ├── api/system/             # Synapt 系统接口
+│       │   ├── api/system/             # 系统接口
 │       │   ├── api/tenancy/            # 租户、Workspace、成员与权限上下文
 │       │   ├── api/platform/face/      # 保留人脸识别接口
 │       │   ├── services/              # 对应业务逻辑
@@ -74,7 +74,7 @@ Synapse 的协作 Workspace 管理成员、业务资源与权限；AgentScope �
 | 左上角切换器 | 当前租户与空间名称、按租户分组的空间列表、搜索、切换、空间设置、有权限时创建空间 |
 | 当前空间状态 | 记录最近访问空间；无空间/已归档/权限撤销时提供选择或创建入口 |
 
-新增的 SaaS 租户管理属于平台基础管理，与已排除的 Synapt 原“平台管理”业务模块分开。平台管理员默认管理租户生命周期，其身份不自动赋予读取全部聊天、凭据、人脸数据的权限。
+新增的 SaaS 租户管理属于平台基础管理，与已排除的原“平台管理”业务模块分开。平台管理员默认管理租户生命周期，其身份不自动赋予读取全部聊天、凭据、人脸数据的权限。
 
 ### 数据与权限范围
 
@@ -113,7 +113,7 @@ Synapse 的协作 Workspace 管理成员、业务资源与权限；AgentScope �
 
 ## 迁入功能
 
-### shadcn-admin 前端基础
+### Web 前端基础
 
 - 后台布局、响应式侧边栏、导航、面包屑、主题切换。
 - 按钮、弹窗、表单、通用数据表格、分页、筛选和提示反馈。
@@ -122,7 +122,7 @@ Synapse 的协作 Workspace 管理成员、业务资源与权限；AgentScope �
 - 替换模板品牌和默认演示内容；将登录、用户列表和操作接入真实业务接口。
 - 模板的 Clerk 示例不作为 Synapse 账号来源；无对应业务需求的模板任务、应用和聊天样例不列入产品菜单。
 
-### Synapt 系统管理
+### 系统管理
 
 | 模块 | 迁入内容 |
 | --- | --- |
@@ -170,8 +170,8 @@ AgentScope 后端还提供 SOP 接口。将其纳入后端兼容与鉴权范围�
 
 ## 排除范围
 
-- Synapt 平台管理中除人脸识别外的业务：告警、平台应用接入、流媒体、人员资质、旧 LLM/MCP 管理页面。
-- Synapt 加密管理全部业务：代理、浏览器环境、项目管理、虚拟身份/账号/钱包、币安相关功能。
+- 原平台管理中除人脸识别外的业务：告警、平台应用接入、流媒体、人员资质、旧 LLM/MCP 管理页面。
+- 原加密管理全部业务：代理、浏览器环境、项目管理、虚拟身份/账号/钱包、币安相关功能。
 - 旧资质识别体验及独立语音体验链路不自动搬入；AI 前端范围以 AgentScope Demo 为准。
 - 排除需覆盖路由、导航、服务、模型注册、初始化数据、后台任务和专属依赖。共享认证、文件等基础能力按保留功能需要提取。
 - “移除加密管理”是移除该业务模块，密码哈希、登录加密、凭据保护等基础功能仍需使用。
@@ -203,7 +203,7 @@ AgentScope 后端还提供 SOP 接口。将其纳入后端兼容与鉴权范围�
 
 | 阶段 | 工作 | 完成条件 |
 | --- | --- | --- |
-| 1. 建立前端和后端基础 | 复制 shadcn-admin 源码、提取 Synapt 必要基础模块、品牌调整、配置示例、依赖整理 | 前端可构建、统一后端入口可启动，目录和来源记录清楚 |
+| 1. 建立前端和后端基础 | 搭建前端基础、提取必要核心模块、品牌调整、配置示例、依赖整理 | 前端可构建、统一后端入口可启动，目录结构清楚 |
 | 2. 登录、租户、Workspace 与权限 | 真实登录、租户/空间管理、成员和角色、左上角切换器、动态菜单、数据隔离 | 两租户多空间隔离有效；切换后菜单和数据正确；越权接口、缓存和后台任务不跨空间 |
 | 3. 系统管理 | 用户、角色、部门、菜单、字典、配置、附件、系统任务 | 保留功能可操作并持久化，已排除业务不在 API 和菜单中出现 |
 | 4. AgentScope 后端嵌入 | 应用工厂、租户/空间/用户身份适配、资源归属、生命周期、存储、基础会话接口 | 一个后端进程同时提供系统和 AI 接口，正常启动/关闭，租户、空间与私有数据隔离 |
@@ -215,8 +215,7 @@ AgentScope 后端还提供 SOP 接口。将其纳入后端兼容与鉴权范围�
 
 ## 依据
 
-- 本地 shadcn-admin 的 package.json、src/routes、src/features 及登录/用户模拟实现。
-- 本地 Synapt 的 app/api/system、app/api/platform/face、database/models、src/app/dashboard。
+- 本地前端工程的 package.json、src/routes、src/features 及登录/用户实现。
+- 本地后端工程的 app/api/system、app/api/platform/face、database/models。
 - 本地 AgentScope 的 examples/web_ui/frontend、examples/agent_service/main.py、src/agentscope/app/_app.py、_lifespan.py、deps.py。
-- FastAPI 子应用：https://fastapi.tiangolo.com/advanced/sub-applications/
-- FastAPI 生命周期：https://fastapi.tiangolo.com/advanced/events/
+- FastAPI 官方文档：sub-applications 与 lifespan。

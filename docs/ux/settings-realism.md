@@ -8,7 +8,7 @@
 - 复用[跨模块标准第 2、3、7 节](../tenant-optimization-principles-and-gap-review.md)：先定义归属、API/服务、前端状态、失败和验收；读写服务端仍须按可信的当前账号校验；前端缓存/浏览器偏好不是授权依据；逐项独立验收。
 - [开发台账设置域记录](../development-status.md)（2026-10-13）只确认资料、账号、外观、显示和通知已改为“当前设置摘要 + 编辑弹窗”，桌面/移动布局与导航改动已有静态检查和既有前端测试；明确 Display/Notifications 仍为模板演示提交、未接持久化 API，未宣称真实设置保存验收。
 - **当前代码事实：** `profile-form.tsx` 调用 `PATCH /account/profile`，返回 `AuthUser` 后更新 auth store；API 在全局当前用户上写入 `User` 并提交数据库。`account-form.tsx` 调用 `POST /account/password`；后端校验当前密码、更新哈希、提升 `token_version` 并撤销旧会话，前端清空登录态后转登录。当前实现使 email 字段可编辑，但没有发现验证/确认邮箱流程契约；头像 URL 也没有发现格式/来源验证或上传契约。
-- **当前代码事实：** 外观页面编辑主题和字体，调用本地 provider 写入浏览器 Cookie（主题 `vite-ui-theme`、字体 `font`），不是账号 API；交互真正会更新当前浏览器外观，但没有跨浏览器、设备或账号同步语义。`AppearanceForm` 仅支持 `light`/`dark` 的表单校验，而 provider 同时支持 `system`，两者可选项并未完全对齐。
+- **当前代码事实：** 外观页面编辑主题和字体，调用本地 provider 写入浏览器 Cookie（主题 `synapse-theme`、字体 `font`），不是账号 API；交互真正会更新当前浏览器外观，但没有跨浏览器、设备或账号同步语义。`AppearanceForm` 仅支持 `light`/`dark` 的表单校验，而 provider 同时支持 `system`，两者可选项并未完全对齐。
 - **当前代码事实：** 显示表单默认 `recents`、`home`，通知表单使用硬编码默认值；二者提交 `showSubmittedData` 后关闭弹窗，没有服务端保存、读取或当前值摘要，不能称为已保存。通知中的安全邮件项虽禁用但没有明确说明原因；“移动设备设置页”链接指向 `/settings`，而该路由是个人资料页，不是独立移动端设置页面。
 - 可见测试包括 `apps/web/src/components/config-drawer.test.tsx` 的本地主题 Cookie 行为等，但未发现覆盖 Profile/Account/Appearance/Display/Notifications 页面提交、持久化读回和失败恢复的设置域专属测试。台账提到既有 5 个前端测试文件 47 项通过，不等于上述行为已获验收。
 

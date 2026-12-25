@@ -1,58 +1,37 @@
 # GitHub Actions 自动部署
 
-推送 `main` 后，`.github/workflows/deploy.yml` 会依次执行：
+推送 `main` 或手动触发 `workflow_dispatch` 后，`.github/workflows/deploy.yml` 会依次执行：
 
-1. 后端测试：`uv sync --frozen --extra dev`、`pytest -q`。
-2. 前端检查：`pnpm install --frozen-lockfile`、`pnpm lint`、`pnpm build`。
-3. 镜像构建：在 GitHub Actions Runner 上构建 API 和 Web 镜像，只把本次提交生成的两个应用镜像打包为压缩镜像包。
-4. 发布产物：上传 `synapse-release-<commit>` Actions Artifact，保留 14 天；该产物包含镜像包、SHA-256、Compose 文件和发布脚本。
-5. 本机发布：在能访问 GitHub 和服务器且网络更稳定的机器上下载 Artifact，通过 SSH/`rsync` 分块上传，远端校验 SHA-256 后加载镜像并切换版本。
+1. `api-tests`：在 `apps/api` 中执行 `uv sync --frozen --extra dev` 与 `uv run --frozen pytest -q`。
+2. `web-build`：在 `apps/web` 中执行 `pnpm install --frozen-lockfile`、`pnpm lint`、`pnpm build`。
+3. `deploy`（依赖 `api-tests` 与 `web-build` 均通过）：使用 Docker Buildx 构建 `apps/api/Dockerfile` 与 `apps/web/Dockerfile`（传入 `VITE_API_BASE_URL=/api/v1`）的 `linux/amd64` 镜像，推送至腾讯云 TCR：
+   - API 镜像：`ccr.ccs.tencentyun.com/raykie/synapse-api:<commit-sha>` 与 `:latest`
+   - Web 镜像：`ccr.ccs.tencentyun.com/raykie/synapse-web:<commit-sha>` 与 `:latest`
+4. 远端更新：通过 SSH 连接目标主机并调用 `/opt/docker/dockercompose/synapse/deploy.sh '<API_IMAGE>' '<WEB_IMAGE>'`（通过标准输入传入 `REGISTRY_PASSWORD`，并传递 `REGISTRY_HOST` 与 `REGISTRY_USERNAME`）。
 
-采用“GitHub 构建、本机分发、服务器加载运行”而不是让服务器现场构建：构建依赖和缓存由 GitHub 托管，服务器只承担运行职责，因此服务器不需要拉取源码或安装 Node/Python 构建工具。当前路径不依赖 GHCR。
+目标主机不现场编译源码，只拉取并启动已完成 CI 校验的镜像。
 
-GitHub Runner 到服务器的跨境链路实测只有约 15 KiB/s，直接由 Actions 推送约 300 MB 镜像包需要数小时，因此发布不再绑定 Actions Job 时长。服务器仍不现场编译；发布机只负责搬运 GitHub 已构建并校验过的同一份产物。
+## GitHub Secrets
 
-## 本机发布
+流水线依赖以下仓库 Secrets：
 
-先确认 Actions 运行成功，并取得提交 SHA：
+- `TCR_USERNAME`、`TCR_PASSWORD`：腾讯云 TCR（`ccr.ccs.tencentyun.com`）推送与拉取凭据。
+- `DEPLOY_HOST`、`DEPLOY_PORT`（默认 `22`）、`DEPLOY_USER`：目标主机 SSH 连接信息。
+- `DEPLOY_KNOWN_HOSTS`、`DEPLOY_SSH_KEY`：目标主机指纹校验与部署私钥。
 
-```powershell
-$sha = git rev-parse HEAD
-gh run list --workflow deploy.yml --repo RaykieLee/Synapse --limit 1
-gh run download --repo RaykieLee/Synapse --name "synapse-release-$sha" --dir ".artifacts\$sha"
-```
+## 服务器配置
 
-可直接在本仓库根目录运行：
+目标主机部署目录为 `/opt/docker/dockercompose/synapse/`。基于仓库根目录 `.env.example` 在宿主机准备 `.env`（严禁提交至 Git），至少配置以下参数并替换示例占位符 `change-me`：
 
-```powershell
-.\scripts\deploy-local.ps1 -Commit $sha
-```
+- `SECRET_KEY`：强随机值（建议至少 32 字节）；
+- `POSTGRES_PASSWORD`：PostgreSQL 管理员密码；
+- `APP_RUNTIME_DB_PASSWORD`：受限运行角色 `app_runtime` 密码；
+- `FIRST_SUPERUSER_PASSWORD`：初始超级管理员密码；
+- 端口、`BACKEND_CORS_ORIGINS` 及其他按需启用的 Redis/SMTP/存储/OIDC/AgentScope 配置。
 
-脚本会下载对应 Actions Artifact、校验 SHA-256、上传到服务器、再次校验，最后调用远端发布脚本。Windows 自带 `scp` 无法断点续传，因此若上传中断，重新运行脚本即可重新尝试；服务器上的正式生产发布仍可通过 Linux 发布机的 `rsync --partial --append-verify` 完成。不要使用登录密码作为部署凭据。部署用户需要能执行 `sudo docker compose`，且仓库不允许把 `.env.docker`、私钥或服务器密码写入 Git。
+## 触发与查看
 
-当前个人账号的 GHCR 在全新包名、个人 OAuth Token、经典 PAT 和 Actions `GITHUB_TOKEN` 下均实测返回 `owner not found` 或 `permission_denied`，因此流水线不把 GHCR 作为生产发布的硬依赖。迁移到组织命名空间或 GHCR 状态恢复后，可另开改动切回 Registry 拉取模式。
-
-## 服务器初始化
-
-服务器需要安装 Docker Engine 和 Docker Compose，并准备：
-
-```bash
-sudo install -d -o ubuntu -g ubuntu -m 755 /opt/synapse /opt/synapse/releases
-install -m 600 .env.docker.example /opt/synapse/.env.docker
-```
-
-编辑 `/opt/synapse/.env.docker`，至少设置：
-
-- `SYNAPSE_JWT_SECRET`：至少 32 字节随机值；
-- `SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY`：有效 Fernet key；
-- `SYNAPSE_AUTH_COOKIE_SECURE=true`：通过 HTTPS 访问时；
-- `SYNAPSE_WEB_PORT=80`：Web 对公网暴露的端口。也可改为 `5173` 等端口，但必须同步放行云安全组。
-
-API、Redis 和 Qdrant 使用带 `127.0.0.1` 的端口绑定，不能直接暴露到公网。当前生产部署由 Web 容器直接监听公网 `80`，并通过同容器 Nginx 将 `/api/` 转发到 API。若启用 HTTPS，应改用宿主机 Nginx/Caddy 或云负载均衡监听 `443`，再反向代理到 `127.0.0.1:5173` 或容器 `80`。
-
-## 触发和查看
-
-推送到 `main` 自动触发，也可以在 GitHub Actions 页面手动运行 `workflow_dispatch`：
+推送到 `main` 自动触发，也可在 GitHub Actions 页面手动运行 `workflow_dispatch`：
 
 ```bash
 git push origin main
@@ -60,35 +39,25 @@ gh run list --workflow deploy.yml --repo RaykieLee/Synapse
 gh run watch --repo RaykieLee/Synapse
 ```
 
-Actions 成功表示测试、镜像构建和发布 Artifact 已就绪，不表示服务器已经切换版本。必须继续执行上面的本机发布命令，并确认服务器 `current.env` 指向新 SHA、四个容器健康后才算上线成功。
-
-服务器上的发布状态：
+流水线完成后，在目标主机检查服务状态：
 
 ```bash
-sudo docker compose \
-  --project-directory /opt/synapse \
-  --env-file /opt/synapse/.env.docker \
-  --env-file /opt/synapse/state/current.env \
-  -f /opt/synapse/docker-compose.yml ps
+cd /opt/docker/dockercompose/synapse
+docker compose ps
 ```
 
 ## 回滚
 
-工作流在健康检查失败时会自动加载 `state/previous.env`、`state/previous-compose.yml` 并回滚上一镜像。手动回滚：
+回滚时在目标主机 `/opt/docker/dockercompose/synapse/` 下切回上一可用版本的镜像标签，例如重新执行部署脚本指定历史 `<prev-sha>` 镜像标签：
 
 ```bash
-sudo cp /opt/synapse/state/previous.env /opt/synapse/state/current.env
-sudo docker compose \
-  --project-directory /opt/synapse \
-  --env-file /opt/synapse/.env.docker \
-  --env-file /opt/synapse/state/current.env \
-  -f /opt/synapse/docker-compose.yml up -d --no-build --wait
+/opt/docker/dockercompose/synapse/deploy.sh \
+  "ccr.ccs.tencentyun.com/raykie/synapse-api:<prev-sha>" \
+  "ccr.ccs.tencentyun.com/raykie/synapse-web:<prev-sha>"
 ```
 
-上一版本的 API 和 Web 镜像已保留在服务器本地，自动回滚不依赖 Registry。Redis 与 Qdrant 使用标准镜像；发布脚本会先检查本地镜像，只有缺失的首次部署才从 Docker Hub 拉取，已有镜像不会触发联网拉取。
-
-发布数据使用 Docker named volumes 持久化；不要执行 `docker compose down -v`，除非明确要删除数据库、附件、Redis 和 Qdrant 数据。
+也可在宿主机部署配置中将镜像标签切回上一可用版本后重启服务。发布数据通过 Docker named volumes 持久化，不要执行 `docker compose down -v`，以免删除数据库与持久化卷数据。
 
 ## 公网 HTTPS
 
-当前 Compose 只负责应用容器，不终止 TLS。HTTP 部署由 Web 容器监听公网 `80`；需要 HTTPS 时，让宿主机 Nginx/Caddy 或云负载均衡监听 `443`，反向代理到 Web 容器（默认 `127.0.0.1:5173` 或容器 `80`），并将 `SYNAPSE_AUTH_COOKIE_SECURE=true`。如果云厂商已经在 80 端口做负载均衡，必须将后端目标指向服务器的 Web 端口，并确保安全组放行对应端口或只放行代理端口。
+Compose 本身不终止 TLS。生产环境建议由宿主机反向代理（Nginx/Caddy）或云负载均衡终止 HTTPS，再转发至 Web 容器服务端口，并同步在 `.env` 中配置正确的 `FRONTEND_HOST` 与 `BACKEND_CORS_ORIGINS`。

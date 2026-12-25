@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import {
-  BadgeCheck,
-  Bell,
   ChevronsUpDown,
+  KeyRound,
   LogOut,
   Palette,
+  ShieldCheck,
   UserCog,
 } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 import useDialogState from '@/hooks/use-dialog-state'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -25,19 +26,18 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { translate, useLocale } from '@/lib/i18n'
 
 type NavUserProps = {
   user: {
     name: string
     email: string
-    avatar: string
+    avatar?: string
   }
 }
 
 export function NavUser({ user }: NavUserProps) {
-  const locale = useLocale()
-  const { isMobile } = useSidebar()
+  const { t } = useI18n()
+  const { isMobile, setOpenMobile } = useSidebar()
   const [open, setOpen] = useDialogState()
   const initials = (user.name || user.email || 'U').slice(0, 2).toUpperCase()
 
@@ -52,7 +52,9 @@ export function NavUser({ user }: NavUserProps) {
                 className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'
               >
                 <Avatar className='h-8 w-8 rounded-lg'>
-                  <AvatarImage src={user.avatar} alt={user.name} />
+                  {user.avatar ? (
+                    <AvatarImage src={user.avatar} alt={user.name} />
+                  ) : null}
                   <AvatarFallback className='rounded-lg'>
                     {initials}
                   </AvatarFallback>
@@ -61,7 +63,7 @@ export function NavUser({ user }: NavUserProps) {
                   <span className='truncate font-semibold'>{user.name}</span>
                   <span className='truncate text-xs'>{user.email}</span>
                 </div>
-                <ChevronsUpDown className='ms-auto size-4' />
+                <ChevronsUpDown className='ms-auto size-4' aria-hidden='true' />
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -73,7 +75,9 @@ export function NavUser({ user }: NavUserProps) {
               <DropdownMenuLabel className='p-0 font-normal'>
                 <div className='flex items-center gap-2 px-1 py-1.5 text-start text-sm'>
                   <Avatar className='h-8 w-8 rounded-lg'>
-                    <AvatarImage src={user.avatar} alt={user.name} />
+                    {user.avatar ? (
+                      <AvatarImage src={user.avatar} alt={user.name} />
+                    ) : null}
                     <AvatarFallback className='rounded-lg'>
                       {initials}
                     </AvatarFallback>
@@ -87,27 +91,43 @@ export function NavUser({ user }: NavUserProps) {
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings'>
-                    <UserCog />
-                    {translate('个人资料', locale)}
+                  <Link
+                    to='/profile'
+                    search={{ tab: 'profile' }}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <UserCog aria-hidden='true' />
+                    {t('profile.tab.profile')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings/account'>
-                    <BadgeCheck />
-                    {translate('账号安全', locale)}
+                  <Link
+                    to='/profile'
+                    search={{ tab: 'password' }}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <KeyRound aria-hidden='true' />
+                    {t('profile.tab.password')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings/appearance'>
-                    <Palette />
-                    {translate('外观与显示', locale)}
+                  <Link
+                    to='/profile'
+                    search={{ tab: 'mfa' }}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <ShieldCheck aria-hidden='true' />
+                    {t('shell.securityMfa')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings/notifications'>
-                    <Bell />
-                    {translate('通知偏好', locale)}
+                  <Link
+                    to='/profile'
+                    search={{ tab: 'appearance' }}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <Palette aria-hidden='true' />
+                    {t('profile.tab.appearance')}
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
@@ -116,8 +136,8 @@ export function NavUser({ user }: NavUserProps) {
                 variant='destructive'
                 onClick={() => setOpen(true)}
               >
-                <LogOut />
-                {translate('Sign out', locale)}
+                <LogOut aria-hidden='true' />
+                {t('shell.signOut')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
