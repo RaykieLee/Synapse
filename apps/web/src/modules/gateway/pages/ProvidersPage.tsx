@@ -1261,7 +1261,7 @@ export function ProvidersPage({
                       )}
                     </div>
 
-                    {/* Magpie-style Multi-API-Key Aligned Grid (*** masked + notes + balance pills) */}
+                    {/* Multi-API-Key Aligned Grid (*** masked + notes + balance pills) */}
                     {p.keys.length > 0 && (
                       <div className="@container/keys divide-y divide-border/60 rounded-lg border border-border/70 bg-secondary/25">
                         {p.keys.map((k) => {
@@ -1881,7 +1881,7 @@ export function ProvidersPage({
             )}
           </div>
 
-          {/* Magpie-style Multi-API Key Pool + Key Routing */}
+          {/* Multi-API Key Pool + Key Routing */}
           <div className="rounded-xl border border-border bg-secondary/25 p-3 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="text-[12.5px] font-semibold inline-flex items-center gap-1.5">

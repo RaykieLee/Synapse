@@ -1,6 +1,6 @@
 # Wave 1 UX & Frontend/Backend Contract Specification: Core Auth, App Shell, Dual Switcher, Profile/MFA & Dashboard
 
-> **Branch**: `feat/fast-vben-platform`  
+> **Branch**: platform modular branch  
 > **Scope**: Wave 1 ONLY (`W1.3` Workspace backend + `W1.4` React modular shell, Auth, Profile/Security/MFA, Dashboard)  
 > **Authority**: Identity, isolation, and error-envelope rules follow `docs/tenancy-contract.md` and `docs/tenant-optimization-principles-and-gap-review.md` (§2, §3, §7).  
 > **Reviewer**: Independent UX Reviewer (`ux-reviewer`, 2026-12-04)
@@ -9,7 +9,7 @@
 
 ## 1. Information Architecture & Scope Boundaries
 
-Wave 1 establishes **three independent, non-transitively-derived scopes** in the React (`TanStack Router` + `TanStack Query` + `Shadcn/Radix` + `Tailwind v4`) frontend:
+Wave 1 establishes **three independent, non-transitively-derived scopes** in the React (`TanStack Router` + `TanStack Query` + `Radix UI` + `Tailwind v4`) frontend:
 
 | Scope Layer | Route Prefix(es) | Source of Truth | Context Header / Token |
 | --- | --- | --- | --- |

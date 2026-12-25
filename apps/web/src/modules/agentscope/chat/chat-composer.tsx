@@ -1,9 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/TextInput.tsx`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Modified for Synapse: preserves image attachment validation/previews, ASR audio upload,
- * compact audio settings popover, streaming interrupt button, and queue-send state.
- */
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import {
   AudioLines,
@@ -96,7 +90,7 @@ export function ChatComposer({
   return (
     <div className='space-y-1.5'>
       <div className='flex flex-col gap-2 rounded-2xl border bg-background p-2.5 shadow-xs transition-shadow focus-within:ring-1 focus-within:ring-ring/40'>
-        {/* Attachment chips (adapted from AgentScope Demo TextInput.tsx) */}
+        {/* Attachment chips */}
         {(attachments.length > 0 || readingImages) && (
           <ul className='flex flex-wrap gap-2 px-1 pt-0.5'>
             {attachments.map((image, index) => (
@@ -151,7 +145,7 @@ export function ChatComposer({
           }}
         />
 
-        {/* Action bar (adapted from AgentScope Demo TextInput.tsx) */}
+        {/* Action bar */}
         <div className='flex items-center justify-between gap-2 px-1'>
           <div className='flex min-w-0 items-center gap-2'>
             <span

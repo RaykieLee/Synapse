@@ -1,4 +1,4 @@
-"""Isolated gateway compatibility checks; no database or external model calls."""
+"""Isolated gateway branding checks; no database or external model calls."""
 
 import hashlib
 
@@ -39,12 +39,11 @@ def engine() -> RedactionEngine:
     )
 
 
-def mixed_placeholders(engine: RedactionEngine) -> tuple[str, str]:
-    redacted, _ = engine.redact_text("alice@example.com", SCOPE)
-    legacy = redacted.replace("__SYNAPSE_", "__MP_", 1)
-    engine.store.put(SCOPE, legacy, "legacy@example.com", 600)
-    return f"New: {redacted}; old: {legacy}.", (
-        "New: alice@example.com; old: legacy@example.com."
+def synapse_placeholders(engine: RedactionEngine) -> tuple[str, str]:
+    first, _ = engine.redact_text("alice@example.com", SCOPE)
+    second, _ = engine.redact_text("bob@example.com", SCOPE)
+    return f"First: {first}; second: {second}.", (
+        "First: alice@example.com; second: bob@example.com."
     )
 
 
@@ -58,18 +57,18 @@ def test_generated_key_uses_synapse_prefix_with_random_display_suffix() -> None:
     assert generate_api_key()[0] != raw
 
 
-def test_legacy_key_hash_contract_is_unchanged() -> None:
-    legacy = "mp_local_compatibility_test_key"
-    assert hash_api_key(legacy) == hashlib.sha256(legacy.encode()).hexdigest()
-    assert hash_api_key(legacy) != hash_api_key("synapse_local_compatibility_test_key")
+def test_api_key_hash_contract_is_deterministic_and_distinct() -> None:
+    key_a = "synapse_local_test_key_a"
+    key_b = "synapse_local_test_key_b"
+    assert hash_api_key(key_a) == hashlib.sha256(key_a.encode()).hexdigest()
+    assert hash_api_key(key_a) != hash_api_key(key_b)
 
 
-def test_new_and_legacy_placeholders_restore_from_the_same_scoped_vault(
+def test_synapse_placeholders_restore_from_the_scoped_vault(
     engine: RedactionEngine,
 ) -> None:
-    masked, original = mixed_placeholders(engine)
-    assert "__SYNAPSE_EMAIL_" in masked
-    assert "__MP_EMAIL_" in masked
+    masked, original = synapse_placeholders(engine)
+    assert masked.count("__SYNAPSE_EMAIL_") == 2
     assert engine.unredact_text(masked, SCOPE) == original
     assert engine.redact_text(masked, SCOPE)[0] == masked
 
@@ -82,18 +81,18 @@ def test_new_and_legacy_placeholders_restore_from_the_same_scoped_vault(
         "t:tenant-a:key:key-1:sess:session-2",
     ],
 )
-def test_legacy_and_new_tokens_do_not_restore_outside_their_scope(
+def test_tokens_do_not_restore_outside_their_scope(
     engine: RedactionEngine, foreign_scope: str
 ) -> None:
-    masked, _ = mixed_placeholders(engine)
+    masked, _ = synapse_placeholders(engine)
     assert engine.unredact_text(masked, foreign_scope) == masked
 
 
 @pytest.mark.parametrize("chunk_size", [1, 2, 3, 5, 8, 13, 64])
-def test_mixed_tokens_restore_across_stream_chunks(
+def test_tokens_restore_across_stream_chunks(
     engine: RedactionEngine, chunk_size: int
 ) -> None:
-    masked, original = mixed_placeholders(engine)
+    masked, original = synapse_placeholders(engine)
     stream = StreamUnredactor(engine, SCOPE)
     pieces = [
         stream.feed(masked[pos : pos + chunk_size])
@@ -103,10 +102,10 @@ def test_mixed_tokens_restore_across_stream_chunks(
     assert stream.flush() == ""
 
 
-def test_every_two_chunk_split_including_both_prefixes_restores(
+def test_every_two_chunk_split_restores(
     engine: RedactionEngine,
 ) -> None:
-    masked, original = mixed_placeholders(engine)
+    masked, original = synapse_placeholders(engine)
     for split in range(len(masked) + 1):
         stream = StreamUnredactor(engine, SCOPE)
         assert (
@@ -116,7 +115,7 @@ def test_every_two_chunk_split_including_both_prefixes_restores(
 
 
 def test_unknown_and_incomplete_tokens_are_preserved(engine: RedactionEngine) -> None:
-    text = "Unknown __MP_EMAIL_0123456789__; partial __SYNAPSE_EMAIL_"
+    text = "Unknown __SYNAPSE_EMAIL_0123456789__; partial __SYNAPSE_EMAIL_"
     stream = StreamUnredactor(engine, SCOPE)
     output = "".join(stream.feed(char) for char in text) + stream.flush()
     assert output == text
@@ -135,10 +134,10 @@ def test_new_category_tokens_fit_the_stream_buffer_and_recognizer(
     )
 
 
-def test_response_content_and_tool_arguments_accept_both_formats(
+def test_response_content_and_tool_arguments_restore_placeholders(
     engine: RedactionEngine,
 ) -> None:
-    masked, original = mixed_placeholders(engine)
+    masked, original = synapse_placeholders(engine)
     payload = {
         "choices": [
             {

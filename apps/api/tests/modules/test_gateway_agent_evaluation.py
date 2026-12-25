@@ -148,7 +148,7 @@ def test_effective_prompt_tokens_and_compaction_thresholds() -> None:
     assert is_compacted(19_999, 5_000) is False
 
 
-def test_agent_evaluator_scores_high_and_matches_magpie_formula() -> None:
+def test_agent_evaluator_scores_high_and_matches_scoring_formula() -> None:
     records: list[EvalRequestRecord] = []
     # 20 succeeded requests across 1 session + 0 errors -> steady, cache-friendly, lean, tool-heavy, compacts
     prompt_seq = [

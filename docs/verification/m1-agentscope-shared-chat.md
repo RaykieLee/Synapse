@@ -1,7 +1,7 @@
 # M1 独立验证报告：AgentScope Shared Chat、模型凭据与独立数据面（`m1-agentscope-shared-chat`）
 
 - **日期**：2026-12-15
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **验收角色**：Independent M1 Verification Engineer（严格只读产品代码，仅新建与更新本验证报告）
 - **验证轮次**：第 2 轮独立复验（首轮发现 4 项前端 UX/状态缺陷判 `FAIL`；开发者修复后执行全量代码复核与回归命令复验）
 - **参考规范**：[ADR 0004](../adr/0004-independent-data-plane-services.md)、[AgentScope 平台集成设计](../architecture/agentscope-platform-integration-design.md)、[tenancy-contract.md](../tenancy-contract.md)、[AgentScope M1 UX 与前后端契约规范](../ux/agentscope-m1-shared-chat.md)

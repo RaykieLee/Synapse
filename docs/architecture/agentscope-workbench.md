@@ -38,7 +38,7 @@ MCP 服务由运营人员在 API、`agent-worker` 的 `AGENTSCOPE_MCP_CATALOG` �
 在 Synapse 根目录准备运行时和生成构建产物。`<fork-checkout>` 指向已获取锁定提交的 AgentScope checkout。使用 Linux/amd64、Python 3.14 镜像。
 
 ```powershell
-node scripts/prepare-agentscope-runtime.mjs <fork-checkout>
+# 原生 AgentScope 服务由 apps/agent-service/ 独立运行，无需本地脚本准备。
 node scripts/build-edition.mjs --edition items
 docker compose --profile agentscope up -d --build
 ```

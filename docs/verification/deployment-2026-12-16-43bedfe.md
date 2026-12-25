@@ -1,9 +1,9 @@
 # 2026-12-16 `langfuse-2` 网关 Key 级配置替换部署（`43bedfe`）
 
 - **日期**：2026-12-16
-- **分支与部署提交**：`feat/fast-vben-on-synapse-ui` / `43bedfe658b916dac3409b09681691b5619a8188`
+- **分支与部署提交**：主线分支 / `43bedfe658b916dac3409b09681691b5619a8188`
 - **清单同步提交**：`efbd9fc`（OpenAPI 类型与 edition manifest）
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程直接实施、提交、构建与验证，未启用 UX / 开发 / 验收子智能体
 - **关联报告**：[网关 Provider Key 级配置验证报告](gateway-provider-key-scoped-config.md)
@@ -19,7 +19,7 @@
 - API 与 Web 镜像标签 `io.synapse.manifest-digest` 为 `sha256:ee611a814f5be7daddd6bf3e50814350cd26164f57af264c8f27805ae42f1939`，与线上 runtime manifest 一致。
 - 升级前 Compose 与 `.env` 备份到 `/data/app/lgdg/synapse-release/backup-43bedfe-20261216-161140/`。
 - 未执行 `docker compose down -v`，保留 PostgreSQL、Redis 数据卷与 `.env` 既有密钥；同机独立 `supervision-business-supervision-business-1` 保持 `Up 44 hours (healthy)`，未修改。
-- 代码已推送 GitHub `origin` 与内网 Gitea 的 `feat/fast-vben-on-synapse-ui` 分支（功能与清单提交范围 `72c3424..efbd9fc`）。
+- 代码已推送 GitHub `origin` 与内网 Gitea 的主线分支（功能与清单提交范围 `72c3424..efbd9fc`）。
 
 ---
 

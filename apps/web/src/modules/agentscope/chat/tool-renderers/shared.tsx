@@ -1,9 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/tool-renderers/_shared.tsx`
- * and `assets/images/line-corner.svg`, `line-vertical.svg`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Modified to use inline currentColor SVG connectors for light/dark theme compatibility.
- */
 import type { ReactNode } from 'react'
 import { Circle } from 'lucide-react'
 import type { ToolCallContentBlock } from '../stream-reducer'

@@ -6,7 +6,7 @@
 
 [ADR 0003](0003-strategic-ddd-modular-monolith.md) 确立了 Synapse 坚持战略 DDD、模块化单体、按需战术 DDD、Strangler Fig 渐进迁移与自动化边界治理的方向；其第 39–41 行原要求 AgentScope 内嵌运行在同一 FastAPI 进程中、拒绝另建独立 AI 后端服务。
 
-随着 `feat/fast-vben-on-synapse-ui` 分支完成平台模块化底座（Python 3.14 + PostgreSQL 17 双层 RLS + Edition 清单/OpenAPI 代码生成）并引入 `model-gateway` 与 AgentScope 2.0.12 原生服务端，进程内强耦合暴露出以下结构性冲突：
+随着主线分支完成平台模块化底座（Python 3.14 + PostgreSQL 17 双层 RLS + Edition 清单/OpenAPI 代码生成）并引入 `model-gateway` 与 AgentScope 2.0.12 原生服务端，进程内强耦合暴露出以下结构性冲突：
 
 1. **依赖与生命周期冲突**：`apps/api` 运行于 Python 3.14 且承载核心租户/RBAC/工作空间控制面，而 AgentScope 2.0.12 自带异步存储、消息总线、会话级工作目录沙箱（`K8sWorkspaceManager` / `LocalWorkspaceManager`）及独立依赖栈。将其内嵌进主进程会污染控制面依赖并放大故障半径。
 2. **模型出口与流量治理隔离**：LLM 推理请求具有长连接、高延迟、流式吞吐与跨供应商路由特征，需独立于平台控制面数据库连接池运行（`model-gateway`）。

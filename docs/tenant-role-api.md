@@ -8,14 +8,14 @@ Role-definition endpoints are under `/api/v1/tenants/{tenant_id}/roles`. They us
 
 ## 数据契约
 
-Role IDs and tenant IDs in JSON are decimal strings. Role status is `active` or `disabled`, corresponding to the old Synapt role status values `0` and `1`. `role_key` is a lowercase stable identifier. Built-in tenant/workspace role identifiers and `platform_admin` are reserved. `permissions` is an explicit, unique set drawn from the currently supported tenant permission catalog:
+Role IDs and tenant IDs in JSON are decimal strings. Role status is `active` or `disabled`, corresponding to numeric status values `0` and `1`. `role_key` is a lowercase stable identifier. Built-in tenant/workspace role identifiers and `platform_admin` are reserved. `permissions` is an explicit, unique set drawn from the currently supported tenant permission catalog:
 
 - `tenant:read`
 - `tenant:update`
 - `tenant:archive`
 - `tenant_member:manage`
 
-These values are stored with the role definition. F12c applies an assigned role's permission set only when the target has built-in tenant role `member`; built-in owner/admin permissions remain unchanged. Menu IDs from Synapt's `sys_role_menu` are not migrated because Synapse menu management is outside this scope.
+These values are stored with the role definition. F12c applies an assigned role's permission set only when the target has built-in tenant role `member`; built-in owner/admin permissions remain unchanged. Menu IDs from legacy `sys_role_menu` tables are not migrated because menu management is managed separately.
 
 ## 端点
 
@@ -58,6 +58,6 @@ Errors use the app's `application/problem+json` envelope. Common codes: 401 `AUT
 
 ## 存储
 
-Alembic revision `0004_tenant_roles` adds `tenant_roles`, a tenant-owned table with unique `(tenant_id, role_name)` and `(tenant_id, role_key)` constraints, permission JSON, status, soft-delete marker, actor IDs, and timestamps. Soft-deleted unique identifiers remain reserved by the database. The previous Synapt `sys_role` table was global and coupled permissions to menus; no global role or menu association data is copied into this tenant table.
+Alembic revision `0004_tenant_roles` adds `tenant_roles`, a tenant-owned table with unique `(tenant_id, role_name)` and `(tenant_id, role_key)` constraints, permission JSON, status, soft-delete marker, actor IDs, and timestamps. Soft-deleted unique identifiers remain reserved by the database. The previous legacy `sys_role` table was global and coupled permissions to menus; no global role or menu association data is copied into this tenant table.
 
 Alembic revision `0005_tenant_member_roles` adds `tenant_member_roles`, with one row per `(tenant_id,user_id)`, composite foreign keys tying both member and role to that same tenant, assigning actor and timestamp. Assignment rows are physically removed on revoke; role definitions remain soft-deleted. Tenant context resolves custom grants from the database on each request and falls back to the built-in member baseline if the assignment's role is disabled/deleted.

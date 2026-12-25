@@ -1,13 +1,13 @@
 # 网关 Agent 评估与路由组直连验证报告
 
 - **日期**：2026-12-17
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **来源 bundle**：`synapse-gateway-agent-eval-and-route-linkage.bundle.zip`
 - **Cherry-pick 后代码提交**：`5e8f88c`（原 `b256a40`）、`be37ff4`（原 `538b66c`）、`f62826e`（验证修复）
 - **代码提交**：`f62826ebdccfa94066605c1a7f4c7f7e8154e9e5`
 - **清单提交**：`4da7e75`
 - **Manifest digest**：`sha256:e17781c149007a8440a238f21177d141707cc8bce769bcae84803d83d7dfd565`
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 
 ---
@@ -16,7 +16,7 @@
 
 ### 1.1 Agent 评估评分与用量页卡片
 
-- 新增 `apps/api/app/modules/gateway/domain/agent_evaluator.py`，按 Magpie 口径计算 100 分能力分（缓存 35、起步 25、增速 20、可靠性 20）、4 个评分维度和诊断标签。
+- 新增 `apps/api/app/modules/gateway/domain/agent_evaluator.py`，按 100 分能力分公式计算（缓存 35、起步 25、增速 20、可靠性 20）、4 个评分维度和诊断标签。
 - 扩展 `context_analyzer.py` 与 `admin_service.get_usage_context`，在 `GET /internal/admin/usage/context` 返回 `agents` 和会话 `compacts`。
 - 前端新增 `AgentEvaluationCard`，并在 `UsagePage` 展示 Agent 评估卡片、维度条、诊断标签、提示词构成与最新请求入口。
 

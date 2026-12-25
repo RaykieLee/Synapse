@@ -8,8 +8,8 @@
 | 检查 | 命令 | 退出码 | 结果 |
 | --- | --- | --- | --- |
 | 初始化指定 API Python 环境 | 在 `apps/api` 执行 `uv sync --frozen --extra dev` | 0 | 使用锁文件创建本地 `.venv`；`.venv` 为忽略文件，不属于提交改动 |
-| 导出 OpenAPI 并生成类型 | 在仓库根目录执行 `apps/api/.venv/Scripts/python.exe scripts/frontend/openapi_codegen.py` | 0 | FastAPI schema 可解析，含 67 个路径、126 个组件 schema；生成 JSON 与 TypeScript 文件 |
-| 检查生成物可复现且为最新 | 在仓库根目录执行 `apps/api/.venv/Scripts/python.exe scripts/frontend/openapi_codegen.py --check` | 0 | 两个生成文件均存在且与当前 API schema 一致 |
+| 导出 OpenAPI 并生成类型 | 历史运行早期 OpenAPI 导出脚本（现由 `scripts/generate-openapi.mjs --edition items` 替代） | 0 | FastAPI schema 可解析，含 67 个路径、126 个组件 schema；生成 JSON 与 TypeScript 文件 |
+| 检查生成物可复现且为最新 | 历史 `--check` 校验（现由 `pnpm openapi:verify` 替代） | 0 | 两个生成文件均存在且与当前 API schema 一致 |
 | TypeScript 项目编译 | 在 `apps/web` 执行 `pnpm exec tsc -b` | 0 | 通过 |
 | 项目组合检查脚本 | 在 `apps/web` 执行 `pnpm run openapi:verify` | 0 | OpenAPI schema/生成物检查与 `tsc -b` 均通过 |
 | 补丁空白检查 | 在仓库根目录执行 `git diff --check` | 0 | 通过 |

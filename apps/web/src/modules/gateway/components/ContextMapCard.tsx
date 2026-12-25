@@ -111,7 +111,7 @@ export function fmtPct(ratio: number): string {
   return `${Math.round(p)}%`;
 }
 
-// --- Bruls Squarified Treemap (ported from Magpie context.js) ---
+// --- Bruls Squarified Treemap ---
 
 interface TreemapTile {
   key: string;
@@ -304,7 +304,7 @@ function buildTiles(
   return result;
 }
 
-// --- 400-Cell Grid (largest-remainder allocation matching Magpie context.js) ---
+// --- 400-Cell Grid (largest-remainder allocation) ---
 
 const TOTAL_CELLS = 400;
 

@@ -3,7 +3,6 @@ import { readContextLook, saveContextLook } from './preferences'
 
 const preferences = new Map<string, string>()
 const currentKey = 'synapse.gateway.contextLook'
-const legacyKey = 'magpie.ctxLook'
 
 beforeEach(() => {
   preferences.clear()
@@ -18,36 +17,18 @@ afterEach(() => {
 })
 
 describe('Synapse gateway context view preferences', () => {
-  it('keeps the legacy grid preference on first load', () => {
-    preferences.set(legacyKey, 'grid')
-    expect(readContextLook()).toBe('grid')
-    saveContextLook(readContextLook())
+  it('reads and writes the context look in the Synapse namespace', () => {
+    saveContextLook('grid')
     expect(preferences.get(currentKey)).toBe('grid')
-  })
-
-  it('prefers the new namespace when the legacy choice differs', () => {
-    preferences.set(currentKey, 'map')
-    preferences.set(legacyKey, 'grid')
-    expect(readContextLook()).toBe('map')
-  })
-
-  it('writes future changes only to the Synapse namespace', () => {
-    preferences.set(legacyKey, 'grid')
-    saveContextLook('map')
-    expect(readContextLook()).toBe('map')
-    expect(preferences.get(legacyKey)).toBe('grid')
-  })
-
-  it('falls back from invalid values to a valid legacy preference', () => {
-    preferences.set(currentKey, 'invalid')
-    preferences.set(legacyKey, 'grid')
     expect(readContextLook()).toBe('grid')
+    saveContextLook('map')
+    expect(preferences.get(currentKey)).toBe('map')
+    expect(readContextLook()).toBe('map')
   })
 
-  it('defaults to map when both preferences are absent or invalid', () => {
+  it('defaults to map when the preference is absent or invalid', () => {
     expect(readContextLook()).toBe('map')
     preferences.set(currentKey, 'invalid')
-    preferences.set(legacyKey, 'invalid')
     expect(readContextLook()).toBe('map')
   })
 

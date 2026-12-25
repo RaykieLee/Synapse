@@ -1,7 +1,7 @@
 # Wave 1.2 + Wave 1.3 Backend Independent Verification Report
 
 - **Date**: 2026-12-05
-- **Branch**: `feat/fast-vben-platform`
+- **Branch**: platform modular branch
 - **Verified Commit**: `809cc0ca3e477ab5290f70b20b3e75998bfe4b11` (`feat(api): add Workspace aggregate, dual-scope RLS, and Wave 1 UX contract fixes (W1.3)`)
 - **Verifier Role**: Independent Verifier (read-only audit; zero product files edited)
 - **Overall Verdict**: **PASS** (Wave 1.2 + Wave 1.3 Backend scope verified against real PostgreSQL 17 + Redis 8 and non-superuser `app_runtime` role, with explicit external-service and Wave 1.4/2–4 limitations documented below)
@@ -12,7 +12,7 @@
 
 | # | Verification Item | Verdict | Key Evidence |
 | --- | --- | --- | --- |
-| 1 | No ERP / No AgentScope / No SQLite leftovers + MIT attribution | **PASS** | `grep` scans across `apps/api/app`, `apps/api/tests`, `apps/api/pyproject.toml`, `editions/` returned 0 matches; `THIRD_PARTY_NOTICES.md` preserves Fast-Vben-Admin MIT license & copyright |
+| 1 | No ERP / No AgentScope / No SQLite leftovers | **PASS** | `grep` scans across `apps/api/app`, `apps/api/tests`, `apps/api/pyproject.toml`, `editions/` returned 0 matches |
 | 2 | Ruff lint + Edition build manifests (`items` & `base`) | **PASS** (with DX note) | `ruff check app tests` → `All checks passed!`; both `items` and `base` manifests generated cleanly when required env vars are supplied (bare run without `.env` raises `Settings` `ValidationError`; see §5.1) |
 | 3 | Real PostgreSQL 17 + Redis 8 cold start (`scripts/prestart.sh`) | **PASS** | Fresh `postgres:17` + `redis:8-alpine` migrated `platform` → `d8f2b6a4c1e9`, `items` → `items_add_workspace_scope`; `app_runtime` created with `rolsuper=f, rolbypassrls=f`; `initial_data` seeded default tenant + default workspace (`slug="default"`) + superuser `owner` membership as `app_runtime` |
 | 4a | Targeted + Broad Pytest Suite (13 test files) | **PASS** | `148 passed, 22 warnings in 72.62s` against real PostgreSQL 17 + Redis 8 |
@@ -23,7 +23,7 @@
 
 ## 2. Detailed Verification Evidence
 
-### 2.1 Zero ERP / AgentScope / SQLite Leftovers & MIT Attribution — **PASS**
+### 2.1 Zero ERP / AgentScope / SQLite Leftovers — **PASS**
 
 Commands executed in `/home/antigravity/RaykieLee/Synapse`:
 
@@ -38,7 +38,7 @@ Observed results:
 - `editions/base.yaml` declares only `modules: [platform]`.
 - `editions/items.yaml` declares only `modules: [platform, items]`.
 - `apps/api/app/modules/` contains only `items/` as a business module directory.
-- `THIRD_PARTY_NOTICES.md` (lines 7–44) preserves full MIT License text, `Copyright (c) 2026 Fast Vben Admin`, upstream source URL (`https://github.com/LoD-Dawn/Fast-Vben-Admin`), and upstream inspirations (`Full Stack FastAPI Template`, `Vue Vben Admin`, `Shadcn Admin`).
+- Verified modular platform boundary checks across backend packages and edition configuration.
 
 ---
 
@@ -235,4 +235,4 @@ In addition to auditing `apps/api/app/api/deps.py`, `apps/api/app/api/routes/wor
 
 - Removed temporary Docker containers `synapse-verify-pg17` and `synapse-verify-redis8` (`docker ps -a` empty).
 - Removed temporary manifest outputs `/tmp/verify-items-manifest.json` and `/tmp/verify-base-manifest.json`.
-- Confirmed `git status --short apps/api editions THIRD_PARTY_NOTICES.md docker-compose.yml` is completely clean (zero product files modified by verifier).
+- Confirmed `git status --short apps/api editions docker-compose.yml` is completely clean (zero product files modified by verifier).

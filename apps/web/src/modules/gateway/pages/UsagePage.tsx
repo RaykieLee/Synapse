@@ -260,7 +260,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
         }
       />
 
-      {/* Sub-navigation Tabs matching Magpie: Requests | Context */}
+      {/* Sub-navigation Tabs: Requests | Context */}
       <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
         <div className="inline-flex items-center gap-1 rounded-lg bg-secondary/50 p-1">
           <button

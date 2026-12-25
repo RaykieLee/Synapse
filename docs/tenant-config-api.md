@@ -16,7 +16,7 @@ The API does not log configuration values or include values in conflict/validati
 
 ## 数据契约
 
-Configuration and tenant IDs are decimal strings. `config_key` is limited to 100 characters and must match `^[A-Za-z][A-Za-z0-9_.-]{0,99}$`. It is unique within a tenant; the same key can exist in another tenant. Values are strings up to 10,000 characters. `status` preserves Synapt's `0` enabled / `1` disabled convention. `is_frontend` means eligible for the member-readable endpoint only when enabled and non-sensitive. `group_name` defaults to an empty string. Actor IDs and timestamps are supplied by the server.
+Configuration and tenant IDs are decimal strings. `config_key` is limited to 100 characters and must match `^[A-Za-z][A-Za-z0-9_.-]{0,99}$`. It is unique within a tenant; the same key can exist in another tenant. Values are strings up to 10,000 characters. `status` uses the `0` enabled / `1` disabled convention. `is_frontend` means eligible for the member-readable endpoint only when enabled and non-sensitive. `group_name` defaults to an empty string. Actor IDs and timestamps are supplied by the server.
 
 ## 端点
 

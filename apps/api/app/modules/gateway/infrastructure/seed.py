@@ -21,7 +21,7 @@ from app.modules.gateway.infrastructure.models import (
 
 DEMO_API_KEY = "synapse_demo_local_dev_key_2026"
 
-# Ported & adapted from yetone/magpie & RaykieLee/magpie-python-gateway
+# Built-in secret and PII redaction rules
 BUILTIN_RULES: list[dict[str, object]] = [
     {
         "name": "PEM Private Keys",

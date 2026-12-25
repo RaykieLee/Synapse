@@ -1,10 +1,10 @@
 # 网关 Key 模型请求头与余额请求头分离验证报告
 
 - **日期**：2026-12-16
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **代码提交**：`61d00c8d864332ab87b870d96592447591aa8aa2`
 - **清单同步提交**：`fc110a0`
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程直接实施、验证与部署，未启用 UX / 开发 / 验收子智能体
 
@@ -54,7 +54,7 @@
    - `pnpm.cmd run test`：**`26 passed (26)`，`133 passed | 7 skipped (140)`**；
    - `pnpm.cmd run lint`：**`0 errors, 97 warnings`**（既有 Fast Refresh 提示）。
 5. **格式检查**：`git diff --check` 通过。
-6. **提交与远端**：代码提交 `61d00c8`、清单提交 `fc110a0` 已推送 GitHub `origin` 与内网 Gitea `feat/fast-vben-on-synapse-ui`。
+6. **提交与远端**：代码提交 `61d00c8`、清单提交 `fc110a0` 已推送 GitHub `origin` 与内网 Gitea 主线分支。
 
 ---
 

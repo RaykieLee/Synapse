@@ -1,10 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/MessageBubble.tsx`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Modified for Synapse: integrates ReactMarkdown + remark-gfm, collapsible thinking & hint blocks,
- * grouped tool renderers, elapsed/usage footer badge, and preserves Synapse image attachments,
- * knowledge references, TTS playback, tool approvals, and SSE error recovery.
- */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import {

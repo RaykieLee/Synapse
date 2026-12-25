@@ -1,10 +1,10 @@
 # Web 顶栏精简与外观布局设置迁移回退部署验证（`6cd4d03`）
 
 - **日期**：2026-12-17
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **回退提交**：`6cd4d034fc9bba7aa39149b3aae8520657dbf09a`（`Revert "feat(web): move theme and layout settings into profile appearance"`）
 - **被回退提交**：`7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad`
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程完成回退、构建、部署与验证，未启用 UX / 开发 / 独立验收子智能体
 
@@ -41,7 +41,7 @@
 
 ### 3.1 Git
 
-- 回退提交 `6cd4d034fc9bba7aa39149b3aae8520657dbf09a` 已推送至 `origin`（GitHub）与 `gitea`（内网 Gitea）的 `feat/fast-vben-on-synapse-ui` 分支（`b86cc6d..6cd4d03`，普通推送，未强推）。
+- 回退提交 `6cd4d034fc9bba7aa39149b3aae8520657dbf09a` 已推送至 `origin`（GitHub）与 `gitea`（内网 Gitea）的主线分支（`b86cc6d..6cd4d03`，普通推送，未强推）。
 - 工作区未跟踪杂项文件（`$out`、`$out2`、`.gitea_id_ed25519*`、`NUL`）保持未动。
 
 ### 3.2 镜像构建

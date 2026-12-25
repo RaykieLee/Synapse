@@ -5,7 +5,7 @@ import math
 import re
 from typing import Any
 
-# Ordered 8-part prompt anatomy matching Magpie's context.js PARTS
+# Ordered 8-part prompt anatomy
 PART_KINDS = (
     "system",
     "tools",
@@ -168,7 +168,7 @@ def effective_prompt_tokens(
 
 
 def is_compacted(prev_tokens: int, next_tokens: int) -> bool:
-    """Detect context compaction matching Magpie: drop to <60% from at least 20K tokens."""
+    """Detect context compaction: drop to <60% from at least 20K tokens."""
     return prev_tokens >= 20_000 and next_tokens < (prev_tokens * 6 // 10)
 
 
@@ -325,7 +325,7 @@ def analyze_prompt_context(
     model_id: str | None = None,
     actual_prompt_tokens: int | None = None,
 ) -> dict[str, Any]:
-    """Break down a redacted OpenAI chat payload into Magpie-aligned prompt anatomy."""
+    """Break down a redacted OpenAI chat payload into 8-part prompt anatomy."""
     buckets: dict[str, list[dict[str, Any]]] = {k: [] for k in PART_KINDS}
 
     raw_tools = payload.get("tools") or payload.get("functions") or []
@@ -608,7 +608,7 @@ def analyze_prompt_context(
 
 
 def compute_health(fill_ratio: float) -> str:
-    """Match Magpie health thresholds: <75% healthy, 75-90% filling, >=90% near_full."""
+    """Classify context window health: <75% healthy, 75-90% filling, >=90% near_full."""
     if fill_ratio >= 0.90:
         return "near_full"
     if fill_ratio >= 0.75:

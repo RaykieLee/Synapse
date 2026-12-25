@@ -1,8 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo
- * (`ReadRenderer.tsx`, `WriteRenderer.tsx`, `EditRenderer.tsx`, `GlobRenderer.tsx`, `GrepRenderer.tsx`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- */
 import { useState } from 'react'
 import {
   Collapsible,

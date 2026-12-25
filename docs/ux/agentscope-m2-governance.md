@@ -1,6 +1,6 @@
 # AgentScope M2 UX 与前后端契约规范：工具治理（HITL）、安全 MCP/Skills 与租约定时任务
 
-> **分支**：`feat/fast-vben-on-synapse-ui`
+> **分支**：主线分支
 > **范围**：Milestone M2（Governance: Short-Lived Gateway Tokens, HITL Tool Guard, Safe MCP/Skills & Lease Schedules）独立 UX 设计与交互契约；仅产出本规范，不修改产品代码，不涵盖 M2.5（权限知识库、SOP、渠道、语音配置与双模部署清理）。
 > **权威依据**：[tenancy-contract.md](../tenancy-contract.md)、[tenant-optimization-principles-and-gap-review.md](../tenant-optimization-principles-and-gap-review.md)（§2、§3、§7）、[agentscope-platform-integration-design.md](../architecture/agentscope-platform-integration-design.md)、[agentscope-m1-shared-chat.md](agentscope-m1-shared-chat.md)、[bootstrap_navigation.py](../../apps/api/app/platform/bootstrap_navigation.py)（L611–L646）。
 > **评审角色**：Independent UX Reviewer & Specification Author（2026-12-15）

@@ -1,7 +1,7 @@
 # W2.2 Workspace Management Re-Verification Report (`2e8f278`)
 
 - **Date**: 2026-12-05
-- **Branch**: `feat/fast-vben-platform`
+- **Branch**: platform modular branch
 - **Verified Commit**: `2e8f278` (`fix(workspaces): resolve W2.2 E2E findings F-W22-1..5 and N-W22-2`)
 - **Verifier Role**: Independent Verifier (read-only code audit + repeatable runtime/E2E verification; zero product implementation files edited)
 - **Overall Verdict**: **FAIL** (4/5 prior findings `F-W22-1`, `F-W22-2`, `F-W22-4`, `F-W22-5`, Note `N-W22-2`, backend `test_workspaces.py`, build/lint/unit tests, and W2.2 + Wave 1 F1 regressions **PASS**; **`F-W22-3` remains unresolved / reproducible** on both `AddWorkspaceMemberDialog` and `TransferOwnershipDialog` and blocks final sign-off).
@@ -98,4 +98,4 @@
 - Stopped temporary `uvicorn` (`task-87`) and Vite (`task-88`) daemon processes.
 - Removed temporary Docker containers `synapse-w22-reverify-pg` and `synapse-w22-reverify-redis`.
 - Removed scratch verification files (`reverify_w2_2.mjs`, `uvicorn.log`) and temporary `/tmp/synapse-codegen-verify`.
-- Verified `git status --short` leaves zero tracked product files modified and branch remains `feat/fast-vben-platform` at `2e8f278`.
+- Verified `git status --short` leaves zero tracked product files modified and branch remains on platform modular branch at `2e8f278`.

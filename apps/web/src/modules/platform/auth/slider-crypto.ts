@@ -4,7 +4,7 @@ export const SLIDER_BAR_WIDTH = 310
 export const SLIDER_FIXED_Y = 5
 
 /**
- * Exact AES-ECB + PKCS7 encryption matching Fast-Vben-Admin backend `_aes_decrypt`.
+ * Exact AES-ECB + PKCS7 encryption matching Synapse backend `_aes_decrypt`.
  */
 export function aesEncryptEcb(value: string, secretKey: string): string {
   return CryptoJS.AES.encrypt(value, CryptoJS.enc.Utf8.parse(secretKey), {

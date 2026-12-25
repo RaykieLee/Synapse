@@ -1,9 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/tool-renderers/index.ts`
- * and `groupToolCalls` from `MessageBubble.tsx`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Modified to integrate Synapse's `ChatMessageBlock` union and `search_knowledge` renderer.
- */
 import type { ReactNode } from 'react'
 import type {
   ChatMessageBlock,

@@ -18,7 +18,6 @@ export function getNextTheme(current: Theme): Theme {
       return 'light'
   }
 }
-const LEGACY_THEME_COOKIE_NAME = 'vite-ui-theme'
 const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 type ThemeCookieFailure = Error & {
@@ -38,12 +37,7 @@ function readValidThemeCookie(storageKey: string): Theme | undefined {
 
 export function readThemeCookie(storageKey: string): Theme | undefined {
   try {
-    return (
-      readValidThemeCookie(storageKey) ??
-      (storageKey === THEME_COOKIE_NAME
-        ? readValidThemeCookie(LEGACY_THEME_COOKIE_NAME)
-        : undefined)
-    )
+    return readValidThemeCookie(storageKey)
   } catch {
     return undefined
   }
@@ -87,22 +81,7 @@ export function stageThemeCookie(
   return { rollback: () => restoreThemeCookie(storageKey, previousTheme) }
 }
 
-export function migrateLegacyThemeCookie(storageKey: string): void {
-  if (storageKey !== THEME_COOKIE_NAME) return
-  try {
-    if (readValidThemeCookie(storageKey)) return
-    const legacyTheme = readValidThemeCookie(LEGACY_THEME_COOKIE_NAME)
-    if (!legacyTheme) return
-    stageThemeCookie(storageKey, legacyTheme)
-    // Keep the legacy preference intact until the new value is confirmed.
-    removeCookie(LEGACY_THEME_COOKIE_NAME)
-  } catch {
-    // A blocked cookie must not prevent using the saved theme in this tab.
-  }
-}
-
 export function resetThemeCookie(storageKey: string): void {
-  // Persist system explicitly so a retained legacy cookie cannot restore a
-  // previous preference when the browser refuses to delete that cookie.
+  // Persist the default theme explicitly in the theme cookie.
   stageThemeCookie(storageKey, DEFAULT_THEME)
 }

@@ -6,4 +6,4 @@
 
 API 错误按 Problem JSON 的 `code`、`detail` 展示；网络错误会给出可读提示。注册与找回密码后端尚未提供，因此入口显示未启用说明；第三方登录控件已从真实登录流程移除。账号资料页只请求全局 `/me` 用户资料，不依赖 Workspace、租户或空间上下文；个人资料入口为侧边栏 Settings → Profile，密码修改入口为 Settings → Account。
 
-需要注意：HTTPS 部署应将 `SYNAPSE_AUTH_COOKIE_SECURE` 设为 `true`；本地 HTTP Docker 开发已在 `.env.docker.example` 显式设为 `false`。未配置时 API 根据请求 URL 或 `X-Forwarded-Proto` 判断是否添加 `Secure`。跨域部署需要 API CORS 允许前端 origin、Content-Type 请求头及 credentials，并正确配置 Cookie SameSite/Secure 策略。
+需要注意：HTTPS 部署应启用 Cookie `Secure` 标志；本地 HTTP 开发可按 `.env.example` 配置。跨域部署需要 API CORS 允许前端 origin、Content-Type 请求头及 credentials，并正确配置 Cookie SameSite/Secure 策略。

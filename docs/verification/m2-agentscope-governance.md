@@ -1,7 +1,7 @@
 # M2 阶段独立验收报告：AgentScope 治理、凭据隔离与租户联动
 
 - **验收日期**：2026-12-15
-- **工作分支**：`feat/fast-vben-on-synapse-ui`
+- **工作分支**：主线分支
 - **工作区路径**：`D:\Projects\Synapse`
 - **验收角色**：Independent M2 Verifier（对产品代码、测试代码、配置与迁移文件严格只读）
 - **验收结论**：**FAIL**

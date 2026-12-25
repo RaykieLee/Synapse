@@ -123,75 +123,64 @@ cd Synapse
 在仓库根目录创建部署配置：
 
 ```powershell
-Copy-Item .env.docker.example .env.docker
+Copy-Item .env.example .env
 ```
 
-在 `.env.docker` 中设置自己的 `SYNAPSE_JWT_SECRET` 和 `SYNAPSE_AGENTSCOPE_CREDENTIAL_ENCRYPTION_KEY`。两个值都不能保留示例占位符；JWT 密钥建议使用至少 32 字节的随机值，加密密钥必须是有效的 Fernet key，并应在后续重启和升级时保持稳定。可用以下命令生成：
+在 `.env` 中设置自己的 `SECRET_KEY`、`POSTGRES_PASSWORD`、`APP_RUNTIME_DB_PASSWORD` 和 `FIRST_SUPERUSER_PASSWORD`。不要保留示例占位符 `change-me`；`SECRET_KEY` 建议使用至少 32 字节的随机值，并在后续重启和升级时保持稳定。可用以下命令生成：
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-已有加密凭据时不要直接替换 Fernet key，应先解密并用新 key 重新加密；JWT key 轮换会使现有登录会话失效，用户需要重新登录。
+`SECRET_KEY` 轮换会使现有登录会话失效，用户需要重新登录。
 
 ```powershell
-docker compose --env-file .env.docker up -d --build
-docker compose --env-file .env.docker ps
+docker compose up -d --build
+docker compose ps
 ```
 
-Compose 启动 Web、API、Redis 和 Qdrant 四个服务。API 启动前自动执行数据库迁移，Web 使用 Nginx 提供前端并代理 API。
+Compose 默认启动 PostgreSQL 17、Redis 8、Mailpit、`prestart`（数据库迁移与初始化）、API 和 Web 服务。Web 使用 Nginx 提供前端并代理 `/api`。
 
 | 入口 | 默认地址 |
 | --- | --- |
 | Web | `http://localhost:5173` |
-| API 健康检查 | `http://localhost:8010/api/v1/health` |
-| Synapse API 文档 | `http://localhost:8010/docs` |
-| Redis 本机诊断端口 | `localhost:16382` |
-| Qdrant 本机诊断地址 | `http://localhost:16334` |
-
-首次部署创建平台管理员：
-
-```powershell
-docker compose --env-file .env.docker exec api python -m app.cli.create_platform_admin
-```
-
-按提示设置用户名和至少 12 位密码，再打开 Web 登录。已有数据库保留账号，无需重新初始化。
+| API 健康检查 | `http://localhost:8000/api/v1/utils/health-check` |
+| Synapse API 文档 | `http://localhost:8000/docs` |
+| Redis 本机诊断端口 | `localhost:6379` |
+| Mailpit Web | `http://localhost:1080` |
 
 查看日志与停止服务：
 
 ```powershell
-docker compose --env-file .env.docker logs -f api
-docker compose --env-file .env.docker down
+docker compose logs -f api
+docker compose down
 ```
 
-数据库、附件、AgentScope 工作目录、Redis 和 Qdrant 数据通过 named volume 持久化。`down` 保留数据，`down -v` 会删除这些数据。原本的本机 SQLite 数据库不会自动导入 Docker。
+PostgreSQL、Redis 与附件数据通过 named volume 持久化。`down` 保留数据，`down -v` 会删除这些数据。
 
 配置开关、端口及持久化细节见 [Docker 部署说明](docs/docker-deployment.md)。
 
 ### 自动部署
 
-推送到 `main` 后，GitHub Actions 会先运行 API 测试和前端 lint/build，再在 GitHub 托管的 Runner 上构建 API 与 Web 镜像，通过 SSH 传输精简镜像包到服务器并激活。服务器只拉取和运行容器，不编译源码；健康检查通过才算发布成功。流水线包含失败回滚；生产密钥只保存在服务器 `/opt/synapse/.env.docker`。
+推送到 `main` 后，GitHub Actions 会先运行 API 测试和前端 lint/build，再在 GitHub 托管的 Runner 上构建 API 与 Web 镜像并推送至镜像仓库，通过 SSH 触发目标服务器更新并检查健康状态。
 
 完整配置、手动触发、查看日志和回滚说明见 [GitHub Actions 自动部署](docs/github-actions-deployment.md)。
 
 ### 本地开发
 
-前端使用 Node.js 22 与 pnpm 9，后端使用 Python 与 uv。Docker API 镜像采用 Python 3.13，本地 Python 最低版本为 3.11。
+前端使用 Node.js 22 与 pnpm 9，后端使用 Python 3.14 与 uv。
 
 在 `apps/api` 中安装依赖并启动：
 
 ```powershell
-uv sync --frozen --extra dev
-Copy-Item .env.example .env
+uv sync --locked --extra dev
 ```
 
-根据本机 Redis、Qdrant 和所需功能修改 `.env`，配置 JWT 与凭据加密密钥，然后执行：
+在仓库根目录复制 `.env.example` 为 `.env` 并配置 PostgreSQL、Redis 与密钥，然后执行：
 
 ```powershell
 uv run alembic upgrade head
-uv run python -m app.cli.create_platform_admin
-uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8010
+uv run fastapi dev app/main.py
 ```
 
 在另一终端进入 `apps/web`：
@@ -201,7 +190,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-前端默认将 `/api/v1` 代理到 `http://127.0.0.1:8010`；自定义后端地址时，在前端环境文件中设置 `VITE_API_PROXY_TARGET`。
+前端默认将 `/api/v1` 代理到 `http://127.0.0.1:8000`；自定义后端地址时，在前端环境文件中设置 `VITE_API_PROXY_TARGET`。
 
 同时运行本地服务与 Docker 栈时，需要调整端口以避免冲突。
 
@@ -230,7 +219,7 @@ Synapse 将前后端、Edition 装配脚本与独立数据面服务放在同一�
 
 | 层次 | 技术与职责 |
 | --- | --- |
-| Web | React 19、TypeScript、Vite、TanStack Router / Query / Table、Tailwind CSS v4、shadcn/ui |
+| Web | React 19、TypeScript、Vite、TanStack Router / Query / Table、Tailwind CSS v4、Radix UI |
 | API | Python 3.14（`uv`）、FastAPI、SQLModel、Alembic、Edition 模块清单与 OpenAPI 自动导出 |
 | AI 与网关 | 独立 `model-gateway`（`/v1/*`）+ 独立 `apps/agent-service`（`agentscope==2.0.12`） |
 | 存储 | PostgreSQL 17（`app_runtime` 受限角色 + 双层 RLS）、Redis 8、独立 `agent-db` / `agent-redis`、可选 MinIO |
@@ -275,6 +264,3 @@ uv run --extra dev pytest -q -m integration
 | 账号、租户与空间访问规则 | [认证契约](docs/auth-contract.md)、[租户契约](docs/tenancy-contract.md)、[权限说明](docs/tenancy-authorization-usage.md) |
 | 架构与协作约定 | [工程上下文](CONTEXT.md)、[协作约定](AGENTS.md) |
 | 部署与持久化 | [Docker 部署](docs/docker-deployment.md) |
-| 来源与许可证 | [来源记录](docs/source-provenance.md)、[Web 上游 MIT 许可证](apps/web/LICENSE) |
-
-前端基于 shadcn-admin，组织管理迁移参考 Synapt，AI 能力基于 AgentScope。上游来源和许可证应随相关代码保留，具体来源记录见对应文档。

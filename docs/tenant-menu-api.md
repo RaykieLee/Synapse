@@ -10,7 +10,7 @@ All endpoints are under `/api/v1/tenants/{tenant_id}/menus`. The tenant path is 
 
 `tenant_menus` is tenant-owned and separate from system navigation. IDs are decimal strings in JSON. `parent_id` is a decimal string or `null` for a root. A composite self-reference ties child and parent to the same tenant. A parent must exist, be active, and not be soft-deleted when a menu is created, moved, or reordered. Self-parenting and cycles return 409 `MENU_CYCLE`. Deleting a menu soft-deletes a leaf only; a menu with active children returns 409 `MENU_HAS_CHILDREN`. Soft-deleted rows are excluded from reads and cannot be selected as a parent.
 
-The migrated route metadata follows Synapt's established field semantics:
+The route metadata follows these field semantics:
 
 - `menu_type`: `M` directory, `C` page, `F` action/button.
 - `visible`: `0` visible, `1` hidden.

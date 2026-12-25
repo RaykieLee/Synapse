@@ -1,6 +1,6 @@
 # Synapse 平台底座收口与 AgentScope 集成实施设计（M0–M2.5）
 
-> **代码基线**：分支 `feat/fast-vben-on-synapse-ui`（HEAD `89817ea`）
+> **代码基线**：主线分支（HEAD `89817ea`）
 > **权威依据**：[ADR 0003](../adr/0003-strategic-ddd-modular-monolith.md)、[ADR 0004](../adr/0004-independent-data-plane-services.md)、[tenancy-contract.md](../tenancy-contract.md)、[apps/api/AGENTS.md](../../apps/api/AGENTS.md)
 > **协作纪律**：各功能阶段遵循「UX 契约 → 限域开发 → 独立验收」，验证报告统一落 `docs/verification/`，进度台账维护在 [development-status.md](../development-status.md)。
 
@@ -8,7 +8,7 @@
 
 ## 一、设计定位与核心边界
 
-本方案用于在当前 `feat/fast-vben-on-synapse-ui` 分支上收口平台模块边界缺陷，并以**“快速复用 AgentScope 2.0.12 原生能力 + 守住 Synapse DDD 与隔离边界”**为目标，将现有的最小过渡代理（`/api/v1/ai/native/*` + 轮询页）演进为可长期维护的多租户/多空间 AI 工作台。
+本方案用于在当前主线分支上收口平台模块边界缺陷，并以**“快速复用 AgentScope 2.0.12 原生能力 + 守住 Synapse DDD 与隔离边界”**为目标，将现有的最小过渡代理（`/api/v1/ai/native/*` + 轮询页）演进为可长期维护的多租户/多空间 AI 工作台。
 
 ### 目标架构全景
 

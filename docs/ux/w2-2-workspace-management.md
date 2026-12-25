@@ -1,6 +1,6 @@
 # W2.2 UX & Frontend/Backend Contract Specification: Workspace & Membership Management
 
-> **Branch**: `feat/fast-vben-platform`  
+> **Branch**: platform modular branch  
 > **Scope**: Wave 2.2 ONLY — Workspace Directory (`/workspaces`), Workspace CRUD / Archive / Restore, Workspace Members Management (`/workspaces/$workspaceId/members`), and Ownership Transfer  
 > **Authority**: Identity, isolation, and error-envelope rules follow `docs/tenancy-contract.md` and `docs/tenant-optimization-principles-and-gap-review.md` (§2, §3, §7).  
 > **Reviewer**: Independent UX Reviewer (`ux-reviewer`, 2026-12-05)

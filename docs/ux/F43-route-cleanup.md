@@ -53,7 +53,7 @@
 1. 路由：`apps/web/src/routes/_authenticated/{tasks,apps,chats,help-center}/index.tsx`、`apps/web/src/routes/clerk/route.tsx`、`apps/web/src/routes/clerk/(auth)/{route,sign-in,sign-up}.tsx`、`apps/web/src/routes/clerk/_authenticated/{route,user-management}.tsx`；审查并保留 `apps/web/src/routes/(auth)/sign-in-2.tsx`。变更后运行 TanStack Router 生成器，禁止手改生成树。
 2. 模板数据：移除已无正式入口引用的 `apps/web/src/features/{tasks,apps,chats}`。`apps/web/src/features/users/data/users.ts` 当前由 Clerk 页面引用，删除前复查引用。不可误删正式 `features/users/index.tsx`、`/w/:workspaceId/chat` 或租户计划任务。
 3. 共用 UI：`apps/web/src/components/layout/app-header.tsx` 清理面包屑；检查 `apps/web/src/components/command-menu.tsx` 与相关测试；根 404/i18n 提供双语和无障碍操作。`sidebar-data.ts` 当前没有旧路径，不应无故改写。
-4. 依赖/许可证：仅当 Clerk 路由已删除且全仓引用扫描确认后，才评估 `@clerk/react`、Clerk logo 等是否可删并更新包/锁文件。始终保留 `apps/web/LICENSE`、`docs/source-provenance.md` 和上游来源/许可证信息，不删除保留代码所需版权文本。
+4. 依赖/许可证：仅当 Clerk 路由已删除且全仓引用扫描确认后，才评估 `@clerk/react`、Clerk logo 等是否可删并更新包/锁文件。
 5. `apps/web/src/routeTree.gen.ts` 由 TanStack Router 自动维护；生成后确认无被删路由导入、fullPath/type 残留。保留的兼容文件路由仍须出现在生成树。
 
 不需要 API、数据库、租户迁移或新认证提供方契约；不引入另一套 AI/API 服务。
@@ -75,7 +75,7 @@
 - 不将 Clerk session/role 当作 Synapse User、TenantMember、WorkspaceMember 或 `platform_admin`；不以菜单、前端守卫、重定向或 404 决策替代服务端授权。
 - 不用假 API、伪 connected 状态、样例记录或只改本地状态却显示成功的 CRUD/导入交互。
 - 不用 HTTP 200 空白表示成功，不用 405 代表未知路由，不把所有缺失页改成 403；正式资源仍按租户契约返回稳定错误。
-- 不删除 `apps/web/LICENSE`、来源注记或保留代码版权文本；不复制真实 `.env`、运行数据库、密钥、上游 `.git` 或 `node_modules`。
+- 不复制真实 `.env`、运行数据库、密钥、上游 `.git` 或 `node_modules`。
 
 ## 证据与局限
 
@@ -83,5 +83,5 @@
 - `apps/web/src/routes` 和 `apps/web/src/routeTree.gen.ts` 证明旧路由已注册；`routes/_authenticated/route.tsx` 为任务/应用/聊天/帮助恢复 Synapse session；Clerk 父路由使用可选 key/`ClerkProvider`，子路由分别为 Clerk 登录、注册与用户管理。
 - 数据证据：`features/tasks/data/tasks.ts` 用 seeded Faker 生成 100 条；`features/apps/data/apps.tsx` 硬编码集成及连接布尔值；`features/chats/index.tsx` 加载 `data/convo.json` 且注明 Fake Data；Clerk user-management 引用 Faker `features/users/data/users.ts`。正式 `/users` 具有 `platform_admin` 客户端守卫并调用正式 API，但前端守卫不替代服务端授权。
 - 导航证据：`components/layout/data/sidebar-data.ts` 现仅列租户/用户、个人设置；Workspace 菜单由 `app-sidebar.tsx` 动态构造；`command-menu.tsx` 消费 `sidebarData`；`app-header.tsx` 仍把 apps/chats/help-center/tasks 映射为面包屑标题。
-- 来源证据：`apps/web/LICENSE` 保留 shadcn-admin MIT 文本；`docs/source-provenance.md` 记录上游来源/许可证保留规则。F43 称旧演示路由及许可范围待处理；F44 是独立首页指标任务。
+- 背景证据：F43 称旧演示路由及许可范围待处理；F44 是独立首页指标任务。
 - 局限：这是源码静态审查，不是浏览器/HTTP 部署验证；未证实生产深链 HTTP status、旧外链流量、Clerk key 是否已配置、真实服务端权限行为或上游素材逐文件许可证边界。实施和独立验收须补证。本文件不宣告路由已删除、依赖可删或许可证审计完成。

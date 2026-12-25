@@ -23,7 +23,7 @@ const CODEGEN_FALLBACK_ENV = {
     process.env.SECRET_KEY || 'openapi-codegen-secret-key-0123456789abcdef',
   FIRST_SUPERUSER: process.env.FIRST_SUPERUSER || 'admin@example.com',
   FIRST_SUPERUSER_PASSWORD:
-    process.env.FIRST_SUPERUSER_PASSWORD || 'changethis',
+    process.env.FIRST_SUPERUSER_PASSWORD || 'change-me',
 };
 
 function run(command, args, options = {}) {

@@ -61,9 +61,6 @@ def ensure_menu(
             if menu.component != component:
                 menu.component = component
                 changed = True
-        elif (menu.component or "").endswith(".vue"):
-            menu.component = None
-            changed = True
         if changed:
             menu.updated_at = get_datetime_utc()
             session.add(menu)

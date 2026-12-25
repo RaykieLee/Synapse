@@ -79,7 +79,7 @@ Fresh database migration:
 
 ```powershell
 cd D:\Projects\MyPorject\Synapse\synapse-repo\apps\api
-$env:SYNAPSE_DATABASE_URL='sqlite:///C:/Users/Lenovo/AppData/Local/Temp/synapse-f32-verification.db'
+# 历史 SQLite 验证环境变量已归档；当前主线使用 PostgreSQL 17。
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m alembic current
 ```

@@ -1,6 +1,6 @@
 # AgentScope M1 UX 与前后端契约规范：共享资产、模型凭据与原生流式对话
 
-> **分支**：`feat/fast-vben-on-synapse-ui`
+> **分支**：主线分支
 > **范围**：Milestone M1（Shared Chat, Credentials & Models）独立 UX 设计与交互契约；不修改产品代码，不涵盖 M2（HITL 工具审批、MCP、Skills、定时任务）与 M2.5（知识库、双模部署清理）实施细节。
 > **权威依据**：[tenancy-contract.md](../tenancy-contract.md)、[tenant-optimization-principles-and-gap-review.md](../tenant-optimization-principles-and-gap-review.md)（§2、§3、§7）、[agentscope-platform-integration-design.md](../architecture/agentscope-platform-integration-design.md)、[bootstrap_navigation.py](../../apps/api/app/platform/bootstrap_navigation.py)（L611–L646）。
 > **评审角色**：Independent UX Reviewer & Specification Author（2026-12-15）

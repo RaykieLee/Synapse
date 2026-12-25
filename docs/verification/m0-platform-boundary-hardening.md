@@ -1,7 +1,7 @@
 # M0 平台底座收口与边界修复验证报告
 
 - **日期**：2026-12-15
-- **分支与基线**：`feat/fast-vben-on-synapse-ui`（基线 `89817ea`）
+- **分支与基线**：主线分支（基线 `89817ea`）
 - **参考文档**：[ADR 0004](../adr/0004-independent-data-plane-services.md)、[平台底座收口与 AgentScope 集成实施设计](../architecture/agentscope-platform-integration-design.md)
 - **执行口径**：本轮由主智能体直接实施与验证，**未安排独立 `gpt-6-luna` 子智能体复验**；无实时 PostgreSQL 17 / Redis 8 / 浏览器联调，受限部分已明确标记。
 

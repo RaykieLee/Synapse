@@ -343,7 +343,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_GLOB_API_URL: /api/v1
+        VITE_API_BASE_URL: /api/v1
     restart: unless-stopped
     depends_on:
       api:

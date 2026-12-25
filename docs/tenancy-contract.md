@@ -1,6 +1,6 @@
-# Synapse 租户与 Workspace 数据/API 契约（`feat/fast-vben-platform`）
+# Synapse 租户与 Workspace 数据/API 契约
 
-状态：权威契约（2026-12-04 更新，适用于基于 Fast-Vben-Admin 模块化底座的新分支）。本分支采用「共享数据库 + PostgreSQL 17 RLS + 模块化单体」架构，结合 Platform 租户级能力与 Workspace 空间级协作隔离。
+状态：权威契约（2026-12-04 更新，适用于当前模块化底座分支）。本分支采用「共享数据库 + PostgreSQL 17 RLS + 模块化单体」架构，结合 Platform 租户级能力与 Workspace 空间级协作隔离。
 
 ## 1. 聚合根与作用域边界
 
@@ -14,7 +14,7 @@
    - 字段：`id` (UUID)、`tenant_id` (UUID)、`slug` (租户内唯一)、`name`、`icon`、`description`、`status` (`active|archived`)、`is_default`、`settings_json`、`created_by`、`created_at`、`updated_at`。
    - 数据库约束：`(tenant_id, slug)` 唯一，`(id, tenant_id)` 复合唯一键，供所有空间业务表建立复合外键，彻底阻断跨租户关联。
    - 聚合内实体 **`WorkspaceMembership`**：`(workspace_id, user_id)` 唯一，冗余 `tenant_id` 并通过复合外键 `(workspace_id, tenant_id)` 指向 `Workspace(id, tenant_id)`；字段含 `role` (`owner|admin|member|viewer`)、`status` (`active|suspended|removed`)、`joined_at`、`created_at`、`updated_at`。
-4. **租户级组织与 RBAC（`Department` / `Post` / `Role` / `Menu`）**：沿用 Fast-Vben-Admin 原生设计，负责租户内功能菜单、按钮权限码与组织数据权限，与 Workspace 协作角色正交。
+4. **租户级组织与 RBAC（`Department` / `Post` / `Role` / `Menu`）**：采用平台原生设计，负责租户内功能菜单、按钮权限码与组织数据权限，与 Workspace 协作角色正交。
 
 ### 核心安全不变量
 
@@ -41,7 +41,7 @@
   - 空间所有者和管理员可通过 `GET /workspaces/{workspace_id}/member-organization` 读取当前租户的选人目录。部门包含本地及已同步的任职关系。树上勾选部门会选中该部门及下级部门的可添加成员。租户根节点同时包含未分配部门的成员。
   - `POST /workspaces/{workspace_id}/members/batch` 接收所选人员的 `user_ids` 和统一的 `role`。服务端去重并按当前资格添加尚未加入或已移除的活跃租户成员，返回 `added`、`skipped`。批量可分配 `admin`、`member`、`viewer`。活跃成员、暂停成员和已移除的所有者通过单人成员流程管理。
   - 空间业务端点（如 `/api/v1/items/*`）：必须携带请求头 `X-Workspace-ID: <workspace_uuid>`。若缺失返回 `400 WORKSPACE_CONTEXT_REQUIRED`；若 URL 同时包含 `workspace_id` 且与 Header 不一致返回 `400 CONTEXT_MISMATCH`；若空间不存在或不属于当前租户返回 `404 WORKSPACE_NOT_FOUND`；若空间已归档禁止写入返回 `409 WORKSPACE_INACTIVE`；若非空间 active 成员或租户成员已失效返回 `403 WORKSPACE_MEMBERSHIP_REQUIRED` / `403 MEMBERSHIP_INACTIVE`。
-- **统一错误响应**：沿用 Fast-Vben-Admin 契约：
+- **统一错误响应**：沿用统一契约：
 
 ```json
 {
@@ -66,4 +66,4 @@
 ## 5. 本地初始化与生产安全
 
 - 本地开发与 Docker Compose 允许通过 `.env` 的 `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` 自动初始化平台管理员、默认租户 `default` 与默认 Workspace `default`；
-- 非 `local` 环境下强制禁止使用 `changethis` 等默认弱密码或弱 `SECRET_KEY`，且严禁将真实 `.env` 或密钥提交进版本库。
+- 非 `local` 环境下强制禁止使用 `change-me` 等默认弱密码或弱 `SECRET_KEY`，且严禁将真实 `.env` 或密钥提交进版本库。

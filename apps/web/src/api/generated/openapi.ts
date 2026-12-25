@@ -917,13 +917,6 @@ export type PostsPublic = {
   page_size: number
 }
 
-export type PrivateUserCreate = {
-  email: string
-  password: string
-  full_name: string
-  is_verified?: boolean
-}
-
 export type QrCodeLoginChallenge = {
   challenge_id: string
   scan_token: string
@@ -2636,12 +2629,6 @@ export interface ApiPaths {
     delete: {
       request: never
       response: void
-    }
-  }
-  "/api/v1/private/users/": {
-    post: {
-      request: PrivateUserCreate
-      response: UserPublic
     }
   }
   "/api/v1/reset-password": {

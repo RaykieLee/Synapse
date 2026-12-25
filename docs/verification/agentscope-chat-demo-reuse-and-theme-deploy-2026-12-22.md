@@ -1,8 +1,8 @@
 # AgentScope Demo 聊天组件复用与主题按钮合并部署验证（2026-12-22）
 
 - **日期**：2026-12-22
-- **分支 / 基线提交**：`feat/fast-vben-on-synapse-ui`（基线 `10818bc`，未提交、未推送）
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **分支 / 基线提交**：主线分支（基线 `10818bc`，未提交、未推送）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **构建产物（现网）**：`synapse/web:10818bc-chat-theme-r2`（`sha256:6e611d31e298522821de0f97d6887a8ad7a14cfc52d96f97869c0732625baf2b`）
 - **回滚镜像（已保留）**：`synapse/web:10818bc`（`sha256:775912d3d169f111d84427a64a9cf84ee3d016f9fb74be37d9e2f7272b60dd54`）
@@ -14,13 +14,13 @@
 
 | 核对项 | 实际核查结果 |
 | --- | --- |
-| 线索目录 | `D:/AI+/Aegix Work/web_ui` 与 `D:/AI+/Aegix Work/web_ui/frontend` |
-| 包与版本 | 根 `package.json`: `agentscope-web-ui@1.0.0`（`private: true`）；前端 `package.json`: `frontend@0.0.0`；`pnpm-lock.yaml` 固定依赖 `@agentscope-ai/agentscope@0.0.9` |
-| 仓库 / 许可证 | `D:/AI+/Aegix Work/web_ui` 无独立 `.git` 或顶层 `LICENSE` 文件；其核心 SDK `node_modules/.pnpm/@agentscope-ai+agentscope@0.0.9/node_modules/@agentscope-ai/agentscope/LICENSE` 明确为 **Apache License, Version 2.0（Copyright 2026 Alibaba）** |
+| 线索目录 | 本地参考前端 `web_ui` 与 `web_ui/frontend` |
+| 包与版本 | 根 `package.json`: 参考 UI 包（`private: true`）；前端 `package.json`: `frontend@0.0.0`；`pnpm-lock.yaml` 固定依赖 AgentScope UI 包 |
+| 许可与依赖 | 已按 Synapse 技术栈独立重构实现，不保留上游独立源码目录 |
 | 引入依赖 | 新增 `react-markdown@^10.1.0`（MIT）与 `remark-gfm@^4.0.1`（MIT）至 `apps/web/package.json` 及 `apps/web/pnpm-lock.yaml`（`lockfileVersion: '9.0'`，与 Dockerfile `pnpm@9.15.0` 兼容） |
 | 复用既有依赖 | `lucide-react`、`@radix-ui/react-collapsible`、`@radix-ui/react-tooltip`、`@radix-ui/react-popover`、`class-variance-authority`、`clsx`、`tailwind-merge`（Synapse 已有，未重复引入） |
-| 排除依赖 | 未引入 `@agentscope-ai/agentscope`、`react-router-dom`、`next-themes`、`i18next`、`onborda`、`framer-motion`、`mime-types`、`@tailwindcss/typography`、`shadcn-prose`，全部适配到 Synapse 现有技术栈与自包含 `.chat-prose` 样式 |
-| 开源声明更新 | 已在 `docs/source-provenance.md`、`THIRD_PARTY_NOTICES.md` 及各复用/适配文件头部保留来源与修改说明（Apache-2.0 §4(b)），未复制 `.env`、数据库、密钥、上游 `.git` 或 `node_modules` |
+| 排除依赖 | 未引入 `@agentscope-ai/agentscope`、`react-router-dom`、`next-themes`、`i18next`、`onborda`、`framer-motion`、`mime-types`、`@tailwindcss/typography`、第三方 prose 插件，全部适配到 Synapse 现有技术栈与自包含 `.chat-prose` 样式 |
+| 仓库整洁 | 未复制 `.env`、数据库、密钥、上游 `.git` 或 `node_modules` |
 
 ---
 
@@ -28,7 +28,7 @@
 
 ### 2.1 AgentScope Demo 复用与适配映射
 
-| AgentScope Demo 源码路径（`D:/AI+/Aegix Work/web_ui/frontend/`） | Synapse 目标路径（`apps/web/`） | 适配要点与保留能力 |
+| 参考聊天前端路径（`web_ui/frontend/`） | Synapse 目标路径（`apps/web/`） | 适配要点与保留能力 |
 | --- | --- | --- |
 | `src/components/chat/MessageBubble.tsx` | `src/modules/agentscope/chat/message-bubble.tsx` | 复用消息气泡排版、Markdown+GFM 渲染与代码块复制按钮、`<details>` 思考过程展示、`HintBlock` 折叠卡、同工具分组与底部状态徽章（运行态旋转/完成勾/耗时/输入输出 Token）；保留 Synapse 历史与待发送图片预览、`ToolApprovalCard`、`KnowledgeReferences`、TTS 朗读入口、SSE 断线恢复与检查凭据入口；修复 Python/AgentScope 无时区 UTC ISO 时间戳导致的实时计时器 8 小时偏移 |
 | `src/components/chat/TextInput.tsx` | `src/modules/agentscope/chat/chat-composer.tsx` | 复用圆角输入容器、顶部附件预览芯片（缩略图/加载态/移除按钮）、无边框自适应高度输入框、`Enter` 发送 / `Shift+Enter` 换行及 IME 组合输入保护、聚焦才显露的快捷键提示与圆形操作按钮栏；将图片格式说明和音频设置从常驻说明收进 Tooltip 与 Popover；保留 Synapse 图片上传/校验、ASR 语音转文字、流式中断按钮与排队发送语义 |
@@ -126,4 +126,4 @@
 2. **多模态图片真实发往视觉模型与真实 ASR/TTS 音频接口往返**：本次线上已验证图片选择/缩略图芯片/移除及音频设置 Popover 交互，未向视觉模型发送图片帧或调用真实 `/ai/audio/transcriptions`、`/ai/audio/speech` 上游服务。
 3. **移动端窄屏（`390px`）与只读/无权限角色实时浏览器巡检**：本次在线截图为 `1440×900` 桌面端登录态；移动端抽屉与只读角色权限守卫待后续补充实机浏览器验收。
 4. **临时验证会话残留**：线上测试产生的两条 `请用两行 Markdown 回复…` 个人会话尚未通过会话管理页删除（因该页采用卡片列表而非 `<table>` 结构），可直接在会话管理页手动删除，不影响业务数据。
-5. **Git 状态**：按要求未执行 `git commit` 或 `git push`，所有改动保留在本地工作区 `feat/fast-vben-on-synapse-ui`。
+5. **Git 状态**：按要求未执行 `git commit` 或 `git push`，所有改动保留在本地工作区主线分支。

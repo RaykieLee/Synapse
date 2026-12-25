@@ -132,7 +132,6 @@ describe.runIf(isBrowser)('ThemeSwitch interactive browser verification', () => 
   beforeEach(() => {
     setLocale('zh-CN')
     removeCookie(THEME_COOKIE_NAME)
-    removeCookie('vite-ui-theme')
     document.documentElement.classList.remove('light', 'dark')
     ensureThemeColorMeta()
   })
@@ -140,7 +139,6 @@ describe.runIf(isBrowser)('ThemeSwitch interactive browser verification', () => 
   afterEach(async () => {
     vi.restoreAllMocks()
     removeCookie(THEME_COOKIE_NAME)
-    removeCookie('vite-ui-theme')
     setLocale('zh-CN')
     const { cleanup } = await import('vitest-browser-react')
     await cleanup()

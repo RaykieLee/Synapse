@@ -3,9 +3,9 @@
 > **已被回退**：用户不接受本次 UI 调整，`7c9751e` 已由提交 `6cd4d03` 回退，线上 Web 已恢复调整前效果；详见 [回退验证报告](web-appearance-layout-revert.md)。
 
 - **日期**：2026-12-17
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **代码提交**：`7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad`（`feat(web): move theme and layout settings into profile appearance`）
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程直接完成提交、构建、部署与验证，未启用 UX / 开发 / 独立验收子智能体
 
@@ -41,7 +41,7 @@
 ### 3.1 Git
 
 - 仅暂存并提交本次 8 个 UI 文件，未带入工作区中其他未提交/未跟踪杂项。
-- 代码提交 `7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad` 已推送至 `origin`（GitHub）与 `gitea`（内网 Gitea）的 `feat/fast-vben-on-synapse-ui` 分支。
+- 代码提交 `7c9751eb6b3b5a5f11b5cd2b68b185dbc4ab54ad` 已推送至 `origin`（GitHub）与 `gitea`（内网 Gitea）的主线分支。
 
 ### 3.2 镜像构建
 

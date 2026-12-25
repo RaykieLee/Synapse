@@ -493,7 +493,7 @@ def test_tenant_plan_quotas_are_enforced(
             headers=tenant_headers,
             json={
                 "email": f"quota-{suffix}@example.com",
-                "password": "changethis",
+                "password": "change-me",
             },
         )
         assert member_response.status_code == 409

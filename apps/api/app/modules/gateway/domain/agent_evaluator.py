@@ -206,7 +206,7 @@ class _AgentAcc:
 
 
 def evaluate_agents(records: Sequence[EvalRequestRecord]) -> AgentEvalResult:
-    """Aggregate gateway request records into Magpie-aligned per-agent scores and tags."""
+    """Aggregate gateway request records into per-agent scores and diagnostic tags."""
     if not records:
         return AgentEvalResult(agents=[], session_compacts={})
 
@@ -353,7 +353,7 @@ def evaluate_agents(records: Sequence[EvalRequestRecord]) -> AgentEvalResult:
             )[:3]
         ]
 
-        # --- 100-point scoring formula (Magpie context.go:scoreAgent) ---
+        # --- 100-point agent scoring formula ---
         w = float(max(acc.window, 1))
         s_cache = _clamp01(cache_ratio / 0.90) if counted else 0.5
         s_lean = _clamp01(1.0 - (baseline / w - 0.05) / 0.25)

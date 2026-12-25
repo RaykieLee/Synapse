@@ -9,7 +9,7 @@
 
 ### 1. 当前 FastAPI schema 生成物复现检查
 
-- 命令（仓库根目录）：`& '.\apps\api\.venv\Scripts\python.exe' 'scripts\frontend\openapi_codegen.py' --check`
+- 命令（仓库根目录）：`node scripts/generate-openapi.mjs --edition items`（已替代早期单文件导出脚本）
 - 退出码：`0`
 - 证据：输出 `OpenAPI schema parsed; 67 paths, 126 component schemas; generated outputs current.`。检查脚本从当前 `apps/api` 导入 `app.create_app()` 并调用 `openapi()`；验证 OpenAPI 3.x、所有本地 `$ref`，再把确定性序列化结果与 `openapi.json`、`openapi.ts` 逐字比较。`--check` 分支只读，不重写生成物。
 - 局限：证明当前 FastAPI app 的 schema 与生成文件一致，不证明所有 operation 的业务语义或前后端字段覆盖完整。
@@ -39,14 +39,14 @@
 
 ### 5. 补丁格式
 
-- 命令：`git diff --check HEAD -- apps/web/package.json scripts/frontend/openapi_codegen.py scripts/frontend/run_openapi_codegen.mjs apps/web/src/api/generated/openapi.json apps/web/src/api/generated/openapi.ts apps/web/src/api/users.ts apps/web/src/api/tenants.ts apps/web/src/api/workspaces.ts docs/development-status.md docs/verification/frontend-openapi-contract-generation.md`
+- 命令：`git diff --check HEAD -- apps/web/package.json apps/web/src/api/generated/openapi.ts docs/development-status.md docs/verification/frontend-openapi-contract-generation.md`
 - 退出码：`0`。
 - 证据：验收范围内差异无空白错误。
 - 局限：格式检查不验证功能正确性。
 
 ## 类型覆盖与契约边界
 
-- `openapi.json` 为 OpenAPI `3.1.0`，包含当前 FastAPI app 的用户、租户和 Workspace 路由；`openapi.ts` 标明由 `scripts/frontend/openapi_codegen.py` 生成。
+- `openapi.json` 为 OpenAPI `3.1.0`，包含当前 FastAPI app 的用户、租户和 Workspace 路由；早期导出工具已由 `scripts/generate-openapi.mjs` 替代。
 - `users.ts` 的用户请求、列表及响应类型引用生成 schema；`tenants.ts` 的租户/成员请求、分页及响应类型引用生成 schema；`workspaces.ts` 的 Workspace、成员与转移所有权请求/响应也引用生成 schema。生成的 `user_id`、`tenant_id`、`workspace_id` 均为字符串，符合租户契约中 JSON ID 使用十进制字符串的约定。
 - 生成流程从 `apps/api/app/main.py` 当前注册的 FastAPI app 导出 schema，而非手工维护的 JSON 副本；临时工作目录和隔离配置避免从仓库 `.env` 加载本地配置。生成文件检查结果与当前导出完全一致。
 - `docs/development-status.md` 的 1/8 记录准确描述了本项覆盖范围以及筛选参数、部分状态/角色约束和其它 API 模块仍未迁移的情况。该记录当前仍写着“独立验收待安排”；主协调者应在接收本报告后更新状态。本 worker 未修改该文件。

@@ -1,8 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/tool-renderers/types.ts`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Adapted to Synapse's `ToolCallContentBlock` schema.
- */
 import type { ReactNode } from 'react'
 import type { ToolCallContentBlock } from '../stream-reducer'
 

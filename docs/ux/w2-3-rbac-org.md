@@ -1,6 +1,6 @@
 # W2.3 UX & Frontend/Backend Contract Specification: Tenant RBAC & Organization Management
 
-> **Branch**: `feat/fast-vben-platform`  
+> **Branch**: platform modular branch  
 > **Scope**: Wave 2.3 ONLY — Users (`/system/users`), Roles (`/system/roles`), Menus (`/system/menus`), Departments (`/system/departments`), and Posts (`/system/posts`).  
 > **Authorities**: `docs/tenancy-contract.md`, `docs/tenant-optimization-principles-and-gap-review.md` (§2, §3, §7), `apps/api/app/api/routes/{users,roles,menus,departments,posts}.py`, `apps/api/app/platform/bootstrap_navigation.py`, `apps/api/app/main.py`.  
 > **Reviewer**: Independent UX Reviewer (`ux-reviewer`, 2026-12-05)

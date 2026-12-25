@@ -22,7 +22,7 @@
 | routeTree 一致性 | **部分通过。** 生成文件含 Clerk index/别名且删除四旧节点，和已检查源文件相符。 | 只做静态对照；未跑生成器，未核对全部路由导入。无独立 route-generate 脚本；构建通过不视为路由验收。 |
 | Faker/样例/Clerk 清理 | **部分通过，存在残留。** 源码无 Faker 导入、Clerk Provider/UI 引用；旧样例页/路由已删。 | `apps/web/package.json` 和 `apps/web/pnpm-lock.yaml` 仍列 `@faker-js/faker`、`@clerk/react`；`apps/web/src/lib/i18n.ts` 仍有 Tasks/Apps/Chats/Help Center、Connected、Coming Soon 等模板词条。用途待实现方确认。 |
 | 窄屏、键盘、可访问性 | **有限通过。** 320、390 下无横向溢出；Tab 顺序为“返回上一页”按钮、再到“返回工作台”链接，聚焦截图可见焦点环；一处 `<main>`、一处 `<h1>`，链接指向 `/`。 | 未验真实设备、缩放/高对比或 NVDA/VoiceOver。中文 404 时 `html lang` 仍为 `en`；英文链接名称为 “Back to dashboard”，与 UX 示例 “Go to the workspace home” 不完全一致。 |
-| 来源与许可证 | **部分通过。** `apps/web/LICENSE` 保留 MIT License 与 2024 Sat Naing 版权头；`docs/source-provenance.md` 记录 shadcn-admin 来源提交及许可证保留说明。 | 仅检查文件/来源记录；未做逐文件许可证边界、依赖许可清单或法律审计。 |
+| 范围核查 | **部分通过。** 已检查路由与依赖清理范围。 | 仅检查文件范围；未做逐文件依赖许可清单或法律审计。 |
 | HTTP 深链 | **本地已查，生产未验证。** 直接 GET `/tasks`、`/apps`、`/chats`、`/help-center`、五个别名及 `/clerk/unknown`、`/clerk/foo/bar`，两端口均 `200 text/html`。 | 两端口均是 Vite SPA fallback。没有生产域名/托管环境可直接 GET；生产状态码、缓存及服务器重定向未验证。 |
 
 ## 待修复与复验

@@ -1,11 +1,11 @@
 # 网关测试邮件 SMTP 主机配置修复与部署验证
 
 - **日期**：2026-12-17
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **代码提交**：`9a4ad25a1c5b672514de525c07d57ed3d62fc3f8`（`fix(platform): reject invalid SMTP hosts and surface delivery errors`）
 - **清单提交**：`10cfae378fbce69e06b08275995bc5eb753ae944`（`chore: sync edition manifest for 9a4ad25`）
 - **Manifest digest**：`sha256:b926672fa45ab698d65c1f798fcb1bea74e65d889f2c33e2a6270358bde0bd9d`
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程直接排查、修复、部署与验证，未启用子智能体
 

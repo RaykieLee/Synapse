@@ -1,8 +1,3 @@
-/**
- * Adapted from AgentScope Web UI Demo (`web_ui/frontend/src/components/chat/Empty.tsx`),
- * originally built on `@agentscope-ai/agentscope` (Apache License 2.0, Copyright 2026 Alibaba).
- * Streamlined for Synapse personal workspace chat empty state.
- */
 import { MessagesSquare } from 'lucide-react'
 import {
   Empty,

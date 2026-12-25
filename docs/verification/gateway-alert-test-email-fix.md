@@ -1,9 +1,9 @@
 # 网关告警测试邮件收件人自动保存修复与部署验证
 
 - **日期**：2026-12-17
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **修复提交**：`dc6424c0d8028dc546f4db5a7e83ba39b5ea183a`（`fix(gateway): save alert recipients before sending test email`）
-- **部署主机**：`aegixwork-langfuse-2`（`172.16.28.5`）
+- **部署主机**：`部署主机`（`172.16.28.5`）
 - **Web 地址**：`http://172.16.28.5:5173`
 - **执行方式**：主线程直接定位、修复、测试与部署，未启用 UX / 开发 / 验收子智能体
 

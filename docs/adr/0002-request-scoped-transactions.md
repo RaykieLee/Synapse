@@ -6,7 +6,7 @@
 
 router 中分散的 `commit()` / `rollback()` 使跨表用例难以保证同一事务边界。一个用例中途失败时，调用方必须记得 rollback；不同 router 的错误路径也容易产生不一致。
 
-Synapt 的 repository 方法内部直接 commit，无法把多个 ORM 写入组合成一个原子用例。AgentScope 参考项目采用请求级 session 生命周期托管，事务边界更清晰。
+原有旧架构的 repository 方法内部直接 commit，无法把多个 ORM 写入组合成一个原子用例。请求级 session 生命周期托管能让事务边界更清晰。
 
 ## 决策
 

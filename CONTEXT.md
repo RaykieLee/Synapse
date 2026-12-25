@@ -1,6 +1,6 @@
 # Synapse 工程上下文
 
-本文记录 Synapse 的代码组织与架构约定，当前对应 `feat/fast-vben-on-synapse-ui`。产品默认名称使用 Synapse；后端模块化底座来源于 `Fast-Vben-Admin`（MIT），保留 `Workspace` 聚合根与双层隔离能力。上游来源、版权和历史记录见 `THIRD_PARTY_NOTICES.md` 与 `docs/source-provenance.md`。
+本文记录 Synapse 的代码组织与架构约定。产品默认名称使用 Synapse，采用模块化单体架构，保留 `Workspace` 聚合根与双层隔离能力。
 
 ## 后端架构（`apps/api`）
 
@@ -14,14 +14,14 @@
 
 ## 前端架构（`apps/web`）
 
-- **技术栈**：React 19 + Vite + TypeScript + TanStack Router + TanStack Query + TanStack Table + Shadcn/Radix + Tailwind v4 + Zustand + Zod。
-- **模块化机制**（参考 Fast-Vben-Admin）：
+- **技术栈**：React 19 + Vite + TypeScript + TanStack Router + TanStack Query + TanStack Table + Radix UI + Tailwind v4 + Zustand + Zod。
+- **模块化机制**：
   1. `apps/web/src/modules/build-manifest.ts` 与模块页面注册表由 Edition 构建命令生成，启动时与 `/api/v1/platform/modules/manifest` 核验兼容性；
   2. OpenAPI 按 `platform`（`src/api/generated`）和业务模块（`src/modules/<mod>/api/generated`）分别生成 TypeScript 类型与客户端；
   3. 业务与平台模块按 `src/modules/platform/` 与 `src/modules/items/` 自包含组织；
   4. 侧边栏导航和按钮权限由后端动态菜单 + 权限码驱动，顶栏/侧边栏提供「租户 + Workspace」双切换器。
 - **路由与缓存**：租户级系统页走 `/system/*`、`/tenants/*`、`/workspaces/*`；空间级业务页走 `/w/$workspaceId/<module>`。TanStack Query 缓存键必须包含 `actorUserId`、`tenantId` 与 `workspaceId`，切换租户或空间时清理旧上下文缓存。
-- **浏览器偏好兼容**：主题默认 Cookie 为 `synapse-theme`，回退读取历史 `vite-ui-theme`，确认新值写入后再删除旧值；网关上下文视图写入 `synapse.gateway.contextLook`，回退读取历史 `magpie.ctxLook`。自定义主题存储键保持隔离，保存失败沿用回滚与错误反馈。
+- **浏览器偏好**：主题默认 Cookie 为 `synapse-theme`；网关上下文视图写入 `synapse.gateway.contextLook`。自定义主题存储键保持隔离，保存失败沿用回滚与错误反馈。
 
 ## 开发与验收约定
 

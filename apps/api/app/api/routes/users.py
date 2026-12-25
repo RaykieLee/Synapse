@@ -723,7 +723,7 @@ def download_user_import_template() -> StreamingResponse:
     writer.writerow(
         [
             "user@example.com",
-            "changethis",
+            "change-me",
             "示例用户",
             "headquarters",
             "user",

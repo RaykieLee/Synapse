@@ -264,7 +264,7 @@ class IdentityProviderAdapter(Protocol):
 | ID Token | 校验 kid/alg（白名单）/aud/iss/exp/iat/sub |
 | 登录票 | 60s TTL，用后即焚，hash 落库 |
 | 账号枚举 | OIDC 失败统一返回 `AUTH_ENTERPRISE_OIDC_USER_INVALID`，不区分「用户不存在」和「已停用」 |
-| loongxiaodu 权限 | 交接文档已警告是 realm-admin，必须降为 `view-users` + `query-groups` + `view-realm` |
+| `<oidc-client-id>` 权限 | 交接文档已警告是 realm-admin，必须降为 `view-users` + `query-groups` + `view-realm` |
 | 回调地址 | 生产必须 HTTPS，`require_secure_url` 已有 |
 
 ## 5. 分阶段落地
@@ -387,7 +387,7 @@ user        → (provider_id, employee_no=user_no)
 
 所以**原方案里"auto_provision 是可选项"这个判断需要修正**——对 oa-1 场景它是**必选项**，否则 653 个 OA 用户一个都登不进来。
 
-### 7.2 `loongxiaodu` 权限不足，同步现在跑不了
+### 7.2 `<oidc-client-id>` 权限不足，同步现在跑不了
 
 实测该服务账号的 token：
 
@@ -400,9 +400,9 @@ user        → (provider_id, employee_no=user_no)
 
 `realm-management` 是**空对象**，没有 `view-users` / `query-groups`。调用 `/admin/realms/oa-1/*` 返回 **403 Forbidden**。
 
-**结论**：交接文档说的"`loongxiaodu` 是 `realm-admin`"已经不成立了（可能你已经降权了）。但降过头了——同步需要的三个角色一个都没有。
+**结论**：交接文档说的"`<oidc-client-id>` 是 `realm-admin`"已经不成立了（可能你已经降权了）。但降过头了——同步需要的三个角色一个都没有。
 
-需要补授（oa-1 → Clients → loongxiaodu → Service accounts roles → Assign role → 过滤 `realm-management`）：
+需要补授（oa-1 → Clients → `<oidc-client-id>` → Service accounts roles → Assign role → 过滤 `realm-management`）：
 
 | 角色 | 用途 |
 | --- | --- |
@@ -427,7 +427,7 @@ ID Token claims: sub, email, email_verified, preferred_username, name, groups
 
 | 方案 | 做法 | 代价 |
 | --- | --- | --- |
-| A. 加 Protocol Mapper | oa-1 → Clients → loongxiaodu → Client scopes → 添加 `user_no` mapper（User Property → ID Token） | 需要你在 Keycloak 上点几下 |
+| A. 加 Protocol Mapper | oa-1 → Clients → `<oidc-client-id>` → Client scopes → 添加 `user_no` mapper（User Property → ID Token） | 需要你在 Keycloak 上点几下 |
 | B. 靠同步回填 | 同步任务用 Admin API 拉 `user_no` 写进 `external_identity`，登录时按 email 查 | 无需改 Keycloak，但首次登录前必须先跑同步 |
 
 **推荐 A + B 都做**：A 保证新用户首次登录就能拿到工号，B 保证存量数据一致。

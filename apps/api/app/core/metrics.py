@@ -1,17 +1,14 @@
-from collections.abc import Awaitable, Callable, Iterator
-from copy import copy
+from collections.abc import Awaitable, Callable
 from time import perf_counter
 
 from fastapi import Request, Response
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
-    REGISTRY,
     Counter,
     Gauge,
     Histogram,
     generate_latest,
 )
-from prometheus_client.metrics_core import Metric
 
 from app.core.config import settings
 
@@ -30,30 +27,6 @@ HTTP_REQUESTS_IN_PROGRESS = Gauge(
     "HTTP requests currently being processed.",
     ("method", "route"),
 )
-
-
-class _LegacyHttpMetrics:
-    """Expose existing dashboard names from the same Synapse measurements."""
-
-    def collect(self) -> Iterator[Metric]:
-        for collector in (
-            HTTP_REQUESTS_TOTAL,
-            HTTP_REQUEST_DURATION_SECONDS,
-            HTTP_REQUESTS_IN_PROGRESS,
-        ):
-            for metric in collector.collect():
-                legacy = copy(metric)
-                legacy.name = metric.name.replace("synapse_", "fast_vben_", 1)
-                legacy.samples = [
-                    sample._replace(
-                        name=sample.name.replace("synapse_", "fast_vben_", 1)
-                    )
-                    for sample in metric.samples
-                ]
-                yield legacy
-
-
-REGISTRY.register(_LegacyHttpMetrics())
 
 
 def get_route_label(request: Request) -> str:

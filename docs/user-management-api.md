@@ -66,4 +66,4 @@
 
 所有 HTTP 异常及 Pydantic 请求错误由应用统一返回 `application/problem+json`。常见错误码：401 `AUTHENTICATION_REQUIRED`、403 `FORBIDDEN`、404 `RESOURCE_NOT_FOUND`、409 `USER_CONFLICT`、422 `VALIDATION_ERROR`。冲突响应不区分用户名冲突或邮箱冲突，避免额外泄露账号信息。
 
-旧 Synapt bcrypt `$2a$`、`$2b$`、`$2y$` 用户登录兼容由现有认证登录路径负责：密码验证成功后会升级为 scrypt；本用户管理 router 不实现或替代认证流程。
+历史 bcrypt `$2a$`、`$2b$`、`$2y$` 用户登录兼容由现有认证登录路径负责：密码验证成功后会升级为 scrypt；本用户管理 router 不实现或替代认证流程。

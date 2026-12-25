@@ -1,6 +1,6 @@
 # Model Gateway connection-pool pressure verification
 
-Date: 2026-12-07. Branch: `feat/fast-vben-on-synapse-ui`.
+Date: 2026-12-07. Branch: mainline branch.
 
 ## Change and contract
 

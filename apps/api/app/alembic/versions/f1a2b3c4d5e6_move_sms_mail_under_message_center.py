@@ -24,7 +24,7 @@ def upgrade() -> None:
         SET
             parent_id = message_center.id,
             route_path = '/system/message-center/sms',
-            component = '#/views/_core/router-view.vue',
+            component = NULL,
             sort = 40,
             updated_at = CURRENT_TIMESTAMP
         FROM menu AS message_center
@@ -62,7 +62,7 @@ def upgrade() -> None:
         SET
             parent_id = message_center.id,
             route_path = '/system/message-center/mail',
-            component = '#/views/_core/router-view.vue',
+            component = NULL,
             sort = 50,
             updated_at = CURRENT_TIMESTAMP
         FROM menu AS message_center

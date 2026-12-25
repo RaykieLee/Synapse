@@ -4,7 +4,7 @@
 
 ## 版本与目标
 
-- 分支：`feat/fast-vben-on-synapse-ui`，提交 `87c7ee597ae8e775c60699bc6e846f17b238a0f0`（已推送）。
+- 分支：主线分支，提交 `87c7ee597ae8e775c60699bc6e846f17b238a0f0`（已推送）。
 - 目标主机：`172.16.198.71`；Compose 目录：`/opt/docker/dockercompose/Synapse`。
 - 发布标签：`latest-20261208-87c7ee5`。
 - API 镜像：`sha256:bcdfdc5b096a349166d2b77a3d4f44b6edb7ff91aaaea05e1940895c129ecb80`。

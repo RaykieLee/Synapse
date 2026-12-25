@@ -1,6 +1,6 @@
 # SQLite 外键约束启用
 
-FastAPI 的 SQLAlchemy 引擎在 `apps/api/app/database/session.py` 中启用 SQLite 外键约束。调用 `get_engine()` 时，SQLAlchemy 会解析 `SYNAPSE_DATABASE_URL`，并且仅在后端为 SQLite（包括带 SQLite 驱动标识的 URL）时注册监听器。该监听器会在每个 DBAPI 连接进入连接池前执行 `PRAGMA foreign_keys=ON`，因此既覆盖初始连接，也覆盖应用引擎后续创建的连接。
+FastAPI 的 SQLAlchemy 引擎在旧 SQLite 方案中启用 SQLite 外键约束。调用 `get_engine()` 时，仅当数据库连接 URL 为 SQLite（包括带 SQLite 驱动标识的 URL）时注册监听器，在每个 DBAPI 连接进入连接池前执行 `PRAGMA foreign_keys=ON`。当前主线使用 PostgreSQL 17。
 
 因此，SQLite 会对以下约束执行检查：
 

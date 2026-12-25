@@ -45,7 +45,7 @@
 | P1 | F19c1 手工任务触发待验收、F19c2 前端待做；F25b/F26/F27 代码与验收状态分离。 | 系统任务、AgentScope 工作流 | `apps/api/app/api/tenant_scheduled_tasks.py`、`apps/web/src/features/tenants/scheduled-tasks-page.tsx`、`apps/web/src/features/workspaces/{sessions,agents}-page.tsx` | 已写/待做/待验收，见开发台账 |
 | P1 | 国际化代码已接入多数页面但词条与属性覆盖尚未得到完整验收，不能标成“所有页面已国际化”。 | 全前端 | `apps/web/src/lib/i18n.ts`、`components/localized-text.tsx`、各正式路由 | 代码已写、静态检查通过、待验收 |
 | P2 | F22、F28–F40 尚有 AI 存储/知识库/MCP/Skills/模型/渠道/SOP 与人脸模块迁移；必须先定归属与隔离，再做 UI/API。 | 长期业务集成 | `docs/integration-plan.md` 指定的前后端模块；逐项登记到 `docs/development-status.md` | 待开始或部分基础已具备 |
-| P2 | shadcn-admin 演示模块与旧 Clerk/Faker 路由仍可能可达；与开源产品导航及权限定位不一致。 | 范围清理 F43 | `apps/web/src/components/layout/data/sidebar-data.ts`、`apps/web/src/routes/clerk/**`、相关演示 features | 已确认移出正式导航；旧路由清理另评估 |
+| P2 | 历史演示模块与旧 Clerk/Faker 路由仍可能可达；与开源产品导航及权限定位不一致。 | 范围清理 F43 | `apps/web/src/components/layout/data/sidebar-data.ts`、`apps/web/src/routes/clerk/**`、相关演示 features | 已确认移出正式导航；旧路由清理另评估 |
 
 ## 5. 需要产品确认的选项
 

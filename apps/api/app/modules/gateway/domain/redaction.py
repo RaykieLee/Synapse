@@ -15,8 +15,8 @@ from app.modules.gateway.domain.crypto import hmac_placeholder_token
 from app.modules.gateway.domain.errors import RedactionFailedError
 from app.modules.gateway.domain.ports import RedactionVaultPort
 
-PLACEHOLDER_RE = re.compile(r"__(?:SYNAPSE|MP)_[A-Z0-9_]+_[0-9a-f]{10}__")
-PLACEHOLDER_PREFIXES = ("__SYNAPSE_", "__MP_")
+PLACEHOLDER_RE = re.compile(r"__SYNAPSE_[A-Z0-9_]+_[0-9a-f]{10}__")
+PLACEHOLDER_PREFIXES = ("__SYNAPSE_",)
 MAX_PLACEHOLDER_LEN = 64
 
 _CN_ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]

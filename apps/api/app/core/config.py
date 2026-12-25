@@ -166,9 +166,9 @@ class Settings(BaseSettings):
     GATEWAY_ALLOW_PRIVATE_UPSTREAM_DISCOVERY: bool = True
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
-        if value == "changethis":
+        if value == "change-me":
             message = (
-                f'The value of {var_name} is "changethis", '
+                f'The value of {var_name} is "change-me", '
                 "for security, please change it, at least for deployments."
             )
             if self.ENVIRONMENT == "local":

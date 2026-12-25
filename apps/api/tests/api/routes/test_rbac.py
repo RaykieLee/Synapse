@@ -46,7 +46,6 @@ def test_seeded_menu_components_exist(db: Session) -> None:
     for menu in menus:
         assert menu.route_path is not None
         assert menu.route_path.startswith("/")
-        assert not (menu.component or "").endswith(".vue")
 
 
 def test_basic_settings_menu_hierarchy(db: Session) -> None:
@@ -645,7 +644,7 @@ def test_menu_parent_cannot_be_descendant(
             "parent_id": root["id"],
             "route_path": f"/child-{random_lower_string()}",
             "route_name": f"Child{random_lower_string()}",
-            "component": "#/views/items/index.vue",
+            "component": "modules/items/index",
             "sort": 901,
         },
     )

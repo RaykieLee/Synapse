@@ -1,7 +1,7 @@
 # 网关 Provider Key 级请求头与余额查询配置验证报告
 
 - **日期**：2026-12-16
-- **分支**：`feat/fast-vben-on-synapse-ui`
+- **分支**：主线分支
 - **功能提交**：`43bedfe658b916dac3409b09681691b5619a8188`（Key 级配置）
 - **清单同步提交**：`efbd9fc`（OpenAPI 类型与 edition manifest）
 - **执行方式**：主线程直接实施与验证，未启用 UX / 开发 / 验收子智能体
@@ -72,7 +72,7 @@
 
 ### 5.1 部署与迁移确认
 
-- 部署主机：`aegixwork-langfuse-2`（`172.16.28.5`）；Web：`http://172.16.28.5:5173`。
+- 部署主机：`部署主机`（`172.16.28.5`）；Web：`http://172.16.28.5:5173`。
 - 备份目录：`/data/app/lgdg/synapse-release/backup-43bedfe-20261216-161140/`（含 `compose.yml`、`compose.override.yml`、`.env`）。
 - 线上迁移 `prestart` 退出码 `0`，实际执行 `gateway_headers_balance_method -> gateway_provider_key_config`；`public.alembic_version_gateway` 为 `gateway_provider_key_config`。
 - 实库核对：`gateway.providers` 已无 7 个旧配置列；`gateway.provider_keys` 已包含 7 个配置列。

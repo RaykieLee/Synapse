@@ -49,7 +49,7 @@
 
 ## 改动文件
 
-- 部署与配置：`.env.docker.example`、`.gitignore`、`docker-compose.yml`、`deploy/rustfs/docker-compose.yml`、`deploy/rustfs/.env.example`。
+- 部署与配置：`.env.example`、`.gitignore`、`docker-compose.yml`、`deploy/rustfs/docker-compose.yml`、`deploy/rustfs/.env.example`。
 - API 与存储：`apps/api/app/api/attachments.py`、`apps/api/app/core/config.py`、`apps/api/app/models/attachment.py`、`apps/api/app/database/migrations/versions/0019_attachment_storage_backend.py`、`apps/api/app/services/attachment_storage.py`、`apps/api/app/services/attachments.py`、`apps/api/app/integrations/attachment_storage.py`、`apps/api/app/cli/migrate_attachment_storage.py`。
 - 对账、依赖与测试：`apps/api/app/tasks/attachments.py`、`apps/api/app/tasks/scheduler_runtime.py`、`apps/api/pyproject.toml`、`apps/api/uv.lock`、`apps/api/tests/verification/test_f17c_attachment_s3_storage.py`、`apps/api/tests/verification/test_f17a_attachments.py`、`apps/api/tests/verification/test_f18b3_attachment_reconcile.py`。
 - Web 与文档：`apps/web/src/api/attachments.ts`、`apps/web/src/lib/i18n.ts`、`docs/attachment-api.md`、`docs/docker-deployment.md`、`docs/development-status.md`、`docs/verification/F17c-attachment-s3-storage.md`。

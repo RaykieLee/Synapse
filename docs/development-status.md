@@ -42,7 +42,7 @@
 
 将用户提供的 `synapse-gateway-agent-eval-and-route-linkage.bundle.zip` 两个提交 cherry-pick 到当前分支，并完成验证修复、清单同步与 `langfuse-2` 部署：
 
-- **Agent 评估**：新增 Magpie 口径 100 分评分领域模型与 `AgentEvaluationCard`，在用量页展示缓存/起步/增速/可靠性四维评分、诊断标签、提示词构成和最新请求入口；`/internal/admin/usage/context` 返回 `agents` 与 `compacts`。
+- **Agent 评估**：新增 100 分评分领域模型与 `AgentEvaluationCard`，在用量页展示缓存/起步/增速/可靠性四维评分、诊断标签、提示词构成和最新请求入口；`/internal/admin/usage/context` 返回 `agents` 与 `compacts`。
 - **路由组直连**：Agent 默认凭据可为空，`/api/v1/ai/models` 无凭据时返回 Gateway 路由组；会话、定时任务和 Agent 支持直接绑定路由组，执行前签发短期执行令牌，不保存用户长期 Key；模型选择器支持“网关路由组（免密钥）/自定义凭据密钥”切换。
 - **修复**：清理新增代码 Ruff 问题，校准 `WorkspaceContext` 测试夹具；修复前端 i18n 服务端 locale 快照与 `model-selector.tsx` effect 内同步 `setState` 的 ESLint 问题。
 - **本地验证**：Ruff 通过；Gateway/AgentScope 定向 Pytest **`90 passed, 2 deselected`**；前端 Vitest **`28 passed / 140 passed, 7 skipped`**；`pnpm build` **`2605 modules`**；`pnpm lint` **`0 errors / 97 warnings`**；`git diff --check` 通过。
@@ -109,7 +109,7 @@
 
 ## 2026-12-16 M2.5 真实环境补测与 `langfuse-2` 替换部署（`03361af`，主线程）
 
-按用户要求先将当前分支推送到内网 Gitea（`refs/heads/feat/fast-vben-on-synapse-ui`），再以提交 `03361af` 构建 `synapse/api`、`synapse/web`、`synapse/agent-service` 镜像并部署到 `aegixwork-langfuse-2`（`http://172.16.28.5:5173`），替换原 Compose `synapse-*` 服务。原配置备份到 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷和同机独立 `supervision` 容器；未执行 `docker compose down -v` 或删除旧库/卷。详见 [部署记录](verification/deployment-2026-12-16-03361af.md) 与 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5.8、6 节。
+按用户要求先将当前分支推送到内网 Gitea（主线分支），再以提交 `03361af` 构建 `synapse/api`、`synapse/web`、`synapse/agent-service` 镜像并部署到 `部署主机`（`http://172.16.28.5:5173`），替换原 Compose `synapse-*` 服务。原配置备份到 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷和同机独立 `supervision` 容器；未执行 `docker compose down -v` 或删除旧库/卷。详见 [部署记录](verification/deployment-2026-12-16-03361af.md) 与 [M2.5 验证报告](verification/m2-5-knowledge-and-deployment.md) 第 5.8、6 节。
 
 - **真实 PostgreSQL 17.12 / FORCE RLS**：隔离补测中 5 项实时 PG 测试 `5 passed`；部署后的主库四个 head 为 `f0d7c2b9e4a6`、`items_add_workspace_scope`、`gateway_api_key_resolver_rls`、`agentscope_m2_5_knowledge`。知识库表 `ENABLE + FORCE ROW LEVEL SECURITY`、`synapse_runtime` 非超级用户/非 `BYPASSRLS` 已核对；受限角色跨空间写入触发 `42501`，测试事务已回滚。实测发现 Gateway resolver 被 FORCE RLS 拦截导致 `/v1/models` `401`，新增 `gateway_api_key_resolver_rls` 并复测修复；AgentScope native 库已创建 14 张业务表和 `alembic_version`。
 - **AgentScope 2.0.12 / Redis 8.12.2 / Worker**：完成真实容器契约与 Dockerfile 非 root 权限修复，隔离镜像 20 项契约通过，部署容器 `create_app_contract_smoke=OK`；`/livez` `200`、未签名 `/openapi.json` `401`。隔离库 90 表迁移及 `schedule-worker --once` / `outbox-worker --once` 退出码 `0`；修复 Redis `bump_namespace()` 首次不生效（Lua 原子脚本，复测 `1 -> 2 -> 3`），并发租约与 Outbox 撤权/归档级联通过。
@@ -158,18 +158,18 @@
 
 验证结果：后端 Ruff 通过、`pytest` 离线套件 **56 passed / 5 deselected**（实时 PG 测试待补跑）；`node scripts/build-edition.mjs --edition items` 通过；前端 `build` 通过、`eslint` **0 errors / 92 warnings**、`vitest` **22 files / 111 passed**。详见 [M0 验证报告](verification/m0-platform-boundary-hardening.md)。
 
-## 2026-12-14 模型网关厂商目录统一与上游模型动态拉取（`feat/fast-vben-on-synapse-ui`）
+## 2026-12-14 模型网关厂商目录统一与上游模型动态拉取（主线分支）
 
 解决模型网关各厂商预设模型列表陈旧且依赖前端硬编码的问题：经独立 UX 子智能体审定交互与契约后，分别由后端与前端开发子智能体落地：
 - **后端**：新增统一厂商目录 `GET /api/v1/gateway/vendor-catalog`（29 家厂商 2026 主力预设 + `litellm 1.112.2` `model_cost` 元数据增强）、上游动态模型发现 `POST /api/v1/gateway/providers/discover-models`（草稿/改端点探测，不回显临时密钥）与 `POST /api/v1/gateway/providers/{provider_id}/models/discover`（复用已保存加密密钥池），双模式（`embedded` / `proxy`）对齐 `/internal/admin/*`；支持 OpenAI 兼容、Anthropic、Gemini（`x-goog-api-key` 请求头）、Ollama `/api/tags` 及 Mock 协议，带 SSRF/元数据地址拦截、禁止重定向、2 MiB 响应上限、密钥脱敏与优雅回退（`catalog_fallback`）；`context_analyzer.lookup_context_window` 优先读取 LiteLLM 窗口数据并保留静态回退。
 - **前端**：供应商页通过租户作用域 TanStack Query 拉取后端目录（失败平滑回退至同步更新后的本地 `VENDOR_CATALOG`），模型配置升级为多行输入 + 内联模型拉取面板（搜索过滤、勾选合并保留手填模型 / 替换提示移除数、陈旧端点提示、只读权限收口、390px 窄屏与 `aria-live` 可访问性适配）。
 - **独立验收与复验**：首轮独立验证发现 2 项中危缺陷（**DEF-01** `_raise_http` 丢失错误码、`BAD_REQUEST` 未透传 `INVALID_UPSTREAM_URL`/`UPSTREAM_URL_BLOCKED`；**DEF-02** Chromium 中搜索框 `Escape` 关闭 Radix Dialog），退回开发修复后独立复验通过：后端 `ruff` 通过、`test_gateway_model_discovery.py` **33/33**、既有非 PG 单元测试 **2/2**；前端 `tsc -b` 与定向 `eslint` **0 errors**、Node `pnpm test` **23/23（116 passed）**、真实无头 Chromium 浏览器套件 `ProvidersPage.test.tsx` **10/10**（含 390px 移动端与 `Escape` 行为）。真实外部厂商凭据联调与真实 PostgreSQL RLS / 独立网关实机代理联调显式保留为**待实机验收**。详见 [验证报告](verification/gateway-vendor-catalog-model-discovery-2026-12-14.md)。
 
-## 2026-12-12 Synapse 品牌统一（fast-vben UI 分支）
+## 2026-12-12 Synapse 品牌统一
 
-在 `feat/fast-vben-on-synapse-ui` 的 `6f1d9a6` 基线上适配 Synapse 品牌整理：统一 API/邮件默认名称、MFA issuer、Redis 默认前缀、内置系统名称、HTTP 主指标、网关新 Key/脱敏 token、浏览器偏好命名及贡献模板。保留旧指标别名、旧 Key 哈希鉴权、新旧脱敏 token 还原和旧浏览器偏好读取；新增迁移只更新旧内置系统名称，保留租户自定义名称。
+在 `6f1d9a6` 基线上完成 Synapse 品牌整理：统一 API/邮件默认名称、MFA issuer、Redis 默认前缀、内置系统名称、HTTP 指标、网关 Key/脱敏 token 与浏览器偏好命名。后续已移除历史指标别名、历史脱敏 token 兼容和旧浏览器偏好回退，仅保留 Synapse 命名。
 
-按用户本轮已确认的要求，由主线程实施与验证。后端定向测试 **27/27**、前端定向测试 **30/30**、TypeScript 与 Ruff 通过，定向 ESLint 为 **0 errors / 4 条既有警告**。Alembic 已核对新增唯一 head。AgentScope 原生服务、认证代理、前端与部署文件保持原分支实现；本分支没有龙小督督办模块。本轮未运行真实 PostgreSQL/RLS/Redis、浏览器或模型联调，未发布。改动文件、兼容契约、复现方式和待验收项见 [分支验证记录](verification/synapse-branding-fast-vben-ui-2026-12-12.md)。
+按用户本轮已确认的要求，由主线程实施与验证。后端定向测试 **27/27**、前端定向测试 **30/30**、TypeScript 与 Ruff 通过，定向 ESLint 为 **0 errors / 4 条既有警告**。Alembic 已核对唯一 head。AgentScope 原生服务、认证代理、前端与部署文件保持主线实现；本轮未运行真实 PostgreSQL/RLS/Redis、浏览器或模型联调，未发布。
 
 ## 2026-12-08 空间成员组织树批量添加
 
@@ -181,11 +181,11 @@
 
 ## 2026-12-08 智能体工作台
 
-`feat/fast-vben-on-synapse-ui` 的 `e841c91f` 已发布到 `172.16.198.71`。工作空间侧栏可配置并运行 `TeamPipeline`、`GoalPipeline` 和 SOP，由独立 `agent-worker` 调用模型网关。三条流程通过本地和线上模拟模型全链路验收。真实供应商联调需配置支持工具调用的模型路由。详见 [集成设计](architecture/agentscope-workbench.md) 和 [验收记录](verification/agentscope-workbench.md)。
+主线分支的 `e841c91f` 已发布到 `172.16.198.71`。工作空间侧栏可配置并运行 `TeamPipeline`、`GoalPipeline` 和 SOP，由独立 `agent-worker` 调用模型网关。三条流程通过本地和线上模拟模型全链路验收。真实供应商联调需配置支持工具调用的模型路由。详见 [集成设计](architecture/agentscope-workbench.md) 和 [验收记录](verification/agentscope-workbench.md)。
 
 ## 2026-12-08 最新分支部署（主线程完成）
 
-按用户要求将 `feat/fast-vben-on-synapse-ui` 最新提交 `f4c5fbc` 部署到既有环境 `172.16.198.71`，复用原 PostgreSQL、Redis 与运行账号，未新建中间件实例。发布标签 `latest-20261208-f4c5fbc`，六个服务镜像与 revision 一致且健康；manifest、Web 入口资源、管理员接口、OIDC 302 跳转、目录全量同步（977 applied / 0 failed）与独立网关冒烟均通过，新增审计日志两页在浏览器中实际渲染成功。详细证据见 `verification/deployment-2026-12-08-f4c5fbc.md`。
+按用户要求将主线分支最新提交 `f4c5fbc` 部署到既有环境 `172.16.198.71`，复用原 PostgreSQL、Redis 与运行账号，未新建中间件实例。发布标签 `latest-20261208-f4c5fbc`，六个服务镜像与 revision 一致且健康；manifest、Web 入口资源、管理员接口、OIDC 302 跳转、目录全量同步（977 applied / 0 failed）与独立网关冒烟均通过，新增审计日志两页在浏览器中实际渲染成功。详细证据见 `verification/deployment-2026-12-08-f4c5fbc.md`。
 
 ## 2026-12-07 前端 8 组功能实现（主线程自行完成）
 
@@ -221,17 +221,17 @@
 
 详细证据见 `verification/oidc-directory-sync-2026-12-07.md`，操作见 `implementation/identity-deployment-runbook.md`。网关健康、管理代理和 Mock 数据面调用通过，不代表真实模型推理验收。
 
-## `feat/fast-vben-platform` / `feat/fast-vben-on-synapse-ui` 分支迁移台账（2026-12-04 启动）
+## 平台模块化分支迁移台账（2026-12-04 启动）
 
-目标：在 `feat/fast-vben-platform` 分支整体迁入 `Fast-Vben-Admin`（MIT）后端模块化底座（`platform` + `items`，不含 `erp`），在 `platform.core` 保留并重构 `Workspace` 聚合根与双层 RLS（`Tenant + Workspace`），并将 Synapse React/TanStack Router 前端按 Fast-Vben-Admin 的 4 项模块化机制改造、全量打通后端接口并补齐界面。旧后端框架与 AgentScope 代码保留在 `main` 分支。
+目标：在当前平台分支落地模块化单体底座（`platform` + `items`，不含 `erp`），在 `platform.core` 保留并重构 `Workspace` 聚合根与双层 RLS（`Tenant + Workspace`），并将 Synapse React/TanStack Router 前端按模块化机制改造、全量打通后端接口并补齐界面。旧后端框架代码保留在 `main` 分支。
 
-> `feat/fast-vben-on-synapse-ui` 分支补充进展（2026-12-06）：基于 `feat/fast-vben-platform` 恢复原版 Synapse 登录壳、布局外观、命令搜索与用户导航（`a3a472a`/`a4b2673`/`a463f92`），重构单框空间/租户切换器与三组侧边栏结构并将 `/workspaces` 入口收口至切换器菜单（`5800325`），并完成 W2.1 租户中心全量实施与实时冒烟验证（`aeca387`）。
+> 主线分支补充进展（2026-12-06）：恢复原版 Synapse 登录壳、布局外观、命令搜索与用户导航（`a3a472a`/`a4b2673`/`a463f92`），重构单框空间/租户切换器与三组侧边栏结构并将 `/workspaces` 入口收口至切换器菜单（`5800325`），并完成 W2.1 租户中心全量实施与实时冒烟验证（`aeca387`）。
 
 状态口径：待开始 → UX 审查中 → 开发中 → 待独立验收 → 通过；验证失败转回修复；模拟外部服务/凭据不足项记为带局限通过或待实际验收。
 
 | ID | 波次 / 功能点 | UX 审视 | 开发实现 | 独立验收 | 备注 / 产物 |
 | --- | --- | --- | --- | --- | --- |
-| W1.1 | 新分支 `feat/fast-vben-platform`、MIT 来源声明、租户/Workspace 双层契约与工程文档更新 | 不适用 | 已完成 | 通过 | `THIRD_PARTY_NOTICES.md`、`CONTEXT.md`、`docs/tenancy-contract.md`；已随 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) 核验 |
+| W1.1 | 平台模块化分支、租户/Workspace 双层契约与工程文档更新 | 不适用 | 已完成 | 通过 | `CONTEXT.md`、`docs/tenancy-contract.md`；已随 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) 核验 |
 | W1.UX | Wave 1 核心流程（认证/滑块与MFA/双切换器/动态菜单/个人中心/仪表盘）UX 与契约审视 | 已完成 | 不适用 | 不适用 | [Wave 1 UX 契约](ux/wave1-core-auth-shell-workspace.md)（识别 G1–G11 契约缺口） |
 | W1.2 | 后端底座迁入 `apps/api`（Platform + `items`，去除 `erp` 与旧 AgentScope/SQLite）+ `editions/` + Compose | 不适用 | 已完成 | 通过 | 0 ERP/AgentScope/SQLite 残留；[W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md) |
 | W1.3 | `Workspace` 聚合根、`WorkspaceMembership`、双层 RLS/UoW、`X-Workspace-ID`、`items` 空间级改造与 G1–G10 契约收口 | 已审（W1.UX） | 已完成 | 通过 | 独立冷启 PG 17 + Redis 8：`148 passed` + `10 passed`（`app_runtime` 双层 RLS）+ 5 项对抗探针；见 [W1 后端验收报告](verification/wave1-backend-workspace-rls-acceptance.md)（外部 SMTP/SMS/S3/OIDC 仍待真实凭据验收） |
@@ -245,7 +245,7 @@
 | W4.1 | 通信中心（邮箱账号/模板/日志 + 短信渠道/模板/日志） | 已完成 | 已完成 | 待独立验收 | Wave 4；2026-12-07 落地 `/system/message-center/{mail,sms}/{accounts|channels,templates,logs}`；SMTP 密码与 SMS API Secret 均掩码回显，支持测试发送与失败重发 |
 | W4.2 | 开放平台与扩展认证（OAuth2 客户端与令牌/社交登录/企业 OIDC/二维码登录） | 已完成 | 部分完成（企业 OIDC + OAuth2 客户端/令牌已打通；社交登录/二维码登录待迁） | 企业 OIDC 已完成本地 Keycloak 端到端联调 | Wave 4；已在 `/auth/login` 与后端打通 Keycloak 26 真实 OIDC PKCE 握手与 `enterprise_ticket` 兑换；2026-12-07 落地 `/system/oauth2/{clients,tokens}` |
 | W4.3 | 代码生成器前端界面打通 | 待开始 | 待开始 | 待开始 | Wave 4 |
-| MG-1 | 模型网关 DDD 模块迁入（`RaykieLee/magpie-python-gateway`：独立部署 + 双模式代理 + PG 17 RLS + Redis 8 + 6 前端页） | 已达成一致（`/grill-me`） | 已完成 | 待独立验收 | 架构方案见 [gateway-migration-design.md](architecture/gateway-migration-design.md)；后端 `apps/api/app/modules/gateway/` 支持 `GATEWAY_MODE=proxy\|embedded` 与独立 `:8010` 启动，前端落地 `/gateway/{providers,groups,keys,usage,masking,alerts}` 并复用平台 `MailAccount` 告警，通过 `ruff` / `pytest` / `build` / `lint`（0 errors） / `vitest`（46/46）及 10 步实机联调 |
+| MG-1 | 模型网关 DDD 模块迁入（独立部署 + 双模式代理 + PG 17 RLS + Redis 8 + 6 前端页） | 已达成一致（`/grill-me`） | 已完成 | 待独立验收 | 架构方案见 [gateway-migration-design.md](architecture/gateway-migration-design.md)；后端 `apps/api/app/modules/gateway/` 支持 `GATEWAY_MODE=proxy\|embedded` 与独立 `:8010` 启动，前端落地 `/gateway/{providers,groups,keys,usage,masking,alerts}` 并复用平台 `MailAccount` 告警，通过 `ruff` / `pytest` / `build` / `lint`（0 errors） / `vitest`（46/46）及 10 步实机联调 |
 
 ---
 
@@ -382,7 +382,7 @@
 
 | ID | 单一任务 | 状态 | 开发/设计智能体 | 独立验证与证据 |
 | --- | --- | --- | --- | --- |
-| F01 | shadcn-admin 前端基础与品牌 | 基础通过 | web_foundation | verification/F01-web-foundation.md：构建、品牌、桌面/移动浏览器渲染通过；仍含待替换模板业务 |
+| F01 | Web 前端基础与品牌 | 基础通过 | web_foundation | verification/F01-web-foundation.md：构建、品牌、桌面/移动浏览器渲染通过；仍含待替换模板业务 |
 | F02 | FastAPI、配置和数据库基础 | 基础通过 | api_foundation | verification/F02-api-foundation.md；暂无业务migration，后续补入 |
 | F03 | 租户与空间数据/API契约 | 通过 | tenancy_design | verification/F03-tenancy-contract.md；实现需落实事务与空间owner关联 |
 | F04 | 全局账号与登录后端 | 通过 | auth_backend | verification/F04-auth-backend.md；认证与CLI/Alembic初始化独立复验通过 |

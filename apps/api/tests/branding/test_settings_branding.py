@@ -23,12 +23,12 @@ def test_brand_defaults_agree_with_synapse_environment_example(monkeypatch) -> N
     assert config.REDIS_KEY_PREFIX == "synapse"
 
 
-def test_explicit_legacy_and_custom_settings_remain_authoritative(monkeypatch) -> None:
+def test_explicit_custom_settings_remain_authoritative(monkeypatch) -> None:
     monkeypatch.setenv("PROJECT_NAME", "Custom tenant portal")
-    monkeypatch.setenv("MFA_TOTP_ISSUER", "Fast Vben Admin")
-    monkeypatch.setenv("REDIS_KEY_PREFIX", "fast-vben-admin")
+    monkeypatch.setenv("MFA_TOTP_ISSUER", "Custom Portal")
+    monkeypatch.setenv("REDIS_KEY_PREFIX", "custom-portal")
     config = new_settings()
     assert config.PROJECT_NAME == "Custom tenant portal"
     assert config.EMAILS_FROM_NAME == "Custom tenant portal"
-    assert config.MFA_TOTP_ISSUER == "Fast Vben Admin"
-    assert config.REDIS_KEY_PREFIX == "fast-vben-admin"
+    assert config.MFA_TOTP_ISSUER == "Custom Portal"
+    assert config.REDIS_KEY_PREFIX == "custom-portal"

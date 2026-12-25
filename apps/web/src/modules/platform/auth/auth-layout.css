@@ -1,7 +1,7 @@
 /*
  * Adaptation layer: the original Synapse sign-in shell is a light-only page,
  * while secondary auth flows (register, forgot/reset password) share the same
- * panel container. Pin shadcn tokens to light values inside the shell and align
+ * panel container. Pin UI theme tokens to light values inside the shell and align
  * typography, inputs, and buttons with the main login aesthetic.
  */
 .synapse-login {

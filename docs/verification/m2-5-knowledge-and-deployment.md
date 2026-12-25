@@ -1,10 +1,10 @@
 # M2.5 阶段验证报告：权限知识库、网关 Embeddings、双模部署加固与 `_legacy/` 清理
 
 - **验收日期**：2026-12-15（本地离线基线）；2026-12-16（`langfuse-2` 真实环境补测与当前分支替换部署）
-- **工作分支**：`feat/fast-vben-on-synapse-ui`
+- **工作分支**：主线分支
 - **工作区路径**：`D:\Projects\Synapse`
 - **核验方式**：**主线程自验（未启用独立 UX / 开发 / 验收子智能体）**
-- **真实环境补测**：`aegixwork-langfuse-2`（先使用隔离验证库与临时容器补测；随后按用户要求将 `03361af` 构建镜像部署并替换原 `synapse-*` 服务，详见 [部署记录](deployment-2026-12-16-03361af.md)）
+- **真实环境补测**：`部署主机`（先使用隔离验证库与临时容器补测；随后按用户要求将 `03361af` 构建镜像部署并替换原 `synapse-*` 服务，详见 [部署记录](deployment-2026-12-16-03361af.md)）
 - **依据指令**：用户明确指示 *“不用启动 M2 验收子智能体。后续所有任务不需要去走 UX-开发 -验收子智能体这个流程了”*。
 
 > **重要范围与局限声明**
@@ -85,7 +85,7 @@
 
 ### 5.1 环境与安全边界
 
-- 目标环境：`aegixwork-langfuse-2`；使用隔离验证库 `synapse_m25_verify`、`synapse_worker_verify`、`agentscope_smoke` 及临时容器 `synapse-m25-agent-pg`、`synapse-m25-redis`、`synapse-m25-agent-smoke`。
+- 目标环境：`部署主机`；使用隔离验证库 `synapse_m25_verify`、`synapse_worker_verify`、`agentscope_smoke` 及临时容器 `synapse-m25-agent-pg`、`synapse-m25-redis`、`synapse-m25-agent-smoke`。
 - 实测版本：PostgreSQL 17.12、Redis 8.12.2、AgentScope 2.0.12；API 镜像 `synapse/api:9dc4439`，Agent 临时镜像 `synapse-agent-service-m25:verify`。
 - 隔离补测阶段未对当时的线上 `synapse-*` 服务、线上数据库或 `.env` 执行写入；隔离验证凭据仅存于远端 `0600` 临时 env 文件，未写入仓库或本报告。验证完成后已删除隔离库、临时容器与验证目录。后续替换部署事实见第 5.8 节和 [部署记录](deployment-2026-12-16-03361af.md)。
 
@@ -135,7 +135,7 @@
 
 ### 5.8 当前分支 `03361af` 在 `langfuse-2` 的替换部署
 
-- 内网 Gitea 的 `feat/fast-vben-on-synapse-ui` 已推送至 `03361af477715d278cd47f554b916dfcd555502f`，并以同一提交构建部署 `synapse/api:03361af`、`synapse/web:03361af`、`synapse/agent-service:03361af`。
+- 内网 Gitea 主线分支已推送至 `03361af477715d278cd47f554b916dfcd555502f`，并以同一提交构建部署 `synapse/api:03361af`、`synapse/web:03361af`、`synapse/agent-service:03361af`。
 - 目标主机原 Compose `synapse-*` 服务已替换；原配置备份位于 `/data/app/lgdg/synapse-release/backup-03361af-20261216-104011/`，保留原外部数据库、数据卷与同机独立 `supervision-business-supervision-business-1` 容器，未执行删除数据卷操作。
 - 当前栈 API、Web、Gateway、AgentScope、PostgreSQL、Redis 及 Worker 健康；四个 Alembic head 为 `f0d7c2b9e4a6`、`items_add_workspace_scope`、`gateway_api_key_resolver_rls`、`agentscope_m2_5_knowledge`；知识库表 `ENABLE + FORCE ROW LEVEL SECURITY` 与 `synapse_runtime` 非超级用户/非 `BYPASSRLS` 已在实库核对。
 - 真实 API 冒烟通过验证码校验、管理员登录、工作空间读取、知识库列表/创建/删除，并清理验证数据后输出 `API_E2E_SMOKE_OK`；AgentScope 2.0.12 `create_app` 契约 smoke 通过。

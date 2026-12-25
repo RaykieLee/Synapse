@@ -1,6 +1,6 @@
 # 模型网关（`gateway`）迁入 Synapse 架构与 DDD 设计方案
 
-来源项目：`RaykieLee/magpie-python-gateway`（FastAPI + LiteLLM + React/shadcn/ui，已保留开源来源说明；不复制 `.env`、SQLite 运行库、密钥与 `.git`）。
+技术栈：FastAPI + LiteLLM + React/Radix UI（独立数据面设计；不复制 `.env`、SQLite 运行库、密钥与 `.git`）。
 
 ## 1. 架构定位（DDD 子模块 + 双模式独立部署）
 
@@ -12,7 +12,7 @@
     - 独立部署 ASGI 入口：`apps/api/app/modules/gateway/standalone_app.py`（默认监听 `:8010`，暴露 `/health`、数据面 `/v1/models` & `/v1/chat/completions`、内部管理面 `/internal/admin/*`）。
     - 主后端控制面入口：`/api/v1/gateway/*`（受 Synapse JWT、租户上下文、RBAC 权限码 `gateway:*` 与 `TenantModule` 模块治理开关保护）。
     - 双模式配置：`GATEWAY_MODE=proxy|embedded`（默认 `proxy`）。`proxy` 模式下主后端通过 `httpx` 携带内部签名头（`X-Gateway-Internal-Secret`、`X-Tenant-ID`、`X-Actor-User-ID`、`X-Workspace-ID`）转发到 `GATEWAY_BASE_URL`；`embedded` 模式下在同进程直接调用 `application` 用例层。
-- **前端代码位置**：`apps/web/src/modules/gateway/`，合并至统一前端应用，使用 TanStack Router、TanStack Query、统一 i18n 与 `panelClass`/shadcn 视觉体系。
+- **前端代码位置**：`apps/web/src/modules/gateway/`，合并至统一前端应用，使用 TanStack Router、TanStack Query、统一 i18n 与 `panelClass`/Radix UI 视觉体系。
 
 ## 2. 多租户与 Workspace 归属边界（对齐 `docs/tenancy-contract.md`）
 

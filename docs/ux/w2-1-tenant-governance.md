@@ -1,6 +1,6 @@
 # W2.1 UX & Frontend/Backend Contract Specification: Tenant Governance Suite
 
-> **Branch**: `feat/fast-vben-platform`  
+> **Branch**: platform modular branch  
 > **Scope**: Wave 2.1 ONLY — Tenants Management (`/tenants/list`), Tenant Plans (`/tenants/plans`), Tenant Initialization Templates (`/tenants/templates`), and Platform Module Governance (`/tenants/modules`).  
 > **Authorities**: `docs/tenancy-contract.md`, `docs/tenant-optimization-principles-and-gap-review.md` (§2, §3, §7), `apps/api/app/api/routes/{tenants,modules,menus}.py`, `apps/api/app/platform/bootstrap_navigation.py`, `apps/api/app/main.py`.  
 > **Reviewer**: Independent UX Reviewer (`ux-reviewer`, 2026-12-05)

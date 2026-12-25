@@ -4,7 +4,6 @@ import {
   THEME_COOKIE_NAME,
   THEME_CYCLE_ORDER,
   getNextTheme,
-  migrateLegacyThemeCookie,
   readThemeCookie,
   resetThemeCookie,
   stageThemeCookie,
@@ -13,7 +12,6 @@ import {
 vi.mock('@/lib/cookies')
 
 const cookies = new Map<string, string>()
-const legacyKey = 'vite-ui-theme'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -27,61 +25,26 @@ beforeEach(() => {
   })
 })
 
-describe('Synapse theme preference compatibility', () => {
-  it('reads the legacy theme without writing during initialization', () => {
-    cookies.set(legacyKey, 'dark')
+describe('Synapse theme preference', () => {
+  it('reads a valid saved theme without writing during initialization', () => {
+    cookies.set(THEME_COOKIE_NAME, 'dark')
     expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('dark')
     expect(setCookie).not.toHaveBeenCalled()
   })
 
-  it('migrates a valid legacy preference after confirming the new cookie', () => {
-    cookies.set(legacyKey, 'dark')
-    migrateLegacyThemeCookie(THEME_COOKIE_NAME)
-    expect(cookies.get(THEME_COOKIE_NAME)).toBe('dark')
-    expect(cookies.has(legacyKey)).toBe(false)
-    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('dark')
-  })
-
-  it('keeps a newer Synapse choice when an old preference differs', () => {
-    cookies.set(THEME_COOKIE_NAME, 'light')
-    cookies.set(legacyKey, 'dark')
-    migrateLegacyThemeCookie(THEME_COOKIE_NAME)
-    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('light')
-    expect(setCookie).not.toHaveBeenCalled()
-  })
-
-  it('recovers a valid legacy theme when the new cookie is invalid', () => {
-    cookies.set(THEME_COOKIE_NAME, 'invalid')
-    cookies.set(legacyKey, 'system')
-    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('system')
-    migrateLegacyThemeCookie(THEME_COOKIE_NAME)
-    expect(cookies.get(THEME_COOKIE_NAME)).toBe('system')
-  })
-
-  it('ignores invalid preferences', () => {
-    cookies.set(legacyKey, 'invalid')
+  it('ignores invalid or missing preferences', () => {
     expect(readThemeCookie(THEME_COOKIE_NAME)).toBeUndefined()
-    migrateLegacyThemeCookie(THEME_COOKIE_NAME)
+    cookies.set(THEME_COOKIE_NAME, 'invalid')
+    expect(readThemeCookie(THEME_COOKIE_NAME)).toBeUndefined()
     expect(setCookie).not.toHaveBeenCalled()
-  })
-
-  it('retains the legacy preference when migration writes are blocked', () => {
-    cookies.set(legacyKey, 'dark')
-    vi.mocked(setCookie).mockImplementation(() => {})
-    expect(() => migrateLegacyThemeCookie(THEME_COOKIE_NAME)).not.toThrow()
-    expect(cookies.has(THEME_COOKIE_NAME)).toBe(false)
-    expect(cookies.get(legacyKey)).toBe('dark')
-    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('dark')
   })
 
   it('isolates an explicitly customized storage key', () => {
-    cookies.set(legacyKey, 'dark')
+    cookies.set(THEME_COOKIE_NAME, 'dark')
     expect(readThemeCookie('custom-theme')).toBeUndefined()
-    migrateLegacyThemeCookie('custom-theme')
-    expect(setCookie).not.toHaveBeenCalled()
     stageThemeCookie('custom-theme', 'light')
     expect(readThemeCookie('custom-theme')).toBe('light')
-    expect(cookies.has(THEME_COOKIE_NAME)).toBe(false)
+    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('dark')
   })
 
   it('rolls a staged selection back to its previous value', () => {
@@ -93,11 +56,10 @@ describe('Synapse theme preference compatibility', () => {
   })
 
   it('removes a staged cookie on rollback when none existed previously', () => {
-    cookies.set(legacyKey, 'light')
     const staged = stageThemeCookie(THEME_COOKIE_NAME, 'dark')
     expect(staged.rollback()).toBe(true)
     expect(cookies.has(THEME_COOKIE_NAME)).toBe(false)
-    expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('light')
+    expect(readThemeCookie(THEME_COOKIE_NAME)).toBeUndefined()
   })
 
   it('reports a refused write with rollback evidence', () => {
@@ -126,8 +88,8 @@ describe('Synapse theme preference compatibility', () => {
     expect(setCookie).not.toHaveBeenCalled()
   })
 
-  it('resets to system without resurrecting a retained legacy preference', () => {
-    cookies.set(legacyKey, 'dark')
+  it('resets the theme cookie back to system', () => {
+    cookies.set(THEME_COOKIE_NAME, 'dark')
     resetThemeCookie(THEME_COOKIE_NAME)
     expect(readThemeCookie(THEME_COOKIE_NAME)).toBe('system')
   })

@@ -6,7 +6,6 @@ import {
   type ThemeCookieStage,
   readThemeCookie,
   stageThemeCookie,
-  migrateLegacyThemeCookie,
   resetThemeCookie,
 } from '@/lib/theme-preference'
 import { useThemeHotkey } from './theme-hotkey'
@@ -65,10 +64,6 @@ export function ThemeProvider({
     () => readThemeCookie(storageKey) || defaultTheme
   )
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(readSystemTheme)
-
-  useEffect(() => {
-    migrateLegacyThemeCookie(storageKey)
-  }, [storageKey])
 
   const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme
 

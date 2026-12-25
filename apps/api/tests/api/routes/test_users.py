@@ -414,7 +414,7 @@ def test_superuser_can_import_users_with_roles_and_posts(
     csv_content = (
         "email,password,full_name,department_code,role_codes,post_codes,"
         "is_active,is_superuser\n"
-        f"{email},changethis,Imported User,headquarters,user,developer,true,false\n"
+        f"{email},change-me,Imported User,headquarters,user,developer,true,false\n"
     )
     response = client.post(
         f"{settings.API_V1_STR}/users/import",
@@ -453,8 +453,8 @@ def test_user_import_returns_row_errors_without_blocking_valid_rows(
     email = random_email()
     csv_content = (
         "email,password,department_code,role_codes,post_codes\n"
-        f"{email},changethis,headquarters,user,developer\n"
-        f"{settings.FIRST_SUPERUSER},changethis,headquarters,user,developer\n"
+        f"{email},change-me,headquarters,user,developer\n"
+        f"{settings.FIRST_SUPERUSER},change-me,headquarters,user,developer\n"
     )
     response = client.post(
         f"{settings.API_V1_STR}/users/import",
@@ -481,7 +481,7 @@ def test_normal_user_cannot_import_users(
     response = client.post(
         f"{settings.API_V1_STR}/users/import",
         headers=normal_user_token_headers,
-        files={"file": ("users.csv", "email,password\nuser@example.com,changethis\n")},
+        files={"file": ("users.csv", "email,password\nuser@example.com,change-me\n")},
     )
 
     assert response.status_code == 403
