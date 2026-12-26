@@ -189,6 +189,9 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
 
         return chunks(), response.headers.get("Content-Length")
 
+    async def refresh_plugins(self, ctx: RuntimeRequestContext) -> dict[str, Any]:
+        return await self._request_json(ctx=ctx,method="POST",path="/synapse/workspace/plugins/refresh",payload={},redact_errors=True)
+
     async def preflight_plugin(
         self, ctx: RuntimeRequestContext, data: bytes
     ) -> dict[str, Any]:

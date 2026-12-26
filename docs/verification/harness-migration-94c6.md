@@ -43,3 +43,14 @@ apps/agent-service 下执行 .venv/Scripts/python.exe -m pytest -q tests/contrac
 - 本地真实 API 58194、Vite 58394、受限 PG 56494。58294 使用独立 FastAPI 测试宿主挂载实际预检路由和签名检查，S3 由内存 HTTP 模拟，并断言 If-None-Match 为星号。未实连 S3 或完整 AgentScope 宿主。首次测试令牌长度不足返回 503，调整隔离配置后成功。platform-minimal 两个并发导入仅产生一次 PUT，同一版本 b1237cbd-138a-42ea-8a08-3c805d56bfcd 返回 existing false/true，预检记录数未变。更换文件、同版异内容、换空间复用票据均 409，新空间列表仍空，不可见空间 404。
 - Edge 实测 [1320 桌面](harness-m1-video/desktop.webm) 和 [390 窄屏](harness-m1-video/mobile.webm)。键盘开选择框、展开权限、Esc 恢复焦点、重复确认、空结果与重置、无水平溢出通过。脚本 [import.cjs](harness-m1-video/import.cjs) 需要 M1_URL、M1_WORKSPACE、M1_VIDEO、M1_ARCHIVE 和隔离测试账号环境变量 FIRST_SUPERUSER、FIRST_SUPERUSER_PASSWORD，预先导入相同制品。内容摘要断言在本次浏览器录屏之后加入并经服务侧测试，尚无读屏器实测。自动审批曾拒绝批量后台启动命令，改用独立前台测试进程。
 - 待独立验收。下一功能 UX 要求展示目标、影响范围和版本差异，精确绑定与版本号并发保护，区分探活、部分成功和真实生效，允许回滚，验证断线对账和在途排空。
+
+### M1 切换与回滚
+
+GET /api/v1/ai/plugins/bindings 展示当前目标与副本确认，PUT 同路径提交 version_id、sha256、expected_revision 和可选共享 agent_id。POST /bindings/{binding_id}/rollback 需 expected_revision。预检、S3 读回摘要、权限和修订号校验后才修改目标。运行态由内部签名 desired 与 report-health 确认。配置独立 AGENTSCOPE_PLUGIN_CONTROL_SECRET（至少 32 字节）启用 HKDF 签名广播与 Redis 作用域索引，AGENTSCOPE_PLUGIN_REPLICAS 指定期望数。无控制密钥时只有本进程通知，未配置期望数时不报全量成功。
+
+- 本地 PostgreSQL、Redis 8.0.2 端口 58494、单副本隔离宿主及模拟 S3。初次内部调用遇到路由缺 tags 导致生成操作 ID 失败，修复后观察到对账 desired 与 report-health 均 200。独立工作空间 cf5f7551-3771-415d-b7cb-4d8e13d2f76e 中 1.0.0 第 1 版，旧 CAS 409，2.0.0 第 2 版，回滚至 1.0.0 第 3 版，单副本报告 healthy。Edge 实测 [桌面](harness-m1-video/rollback-desktop.webm) 和 [窄屏](harness-m1-video/rollback-mobile.webm) 均逐次回滚至 2.0.0 和 1.0.0。
+- 服务契约增加 test_plugin_loader.py 和原生 RAG、create_app 回归，合计 45 通过。模拟插件覆盖旧回合取消排空、异常释放、探针失败保留原指针、5 连错熔断回调、模拟缩短轮询周期恢复及签名防篡改防重放。未实测多副本和真实沙箱。当前切换只对零代码且无需外部绑定的包开放，实际引擎接入待 M2。Redis 作用域索引丢失或注册者被撤权后还需重新登记，副本计数暂按当前修订的历史确认而非实时心跳。未独立验收。
+
+## M2 决策确认 UX 评审
+
+独立预审要求只读预检卡显示目标、身份、参数、范围、过期和未执行状态，确认与取消显式操作，作用域、计划版本、有效期及授权均服务端校验。跨端只执行一次，外部超时后仅查询或人工核对，重载保留状态，键盘、窄屏和读屏均可核对。

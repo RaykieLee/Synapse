@@ -104,6 +104,8 @@ def list_plugins(
                     "state": v.lifecycle_state,
                     "running": v.id in bound,
                     "digest": v.sha256,
+                    "permissions": v.permissions_json,
+                    "missing_bindings": v.scan_report_json.get("missing_bindings", []),
                 }
                 for v, name in rows
             ],
@@ -268,6 +270,11 @@ def import_package(session, ws, request_id, data, result):
                 isolation_mode="data_only",
                 manifest_json=m,
                 permissions_json=m["permissions"],
+                scan_report_json={
+                    "missing_bindings": result.get("preview", {}).get(
+                        "missing_bindings", []
+                    )
+                },
                 uploaded_by=ws.user_id,
             )
         )

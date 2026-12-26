@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PackageOpen, Upload } from 'lucide-react'
 import { apiRequest } from '@/lib/api-client'
@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { VersionControl } from './plugin-version-control'
 
 type Catalog = {
   tenant_id: string
@@ -25,6 +26,8 @@ type Catalog = {
     version: string
     state: string
     running: boolean
+    permissions: Record<string, unknown>
+    missing_bindings: string[]
     digest: string
   }>
 }
@@ -235,6 +238,15 @@ export function PluginCenter({
             <p className='text-sm text-muted-foreground'>
               {v.plugin_id} · {v.type} · {v.source}
             </p>
+            {data.can_import && (
+              <VersionControl
+                workspaceId={workspaceId}
+                tenantId={data.tenant_id}
+                version={v}
+                items={data.items}
+                refresh={() => void list.refetch()}
+              />
+            )}
             <code className='text-xs break-all'>{v.digest}</code>
           </article>
         ))}

@@ -32,3 +32,20 @@ def store_once(path: str, data: bytes) -> tuple[str, str]:
     except ClientError, BotoCoreError:
         raise HTTPException(503, "制品存储暂不可用，请重试") from None
     return channel.bucket, key
+
+
+def read_verified(bucket: str, key: str, digest: str, size: int) -> bytes:
+    channel = get_default_storage_channel()
+    if bucket != channel.bucket or not 0 < size <= 16 * 1024**2:
+        raise HTTPException(409, "制品存储位置或大小已变化")
+    try:
+        stream = _get_s3_client(channel).get_object(Bucket=bucket, Key=key)["Body"]
+        try:
+            data = stream.read(size + 1)
+        finally:
+            stream.close()
+    except ClientError, BotoCoreError:
+        raise HTTPException(503, "无法读取制品，请检查存储后重试") from None
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+        raise HTTPException(409, "制品校验失败，已保留运行版本")
+    return data
