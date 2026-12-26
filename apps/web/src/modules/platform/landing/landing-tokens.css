@@ -1,0 +1,57 @@
+/*
+ * Scoped design tokens for the Synapse public landing page (/).
+ * Strictly monochrome paper-and-ink palette — zero indigo, mint, or chromatic accents.
+ * Locks the container to light appearance even if .dark is active on <html>.
+ */
+.lp-root {
+  color-scheme: light;
+
+  --lp-paper: #fdfdfc;
+  --lp-stone: #f5f5f3;
+  --lp-stone-strong: #ecece9;
+  --lp-line: #d9dbde;
+  --lp-line-strong: #b9bdc2;
+
+  --lp-ink: #171817;
+  --lp-ink-hover: #2a2c2a;
+  --lp-ink-soft: #313432;
+  --lp-muted: #595e5b;
+  --lp-subtle: #6e7370;
+
+  --lp-ink-surface-elevated: #222422;
+  --lp-ink-border: #333633;
+  --lp-ink-muted: #c8ccc9;
+
+  --lp-font-sans:
+    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  --lp-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+
+  --lp-radius-sm: 6px;
+  --lp-radius-md: 12px;
+  --lp-radius-lg: 14px;
+  --lp-radius-pill: 9999px;
+
+  --lp-container-max: 1240px;
+
+  /* Pin shared shadcn/Tailwind tokens to light monochrome inside .lp-root */
+  --background: var(--lp-paper);
+  --foreground: var(--lp-ink);
+  --card: var(--lp-paper);
+  --card-foreground: var(--lp-ink);
+  --popover: var(--lp-paper);
+  --popover-foreground: var(--lp-ink);
+  --primary: var(--lp-ink);
+  --primary-foreground: var(--lp-paper);
+  --secondary: var(--lp-stone);
+  --secondary-foreground: var(--lp-ink);
+  --muted: var(--lp-stone);
+  --muted-foreground: var(--lp-muted);
+  --accent: var(--lp-stone-strong);
+  --accent-foreground: var(--lp-ink);
+  --border: var(--lp-line);
+  --input: var(--lp-line);
+  --ring: var(--lp-ink);
+}
