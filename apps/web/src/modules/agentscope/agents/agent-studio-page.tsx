@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,10 +17,9 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { synapseQueryKey } from '@/lib/query-keys'
-import { useActiveWorkspace } from '@/modules/platform/workspaces/workspace-guard'
 import { useAuthStore } from '@/stores/auth-store'
 import { useContextStore } from '@/stores/context-store'
+import { synapseQueryKey } from '@/lib/query-keys'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -62,6 +62,7 @@ import {
   DigitalEmployeeAvatar,
   inferEmployeeRole,
 } from './components/digital-employee-avatar'
+import { MailRulesTab } from './components/mail-rules-tab'
 import { ModelRoutingTab } from './components/model-routing-tab'
 import { PersonaTab, type StudioTabValue } from './components/persona-tab'
 import { PlaygroundPane } from './components/playground-pane'
@@ -87,7 +88,7 @@ export function AgentStudioPage({
   const permissions = useContextStore((s) => s.permissions)
   const activeWorkspace = useActiveWorkspace()
 
-  const [activeTab, setActiveTab] = useState<StudioTabValue>('persona')
+  const [activeTab, setActiveTab] = useState<StudioTabValue | 'mail'>('persona')
   const [identityEditing, setIdentityEditing] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<{
@@ -108,7 +109,7 @@ export function AgentStudioPage({
       workspaceId,
       'agentscope',
       'agents',
-      agentId,
+      agentId
     ),
     queryFn: () => getAgent({ workspaceId, agentId: agentId! }),
     enabled: Boolean(workspaceId && agentId && perms.canRead),
@@ -120,7 +121,7 @@ export function AgentStudioPage({
       tenantId,
       workspaceId,
       'agentscope',
-      'credentials',
+      'credentials'
     ),
     queryFn: () => listCredentials({ workspaceId }),
     enabled: Boolean(workspaceId && perms.canRead),
@@ -133,7 +134,7 @@ export function AgentStudioPage({
       workspaceId,
       'agentscope',
       'models',
-      { source: 'route_group' },
+      { source: 'route_group' }
     ),
     queryFn: ({ signal }) => listGatewayModels({ workspaceId, signal }),
     enabled: Boolean(workspaceId && perms.canRead),
@@ -148,7 +149,7 @@ export function AgentStudioPage({
       'agentscope',
       'resources',
       'mcp',
-      {},
+      {}
     ),
     queryFn: () => listManagedResources({ workspaceId, kind: 'mcp' }),
     enabled: Boolean(workspaceId && perms.canRead),
@@ -162,7 +163,7 @@ export function AgentStudioPage({
       'agentscope',
       'resources',
       'skill',
-      {},
+      {}
     ),
     queryFn: () => listManagedResources({ workspaceId, kind: 'skill' }),
     enabled: Boolean(workspaceId && perms.canRead),
@@ -175,7 +176,7 @@ export function AgentStudioPage({
       workspaceId,
       'agentscope',
       'native-knowledge',
-      'studio-summary',
+      'studio-summary'
     ),
     queryFn: () => nativeKnowledge.list(workspaceId, undefined, 1, 50),
     enabled: Boolean(workspaceId && perms.canRead),
@@ -187,26 +188,19 @@ export function AgentStudioPage({
       ? !perms.canConfigure
       : Boolean(initialAgent && !initialAgent.can_edit)
 
-  const {
-    draft,
-    isDirty,
-    error,
-    isSaving,
-    updateDraft,
-    resetDraft,
-    submit,
-  } = useAgentDraft({
-    workspaceId,
-    mode,
-    initialAgent,
-    onCreated: (created) => {
-      void navigate({
-        to: '/w/$workspaceId/agent-library/$agentId',
-        params: { workspaceId, agentId: created.id },
-        replace: true,
-      })
-    },
-  })
+  const { draft, isDirty, error, isSaving, updateDraft, resetDraft, submit } =
+    useAgentDraft({
+      workspaceId,
+      mode,
+      initialAgent,
+      onCreated: (created) => {
+        void navigate({
+          to: '/w/$workspaceId/agent-library/$agentId',
+          params: { workspaceId, agentId: created.id },
+          replace: true,
+        })
+      },
+    })
 
   const invalidateAgentsList = async () => {
     await queryClient.invalidateQueries({
@@ -215,7 +209,7 @@ export function AgentStudioPage({
         tenantId,
         workspaceId,
         'agentscope',
-        'agents',
+        'agents'
       ),
     })
   }
@@ -275,7 +269,7 @@ export function AgentStudioPage({
         message: formatApiErrorMessage(err, '删除智能体失败，请稍后重试。'),
         requestId: extractErrorRequestId(
           err,
-          (err as { clientRequestId?: string })?.clientRequestId,
+          (err as { clientRequestId?: string })?.clientRequestId
         ),
       })
     },
@@ -293,7 +287,10 @@ export function AgentStudioPage({
       }
     } else if (
       draft.behavior.chat_config?.invite_config?.invitable &&
-      !(draft.behavior.chat_config.invite_config.invite_description?.trim() ?? '')
+      !(
+        draft.behavior.chat_config.invite_config.invite_description?.trim() ??
+        ''
+      )
     ) {
       setActiveTab('advanced')
     }
@@ -340,7 +337,7 @@ export function AgentStudioPage({
             <p>
               {formatApiErrorMessage(
                 agentQuery.error,
-                '智能体不存在或当前账号无访问权限。',
+                '智能体不存在或当前账号无访问权限。'
               )}
             </p>
           </AlertDescription>
@@ -353,10 +350,12 @@ export function AgentStudioPage({
   const gatewayModels = gatewayModelsQuery.data?.models ?? []
   const mcpItems = mcpQuery.data?.items ?? []
   const skillItems = skillsQuery.data?.items ?? []
-  const knowledgeItems = (knowledgeSummaryQuery.data?.items ?? []).map((kb) => ({
-    id: kb.id,
-    name: kb.name,
-  }))
+  const knowledgeItems = (knowledgeSummaryQuery.data?.items ?? []).map(
+    (kb) => ({
+      id: kb.id,
+      name: kb.name,
+    })
+  )
   const roleLabel = inferEmployeeRole(draft.name, draft.description).label
   const displayName =
     draft.name.trim() || (mode === 'create' ? '新建智能体' : '未命名智能体')
@@ -366,13 +365,11 @@ export function AgentStudioPage({
     draft.defaultCredentialId === initialAgent.default_credential_id
       ? initialAgent.default_credential_available
       : undefined
-  const hasBrokenCredential = Boolean(
-    selectedCredentialAvailable === false,
-  )
+  const hasBrokenCredential = Boolean(selectedCredentialAvailable === false)
   const hasPersonaError = Boolean(error?.fieldErrors?.name)
   const hasAdvancedError = Boolean(
     error?.fieldErrors?.summarySchemaText ||
-      error?.fieldErrors?.inviteDescription,
+    error?.fieldErrors?.inviteDescription
   )
   const showOverflowMenu =
     mode === 'edit' && (perms.canExecute || Boolean(initialAgent?.can_delete))
@@ -608,11 +605,13 @@ export function AgentStudioPage({
                 )}
               </div>
 
-              {mode === 'edit' && !identityEditing && draft.description.trim() && (
-                <p className='truncate text-xs text-muted-foreground'>
-                  {draft.description.trim()}
-                </p>
-              )}
+              {mode === 'edit' &&
+                !identityEditing &&
+                draft.description.trim() && (
+                  <p className='truncate text-xs text-muted-foreground'>
+                    {draft.description.trim()}
+                  </p>
+                )}
             </div>
           </div>
 
@@ -621,7 +620,11 @@ export function AgentStudioPage({
             <div className='space-y-3 px-4 pb-3 sm:px-6'>
               <WorkspaceReadOnlyBanner reason={perms.configReadOnlyReason} />
               {error && (
-                <Alert variant='destructive' role='alert' className='rounded-xl'>
+                <Alert
+                  variant='destructive'
+                  role='alert'
+                  className='rounded-xl'
+                >
                   <AlertTitle>保存失败</AlertTitle>
                   <AlertDescription>
                     <p>{error.message}</p>
@@ -635,7 +638,9 @@ export function AgentStudioPage({
           {/* 5-Tab Configuration Area */}
           <Tabs
             value={activeTab}
-            onValueChange={(value) => setActiveTab(value as StudioTabValue)}
+            onValueChange={(value) =>
+              setActiveTab(value as StudioTabValue | 'mail')
+            }
             className='flex min-w-0 flex-1 flex-col gap-0'
           >
             <TabsList className='no-scrollbar flex h-auto w-full justify-start gap-4 overflow-x-auto rounded-none border-b border-border/80 bg-transparent px-4 py-0 sm:gap-6 sm:px-6'>
@@ -666,6 +671,11 @@ export function AgentStudioPage({
                   />
                 )}
               </TabsTrigger>
+              {agentId && (
+                <TabsTrigger value='mail' className={TAB_TRIGGER_CLASS}>
+                  邮件触发
+                </TabsTrigger>
+              )}
             </TabsList>
 
             <TabsContent value='persona' className='mt-0 p-4 sm:p-6'>
@@ -727,11 +737,20 @@ export function AgentStudioPage({
                 onChange={updateDraft}
               />
             </TabsContent>
+            {agentId && (
+              <TabsContent value='mail' className='mt-0 p-4 sm:p-6'>
+                <MailRulesTab
+                  agentId={agentId}
+                  workspaceId={workspaceId}
+                  readOnly={readOnly}
+                />
+              </TabsContent>
+            )}
           </Tabs>
         </section>
 
         {/* Right: Real-time Debug Preview Rail */}
-        <aside className='min-w-0 bg-muted/15 dark:bg-background/30 lg:sticky lg:top-[4.5rem] lg:h-[calc(100dvh-10rem)] lg:min-h-[30rem]'>
+        <aside className='min-w-0 bg-muted/15 lg:sticky lg:top-[4.5rem] lg:h-[calc(100dvh-10rem)] lg:min-h-[30rem] dark:bg-background/30'>
           <PlaygroundPane
             workspaceId={workspaceId}
             agentId={agentId}
@@ -780,7 +799,7 @@ export function AgentStudioPage({
                 e.preventDefault()
                 deleteMutation.mutate()
               }}
-              className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+              className='text-destructive-foreground bg-destructive hover:bg-destructive/90'
             >
               {deleteMutation.isPending ? '删除中…' : '确认删除'}
             </AlertDialogAction>

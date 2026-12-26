@@ -506,3 +506,9 @@
 - 最终复验：`pnpm run openapi:verify` 通过（67 paths、126 component schemas、生成物无漂移，并完成 TypeScript project build）；15 个聚焦浏览器测试文件通过，`146/146` tests passed。详见[前端架构合并复验](verification/frontend-architecture-merge-acceptance.md)。本轮未运行全项目 build 或全量 lint。
 - 本地预览 `http://127.0.0.1:5176/` 返回 HTTP 200，未登录时按预期显示本地登录页；受保护页面需用户自己的登录态。本地预览和 fixture 测试不构成生产验收。
 - API wire contract 与服务端授权规则未改；OpenAPI 生成类型仅覆盖 users、tenants、workspaces 核心模型。真实 API 撤权、自然 stale 复验、成员名册/tenant admin 角色契约、Workspace Sessions 专项页面测试与真实 API/SSE、Dashboard 摘要 API、未迁移 QueryKey 目录、完整移动端/读屏及 F43 许可证来源审查仍未覆盖，不宣称全产品验收完成。此前核心页面独立报告指出的 Workspace 目录错误/空态混淆已在本次合并代码改为独立错误提示和重试入口；现有错误 fixture 测试尚未断言该可见状态，需独立复验后再关闭该缺口。
+
+## 2026-12-26 实时收件与审批回复复验
+
+- 已复核 P0–P7 的实现、阶段证据及租户和 Workspace 归属。补齐审批对话框的键盘关闭焦点与可访问描述，修复邮件查询键的静态检查错误。Vite、TypeScript、OpenAPI 再生成一致性、变更文件 lint、隔离库迁移、DDD 与邮件回归通过。
+- UIDVALIDITY 换代和防自动回复循环有模拟协议补测，隔离 schedule worker 已实测在撤权后拒发，事务锁已用两条 `app_runtime` 连接复验。命令、范围和录屏见 [独立复验记录](verification/inbound-mail-independent-recheck.md)。
+- 隔离 P7 Edge 复跑通过，包含移动端审核、HTML 正文纯文本展示、自动回复防循环、SMTPS 线程回复与 IMAPS 实收、发送结果待核对和撤权后草稿隐藏。独立核对九段原录屏，新录屏两段可播放。真实模型和邮件供应商、真实 IMAP UIDVALIDITY 换代、两个租户均成功发信的并发全链路与 AgentScope 2.0.12 兼容性保留待验收。

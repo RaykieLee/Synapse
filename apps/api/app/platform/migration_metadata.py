@@ -123,7 +123,18 @@ PLATFORM_MODEL_GROUPS = (
     PlatformModelGroup(
         owner="infra.mail",
         module="app.platform.infra.mail_models",
-        tables=frozenset({"mailaccount", "mailtemplate", "maillog"}),
+        tables=frozenset(
+            {
+                "mailaccount",
+                "mailtemplate",
+                "maillog",
+                "mail_receive_state",
+                "received_mail",
+                "received_mail_attachment",
+                "mail_sync_record",
+                "mail_workspace_grant",
+            }
+        ),
     ),
     PlatformModelGroup(
         owner="infra.files",

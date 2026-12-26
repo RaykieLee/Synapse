@@ -68,6 +68,7 @@ definition = ModuleDefinition(
     permission_prefix="platform",
     migration=MigrationSpec(namespace="platform", schema="public"),
     event_publishers=(
+        EventContract("mail.received", 1, True),
         EventContract("platform.module.observed_state.changed", 1, True),
         EventContract("platform.department.archived", 1, True),
         EventContract("platform.post.archived", 1, True),
@@ -77,7 +78,7 @@ definition = ModuleDefinition(
         EventContract("platform.workspace.archived", 1, True),
         EventContract("platform.workspace_member.revoked", 1, True),
     ),
-    workers=("outbox-dispatch", "directory-sync"),
+    workers=("outbox-dispatch", "directory-sync", "mail-receive"),
     schedule_handlers=(
         ScheduleHandler(
             code="platform.directory-sync",

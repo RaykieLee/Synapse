@@ -7,6 +7,7 @@ from pydantic import (
     AnyUrl,
     BeforeValidator,
     EmailStr,
+    Field,
     HttpUrl,
     PostgresDsn,
     SecretStr,
@@ -120,6 +121,14 @@ class Settings(BaseSettings):
     ENTERPRISE_OIDC_HTTP_TIMEOUT_SECONDS: float = 5.0
     METRICS_ENABLED: bool = True
     METRICS_AUTH_TOKEN: str | None = None
+    MAIL_IMAP_ALLOWED_NETWORKS_BY_PORT: dict[int, list[str]] = Field(
+        default_factory=dict
+    )
+    MAIL_IMAP_CA_FILE: str | None = None
+    MAIL_REPLY_ALLOWED_NETWORKS_BY_PORT: dict[int, list[str]] = Field(
+        default_factory=dict
+    )
+    MAIL_REPLY_CA_FILE: str | None = None
 
     @model_validator(mode="after")
     def _set_default_emails_from(self) -> Self:

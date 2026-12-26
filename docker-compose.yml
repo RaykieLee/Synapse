@@ -136,6 +136,28 @@ services:
       GATEWAY_BASE_URL: http://model-gateway:8000
       GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-}
 
+  mail-receive-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        BUILD_MANIFEST: artifacts/${APP_EDITION:-items}/build-manifest.json
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    command: python -m app.platform.application.mail_receive_worker
+    env_file:
+      - .env
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: ${APP_RUNTIME_DB_USER?Variable not set}
+      POSTGRES_PASSWORD: ${APP_RUNTIME_DB_PASSWORD?Variable not set}
+      APP_EDITION: ${APP_EDITION:-items}
+      SOURCE_REVISION: ${SOURCE_REVISION:-}
+
   schedule-worker:
     build:
       context: .

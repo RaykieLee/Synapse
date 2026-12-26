@@ -413,6 +413,7 @@ class SessionService:
         owner_display_name: str,
         request_id: str,
         channel_id: uuid.UUID | None = None,
+        restricted_mail_session_id: uuid.UUID | None = None,
     ) -> SessionView:
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -479,6 +480,9 @@ class SessionService:
                 name=session_title,
                 runtime_credential_id=runtime_cred_id,
                 model=resolved_model,
+                stable_workspace_id=(
+                    restricted_mail_session_id.hex if restricted_mail_session_id else None
+                ),
             ),
         )
 
@@ -499,6 +503,7 @@ class SessionService:
             status="active",
             config_json={
                 **({"external_channel_id": str(channel_id)} if channel_id else {}),
+                **({"restricted_mail_session": True} if restricted_mail_session_id else {}),
                 "agent_id": str(agent.id),
                 "agent_name": agent_name,
                 "agent_scope": agent_scope,
@@ -517,6 +522,8 @@ class SessionService:
             created_at=now,
             updated_at=now,
         )
+        if restricted_mail_session_id is not None:
+            record.id = restricted_mail_session_id
         try:
             with WorkspaceUnitOfWork(
                 session=db_session,
@@ -764,6 +771,7 @@ class SessionService:
         require_active_bindings: bool = False,
         touch_title: str | None = None,
         channel_id: uuid.UUID | None = None,
+        verified_mail_submission: bool = False,
     ) -> tuple[str, str, _PreparedCredentialBinding | None, str]:
         cred_binding: _PreparedCredentialBinding | None = None
         tool_policy_json = ""
@@ -780,9 +788,19 @@ class SessionService:
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
-            tool_policy_json = build_tool_policy_header_in_uow(db_session)
+            restricted_mail = cfg.get("restricted_mail_session") is True
+            tool_policy_json = (
+                '{"v":1,"rules":{"*":"deny"}}'
+                if restricted_mail
+                else build_tool_policy_header_in_uow(db_session)
+            )
 
             if require_active_bindings:
+                if touch_title is not None and restricted_mail != verified_mail_submission:
+                    raise AgentScopeValidationError(
+                        "Email automation sessions require a verified mail run",
+                        code="MAIL_SESSION_READ_ONLY",
+                    )
                 if cfg.get("external_channel_id") != (
                     str(channel_id) if channel_id else None
                 ):
@@ -871,6 +889,7 @@ class SessionService:
         request_id: str,
         attachments: list[ImageAttachment] | None = None,
         channel_id: uuid.UUID | None = None,
+        mail_submission_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         cleaned = content.strip()
         if not cleaned and not attachments:
@@ -883,6 +902,7 @@ class SessionService:
                 require_active_bindings=True,
                 touch_title=cleaned,
                 channel_id=channel_id,
+                verified_mail_submission=mail_submission_id is not None,
             )
         )
         if cred_binding is not None and self._gateway is not None:
@@ -901,6 +921,20 @@ class SessionService:
             request_id=request_id,
             tool_policy_json=tool_policy_json,
         )
+        if mail_submission_id is not None:
+            input_id = mail_submission_id.hex
+            result = await self._runtime.send_chat_input(
+                ctx,
+                runtime_agent_id=runtime_agent_id,
+                runtime_session_id=runtime_session_id,
+                input_payload={
+                    "id": input_id,
+                    "role": "user",
+                    "name": "Inbound email",
+                    "content": [{"type": "text", "text": cleaned}],
+                },
+            )
+            return {**result, "input_message_id": input_id}
         if channel_id is not None:
             input_id = uuid.uuid4().hex
             result = await self._runtime.send_chat_input(

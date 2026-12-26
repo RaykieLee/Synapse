@@ -163,6 +163,7 @@ export const MESSAGES: Record<string, TranslationPair> = {
   'menu.smsLogs': ['短信记录', 'SMS Logs'],
   'menu.mail': ['邮件服务', 'Mail'],
   'menu.mailAccounts': ['邮箱账号', 'Mail Accounts'],
+  'menu.mailInbox': ['收件箱', 'Inbox'],
   'menu.mailTemplates': ['邮件模板', 'Mail Templates'],
   'menu.mailLogs': ['邮件记录', 'Mail Logs'],
   'menu.logs': ['审计日志', 'Audit Logs'],

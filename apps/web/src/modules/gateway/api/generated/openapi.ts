@@ -164,6 +164,16 @@ export type ContextTurnPointOut = {
   status: string
   latency_ms: number
   prompt_breakdown?: Record<string, unknown> | null
+  trace_id?: string | null
+  span_id?: string | null
+  parent_span_id?: string | null
+  reply_id?: string | null
+  ttft_ms?: number | null
+  tps?: number | null
+  redaction_count?: number
+  attempt_count?: number
+  error_message?: string | null
+  turn_summary?: Record<string, unknown> | null
 }
 
 export type DiscoveredModelOut = {
@@ -182,6 +192,10 @@ export type GatewayRequestOut = {
   api_key_name: string
   session_id?: string
   agent_name?: string
+  trace_id?: string | null
+  span_id?: string | null
+  parent_span_id?: string | null
+  reply_id?: string | null
   requested_model: string
   resolved_group: string | null
   final_provider_slug: string | null
@@ -197,6 +211,7 @@ export type GatewayRequestOut = {
   cache_write_tokens?: number
   context_window?: number
   prompt_breakdown?: Record<string, unknown> | null
+  turn_summary?: Record<string, unknown> | null
   latency_ms: number
   ttft_ms: number | null
   tps?: number | null
@@ -537,6 +552,28 @@ export type RouteGroupUpdate = {
   members?: RouteGroupMemberIn[] | null
 }
 
+export type TraceSpanDetailOut = {
+  span_id: string
+  parent_span_id?: string | null
+  operation: "invoke_agent" | "chat" | "execute_tool" | "gateway_request" | "attempt"
+  name: string
+  status: string
+  start_time_ms: number
+  end_time_ms: number
+  duration_ms: number
+  gateway_request_id?: string | null
+  model?: string | null
+  provider_slug?: string | null
+  prompt_tokens?: number
+  completion_tokens?: number
+  cache_read_tokens?: number
+  ttft_ms?: number | null
+  tps?: number | null
+  redaction_count?: number
+  attributes?: Record<string, unknown>
+  turn_summary?: Record<string, unknown> | null
+}
+
 export type UsageContextOut = {
   period: string
   total_sessions: number
@@ -594,6 +631,41 @@ export type UsageSeriesPointOut = {
   completion_tokens: number
   cache_read_tokens: number
   total_tokens: number
+}
+
+export type UsageTraceSummaryOut = {
+  trace_id: string
+  synthetic?: boolean
+  session_id: string
+  agent_name: string
+  reply_id?: string | null
+  started_at: string
+  duration_ms: number
+  status: "ok" | "error"
+  span_count: number
+  llm_calls: number
+  tool_calls: number
+  total_tokens: number
+  prompt_tokens: number
+  completion_tokens: number
+  cache_read_tokens: number
+  models?: string[]
+  tool_names?: string[]
+  user_preview?: string
+  output_preview?: string
+  latest_request_id?: string | null
+  spans?: TraceSpanDetailOut[]
+}
+
+export type UsageTracesOut = {
+  period: string
+  total_traces: number
+  total_spans: number
+  total_llm_calls: number
+  total_tool_calls: number
+  error_traces: number
+  avg_duration_ms: number
+  traces?: UsageTraceSummaryOut[]
 }
 
 export type ValidationError = {
@@ -833,6 +905,12 @@ export interface ApiPaths {
     get: {
       request: never
       response: unknown
+    }
+  }
+  "/api/v1/gateway/usage/traces": {
+    get: {
+      request: never
+      response: UsageTracesOut
     }
   }
   "/api/v1/gateway/vendor-catalog": {

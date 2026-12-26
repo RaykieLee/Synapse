@@ -40,7 +40,16 @@ from app.platform.core.runtime_models import (
 from app.platform.core.workspace_models import Workspace, WorkspaceMembership
 from app.platform.infra.audit_models import LoginLog, OperationLog
 from app.platform.infra.file_models import FileAsset, FileStorageChannel
-from app.platform.infra.mail_models import MailAccount, MailLog, MailTemplate
+from app.platform.infra.mail_models import (
+    MailAccount,
+    MailLog,
+    MailReceiveState,
+    MailSyncRecord,
+    MailTemplate,
+    MailWorkspaceGrant,
+    ReceivedMail,
+    ReceivedMailAttachment,
+)
 from app.platform.infra.sms_models import SmsChannel, SmsLog, SmsTemplate
 
 
@@ -71,6 +80,11 @@ TENANT_SCOPED_MODELS = (
     MailAccount,
     MailTemplate,
     MailLog,
+    MailReceiveState,
+    MailSyncRecord,
+    MailWorkspaceGrant,
+    ReceivedMail,
+    ReceivedMailAttachment,
     LoginLog,
     OperationLog,
     SmsChannel,
@@ -158,11 +172,7 @@ def enforce_platform_query_scope(execute_state: Any) -> None:
     tenant_id = execute_state.session.info.get("platform_tenant_id")
     if tenant_id is None:
         return
-    if (
-        execute_state.is_select
-        or execute_state.is_update
-        or execute_state.is_delete
-    ):
+    if execute_state.is_select or execute_state.is_update or execute_state.is_delete:
         for model in TENANT_SCOPED_MODELS:
             execute_state.statement = execute_state.statement.options(
                 with_loader_criteria(
@@ -187,7 +197,10 @@ def enforce_platform_write_scope(
             raise PlatformTenantScopeError(
                 f"{type(entity).__name__} tenant_id does not match the active tenant"
             )
-        if entity in session.dirty and inspect(entity).attrs.tenant_id.history.has_changes():
+        if (
+            entity in session.dirty
+            and inspect(entity).attrs.tenant_id.history.has_changes()
+        ):
             raise PlatformTenantScopeError(
                 f"{type(entity).__name__} tenant_id is immutable"
             )

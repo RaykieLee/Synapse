@@ -51,6 +51,19 @@ export function updateMailAccount(
   )
 }
 
+export function testMailAccountImap(accountId: string): Promise<void> {
+  return apiRequest<void>(
+    `/mail/accounts/${encodeURIComponent(accountId)}/test-imap`,
+    { method: 'POST' }
+  )
+}
+
+export function getMailReceiveStatus(accountId: string) {
+  return apiRequest<{ status: string; last_synced_at?: string | null }>(
+    `/mail/accounts/${encodeURIComponent(accountId)}/receive-status`
+  )
+}
+
 export function deleteMailAccount(accountId: string): Promise<void> {
   return apiRequest<void>(`/mail/accounts/${encodeURIComponent(accountId)}`, {
     method: 'DELETE',
@@ -125,7 +138,10 @@ export function listMailLogs(
 }
 
 export function resendMailLog(logId: string): Promise<MailLogPublic> {
-  return apiRequest<MailLogPublic>(`/mail/logs/${encodeURIComponent(logId)}/resend`, {
-    method: 'POST',
-  })
+  return apiRequest<MailLogPublic>(
+    `/mail/logs/${encodeURIComponent(logId)}/resend`,
+    {
+      method: 'POST',
+    }
+  )
 }

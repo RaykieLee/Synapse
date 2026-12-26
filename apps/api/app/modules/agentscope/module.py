@@ -1,3 +1,5 @@
+from app.modules.agentscope.application.mail_events import register_mail_event_handler
+from app.modules.agentscope.application.mail_run_worker import run_due_mail_handler
 from app.modules.agentscope.application.revocation_handler import (
     register_agentscope_event_handlers,
 )
@@ -17,14 +19,15 @@ from app.modules.agentscope.routes import (
     sops_router,
     tool_policies_router,
 )
-from app.modules.agentscope.routes.extensions_api import (
-    router as extensions_api_router,
-)
 from app.modules.agentscope.routes.agent_observations import (
     router as agent_observations_router,
 )
 from app.modules.agentscope.routes.audio import router as audio_router
+from app.modules.agentscope.routes.extensions_api import (
+    router as extensions_api_router,
+)
 from app.modules.agentscope.routes.hub import router as hub_router
+from app.modules.agentscope.routes.mail_rules import router as mail_rules_router
 from app.modules.agentscope.routes.native_knowledge import (
     router as native_knowledge_router,
 )
@@ -47,6 +50,13 @@ from app.modules.contracts import (
     ModuleDefinition,
     ScheduleHandler,
 )
+from app.platform.public_api.mail_events import MAIL_RECEIVED, MAIL_RECEIVED_VERSION
+
+
+def register_event_handlers() -> None:
+    register_agentscope_event_handlers()
+    register_mail_event_handler()
+
 
 # Retain the historical schema and Alembic revisions for rollback/export.
 # Typed M1/M2 endpoints (/ai/agents, /ai/credentials, /ai/models, /ai/sessions,
@@ -77,6 +87,7 @@ definition = ModuleDefinition(
         agent_observations_router,
         sops_router,
         extensions_api_router,
+        mail_rules_router,
     ),
     api_prefix="/api/v1/ai",
     permission_prefix="agent",
@@ -106,6 +117,8 @@ definition = ModuleDefinition(
             "runtime_channel_event",
             "runtime_sop",
             "runtime_sop_run",
+            "runtime_mail_rule",
+            "runtime_mail_run",
         ),
     ),
     menus=("agent:read", "agent:configure", "agent:execute"),
@@ -113,8 +126,14 @@ definition = ModuleDefinition(
     event_subscribers=(
         EventContract("platform.workspace.archived", 1, True),
         EventContract("platform.workspace_member.revoked", 1, True),
+        EventContract(MAIL_RECEIVED, MAIL_RECEIVED_VERSION, True),
     ),
     schedule_handlers=(
+        ScheduleHandler(
+            code="agentscope.mail-runs",
+            interval_seconds=5,
+            handler=run_due_mail_handler,
+        ),
         ScheduleHandler(
             code="agentscope.runtime-schedules",
             interval_seconds=30,
@@ -122,6 +141,6 @@ definition = ModuleDefinition(
         ),
     ),
     lifecycle=LifecycleHooks(
-        register_event_handlers=register_agentscope_event_handlers,
+        register_event_handlers=register_event_handlers,
     ),
 )

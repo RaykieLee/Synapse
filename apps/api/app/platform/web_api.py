@@ -12,10 +12,18 @@ from app.platform.core.identity_models import User
 from app.platform.core.workspace_models import WorkspaceRole, WorkspaceStatus
 from app.platform.infra.file_directory import SqlFileAssetDirectory
 from app.platform.infra.mail_directory import SqlTenantMailService
+from app.platform.infra.mail_reply import SqlWorkspaceMailReplyService
+from app.platform.infra.workspace_mail_directory import SqlWorkspaceMailDirectory
 from app.platform.public_api.files import FileAssetDirectory
-from app.platform.public_api.mail import MailAccountSummary, TenantMailService
+from app.platform.public_api.mail import (
+    MailAccountSummary,
+    TenantMailService,
+    WorkspaceMailDirectory,
+)
+from app.platform.public_api.mail_reply import WorkspaceMailReplyService
 from app.platform.public_api.users import UserDirectory
 from app.platform.public_api.workspaces import WorkspaceDirectory
+from app.platform.tenant_uow import PlatformTenantUnitOfWork
 from app.platform.user_directory import SqlUserDirectory
 from app.platform.workspace_directory import SqlWorkspaceDirectory
 from app.platform.workspace_uow import (
@@ -116,9 +124,7 @@ def get_workspace_directory(session: SessionDep) -> WorkspaceDirectory:
     return SqlWorkspaceDirectory(session)
 
 
-WorkspaceDirectoryDep = Annotated[
-    WorkspaceDirectory, Depends(get_workspace_directory)
-]
+WorkspaceDirectoryDep = Annotated[WorkspaceDirectory, Depends(get_workspace_directory)]
 
 
 def get_tenant_mail_service(session: SessionDep) -> TenantMailService:
@@ -126,6 +132,20 @@ def get_tenant_mail_service(session: SessionDep) -> TenantMailService:
 
 
 TenantMailServiceDep = Annotated[TenantMailService, Depends(get_tenant_mail_service)]
+
+
+def create_workspace_mail_directory(session: Session) -> WorkspaceMailDirectory:
+    return SqlWorkspaceMailDirectory(session)
+
+
+def create_workspace_mail_reply_service(session: Session) -> WorkspaceMailReplyService:
+    return SqlWorkspaceMailReplyService(session)
+
+
+def workspace_mail_subscriber_scope(
+    session: Session, tenant_id: uuid.UUID
+) -> PlatformTenantUnitOfWork:
+    return PlatformTenantUnitOfWork(session, tenant_id)
 
 
 def create_tenant_mail_service() -> TenantMailService:
@@ -166,9 +186,7 @@ def list_active_workspace_ids(
     session: Session, *, tenant_id: uuid.UUID
 ) -> list[uuid.UUID]:
     """Return active workspace IDs in a tenant without importing platform internals."""
-    return SqlWorkspaceDirectory(session).list_active_workspace_ids(
-        tenant_id=tenant_id
-    )
+    return SqlWorkspaceDirectory(session).list_active_workspace_ids(tenant_id=tenant_id)
 
 
 def workspace_actor_has_module_access(
@@ -197,7 +215,9 @@ def workspace_actor_has_module_access(
     return evaluate_module_access(
         session=session, tenant_id=tenant_id, module_code=module_code
     ).allowed and _deps.user_has_permission(
-        session=session, current_user=user, tenant_id=tenant_id,
+        session=session,
+        current_user=user,
+        tenant_id=tenant_id,
         permission_code=permission_code,
     )
 

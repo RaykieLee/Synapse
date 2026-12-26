@@ -13,7 +13,12 @@ from app.platform.public_api.sensitive_values import (
 )
 from app.platform.public_api.users import UserDirectory, UserSummary
 from app.platform.public_api.workspaces import WorkspaceDirectory
-from app.platform.sensitive_values import get_sensitive_value_protector
+
+
+def get_sensitive_value_protector() -> SensitiveValueProtector:
+    from app.platform.sensitive_values import get_sensitive_value_protector as default
+
+    return default()
 
 __all__ = [
     "SensitiveValueProtectionError",

@@ -1,6 +1,64 @@
 export const MAIL_MESSAGES: Record<string, readonly [zh: string, en: string]> =
   {
     'mail.accounts.title': ['邮件账户', 'Mail Accounts'],
+    'mail.imap.title': ['IMAP 收信', 'IMAP receiving'],
+    'mail.imap.grants.title': ['邮箱空间授权', 'Mailbox workspace access'],
+    'mail.imap.grants.select': ['选择空间', 'Select workspace'],
+    'mail.imap.grants.apply': ['授权邮箱', 'Grant mailbox access'],
+    'mail.imap.grants.revoke': ['撤回授权', 'Revoke access'],
+    'mail.imap.grants.loading': ['正在加载授权…', 'Loading access grants…'],
+    'mail.imap.grants.empty': [
+      '尚未授权空间。',
+      'No workspaces have access yet.',
+    ],
+    'mail.imap.grants.unavailable': ['空间不可用', 'Workspace unavailable'],
+    'mail.imap.grants.loadError': [
+      '暂时无法读取空间授权。',
+      'Could not load workspace access grants.',
+    ],
+    'mail.imap.grants.changeError': [
+      '授权更新失败，请重试。',
+      'Could not update workspace access. Try again.',
+    ],
+    'mail.imap.sync.pending': ['等待同步', 'Waiting to sync'],
+    'mail.imap.sync.disabled': ['收信已停用', 'Receiving disabled'],
+    'mail.imap.sync.connecting': ['正在连接邮箱', 'Connecting to mailbox'],
+    'mail.imap.sync.syncing': ['正在同步邮件', 'Syncing mail'],
+    'mail.imap.sync.idling': ['正在监听新邮件', 'Listening for new mail'],
+    'mail.imap.sync.synced': ['邮件已同步', 'Mail synced'],
+    'mail.imap.sync.error': [
+      '同步失败，等待重试',
+      'Sync failed. Waiting to retry',
+    ],
+    'mail.imap.sync.unavailable': [
+      '同步状态暂不可用',
+      'Sync status unavailable',
+    ],
+    'mail.imap.enabled': ['启用收信', 'Enable receiving'],
+    'mail.imap.host': ['IMAP 服务器', 'IMAP server'],
+    'mail.imap.port': ['IMAP 端口', 'IMAP port'],
+    'mail.imap.username': ['IMAP 用户名', 'IMAP username'],
+    'mail.imap.password': ['IMAP 密码', 'IMAP password'],
+    'mail.imap.passwordSaved': [
+      '已配置，留空保留',
+      'Configured. Leave blank to keep it',
+    ],
+    'mail.imap.clearPassword': ['清除已保存密码', 'Clear saved password'],
+    'mail.imap.tls': ['连接加密', 'Connection encryption'],
+    'mail.imap.test': ['测试已保存的 IMAP 连接', 'Test saved IMAP connection'],
+    'mail.imap.saveBeforeTest': [
+      '保存修改后可测试连接。',
+      'Save changes to test the connection.',
+    ],
+    'mail.imap.testing': ['正在测试连接…', 'Testing connection…'],
+    'mail.imap.connected': [
+      '已连接收件箱，服务器支持 IDLE。',
+      'Inbox connected. The server supports IDLE.',
+    ],
+    'mail.imap.failed': [
+      '连接失败。请核对地址、TLS、凭据及出站授权。',
+      'Connection failed. Check the address, TLS, credentials and outbound access.',
+    ],
     'mail.accounts.desc': [
       '管理 SMTP 邮件账户。密码在保存后脱敏显示，留空表示不修改。',
       'Manage SMTP mail accounts. Passwords are masked after saving; leave blank to keep unchanged.',

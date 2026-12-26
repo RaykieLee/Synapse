@@ -1,8 +1,10 @@
+import imaplib
 import json
 import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from pydantic import SecretStr
 from sqlmodel import col, func, or_, select
 
 from app.api.deps import (
@@ -12,7 +14,10 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.clock import get_datetime_utc
+from app.platform.core.workspace_models import Workspace, WorkspaceStatus
+from app.platform.infra.imap_connection import ImapConnectionError, open_mail_inbox
 from app.platform.infra.mail import get_template_params, render_template, send_mail
+from app.platform.infra.mail_inbox_router import router as mail_inbox_router
 from app.platform.infra.mail_models import (
     MailAccount,
     MailAccountCreate,
@@ -22,22 +27,60 @@ from app.platform.infra.mail_models import (
     MailLog,
     MailLogPublic,
     MailLogsPublic,
+    MailReceiveState,
+    MailReceiveStatus,
     MailSendRequest,
     MailTemplate,
     MailTemplateCreate,
     MailTemplatePublic,
     MailTemplatesPublic,
     MailTemplateUpdate,
+    MailWorkspaceGrant,
 )
+from app.platform.sensitive_values import get_sensitive_value_protector
 
 router = APIRouter(prefix="/mail", tags=["mail"])
+router.include_router(mail_inbox_router)
 
 
 def mask_account(account: MailAccount) -> MailAccountPublic:
     data = MailAccountPublic.model_validate(account)
     if data.password:
         data.password = "******"
+    data.imap_password_configured = account.imap_password_encrypted is not None
     return data
+
+
+def set_imap_password(account: MailAccount, password: SecretStr | None) -> None:
+    account.imap_password_encrypted = (
+        get_sensitive_value_protector().encrypt(password.get_secret_value())
+        if password is not None
+        else None
+    )
+
+
+def validate_receive_settings(account: MailAccount) -> None:
+    if (
+        account.imap_port is None
+        or account.imap_enabled is None
+        or account.imap_tls_mode is None
+    ):
+        raise HTTPException(status_code=422, detail="IMAP settings cannot be null")
+    if account.imap_host is not None:
+        host = account.imap_host.strip()
+        if (
+            not host
+            or any(char.isspace() or char in "/?#@" for char in host)
+            or "://" in host
+        ):
+            raise HTTPException(status_code=422, detail="Invalid IMAP host")
+        account.imap_host = host
+    if account.imap_enabled and not (
+        account.imap_host and account.imap_username and account.imap_password_encrypted
+    ):
+        raise HTTPException(
+            status_code=422, detail="IMAP host and credentials are required"
+        )
 
 
 def ensure_account_code_unique(
@@ -346,6 +389,8 @@ def create_mail_account(
         account_in,
         update={"tenant_id": tenant_context.tenant_id},
     )
+    set_imap_password(account, account_in.imap_password)
+    validate_receive_settings(account)
     if account.is_default:
         clear_default_accounts(
             session=session,
@@ -393,12 +438,172 @@ def update_mail_account(
             tenant_id=tenant_context.tenant_id,
             exclude_id=account.id,
         )
+    update_data.pop("imap_password", None)
     account.sqlmodel_update(update_data)
+    if "imap_password" in account_in.model_fields_set:
+        set_imap_password(account, account_in.imap_password)
+    validate_receive_settings(account)
     account.updated_at = get_datetime_utc()
     session.add(account)
     session.commit()
     session.refresh(account)
     return mask_account(account)
+
+
+@router.post(
+    "/accounts/{account_id}/test-imap",
+    dependencies=[Depends(require_permission("system:mail-account:update"))],
+    status_code=204,
+)
+def test_mail_account_imap(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    account_id: uuid.UUID,
+) -> None:
+    account = session.exec(
+        select(MailAccount).where(
+            MailAccount.id == account_id,
+            MailAccount.tenant_id == tenant_context.tenant_id,
+        )
+    ).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Mail account not found")
+    try:
+        with open_mail_inbox(account) as connection:
+            status, _ = connection.select("INBOX", readonly=True)
+            capability_status, capabilities = connection.capability()
+            if (
+                status != "OK"
+                or capability_status != "OK"
+                or b"IDLE" not in b" ".join(capabilities).upper().split()
+            ):
+                raise ImapConnectionError("IMAP inbox or IDLE is unavailable")
+    except ImapConnectionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except imaplib.IMAP4.error, OSError:
+        raise HTTPException(status_code=422, detail="IMAP inbox check failed") from None
+
+
+@router.get(
+    "/accounts/{account_id}/receive-status",
+    dependencies=[Depends(require_permission("system:mail-account:list"))],
+    response_model=MailReceiveStatus,
+)
+def read_mail_receive_status(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    account_id: uuid.UUID,
+) -> MailReceiveStatus:
+    account = session.exec(
+        select(MailAccount).where(
+            MailAccount.id == account_id,
+            MailAccount.tenant_id == tenant_context.tenant_id,
+        )
+    ).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Mail account not found")
+    if not account.imap_enabled or not account.is_active:
+        return MailReceiveStatus(status="disabled")
+    state = session.get(MailReceiveState, account_id)
+    if state is None:
+        return MailReceiveStatus(status="pending")
+    status = state.status
+    if state.lease_until and state.lease_until <= get_datetime_utc():
+        status = "pending"
+    return MailReceiveStatus(status=status, last_synced_at=state.last_synced_at)
+
+
+@router.get(
+    "/accounts/{account_id}/workspace-grants",
+    dependencies=[Depends(require_permission("system:mail-account:share"))],
+    response_model=list[uuid.UUID],
+)
+def list_mail_workspace_grants(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    account_id: uuid.UUID,
+) -> list[uuid.UUID]:
+    return list(
+        session.exec(
+            select(MailWorkspaceGrant.workspace_id)
+            .where(
+                MailWorkspaceGrant.tenant_id == tenant_context.tenant_id,
+                MailWorkspaceGrant.account_id == account_id,
+            )
+            .order_by(col(MailWorkspaceGrant.workspace_id))
+        ).all()
+    )
+
+
+@router.put(
+    "/accounts/{account_id}/workspace-grants/{workspace_id}",
+    dependencies=[Depends(require_permission("system:mail-account:share"))],
+    status_code=204,
+)
+def grant_mail_workspace(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    account_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+) -> None:
+    tenant_id = tenant_context.tenant_id
+    account = session.exec(
+        select(MailAccount)
+        .where(
+            MailAccount.id == account_id,
+            MailAccount.tenant_id == tenant_id,
+        )
+        .with_for_update()
+    ).first()
+    workspace = session.exec(
+        select(Workspace.id).where(
+            Workspace.id == workspace_id,
+            Workspace.tenant_id == tenant_id,
+            Workspace.status == WorkspaceStatus.ACTIVE,
+        )
+    ).first()
+    if account is None or workspace is None:
+        raise HTTPException(
+            status_code=404, detail="Mail account or active workspace not found"
+        )
+    if session.get(MailWorkspaceGrant, (account_id, workspace_id)) is None:
+        session.add(
+            MailWorkspaceGrant(
+                account_id=account_id, workspace_id=workspace_id, tenant_id=tenant_id
+            )
+        )
+        session.commit()
+
+
+@router.delete(
+    "/accounts/{account_id}/workspace-grants/{workspace_id}",
+    dependencies=[Depends(require_permission("system:mail-account:share"))],
+    status_code=204,
+)
+def revoke_mail_workspace(
+    session: SessionDep,
+    tenant_context: CurrentTenant,
+    account_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+) -> None:
+    session.exec(
+        select(MailAccount.id)
+        .where(
+            MailAccount.id == account_id,
+            MailAccount.tenant_id == tenant_context.tenant_id,
+        )
+        .with_for_update()
+    ).first()
+    grant = session.exec(
+        select(MailWorkspaceGrant).where(
+            MailWorkspaceGrant.account_id == account_id,
+            MailWorkspaceGrant.workspace_id == workspace_id,
+            MailWorkspaceGrant.tenant_id == tenant_context.tenant_id,
+        )
+    ).first()
+    if grant is not None:
+        session.delete(grant)
+        session.commit()
 
 
 @router.delete(
@@ -793,9 +998,7 @@ def internal_dispatch_mail(
             ) from exc
 
     to_emails = [
-        str(item).strip()
-        for item in (body.get("to_emails") or [])
-        if str(item).strip()
+        str(item).strip() for item in (body.get("to_emails") or []) if str(item).strip()
     ]
     subject = str(body.get("subject") or "").strip() or "[Synapse Gateway] Alert"
     text_body = str(body.get("body") or "")

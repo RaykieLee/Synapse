@@ -361,6 +361,12 @@ export type CredentialUpdateRequest = {
   api_key?: string | null
 }
 
+export type EditRule = {
+  version: number
+  config: MailRuleConfig
+  enabled: boolean
+}
+
 export type EventList = {
   items: ChannelEventPublic[]
   total: number
@@ -471,6 +477,22 @@ export type ImageAttachment = {
   name: string
   media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif"
   data: string
+}
+
+export type MailCondition = {
+  field: "sender" | "recipient" | "subject" | "body" | "attachment"
+  operator: "contains" | "equals"
+  value: string
+}
+
+export type MailRuleConfig = {
+  name: string
+  account_id: string
+  match_mode?: "all" | "any"
+  conditions: MailCondition[]
+  instruction: string
+  session_mode?: "per_message" | "per_thread"
+  daily_limit?: number
 }
 
 export type ManagedResourceCreateRequest = {
@@ -693,12 +715,25 @@ export type ReplyCompletion = {
   status: "completed" | "error" | "interrupted"
 }
 
+export type ReplyDecision = {
+  decision: "approve" | "reject"
+  draft?: string | null
+}
+
 export type ReplyMemoryActivity = {
   session_id: string
   reply_id?: string | null
   at: string
   kind: "memory"
   status: "recalled" | "searched" | "saved" | "unavailable"
+}
+
+export type ReplyPreview = {
+  status: string
+  sender: string
+  subject: string
+  original_text: string
+  draft: string
 }
 
 export type ReplyTrace = {
@@ -746,6 +781,23 @@ export type RouteUpdate = {
   session_strategy?: "thread" | "chat" | "sender" | null
   priority?: number | null
   enabled?: boolean | null
+}
+
+export type RuleView = {
+  id: string
+  version: number
+  enabled: boolean
+  config: MailRuleConfig
+}
+
+export type RunView = {
+  id: string
+  rule_id: string
+  rule_version: number
+  status: string
+  session_id: string | null
+  runtime_reply_id: string | null
+  outgoing_message_id: string | null
 }
 
 export type SOPCreateRequest = {
@@ -1192,12 +1244,33 @@ export type TranscriptionPublic = {
   request_id: string
 }
 
+export type TrialResult = {
+  matched: boolean
+  conditions: boolean[]
+}
+
+export type TrialSample = {
+  config: MailRuleConfig
+  sender?: string
+  recipients?: string
+  subject?: string
+  body?: string
+  attachment_names?: string[]
+}
+
 export type ValidationError = {
   loc: Array<string | number>
   msg: string
   type: string
   input?: unknown
   ctx?: Record<string, unknown>
+}
+
+export type WorkspaceMailbox = {
+  id: string
+  name: string
+  email: string
+  granted_at: string
 }
 
 export interface ApiPaths {
@@ -1423,6 +1496,50 @@ export interface ApiPaths {
     post: {
       request: NativeSearchRequest
       response: NativeSearchResult
+    }
+  }
+  "/api/v1/ai/mail-rules/{agent_id}": {
+    get: {
+      request: never
+      response: RuleView[]
+    }
+    post: {
+      request: MailRuleConfig
+      response: RuleView
+    }
+  }
+  "/api/v1/ai/mail-rules/{agent_id}/{rule_id}": {
+    put: {
+      request: EditRule
+      response: RuleView
+    }
+  }
+  "/api/v1/ai/mail-rules/{agent_id}/runs": {
+    get: {
+      request: never
+      response: RunView[]
+    }
+  }
+  "/api/v1/ai/mail-rules/{agent_id}/runs/{run_id}/reply": {
+    get: {
+      request: never
+      response: ReplyPreview
+    }
+    post: {
+      request: ReplyDecision
+      response: RunView
+    }
+  }
+  "/api/v1/ai/mail-rules/mailboxes": {
+    get: {
+      request: never
+      response: WorkspaceMailbox[]
+    }
+  }
+  "/api/v1/ai/mail-rules/trial": {
+    post: {
+      request: TrialSample
+      response: TrialResult
     }
   }
   "/api/v1/ai/memory": {

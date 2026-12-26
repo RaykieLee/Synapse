@@ -1,4 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
+import {
+  MailInboxPage,
+  readInboxSearch,
+} from '@/modules/platform/mail/mail-inbox-page'
 import { PlaceholderRoutePage } from '@/modules/platform/shell/placeholder-route-page'
 
 const SYSTEM_ROUTES: Record<
@@ -109,12 +113,14 @@ const SYSTEM_ROUTES: Record<
 }
 
 export const Route = createFileRoute('/_authenticated/system/$')({
+  validateSearch: readInboxSearch,
   component: SystemSplatRoute,
 })
 
 function SystemSplatRoute() {
   const { _splat } = Route.useParams()
   const key = (_splat ?? '').replace(/^\/+|\/+$/g, '')
+  if (key === 'message-center/mail/inbox') return <MailInboxPage />
   const meta = SYSTEM_ROUTES[key] ?? SYSTEM_ROUTES['']
   return (
     <PlaceholderRoutePage

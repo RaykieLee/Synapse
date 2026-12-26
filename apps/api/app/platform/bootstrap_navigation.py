@@ -562,6 +562,17 @@ def seed_menus(*, session: Session) -> list[Menu]:
         icon="lucide:mail",
         sort=50,
     )
+    mail_inbox = ensure_menu(
+        session=session,
+        title="menu.mailInbox",
+        type="menu",
+        parent_id=mail.id,
+        route_path="/system/message-center/mail/inbox",
+        route_name="MailInbox",
+        icon="lucide:inbox",
+        permission_code="system:mail-inbox:list",
+        sort=5,
+    )
     mail_accounts = ensure_menu(
         session=session,
         title="menu.mailAccounts",
@@ -813,6 +824,8 @@ def seed_menus(*, session: Session) -> list[Menu]:
         (mail_templates.id, "删除邮件模板", "system:mail-template:delete", 106),
         (mail_templates.id, "发送测试邮件", "system:mail-template:send", 107),
         (mail_logs.id, "重发邮件", "system:mail-log:resend", 108),
+        (mail_inbox.id, "更新收件状态", "system:mail-inbox:update", 109),
+        (mail_accounts.id, "授权空间邮箱", "system:mail-account:share", 110),
         (items.id, "新增示例", "business:item:create", 51),
         (items.id, "编辑示例", "business:item:update", 52),
         (items.id, "删除示例", "business:item:delete", 53),
@@ -880,6 +893,7 @@ def seed_menus(*, session: Session) -> list[Menu]:
         sms_logs,
         mail,
         mail_accounts,
+        mail_inbox,
         mail_templates,
         mail_logs,
         items,

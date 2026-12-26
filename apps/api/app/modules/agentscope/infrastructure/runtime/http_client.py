@@ -536,6 +536,8 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             "agent_id": payload.runtime_agent_id,
             "name": payload.name,
         }
+        if payload.stable_workspace_id:
+            body["workspace_id"] = payload.stable_workspace_id
         if payload.runtime_credential_id and payload.model:
             body["chat_model_config"] = {
                 "type": "openai_credential",
