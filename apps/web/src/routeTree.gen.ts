@@ -61,6 +61,7 @@ import { Route as AuthenticatedWWorkspaceIdSopRouteImport } from './routes/_auth
 import { Route as AuthenticatedWWorkspaceIdSkillsRouteImport } from './routes/_authenticated/w/$workspaceId/skills'
 import { Route as AuthenticatedWWorkspaceIdSessionsRouteImport } from './routes/_authenticated/w/$workspaceId/sessions'
 import { Route as AuthenticatedWWorkspaceIdScheduleRouteImport } from './routes/_authenticated/w/$workspaceId/schedule'
+import { Route as AuthenticatedWWorkspaceIdPluginsRouteImport } from './routes/_authenticated/w/$workspaceId/plugins'
 import { Route as AuthenticatedWWorkspaceIdMcpRouteImport } from './routes/_authenticated/w/$workspaceId/mcp'
 import { Route as AuthenticatedWWorkspaceIdKnowledgeRouteImport } from './routes/_authenticated/w/$workspaceId/knowledge'
 import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_authenticated/w/$workspaceId/items'
@@ -382,6 +383,12 @@ const AuthenticatedWWorkspaceIdScheduleRoute =
     path: '/schedule',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceIdPluginsRoute =
+  AuthenticatedWWorkspaceIdPluginsRouteImport.update({
+    id: '/plugins',
+    path: '/plugins',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdMcpRoute =
   AuthenticatedWWorkspaceIdMcpRouteImport.update({
     id: '/mcp',
@@ -612,6 +619,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
   '/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
+  '/w/$workspaceId/plugins': typeof AuthenticatedWWorkspaceIdPluginsRoute
   '/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
   '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
@@ -692,6 +700,7 @@ export interface FileRoutesByTo {
   '/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
   '/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
+  '/w/$workspaceId/plugins': typeof AuthenticatedWWorkspaceIdPluginsRoute
   '/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
   '/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
@@ -775,6 +784,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceId/items': typeof AuthenticatedWWorkspaceIdItemsRoute
   '/_authenticated/w/$workspaceId/knowledge': typeof AuthenticatedWWorkspaceIdKnowledgeRoute
   '/_authenticated/w/$workspaceId/mcp': typeof AuthenticatedWWorkspaceIdMcpRoute
+  '/_authenticated/w/$workspaceId/plugins': typeof AuthenticatedWWorkspaceIdPluginsRoute
   '/_authenticated/w/$workspaceId/schedule': typeof AuthenticatedWWorkspaceIdScheduleRoute
   '/_authenticated/w/$workspaceId/sessions': typeof AuthenticatedWWorkspaceIdSessionsRoute
   '/_authenticated/w/$workspaceId/skills': typeof AuthenticatedWWorkspaceIdSkillsRoute
@@ -858,6 +868,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/items'
     | '/w/$workspaceId/knowledge'
     | '/w/$workspaceId/mcp'
+    | '/w/$workspaceId/plugins'
     | '/w/$workspaceId/schedule'
     | '/w/$workspaceId/sessions'
     | '/w/$workspaceId/skills'
@@ -938,6 +949,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/items'
     | '/w/$workspaceId/knowledge'
     | '/w/$workspaceId/mcp'
+    | '/w/$workspaceId/plugins'
     | '/w/$workspaceId/schedule'
     | '/w/$workspaceId/sessions'
     | '/w/$workspaceId/skills'
@@ -1020,6 +1032,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceId/items'
     | '/_authenticated/w/$workspaceId/knowledge'
     | '/_authenticated/w/$workspaceId/mcp'
+    | '/_authenticated/w/$workspaceId/plugins'
     | '/_authenticated/w/$workspaceId/schedule'
     | '/_authenticated/w/$workspaceId/sessions'
     | '/_authenticated/w/$workspaceId/skills'
@@ -1423,6 +1436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdScheduleRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/w/$workspaceId/plugins': {
+      id: '/_authenticated/w/$workspaceId/plugins'
+      path: '/plugins'
+      fullPath: '/w/$workspaceId/plugins'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdPluginsRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/w/$workspaceId/mcp': {
       id: '/_authenticated/w/$workspaceId/mcp'
       path: '/mcp'
@@ -1631,6 +1651,7 @@ interface AuthenticatedWWorkspaceIdRouteRouteChildren {
   AuthenticatedWWorkspaceIdItemsRoute: typeof AuthenticatedWWorkspaceIdItemsRoute
   AuthenticatedWWorkspaceIdKnowledgeRoute: typeof AuthenticatedWWorkspaceIdKnowledgeRoute
   AuthenticatedWWorkspaceIdMcpRoute: typeof AuthenticatedWWorkspaceIdMcpRoute
+  AuthenticatedWWorkspaceIdPluginsRoute: typeof AuthenticatedWWorkspaceIdPluginsRoute
   AuthenticatedWWorkspaceIdScheduleRoute: typeof AuthenticatedWWorkspaceIdScheduleRoute
   AuthenticatedWWorkspaceIdSessionsRoute: typeof AuthenticatedWWorkspaceIdSessionsRoute
   AuthenticatedWWorkspaceIdSkillsRoute: typeof AuthenticatedWWorkspaceIdSkillsRoute
@@ -1655,6 +1676,8 @@ const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRout
     AuthenticatedWWorkspaceIdKnowledgeRoute:
       AuthenticatedWWorkspaceIdKnowledgeRoute,
     AuthenticatedWWorkspaceIdMcpRoute: AuthenticatedWWorkspaceIdMcpRoute,
+    AuthenticatedWWorkspaceIdPluginsRoute:
+      AuthenticatedWWorkspaceIdPluginsRoute,
     AuthenticatedWWorkspaceIdScheduleRoute:
       AuthenticatedWWorkspaceIdScheduleRoute,
     AuthenticatedWWorkspaceIdSessionsRoute:

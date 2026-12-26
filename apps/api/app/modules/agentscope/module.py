@@ -31,6 +31,7 @@ from app.modules.agentscope.routes.mail_rules import router as mail_rules_router
 from app.modules.agentscope.routes.native_knowledge import (
     router as native_knowledge_router,
 )
+from app.modules.agentscope.routes.plugins import router as plugins_router
 from app.modules.agentscope.routes.rag_runtime import (
     internal_router as rag_internal_router,
 )
@@ -82,6 +83,7 @@ definition = ModuleDefinition(
         background_tasks_router,
         channels_router,
         hub_router,
+        plugins_router,
         workspace_files_router,
         workspace_mounts_router,
         agent_observations_router,
@@ -95,6 +97,11 @@ definition = ModuleDefinition(
         namespace="agentscope",
         schema="agentscope",
         owned_tables=(
+            "plugin_artifact",
+            "plugin_version",
+            "plugin_binding",
+            "plugin_audit_event",
+            "tenant_plugin_catalog",
             "workflow",
             "conversation",
             "credential",

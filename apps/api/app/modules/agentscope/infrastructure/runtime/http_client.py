@@ -189,6 +189,17 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
 
         return chunks(), response.headers.get("Content-Length")
 
+    async def preflight_plugin(
+        self, ctx: RuntimeRequestContext, data: bytes
+    ) -> dict[str, Any]:
+        return await self._request_json(
+            ctx=ctx,
+            method="POST",
+            path="/synapse/workspace/plugins/preflight",
+            multipart=("plugin.zip", data, "application/zip"),
+            redact_errors=True,
+        )
+
     async def hub_read(
         self, ctx: RuntimeRequestContext, path: str, query: dict | None = None
     ):

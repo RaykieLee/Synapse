@@ -1,0 +1,41 @@
+artifact:
+  format: zip
+  size_limit_mb: 16
+compatibility:
+  agentscope: ==2.0.13
+  python: '>=3.12,<3.15'
+  synapse_plugin_api: '>=1.0.0,<2.0.0'
+config_schema:
+  additionalProperties: false
+  properties: {}
+  type: object
+description: ''
+display_name: Platform Minimal
+domain_pack:
+  attachment_refs: {}
+  compatible_engines:
+  - harness_decision
+  - native_react
+  contract_version: '2.0'
+  disclosure: {}
+  integrity:
+    content_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    covered_dirs: []
+  mcp_services: []
+  notifications: {}
+  prompts: {}
+  recommended_agent_defaults: {}
+  zero_code: true
+entrypoint:
+  isolation_mode: data_only
+  module: ''
+  symbol: ''
+health_check:
+  mode: manifest_only
+  timeout_seconds: 5
+id: platform-minimal
+permissions: {}
+plugin_type: domain_pack
+schema_version: '1.0'
+trust_tier_requested: workspace_custom
+version: 1.0.0

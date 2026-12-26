@@ -158,6 +158,8 @@ class GatewayRouteGroupItem:
 class AgentRuntimePort(Protocol):
     """Port isolating Synapse business services from concrete agent engines."""
 
+    async def preflight_plugin(self, ctx: RuntimeRequestContext, data: bytes) -> dict[str, Any]: ...
+
     async def read_agent_features(
         self,
         ctx: RuntimeRequestContext,

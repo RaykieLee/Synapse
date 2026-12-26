@@ -34,3 +34,12 @@ apps/agent-service 下执行 .venv/Scripts/python.exe -m pytest -q tests/contrac
 ## M1 导入 UX 评审
 
 协调方要求管理员在当前租户和空间预检与确认均鉴权，范围变化清空预览，列出权限变化、版本、来源、摘要、绑定和状态，导入不启用。预检零写入，同版同摘要幂等，异摘要拒绝，存储失败可重试。无沙箱禁用自定义代码。列表搜索、空错与权限态、移动端单列与全屏预览、拖放与键盘、焦点恢复及读屏播报需验证。
+
+### M1 导入实测
+
+- 接口 GET /api/v1/ai/plugins，POST /preview 和 /upload（后两者位于同一前缀）。当前空间 owner/admin 且具备 agent:configure 才能写。预览票据绑定操作者、租户、空间、插件、版本和服务端摘要，600 秒有效。确认复检后导入 draft，不改变运行指针。
+- 本地 PostgreSQL m1test 执行 app.modules.migrate --edition items 和 provision_db_roles。五表 FORCE RLS 均为真。以 app_runtime 执行 python -m pytest -q tests/modules/test_agentscope_plugins.py，2 通过。首次越权写被拒后事务清理遮蔽错误，改以保存点断言，复测覆盖跨租户/跨空间读空、写拒绝、普通成员拒绝、模拟存储失败后重试及幂等。
+- 服务侧 tests/contracts 下 test_plugin_spi.py、test_plugin_preflight.py、test_agentscope_2_0_13_surface.py 合计 33 通过。覆盖路径逃逸、重复、密钥、脚本、AST、无沙箱拒绝及按 skills/contracts/tests 排序与换行归一的内容摘要。仅提供零代码路径，不执行自定义代码。
+- 本地真实 API 58194、Vite 58394、受限 PG 56494。58294 使用独立 FastAPI 测试宿主挂载实际预检路由和签名检查，S3 由内存 HTTP 模拟，并断言 If-None-Match 为星号。未实连 S3 或完整 AgentScope 宿主。首次测试令牌长度不足返回 503，调整隔离配置后成功。platform-minimal 两个并发导入仅产生一次 PUT，同一版本 b1237cbd-138a-42ea-8a08-3c805d56bfcd 返回 existing false/true，预检记录数未变。更换文件、同版异内容、换空间复用票据均 409，新空间列表仍空，不可见空间 404。
+- Edge 实测 [1320 桌面](harness-m1-video/desktop.webm) 和 [390 窄屏](harness-m1-video/mobile.webm)。键盘开选择框、展开权限、Esc 恢复焦点、重复确认、空结果与重置、无水平溢出通过。脚本 [import.cjs](harness-m1-video/import.cjs) 需要 M1_URL、M1_WORKSPACE、M1_VIDEO、M1_ARCHIVE 和隔离测试账号环境变量 FIRST_SUPERUSER、FIRST_SUPERUSER_PASSWORD，预先导入相同制品。内容摘要断言在本次浏览器录屏之后加入并经服务侧测试，尚无读屏器实测。自动审批曾拒绝批量后台启动命令，改用独立前台测试进程。
+- 待独立验收。下一功能 UX 要求展示目标、影响范围和版本差异，精确绑定与版本号并发保护，区分探活、部分成功和真实生效，允许回滚，验证断线对账和在途排空。

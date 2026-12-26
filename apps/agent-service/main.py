@@ -38,6 +38,7 @@ from extensions.agent_features import (
 from extensions.background_tasks import router as background_task_router
 from extensions.chat_media import MAX_CHAT_BODY, validate_chat_media
 from extensions.feature_routes import router as feature_router
+from plugins.preflight import router as plugin_preflight_router
 from extensions.hub_packages import router as hub_package_router
 from extensions.managed_workspace import (
     SynapseK8sWorkspaceManager,
@@ -353,6 +354,7 @@ def build_app():
     app.include_router(background_task_router)
     app.include_router(workspace_resource_router)
     app.include_router(hub_package_router)
+    app.include_router(plugin_preflight_router)
     app.include_router(workspace_file_router)
     app.include_router(feature_router)
 
