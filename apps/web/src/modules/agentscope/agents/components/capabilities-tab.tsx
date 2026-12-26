@@ -199,6 +199,40 @@ export function CapabilitiesTab({
         </CardContent>
       </Card>
 
+      <Card className='gap-3'>
+        <CardHeader>
+          <CardTitle>决策引擎</CardTitle>
+          <CardDescription>结构化决策仅允许查询和预检。写入前必须由本人在会话计划卡中确认。</CardDescription>
+        </CardHeader>
+        <CardContent className='space-y-3'>
+          <Label htmlFor='structured-decisions'>使用结构化决策
+            <Switch id='structured-decisions' disabled={readOnly} checked={draft.behavior.engine==='builtin.harness.structured_decision'} onCheckedChange={checked=>onChange(prev=>({...prev,behavior:{...prev.behavior,engine:checked?'builtin.harness.structured_decision':'native_react'}}))}/>
+          </Label>
+          {draft.behavior.engine==='builtin.harness.structured_decision'&&<>
+            <p className='text-sm text-muted-foreground'>选择已配置独立凭据的 HTTP MCP 服务。未选择服务时仅支持对话。</p>
+            {mcpItems.map(item=>{
+              const entry=Object.entries(draft.behavior.decision_services??{}).find(([,v])=>v.resource_id===item.id)
+              const key=entry?.[0]??item.id
+              const config=entry?.[1]
+              const change=(value:typeof config)=>onChange(prev=>{
+                const services={...prev.behavior.decision_services}
+                if(value)services[key]=value
+                else delete services[key]
+                return {...prev,behavior:{...prev.behavior,decision_services:services}}
+              })
+              return <fieldset key={item.id} className='space-y-2 rounded-lg border p-3' disabled={readOnly}>
+                <Label>{item.name}<Switch disabled={readOnly} checked={!!config} onCheckedChange={checked=>change(checked?{resource_id:item.id,prepare_tool:'',allowed_domains:[],readonly_tools:[]}:undefined)}/></Label>
+                {config&&<>
+                  <label className='block text-sm'>预检工具名称<Input required value={config.prepare_tool} onChange={e=>change({...config,prepare_tool:e.target.value})}/></label>
+                  <label className='block text-sm'>允许预检的业务域（逗号分隔）<Input value={config.allowed_domains.join(',')} onChange={e=>change({...config,allowed_domains:e.target.value.split(/[,，]/).map(v=>v.trim())})}/></label>
+                  <label className='block text-sm'>允许查询的工具（逗号分隔）<Input value={config.readonly_tools.join(',')} onChange={e=>change({...config,readonly_tools:e.target.value.split(/[,，]/).map(v=>v.trim())})}/></label>
+                  <label className='block text-sm'>授权直接写入（仅个人智能体，无需逐次确认，每轮最多两次，逗号分隔）<Input value={(config.direct_tools??[]).join(',')} onChange={e=>change({...config,direct_tools:e.target.value.split(/[,，]/).map(v=>v.trim())})}/></label>
+                </>}
+              </fieldset>
+            })}
+          </>}
+        </CardContent>
+      </Card>
       {/* Workspace MCP & Skills Snapshot */}
       <div className='grid gap-4 sm:grid-cols-2'>
         <Card className='rounded-2xl border-0 bg-muted/20 shadow-none gap-0 overflow-hidden py-0'>

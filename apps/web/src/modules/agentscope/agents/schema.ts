@@ -130,6 +130,8 @@ export type AgentBehaviorSettings = Omit<
 > & {
   reme?: ExtendedMemoryConfig
   injection_config?: AgentInjectionConfig
+  engine?: 'native_react' | 'builtin.harness.structured_decision'
+  decision_services?: Record<string, {resource_id:string;prepare_tool:string;allowed_domains:string[];readonly_tools:string[];direct_tools?:string[]}>
   plan_tools_enabled?: boolean
   offload_enabled?: boolean
   tool_groups?: AgentToolGroupConfig[]
@@ -169,6 +171,8 @@ export function defaultAgentSettings(agent?: AgentPublic): AgentBehaviorSettings
       context_buffer_ratio: raw.injection_config?.context_buffer_ratio ?? null,
       emit_hint_event: raw.injection_config?.emit_hint_event ?? true,
     },
+    engine:raw.engine??'native_react',
+    decision_services:raw.decision_services??{},
     plan_tools_enabled: raw.plan_tools_enabled ?? false,
     offload_enabled: raw.offload_enabled ?? true,
     tool_groups: raw.tool_groups ?? [],

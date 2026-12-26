@@ -23,6 +23,7 @@ from app.modules.agentscope.routes.agent_observations import (
     router as agent_observations_router,
 )
 from app.modules.agentscope.routes.audio import router as audio_router
+from app.modules.agentscope.routes.decisions import router as decisions_router
 from app.modules.agentscope.routes.extensions_api import (
     router as extensions_api_router,
 )
@@ -72,6 +73,7 @@ definition = ModuleDefinition(
     dependencies=("platform", "gateway"),
     routers=(
         agents_router,
+        decisions_router,
         credentials_router,
         models_router,
         sessions_router,
@@ -101,6 +103,10 @@ definition = ModuleDefinition(
         namespace="agentscope",
         schema="agentscope",
         owned_tables=(
+            "runtime_action_plans",
+            "runtime_action_plan_pointers",
+            "runtime_execution_grants",
+
             "plugin_artifact",
             "plugin_version",
             "plugin_binding",

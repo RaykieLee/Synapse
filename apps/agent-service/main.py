@@ -47,7 +47,8 @@ from extensions.managed_workspace import (
 )
 from extensions.native_rag import call_synapse, rag_middlewares, rag_options
 from extensions.run_scope import RunScope, SynapseRunScopeMiddleware
-from extensions.synapse_agent import TURN_BEHAVIOR, SynapseAgent
+from extensions.synapse_agent import TURN_BEHAVIOR
+from plugins.harness.engine import ENGINE_ID, DispatchMiddleware, SynapseDispatchAgent
 from extensions.workspace_files import router as workspace_file_router
 from extensions.workspace_resources import DesiredMounts, WorkspaceAssembly
 from extensions.workspace_resources import router as workspace_resource_router
@@ -250,6 +251,10 @@ def build_app():
             )
         if budget:
             middlewares.append(budget)
+        if behavior.get("engine")==ENGINE_ID:
+            if not context or not cfg.gateway_url:
+                raise RuntimeError("structured decisions require a signed Gateway scope")
+            middlewares.append(DispatchMiddleware(context,root_session,cfg.gateway_url,app.state.plugins,authority.get("pack_binding_id")))
         reme = behavior.get("reme", {})
         if reme.get("enabled") and root_session == session_id:
             engine = reme.get("engine", "reme")
@@ -339,7 +344,7 @@ def build_app():
 
     app_kwargs["extra_agent_middlewares"] = extra_agent_middlewares
     app_kwargs["extra_agent_tools"] = extra_agent_tools
-    app_kwargs["custom_agent_cls"] = SynapseAgent
+    app_kwargs["custom_agent_cls"] = SynapseDispatchAgent
     # Native AgentScope stdio allowlist (2.0.13). SynapseToolGuardMiddleware
     # remains wired as defense-in-depth and fails closed when the native
     # allowlist is bypassed or misconfigured.

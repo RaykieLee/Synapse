@@ -54,3 +54,30 @@ GET /api/v1/ai/plugins/bindings 展示当前目标与副本确认，PUT 同路�
 ## M2 决策确认 UX 评审
 
 独立预审要求只读预检卡显示目标、身份、参数、范围、过期和未执行状态，确认与取消显式操作，作用域、计划版本、有效期及授权均服务端校验。跨端只执行一次，外部超时后仅查询或人工核对，重载保留状态，键盘、窄屏和读屏均可核对。
+
+### M1 补验
+
+RustFS 1.1.0 Windows 官方发布包经 GitHub 发布元数据 SHA-256 4252b25f06682cd08de9b4a97ed5aed95dad3fa0c8cb0cf46b7f08a7276ac664 校验，在 127.0.0.1 端口 58594 使用独立目录。真实 boto3 请求首次 If-None-Match 星号写入 200，同键再写 412，读回原内容。未连接线上 S3。
+
+在同一隔离 PG、Redis 和真实 RustFS 上运行两个独立 FastAPI 测试宿主 pod-a / pod-b（58294 / 58694），挂载产品预检与运行路由，API 期望副本数 2。实际绑定 b8e5dd64-0c20-4396-81a3-917d171102b4，两个进程槽位均从 1.0.0 修订 1 切至 2.0.0 修订 2，旧 CAS 409。测试宿主向 pod-a 业务借用块注入 5 次异常，两端经签名回报与轮询自动恢复到 1.0.0 修订 3，PG 显示 healthy 和两个确认，两个槽位 in_flight 均 0。异常为故障注入，未模拟存储或 Redis。独立宿主未启动完整官方聊天应用，探活失败保留旧指针仍为单进程测试。
+
+### M1 双宿主探活补验
+
+两进程重启后从真实 Redis 登记索引恢复到修订 3，调用隔离测试宿主临时探测入口，使用缺少两个凭据和端点绑定的 workbuddy 清单构造 DataPlugin 候选。两个进程均拒绝不健康候选，均返回 retained true、revision 3，未切换指针。测试入口不在产品代码内。
+
+### M2 决策与计划首轮
+
+- 首次迁入相邻 aiplus_harness/aiplus/decision.py 的九类契约与两级校验，未复制上游 AgentScope。选择官方 on_model_call 中间件和 custom_agent_cls，保留原生回复、历史与事件流。默认 native_react，结构化引擎通过独立 MCP 资源授权。普通模型输出 confirm 不会触发写操作。已接入 reply、clarify、readonly、prepare、amend 及显式卡片确认或取消，direct 和多步 workflow 仅有契约，未开放执行。完整模型改写及生产 MCP 票据联调仍待验。
+- agentscope_plans_v1 三表已升级。签名 POST /api/v1/ai/internal/decisions/turn 支持 discover、readonly、prepare，GET /api/v1/ai/sessions/{session_id}/plan 查看个人计划，POST 同路径凭快照、摘要和显式 verdict 确认/取消。并发事务先提交唯一 claimed grant，再调用外部服务；结果未知不重发。
+- API 受限 app_runtime 运行 tests/modules/test_agentscope_decisions.py 与 test_agentscope_plugins.py 共 4 通过。真实 PostgreSQL，模拟 httpx.MockTransport MCP，双确认只新增一次 /todo/mcp，旧计划或摘要拒绝、取消、过期、超时后刷新不重试、内部服务迟到结果测试通过。真实账号跨人、真实外部签名和迟到回执入口待验。
+- 服务 test_decision_dispatch.py 初测误用 reply 流式读取，改用官方 reply_stream(yield_final_msg=True) 后真实 SDK + 模拟模型和工具 3 通过。Agent Studio 6 项既有测试通过。Edge [桌面确认](harness-m2-video/confirm-desktop.webm) 和 [窄屏重载](harness-m2-video/result-mobile.webm) 使用真实 UI、API 与受限 PG，模拟 HTTP MCP 和空消息历史/队列。首轮测试宿主历史接口 404 后补齐模拟，未验证真实聊天生成到确认的整链路。
+
+### 隔离兼容升级
+
+PyPI 官方最新正式版查询为 2.0.13。临时 Python 3.12.16 虚拟环境按 requirements-test.txt 中服务依赖将 SDK 改为 2.0.12 开始演练，未复制原环境。最初 freeze 发现原环境存在两个 cryptography 元数据版本，转为独立解析声明依赖。运行 tests/contracts 下 test_agentscope_2_0_13_surface、test_plugin_spi、test_plugin_preflight、test_plugin_loader、test_native_rag_contract、test_create_app_contract、test_decision_dispatch，升级前 29 通过 19 失败（含版本锁、清单和原生扩展契约）。仅用 uv pip install --no-deps agentscope==2.0.13 更换官方依赖，uv pip check 检查 175 包一致，原套件 48 通过，一条 strict_config 警告。升级过程中业务代码变动 0 文件 0 行，无 SDK 补丁。此为既有迁移路径重演，未验证高于 2.0.13 的版本，不证明未来兼容。
+
+### M2 直接操作与多步预检补验
+
+- direct 仅对个人所有的智能体显式授权的 direct_tools 开放，服务目录须明确 direct、model-and-server、require_confirm=false。引擎和 API 每轮最多两次，持久化预占后外呼，重复参数拒绝，结果未知阻止下一次写入。workflow 按规则查询及 workflow_item_schema 映射，最多 32 项，各自预检，逐步确认，成功回执与下一步快照同事务更新。界面记录步骤顺序、当前目标及阻塞状态。
+- 受限 PG 跑 decisions 和 plugins 共 7 通过，含同账号两个真实会话交叉确认 409、独立缓存、直接调用去重及第三次拒绝、超时阻断、工作流刷新续办和旧卡拒绝。官方 2.0.13 test_decision_dispatch.py 4 通过，含自定义 code/label/codes 字段映射与两次上限。MCP 和模型均为模拟。
+- Edge [1320 键盘确认并重载](harness-m2-video/workflow-desktop.webm) 及 [390 独立浏览器上下文继续确认](harness-m2-video/workflow-mobile.webm) 通过，实际 API、受限 PG 与前端，模拟聊天历史和本机 HTTP MCP。未覆盖真实业务 MCP、跨用户、多渠道确认或真实模型生成。

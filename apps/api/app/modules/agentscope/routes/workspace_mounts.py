@@ -45,6 +45,7 @@ class MountLookup(BaseModel):
 
 
 class TurnMountSnapshot(MountSnapshot):
+    pack_binding_id: UUID | None = None
     behavior: AgentBehavior = Field(default_factory=AgentBehavior)
     tool_policy_json: str = "{}"
     external_channel: bool = False
@@ -118,12 +119,43 @@ async def turn_mounts(
                     behavior=AgentBehavior(permission_mode="dont_ask"),
                 )
             behavior = AgentBehavior.from_resource(agent.config_json)
+            pack_id = None
+            if behavior.engine == "builtin.harness.structured_decision":
+                from app.modules.agentscope.infrastructure.persistence.plugin_models import (
+                    PluginBinding,
+                )
+
+                packs = session.exec(
+                    select(PluginBinding).where(
+                        PluginBinding.enabled,
+                        PluginBinding.plugin_type == "domain_pack",
+                        PluginBinding.health_state == "healthy",
+                        (
+                            (PluginBinding.target_kind == "agent")
+                            & (PluginBinding.target_id == agent.id)
+                        )
+                        | (
+                            (PluginBinding.target_kind == "workspace")
+                            & (PluginBinding.target_id == workspace.workspace_id)
+                        ),
+                    )
+                ).all()
+                candidates = [p for p in packs if p.target_kind == "agent"] or list(
+                    packs
+                )
+                if len(candidates) > 1:
+                    raise HTTPException(409, "Select one domain pack for this agent")
+                if candidates:
+                    pack_id = candidates[0].id
     if row is None:
         # Native schedule sessions are dispatched by the existing platform scheduler.
         return TurnMountSnapshot(tool_policy_json=policy)
     desired, _ = desired_mounts(session, workspace)
     return TurnMountSnapshot(
-        items=desired.items, behavior=behavior, tool_policy_json=policy
+        items=desired.items,
+        behavior=behavior,
+        tool_policy_json=policy,
+        pack_binding_id=pack_id,
     )
 
 

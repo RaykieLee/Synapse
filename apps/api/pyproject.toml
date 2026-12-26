@@ -31,6 +31,7 @@ dependencies = [
     "litellm>=1.60.0",
     "croniter>=6,<7",
     "tzdata>=2025.2",
+    "jsonschema>=4.23,<5",
 ]
 
 [dependency-groups]

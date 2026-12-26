@@ -1,3 +1,4 @@
+import { PlanCard } from './plan-card'
 import { transcribeAudio, type ImageAttachment } from '../api/media'
 import { DEFAULT_MEDIA_SETTINGS, MAX_AUDIO_BYTES, MAX_IMAGES, readImage, useSpeechPlayback } from './media'
 import {
@@ -1560,6 +1561,9 @@ export function ChatPage({
                 </ChatConfigLink>
               )}
 
+              {sessionId && user && perms.canExecute && selectedAgentObj && 'engine' in selectedAgentObj && selectedAgentObj.engine === 'builtin.harness.structured_decision' && (
+                <PlanCard key={sessionId} workspaceId={workspaceId} userId={user.id} sessionId={sessionId} streaming={isStreaming} />
+              )}
               {!perms.canExecute ? (
                 <p className='rounded-xl bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground'>
                   {perms.chatReadOnlyReason ||

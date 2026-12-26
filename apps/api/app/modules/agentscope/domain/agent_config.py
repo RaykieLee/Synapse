@@ -105,7 +105,9 @@ class AgentA2AConfig(ConfigModel):
         if self.agent_card_url:
             stripped = self.agent_card_url.strip()
             if not stripped.startswith(("http://", "https://")):
-                raise ValueError("A2A Agent Card URL must start with http:// or https://")
+                raise ValueError(
+                    "A2A Agent Card URL must start with http:// or https://"
+                )
             self.agent_card_url = stripped
         if self.enabled and not self.agent_card_url:
             raise ValueError("Enabling A2A requires an agent_card_url")
@@ -149,7 +151,22 @@ class AgentReplyBudget(ConfigModel):
     output_token_weight: float = Field(default=1, gt=0, le=100)
 
 
+class DecisionService(ConfigModel):
+    resource_id: UUID
+    prepare_tool: str = Field(min_length=1, max_length=120)
+    allowed_domains: list[str] = Field(default_factory=list, max_length=64)
+    direct_tools: list[str] = Field(default_factory=list, max_length=64)
+    readonly_tools: list[str] = Field(default_factory=list, max_length=128)
+
+
 class AgentBehavior(ConfigModel):
+    engine: Literal["native_react", "builtin.harness.structured_decision"] = (
+        "native_react"
+    )
+    decision_services: dict[str, DecisionService] = Field(
+        default_factory=dict, max_length=16
+    )
+
     chat_config: AgentChatConfig = Field(default_factory=AgentChatConfig)
     permission_mode: PermissionMode = "default"
     team: AgentTeamConfig = Field(default_factory=AgentTeamConfig)
@@ -173,6 +190,11 @@ class AgentBehavior(ConfigModel):
 
 
 class AgentBehaviorPatch(ConfigModel):
+    engine: Literal["native_react", "builtin.harness.structured_decision"] | None = None
+    decision_services: dict[str, DecisionService] | None = Field(
+        default=None, max_length=16
+    )
+
     chat_config: AgentChatConfig | None = None
     permission_mode: PermissionMode | None = None
     team: AgentTeamConfig | None = None

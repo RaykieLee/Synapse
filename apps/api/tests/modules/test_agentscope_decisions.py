@@ -1,0 +1,389 @@
+"""Migrated PostgreSQL and authenticated API, simulated remote MCP only."""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from sqlmodel import Session, select
+
+from app.core.config import settings
+from app.core.database import engine
+from app.modules.agentscope.application import action_plans as plans
+from app.modules.agentscope.application.resource_service import _encrypt_auth_header
+from app.modules.agentscope.application.workspace_assembly import (
+    runtime_context,
+    scoped,
+)
+from app.modules.agentscope.infrastructure.persistence.runtime_models import (
+    RuntimeResource,
+)
+from app.modules.agentscope.infrastructure.runtime.decision_mcp import McpService
+from app.modules.agentscope.infrastructure.runtime.signature import build_signed_headers
+from app.platform.web_api import WorkspaceContext
+
+MCP = "http://127.0.0.1:58794/todo/mcp"
+SECRET = "test-only-authentication-" * 3
+
+
+def setup_workspace(client):
+    auth = client.post(
+        "/api/v1/login/access-token",
+        data={
+            "username": settings.FIRST_SUPERUSER,
+            "password": settings.FIRST_SUPERUSER_PASSWORD,
+        },
+    ).json()
+    headers = {"Authorization": "Bearer " + auth["access_token"]}
+    actor = UUID(client.get("/api/v1/users/me", headers=headers).json()["id"])
+    slug = "decision-" + uuid4().hex[:10]
+    row = client.post(
+        "/api/v1/workspaces", headers=headers, json={"name": slug, "slug": slug}
+    ).json()
+    ws = WorkspaceContext(
+        UUID(row["tenant_id"]), UUID(row["id"]), slug, "active", actor, "owner"
+    )
+    headers["X-Workspace-ID"] = str(ws.workspace_id)
+    ctx = runtime_context(ws, uuid4().hex)
+    mid = uuid4()
+    header = _encrypt_auth_header(
+        tenant_id=ws.tenant_id,
+        workspace_id=ws.workspace_id,
+        resource_id=mid,
+        auth_header="Bearer mcp-test",
+    )
+    aid, sid = uuid4(), uuid4()
+
+    def resource(rid, kind, config):
+        return RuntimeResource(
+            id=rid,
+            tenant_id=ws.tenant_id,
+            workspace_id=ws.workspace_id,
+            owner_user_id=actor,
+            resource_type=kind,
+            resource_scope="personal",
+            name=kind,
+            runtime_owner_id=ctx.runtime_owner_id,
+            runtime_resource_id=rid.hex,
+            config_json=config,
+        )
+
+    with Session(engine) as session, scoped(session, ws):
+        session.add(
+            resource(
+                mid,
+                "mcp",
+                {"transport": "http", "url": MCP, "encrypted_auth_header": header},
+            )
+        )
+        session.add(
+            resource(
+                aid,
+                "agent",
+                {
+                    "engine": "builtin.harness.structured_decision",
+                    "decision_services": {
+                        "todo": {
+                            "resource_id": str(mid),
+                            "prepare_tool": "prepare",
+                            "allowed_domains": ["task"],
+                            "direct_tools": ["mark"],
+                        }
+                    },
+                },
+            )
+        )
+        session.add(
+            resource(
+                sid, "session", {"runtime_agent_id": aid.hex, "agent_id": str(aid)}
+            )
+        )
+        session.commit()
+    return ws, ctx, headers, aid, sid
+
+
+def signed(client, ctx, sid, operation, name, arguments, turn=None):
+    path = "/api/v1/ai/internal/decisions/turn"
+    raw = json.dumps(
+        {
+            "session_id": sid.hex,
+            "operation": operation,
+            "name": name,
+            "arguments": arguments,
+        }
+    ).encode()
+    headers = build_signed_headers(
+        secret=SECRET,
+        method="POST",
+        path=path,
+        body_bytes=raw,
+        runtime_owner_id=ctx.runtime_owner_id,
+        workspace_owner_id=ctx.workspace_owner_id,
+        tenant_id=str(ctx.tenant_id),
+        workspace_id=str(ctx.workspace_id),
+        actor_user_id=str(ctx.actor_user_id),
+        request_id=turn or uuid4().hex,
+    )
+    response = client.post(
+        path, content=raw, headers={**headers, "Content-Type": "application/json"}
+    )
+    return response
+
+
+def prepare(client, ctx, sid):
+    response = signed(client, ctx, sid, "prepare", "add", {"title": "draft"})
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    return {
+        "plan_id": plan["id"],
+        "snapshot": plan["snapshot"],
+        "digest": plan["digest"],
+        "verdict": "confirm",
+        "decision_turn_id": uuid4().hex,
+    }
+
+
+class Fixture:
+    def __init__(self):
+        self.paths = []
+        self.fail = False
+
+    def __call__(self, request):
+        assert request.headers["authorization"] == "Bearer mcp-test"
+        self.paths.append(request.url.path)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "payload": {
+                        "composition_rules": [
+                            {
+                                "rule_id": "two",
+                                "composition": "independent",
+                                "any_single_step": True,
+                            }
+                        ],
+                        "tools": [
+                            {
+                                "name": "mark",
+                                "level": "direct",
+                                "require_confirm": False,
+                                "audience": "model-and-server",
+                            },
+                            {"name": "prepare", "level": "prepare"},
+                            {
+                                "name": "submit",
+                                "level": "execute",
+                                "audience": "server-only",
+                            },
+                        ],
+                        "prepare_actions": [
+                            {
+                                "action_type": "add",
+                                "domain": "task",
+                                "level": "execute",
+                                "require_confirm": True,
+                                "params_schema": {"type": "object"},
+                            }
+                        ],
+                    }
+                },
+            )
+        raw = json.loads(request.content)
+        result = {}
+        if raw["method"] == "tools/list":
+            result = {
+                "tools": [
+                    {"name": n, "inputSchema": {"type": "object"}}
+                    for n in ["prepare", "submit", "mark"]
+                ]
+            }
+        if raw["method"] == "tools/call":
+            if raw["params"]["name"] == "prepare":
+                payload = {
+                    "action_result": "pending",
+                    "payload": {
+                        "action_id": uuid4().hex,
+                        "action_type": "add",
+                        "params": {"title": "draft"},
+                        "presentation": {"title": "Create task"},
+                    },
+                }
+            else:
+                if self.fail:
+                    raise httpx.ReadTimeout("simulated timeout")
+                payload = {"action_result": "succeeded"}
+            result = {"structuredContent": payload}
+        return httpx.Response(
+            200, json={"jsonrpc": "2.0", "id": raw["id"], "result": result}
+        )
+
+
+@pytest.fixture
+def scenario(client, monkeypatch):
+    monkeypatch.setenv("AGENTSCOPE_TRUSTED_LOCAL", "true")
+    monkeypatch.setenv("AGENTSCOPE_DEV_MCP_URL", MCP)
+    monkeypatch.setenv("AGENTSCOPE_INTERNAL_TOKEN", SECRET)
+    fixture = Fixture()
+    original = McpService.request
+
+    async def request(self, *args, **kwargs):
+        self.transport = httpx.MockTransport(fixture)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(McpService, "request", request)
+    ws, ctx, h, aid, sid = setup_workspace(client)
+    return ws, ctx, h, aid, sid, fixture, f"/api/v1/ai/sessions/{sid}/plan"
+
+
+def test_concurrent_single_rtt(client, scenario):
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    body = prepare(client, ctx, sid)
+    assert fixture.paths == [
+        "/todo/mcp",
+        "/todo/mcp",
+        "/todo/mcp/model-tools",
+        "/todo/mcp",
+    ]
+    assert (
+        client.post(path, headers=h, json={**body, "digest": "0" * 64}).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            path.replace(str(sid), str(uuid4())), headers=h, json=body
+        ).status_code
+        == 404
+    )
+    with ThreadPoolExecutor(2) as pool:
+        results = list(
+            pool.map(lambda _: client.post(path, headers=h, json=body), range(2))
+        )
+    assert all(r.status_code == 200 for r in results), [r.text for r in results]
+    assert fixture.paths[4:] == ["/todo/mcp"]
+    assert client.get(path, headers=h).json()["state"] == "succeeded"
+    with Session(engine) as session, scoped(session, ws):
+        assert len(session.exec(select(plans.Grant)).all()) == 1
+
+
+def test_cancel_expiry_and_timeout(client, scenario):
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    first = prepare(client, ctx, sid)
+    assert (
+        client.post(path, headers=h, json={**first, "verdict": "cancel"}).json()[
+            "state"
+        ]
+        == "cancelled"
+    )
+    second = prepare(client, ctx, sid)
+    assert client.post(path, headers=h, json=first).status_code == 409
+    with Session(engine) as session, scoped(session, ws):
+        p = plans.current(session, ws, sid, aid)
+        p.created_at = datetime.now(UTC) - timedelta(minutes=2)
+        p.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        p.plan_sha256 = plans.fingerprint(p)
+        second["digest"] = p.plan_sha256
+        session.commit()
+    assert client.post(path, headers=h, json=second).json()["state"] == "expired"
+    fixture.fail = True
+    third = prepare(client, ctx, sid)
+    assert client.post(path, headers=h, json=third).json()["state"] == "unknown"
+    after = len(fixture.paths)
+    assert client.get(path, headers=h).json()["state"] == "unknown"
+    assert client.post(path, headers=h, json=third).json()["state"] == "unknown"
+    assert len(fixture.paths) == after
+    with Session(engine) as session:
+        with scoped(session, ws):
+            grant = session.exec(select(plans.Grant)).one()
+        plans.finish(
+            session, ws, grant.plan_id, grant.execution_request_id, "succeeded"
+        )
+    assert client.get(path, headers=h).json()["state"] == "succeeded"
+
+
+def test_direct_budget(client, scenario):
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    turn = uuid4().hex
+    for v, status in [(1, 200), (1, 409), (2, 200), (3, 409)]:
+        r = signed(client, ctx, sid, "direct", "mark", {"v": v}, turn)
+        assert r.status_code == status, r.text
+    assert len(fixture.paths) == 5
+    fixture.fail = True
+    assert (
+        signed(client, ctx, sid, "direct", "mark", {}).json()["action_result"]
+        == "unknown"
+    )
+    assert signed(client, ctx, sid, "direct", "mark", {}).status_code == 409
+
+
+def test_workflow_resume(client, scenario):
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    r = signed(
+        client,
+        ctx,
+        sid,
+        "workflow",
+        "two",
+        {
+            "actions": [
+                {"name": "add", "arguments": {"v": v}, "targets": [str(v)]}
+                for v in [1, 2]
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+
+    def confirm(p):
+        return client.post(
+            path,
+            headers=h,
+            json={
+                "plan_id": p["id"],
+                "snapshot": p["snapshot"],
+                "digest": p["digest"],
+                "verdict": "confirm",
+                "decision_turn_id": uuid4().hex,
+            },
+        )
+
+    first = r.json()
+    second = confirm(first)
+    assert second.status_code == 200, second.text
+    assert confirm(first).status_code == 409
+    restored = client.get(path, headers=h).json()
+    assert restored == second.json()
+    assert restored["presentation"]["index"] == 1
+    assert restored["presentation"]["targets"] == ["2"]
+    assert confirm(restored).json()["state"] == "succeeded"
+    assert len(fixture.paths) == 7
+
+
+def test_two_existing_conversations(client, scenario):
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    sid2 = uuid4()
+    with Session(engine) as session, scoped(session, ws):
+        session.add(
+            RuntimeResource(
+                id=sid2,
+                tenant_id=ws.tenant_id,
+                workspace_id=ws.workspace_id,
+                owner_user_id=ws.user_id,
+                resource_type="session",
+                resource_scope="personal",
+                name="second",
+                runtime_owner_id=ctx.runtime_owner_id,
+                runtime_resource_id=sid2.hex,
+                config_json={"runtime_agent_id": aid.hex, "agent_id": str(aid)},
+            )
+        )
+        session.commit()
+    a = prepare(client, ctx, sid)
+    b = prepare(client, ctx, sid2)
+    path2 = path.replace(str(sid), str(sid2))
+    assert client.post(path2, headers=h, json=a).status_code == 409
+    assert client.post(path, headers=h, json=b).status_code == 409
+    assert len(fixture.paths) == 8
+    assert client.post(path2, headers=h, json=b).json()["state"] == "succeeded"
+    assert client.get(path, headers=h).json()["state"] == "awaiting_confirmation"
