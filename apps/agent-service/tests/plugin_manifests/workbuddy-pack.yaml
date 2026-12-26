@@ -1,0 +1,121 @@
+schema_version: '1.0'
+id: workbuddy-pack
+display_name: 办公助手能力包
+version: 0.3.0
+plugin_type: domain_pack
+trust_tier_requested: tenant_verified
+description: 办公助手邮件与待办声明式能力包（双 MCP 槽位、零可执行代码）
+compatibility:
+  synapse_plugin_api: '>=1.0.0,<2.0.0'
+  agentscope: ==2.0.13
+  python: '>=3.12,<3.15'
+entrypoint:
+  module: ''
+  symbol: ''
+  isolation_mode: data_only
+artifact:
+  format: zip
+  size_limit_mb: 16
+permissions:
+  model_gateway:
+    roles:
+    - planner
+    - composer
+    max_calls_per_turn: 12
+  mcp_proxy:
+    allowed_service_aliases:
+    - aiplus-workbuddy
+    - aiplus-workbuddy-todo
+    allow_stdio: false
+  plan_store:
+    enabled: true
+  kv_store:
+    enabled: false
+    max_bytes_per_session: 0
+  events:
+    emit_custom_events: true
+    emit_traces: true
+  network_egress:
+    mode: none
+    allowlist_domains: []
+config_schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+health_check:
+  mode: manifest_only
+  timeout_seconds: 5
+domain_pack:
+  zero_code: true
+  contract_version: '2.0'
+  compatible_engines:
+  - harness_decision
+  - native_react
+  integrity:
+    legacy_manifest: manifest.json
+    covered_dirs:
+    - skills
+    - contracts
+    - tests
+    content_sha256: <computed-by-pack-cli>
+    bundle_policy: pin_exact
+  mcp_services:
+  - slot: aiplus-workbuddy
+    contract_version: '2.0'
+    transport: http
+    endpoint_param: WORKBUDDY_MAIL_MCP_URL
+    auth_credential_ref:
+      slot: workbuddy_mail_auth
+      type: bearer_or_header
+      required: true
+    prepare_tool: workbuddy.prepare_planned_action
+  - slot: aiplus-workbuddy-todo
+    contract_version: '2.0'
+    transport: http
+    endpoint_param: WORKBUDDY_TODO_MCP_URL
+    auth_credential_ref:
+      slot: workbuddy_todo_auth
+      type: bearer_or_header
+      required: true
+    prepare_tool: workbuddy.todo.prepare_planned_action
+  disclosure:
+    mode: domain
+    domains:
+    - mail
+    - identity
+    - todo
+    - workbuddy-control
+    domain_tool_prefixes:
+      mail: workbuddy.mail.
+      identity: workbuddy.identity.
+      todo: workbuddy.todo.
+      workbuddy-control: workbuddy.
+    prepare_action_domains:
+    - mail
+    - todo
+    default_prepare_tool: workbuddy.prepare_planned_action
+    direct_action_allowlist: []
+  prompts:
+    system_prompt_file: profile/prompt.md
+    composer_prompt_file: profile/composer_prompt.md
+    skill_glob: skills/**/SKILL.md
+    composer_knowledge_glob: skills/**/composer_knowledge.md
+    fallback_composer_to_skill: false
+  notifications:
+    index_file: null
+    rewrite_rules_file: null
+    require_fallback_text: true
+    card_callback_profiles:
+    - name: workbuddy_mail_reply
+      supports_card_sent: true
+      supports_card_action: true
+  attachment_refs: {}
+  recommended_agent_defaults:
+    engine: harness_decision
+    interaction:
+      cards_enabled: true
+      streaming_enabled: false
+    context:
+      retain_readonly_results: true
+    response:
+      accountable_errors: false

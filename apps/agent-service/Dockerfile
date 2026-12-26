@@ -7,6 +7,7 @@ RUN groupadd -g 10001 agent && useradd -u 10001 -g 10001 -M agent \
     && mkdir -p /data/workspaces /data/blobs && chown -R 10001:10001 /data
 COPY main.py migrate.py config.py channel_worker.py ./
 COPY security ./security
+COPY plugins ./plugins
 COPY extensions ./extensions
 RUN chmod -R a+rX /srv
 USER 10001:10001

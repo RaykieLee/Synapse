@@ -1,0 +1,11 @@
+﻿schema_version: "1.0"
+id: example.im.webhook
+display_name: Example webhook
+version: "1.0.0"
+plugin_type: im_channel
+entrypoint:
+  module: example.webhook
+  symbol: Webhook
+  isolation_mode: k8s_sandbox
+artifact:
+  format: zip

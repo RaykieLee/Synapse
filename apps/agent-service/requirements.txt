@@ -2,3 +2,5 @@ agentscope[service,storage-sql,storage-redis,storage-s3,workspace-k8s,rag,vdb-qd
 reme-ai==0.4.0.6
 asyncpg>=0.30,<1
 cryptography>=44,<49
+PyYAML>=6.0.2,<7
+packaging>=24,<27

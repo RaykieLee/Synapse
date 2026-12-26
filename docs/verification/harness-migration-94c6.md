@@ -1,0 +1,36 @@
+﻿# Harness 插件迁移验收清单及本地证据
+
+以 01–04 设计及 05 §4–5 修订为准。未标通过的条目均待验收。实施者自测不能替代独立验收。
+
+|阶段|需验证的行为|证据|
+|---|---|---|
+|M0|单一 manifest 校验四份样例、生命周期及 probe_connection；官方 2.0.13 公开扩展面、禁止补丁与业务层直接依赖；移除 pipeline 冗余项|待验|
+|M1|五表迁移及双层 RLS，跨租户/空间拒绝，制品不可覆盖，AST/密钥/零代码预检，无沙箱拒绝自定义代码；签名控制、无损切换、失败回滚、最小包和插件中心浏览器录屏|待验|
+|M2|决策引擎、授权与计划并发单执行、MCP 路径及用户隔离、热态单 RTT；通知队列租约、改写守卫回退、静默不续跑、零 Nacos|待验|
+|M3|Webhook 与长连接共用契约，过期 epoch 拒写、配置热刷新、五项预处理、群操作幂等、卡片回调及 Web 录屏、Redis 分槽与可靠补偿|待验|
+|M4|业务合并，督办、身份和 OIDC 回归，Wildfire 1102/1103/248 降级及侧栏，双包绑定对账，双员工并发、跨租户灰度压测和回滚|仅结构合并及部分回归有下列证据|
+|升级|隔离环境更换官方依赖，复跑契约、业务回归，比较业务改动文件和行数|待验|
+
+## 05 决策项
+
+D-01 见下。D-02 沙箱拒绝、D-03 通知独立低 RPM 密钥与 allowed_groups、月度 token 硬预算、D-04 版本文档、D-05 签名兼容、D-07 存量单数表及新增表登记、D-08 轨迹脱敏、D-09 可靠投递均待验证。D-06 外仓凭据轮换和第三方接口修复不在本次本地操作内。
+
+## D-01 起点回归
+
+独立工作树 D:/Projects/Synapse-m4-94c6，分支 integration/harness-m4-94c6，实际双亲合并 4477c31（a2e76e0、82406ff），解决 32 处冲突。gitea/loongxiaodu 本地缓存比 loongxiaodu 多 5 个提交，origin 无该分支，Gitea SSH 认证失败，无法确认服务器最新提交。保留 feat 的 agent-service 和 modules/agentscope，督办代理和身份查询移入 modules/loongxiaodu_bridge，路由 URL 保持不变。新增 Alembic 合流版本 94c6a71f0abc，重新生成 OpenAPI、manifest 和 TanStack 路由树。
+
+在临时 PostgreSQL 127.0.0.1 端口 56494 的 m4test 中初次仅升级平台导致 items.item 缺失，81 通过、2 跳过、4 错误。按 prestart.sh 执行 provision_db_roles、app.modules.migrate --edition items、再次授权，配置受限角色后在 apps/api 复跑以下命令，86 通过、4 条 Alembic 弃用警告。已停止临时实例。
+
+    python -m pytest -q tests/platform/test_supervision_proxy.py tests/platform/test_supervision_preferences.py tests/platform/test_aiplus_identity_sync.py tests/platform/test_identity_lookup.py tests/core/test_enterprise_oidc.py tests/core/test_oidc_connections.py tests/api/routes/test_oidc_connections.py
+
+apps/web 使用 pnpm 10.32.1 安装依赖，vitest run src/modules/platform/supervision/supervision.test.ts 通过 3 项。仅本地测试，外部身份源与督办服务未实连，未覆盖浏览器、线上灰度或后续插件代码。
+
+## M0 契约冻结
+
+协调方独立 UX 评审要求导入预览展示名称、类型、版本、兼容范围、权限和缺失绑定，错误定位字段且不回显凭据，渠道连通测试与插件健康分开。plugins/manifest.py 的 preview 仅投影展示字段，require_bindings 单独检查安装所需槽位，渠道使用 probe_connection，统一生命周期 setup、health_check、teardown。四个样例共用 parse_manifest，02/04 的归档摘要示意值省略，03 渠道按契约补最小样例，workbuddy 的内容摘要仍为设计占位，均为测试样例。
+
+apps/agent-service 下执行 .venv/Scripts/python.exe -m pytest -q tests/contracts/test_plugin_spi.py tests/contracts/test_agentscope_2_0_13_surface.py 得 24 通过，pytest 提示 strict_config 未识别。官方 2.0.13 真包，未修改其源码。Ruff 按 py312 检查 plugins 和新增契约测试通过。初次使用仓库 py314 规则生成了低版本不兼容的异常语法，已恢复括号并在服务解释器实测。M0 无浏览器页面，未验证安装、真实连接或升级。独立验收待办。
+
+## M1 导入 UX 评审
+
+协调方要求管理员在当前租户和空间预检与确认均鉴权，范围变化清空预览，列出权限变化、版本、来源、摘要、绑定和状态，导入不启用。预检零写入，同版同摘要幂等，异摘要拒绝，存储失败可重试。无沙箱禁用自定义代码。列表搜索、空错与权限态、移动端单列与全屏预览、拖放与键盘、焦点恢复及读屏播报需验证。

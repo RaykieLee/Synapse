@@ -1,0 +1,129 @@
+schema_version: '1.0'
+id: supervision-pack
+display_name: 龙小督督办能力包
+version: 4.1.14
+plugin_type: domain_pack
+trust_tier_requested: tenant_verified
+description: 龙小督督办领域声明式能力包（零可执行代码，仅含契约/Skill/模板/规则）
+compatibility:
+  synapse_plugin_api: '>=1.0.0,<2.0.0'
+  agentscope: ==2.0.13
+  python: '>=3.12,<3.15'
+entrypoint:
+  module: ''
+  symbol: ''
+  isolation_mode: data_only
+artifact:
+  format: zip
+  size_limit_mb: 16
+permissions:
+  model_gateway:
+    roles:
+    - planner
+    - composer
+    max_calls_per_turn: 12
+  mcp_proxy:
+    allowed_service_aliases:
+    - supervision-business
+    allow_stdio: false
+  plan_store:
+    enabled: true
+  kv_store:
+    enabled: false
+    max_bytes_per_session: 0
+  events:
+    emit_custom_events: true
+    emit_traces: true
+  network_egress:
+    mode: none
+    allowlist_domains: []
+config_schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+health_check:
+  mode: manifest_only
+  timeout_seconds: 5
+domain_pack:
+  zero_code: true
+  contract_version: '2.0'
+  compatible_engines:
+  - harness_decision
+  - native_react
+  integrity:
+    legacy_manifest: manifest.json
+    covered_dirs:
+    - skills
+    - contracts
+    - tests
+    content_sha256: 7c82ea28f365e4c785f85ff7c270c20f3c0b3ae59086c262f2cd0f39feae3d25
+    bundle_policy: pin_exact
+  mcp_services:
+  - slot: supervision-business
+    expected_server_name: supervision-business-mcp
+    contract_version: '2.0'
+    transport: http
+    endpoint_param: SUPERVISION_MCP_URL
+    auth_credential_ref:
+      slot: supervision_mcp_auth
+      type: bearer_or_header
+      required: true
+    prepare_tool: supervision.prepare_planned_action
+    timeout_seconds: 15.0
+  disclosure:
+    mode: domain
+    domains:
+    - platform-minimal
+    - supervision
+    domain_tool_prefixes:
+      platform-minimal: platform.
+      supervision: supervision.
+    prepare_action_domains:
+    - task
+    - progress
+    - report
+    - ledger_import
+    - notification
+    - im_group
+    - mail_admin
+    default_prepare_tool: supervision.prepare_planned_action
+    direct_action_allowlist:
+    - supervision.submit_mail_assignment_instruction
+    unmatched_tool_policy: warn
+  prompts:
+    system_prompt_file: profile/prompt.md
+    composer_prompt_file: profile/composer_prompt.md
+    skill_glob: skills/**/SKILL.md
+    composer_knowledge_glob: skills/**/composer_knowledge.md
+    fallback_composer_to_skill: false
+    on_demand_guide_tool: supervision.read_skill_guide
+  notifications:
+    index_file: contracts/notifications/index.json
+    rewrite_rules_file: contracts/notifications/rewrite_rules.json
+    require_fallback_text: true
+    default_max_wait_seconds: 30
+    default_concurrency: 12
+    salutation_policy:
+      enabled: true
+      multi_recipient_mode: generic
+    guard_policy:
+      extra_blocked_key_parts: []
+      extra_forbidden_phrases: []
+    card_callback_profiles:
+    - name: supervision_business
+      supports_card_sent: true
+      supports_card_action: true
+      timeout_seconds: 5.0
+  attachment_refs:
+    create_import_plan_from_excel:
+      bucket: object_bucket
+      key: object_key
+  recommended_agent_defaults:
+    engine: harness_decision
+    interaction:
+      cards_enabled: true
+      streaming_enabled: true
+    context:
+      retain_readonly_results: false
+    response:
+      accountable_errors: true

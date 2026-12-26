@@ -1,0 +1,60 @@
+schema_version: '1.0'
+id: acme.structured-decision-v2
+display_name: ACME 结构化决策引擎
+version: 1.2.0
+plugin_type: agent_engine
+trust_tier_requested: workspace_custom
+description: 基于只读观察与预检确认的结构化执行引擎插件
+vendor:
+  name: ACME Corp
+  contact: platform-team@acme.example
+compatibility:
+  synapse_plugin_api: '>=1.0.0,<2.0.0'
+  agentscope: ==2.0.13
+  python: '>=3.12,<3.15'
+entrypoint:
+  module: my_engine_plugin.plugin
+  symbol: create_plugin
+  isolation_mode: subprocess
+artifact:
+  format: whl
+  size_limit_mb: 16
+permissions:
+  model_gateway:
+    roles:
+    - planner
+    - composer
+    max_calls_per_turn: 12
+  mcp_proxy:
+    allowed_service_aliases:
+    - primary
+    allow_stdio: false
+  plan_store:
+    enabled: true
+  kv_store:
+    enabled: true
+    max_bytes_per_session: 65536
+  events:
+    emit_custom_events: true
+    emit_traces: true
+  network_egress:
+    mode: none
+    allowlist_domains: []
+  filesystem:
+    mode: read_only_bundle
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    max_readonly_calls:
+      type: integer
+      minimum: 1
+      maximum: 20
+      default: 8
+    accountable_errors:
+      type: boolean
+      default: false
+health_check:
+  timeout_ms: 2000
+  interval_seconds: 30
+  startup_grace_seconds: 10

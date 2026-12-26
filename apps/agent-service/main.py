@@ -369,7 +369,6 @@ def build_app():
             "asr-model",
             "tts-model",
             "voice-profile",
-            "pipeline",
             "realtime",
             "sop",
             "schedule",
