@@ -81,3 +81,4 @@ PyPI 官方最新正式版查询为 2.0.13。临时 Python 3.12.16 虚拟环境�
 - direct 仅对个人所有的智能体显式授权的 direct_tools 开放，服务目录须明确 direct、model-and-server、require_confirm=false。引擎和 API 每轮最多两次，持久化预占后外呼，重复参数拒绝，结果未知阻止下一次写入。workflow 按规则查询及 workflow_item_schema 映射，最多 32 项，各自预检，逐步确认，成功回执与下一步快照同事务更新。界面记录步骤顺序、当前目标及阻塞状态。
 - 受限 PG 跑 decisions 和 plugins 共 7 通过，含同账号两个真实会话交叉确认 409、独立缓存、直接调用去重及第三次拒绝、超时阻断、工作流刷新续办和旧卡拒绝。官方 2.0.13 test_decision_dispatch.py 4 通过，含自定义 code/label/codes 字段映射与两次上限。MCP 和模型均为模拟。
 - Edge [1320 键盘确认并重载](harness-m2-video/workflow-desktop.webm) 及 [390 独立浏览器上下文继续确认](harness-m2-video/workflow-mobile.webm) 通过，实际 API、受限 PG 与前端，模拟聊天历史和本机 HTTP MCP。未覆盖真实业务 MCP、跨用户、多渠道确认或真实模型生成。
+补验 test_workspace_peer_cannot_confirm 在 app_runtime 受限 PG 建立同租户第二账号，通过真实登录和空间成员 API 验证其为同一空间 admin。读取和确认个人计划均 403/404，未返回摘要，模拟 MCP 调用量不变。原用户随后确认成功，调用量仅加一。决策及插件 API 回归合计 8 通过。

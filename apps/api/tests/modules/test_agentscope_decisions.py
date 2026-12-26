@@ -387,3 +387,44 @@ def test_two_existing_conversations(client, scenario):
     assert len(fixture.paths) == 8
     assert client.post(path2, headers=h, json=b).json()["state"] == "succeeded"
     assert client.get(path, headers=h).json()["state"] == "awaiting_confirmation"
+
+
+def test_workspace_peer_cannot_confirm(client, scenario, db):
+    from app import crud
+    from app.models import UserCreate
+    from tests.utils.user import user_authentication_headers
+
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    password = uuid4().hex
+    peer = crud.create_user(
+        session=db,
+        tenant_id=ws.tenant_id,
+        user_create=UserCreate(email=uuid4().hex + "@example.com", password=password),
+    )
+    added = client.put(
+        f"/api/v1/workspaces/{ws.workspace_id}/members/{peer.id}",
+        headers=h,
+        json={"role": "admin"},
+    )
+    assert added.status_code == 200, added.text
+    headers = user_authentication_headers(
+        client=client, email=peer.email, password=password
+    )
+    headers["X-Workspace-ID"] = str(ws.workspace_id)
+    assert (
+        client.get(f"/api/v1/workspaces/{ws.workspace_id}", headers=headers).json()[
+            "my_role"
+        ]
+        == "admin"
+    )
+    body = prepare(client, ctx, sid)
+    n = len(fixture.paths)
+    for response in [
+        client.get(path, headers=headers),
+        client.post(path, headers=headers, json=body),
+    ]:
+        assert response.status_code in {403, 404}, response.text
+        assert body["digest"] not in response.text
+    assert len(fixture.paths) == n
+    assert client.post(path, headers=h, json=body).json()["state"] == "succeeded"
+    assert len(fixture.paths) == n + 1
