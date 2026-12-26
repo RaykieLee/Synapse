@@ -37,8 +37,11 @@ from app.modules.gateway.application.schemas import (
     RouteGroupCreate,
     RouteGroupOut,
     RouteGroupUpdate,
+    TraceSpanIngestRequest,
+    TraceSpanIngestResponse,
     UsageContextOut,
     UsageRequestsPageOut,
+    UsageTracesOut,
     VendorCatalogOut,
 )
 from app.modules.gateway.domain.crypto import hash_api_key
@@ -494,6 +497,49 @@ def internal_get_usage_context(
             workspace_id=workspace_id,
             search=search,
         )
+
+
+@router.get("/usage/traces", response_model=UsageTracesOut)
+def internal_list_usage_traces(
+    period: str = "7d",
+    session_id: str = "",
+    agent: str = "",
+    status: str = "all",
+    workspace_id: uuid.UUID | None = None,
+    search: str = "",
+    limit: int = 50,
+    ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> UsageTracesOut:
+    with gateway_tenant_session(ctx.tenant_id) as db:
+        return admin_service.list_usage_traces(
+            db,
+            ctx.tenant_id,
+            period=period,
+            session_id=session_id,
+            agent=agent,
+            status=status,
+            workspace_id=workspace_id,
+            search=search,
+            limit=limit,
+        )
+
+
+@router.post("/traces/spans", response_model=TraceSpanIngestResponse)
+def internal_ingest_trace_spans(
+    body: TraceSpanIngestRequest,
+    ctx: InternalGatewayContext = Depends(require_internal_gateway_context),
+) -> TraceSpanIngestResponse:
+    with gateway_tenant_session(ctx.tenant_id) as db:
+        try:
+            ingested = admin_service.ingest_trace_spans(
+                db,
+                ctx.tenant_id,
+                body,
+                workspace_id=ctx.workspace_id,
+            )
+        except GatewayHttpError as exc:
+            _raise_http(exc)
+        return TraceSpanIngestResponse(ingested=ingested)
 
 
 @router.post("/playground/chat")

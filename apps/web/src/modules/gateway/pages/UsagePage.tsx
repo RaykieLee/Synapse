@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  GitBranch,
   Layers,
   ListFilter,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
   type Provider,
   type UsageContextData,
   type UsageRequestsPage,
+  type UsageTracesResponse,
 } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -39,13 +41,14 @@ import {
   fmtPct,
   fmtTokens,
 } from "@/modules/gateway/components/ContextMapCard";
+import { TraceWaterfallPanel } from "@/modules/gateway/components/TraceWaterfallPanel";
 
 interface UsagePageProps {
   providers: Provider[];
   onRefreshGlobal: () => Promise<void>;
 }
 
-type UsageTab = "requests" | "context";
+type UsageTab = "requests" | "traces" | "context";
 type PeriodKey = "24h" | "7d" | "30d" | "all";
 type StatusFilter = "all" | "succeeded" | "failed" | "retried" | "blocked";
 
@@ -66,6 +69,15 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
   const [reqData, setReqData] = useState<UsageRequestsPage | null>(null);
   const [reqLoading, setReqLoading] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Traces tab state
+  const [traceSearch, setTraceSearch] = useState("");
+  const [debouncedTraceSearch, setDebouncedTraceSearch] = useState("");
+  const [traceStatusFilter, setTraceStatusFilter] = useState<"all" | "ok" | "error">("all");
+  const [tracesData, setTracesData] = useState<UsageTracesResponse | null>(null);
+  const [tracesLoading, setTracesLoading] = useState(false);
+  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
+  const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null);
 
   // Context tab state
   const [ctxSearch, setCtxSearch] = useState("");
@@ -91,6 +103,11 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
     const t = setTimeout(() => setDebouncedCtxSearch(ctxSearch.trim()), 250);
     return () => clearTimeout(t);
   }, [ctxSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedTraceSearch(traceSearch.trim()), 250);
+    return () => clearTimeout(t);
+  }, [traceSearch]);
 
   // Provider slug -> vendor id lookup for LobeHub icons
   const vendorBySlug = useMemo(() => {
@@ -135,12 +152,29 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
     }
   }, [period, debouncedCtxSearch]);
 
+  const fetchTraces = useCallback(async () => {
+    setTracesLoading(true);
+    try {
+      const data = await api.getUsageTraces({
+        period,
+        search: debouncedTraceSearch,
+        status: traceStatusFilter,
+        limit: 50,
+      });
+      setTracesData(data);
+    } finally {
+      setTracesLoading(false);
+    }
+  }, [period, debouncedTraceSearch, traceStatusFilter]);
+
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       if (!active) return;
       if (tab === "requests") {
         void fetchRequests();
+      } else if (tab === "traces") {
+        void fetchTraces();
       } else {
         void fetchContext();
       }
@@ -149,12 +183,16 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [tab, fetchRequests, fetchContext]);
+  }, [tab, fetchRequests, fetchTraces, fetchContext]);
 
   async function handleRefresh() {
     await Promise.all([
       onRefreshGlobal(),
-      tab === "requests" ? fetchRequests() : fetchContext(),
+      tab === "requests"
+        ? fetchRequests()
+        : tab === "traces"
+        ? fetchTraces()
+        : fetchContext(),
     ]);
   }
 
@@ -162,6 +200,23 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
     const key = `${req.session_id || "default"}::${req.agent_name || req.api_key_name || "playground"}`;
     setSelectedSessionKey(key);
     setSelectedRequestId(req.id);
+    setTab("context");
+  }
+
+  function handleViewTrace(traceId: string) {
+    setSelectedTraceId(traceId);
+    setSelectedSpanId(null);
+    setTab("traces");
+  }
+
+  function handleInspectTraceInContext(
+    sessionId: string,
+    agentName: string,
+    requestId: string | null
+  ) {
+    const key = `${sessionId || "default"}::${agentName || "playground"}`;
+    setSelectedSessionKey(key);
+    setSelectedRequestId(requestId);
     setTab("context");
   }
 
@@ -251,16 +306,20 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
               variant="outline"
               size="sm"
               onClick={handleRefresh}
-              disabled={reqLoading || ctxLoading}
+              disabled={reqLoading || tracesLoading || ctxLoading}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${reqLoading || ctxLoading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  reqLoading || tracesLoading || ctxLoading ? "animate-spin" : ""
+                }`}
+              />
               {locale === "zh" ? "刷新" : "Refresh"}
             </Button>
           </>
         }
       />
 
-      {/* Sub-navigation Tabs: Requests | Context */}
+      {/* Sub-navigation Tabs: Requests | Traces | Context */}
       <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
         <div className="inline-flex items-center gap-1 rounded-lg bg-secondary/50 p-1">
           <button
@@ -277,6 +336,23 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
             {reqData ? (
               <span className="ml-0.5 text-[11px] tabular-nums text-muted-foreground">
                 {reqData.total}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("traces")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+              tab === "traces"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            {locale === "zh" ? "调用链路" : "Traces"}
+            {tracesData ? (
+              <span className="ml-0.5 text-[11px] tabular-nums text-muted-foreground">
+                {tracesData.total_traces}
               </span>
             ) : null}
           </button>
@@ -707,19 +783,33 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                                       </span>
                                       {r.ttft_ms != null && <span>· TTFT {r.ttft_ms}ms</span>}
                                     </div>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 text-[11.5px]"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleInspectInContext(r);
-                                      }}
-                                    >
-                                      <Layers className="h-3 w-3" />
-                                      {locale === "zh" ? "在上下文中查看" : "Inspect in Context"}
-                                      <ArrowUpRight className="h-3 w-3" />
-                                    </Button>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-[11.5px]"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleViewTrace(r.trace_id || r.id);
+                                        }}
+                                      >
+                                        <GitBranch className="h-3 w-3" />
+                                        {locale === "zh" ? "查看链路" : "View Trace"}
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-[11.5px]"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleInspectInContext(r);
+                                        }}
+                                      >
+                                        <Layers className="h-3 w-3" />
+                                        {locale === "zh" ? "在上下文中查看" : "Inspect in Context"}
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </Button>
+                                    </div>
                                   </div>
 
                                   {/* Inline 7-part context mini-bar */}
@@ -854,8 +944,24 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
             )}
           </Card>
         </div>
+      ) : tab === "traces" ? (
+        /* ==================== TAB 2: TRACES ==================== */
+        <TraceWaterfallPanel
+          data={tracesData}
+          loading={tracesLoading}
+          search={traceSearch}
+          onSearchChange={setTraceSearch}
+          statusFilter={traceStatusFilter}
+          onStatusFilterChange={setTraceStatusFilter}
+          selectedTraceId={selectedTraceId}
+          onSelectTrace={setSelectedTraceId}
+          selectedSpanId={selectedSpanId}
+          onSelectSpan={(sid) => setSelectedSpanId(sid || null)}
+          onInspectInContext={handleInspectTraceInContext}
+          vendorLookup={vendorBySlug}
+        />
       ) : (
-        /* ==================== TAB 2: CONTEXT ==================== */
+        /* ==================== TAB 3: CONTEXT ==================== */
         <div className="space-y-4">
           {/* Context Health KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1074,6 +1180,7 @@ export function UsagePage({ providers, onRefreshGlobal }: UsagePageProps) {
                     session={activeSession}
                     selectedRequestId={selectedRequestId}
                     onSelectRequest={(rid) => setSelectedRequestId(rid)}
+                    onInspectTrace={handleViewTrace}
                     vendorLookup={vendorBySlug}
                   />
                 )}

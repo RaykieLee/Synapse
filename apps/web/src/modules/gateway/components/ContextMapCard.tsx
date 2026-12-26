@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGrid, Map as MapIcon, ChevronDown, ChevronRight, Sparkles, Clock } from "lucide-react";
+import {
+  LayoutGrid,
+  Map as MapIcon,
+  ChevronDown,
+  ChevronRight,
+  Sparkles,
+  Clock,
+  GitBranch,
+  Wrench,
+  MessageSquare,
+  Bot,
+  AlertCircle,
+  ShieldCheck,
+} from "lucide-react";
 import {
   type ContextSession,
   type ContextTurnPoint,
@@ -7,11 +20,13 @@ import {
   type PromptPart,
   type PromptPartItem,
   type PromptPartKind,
+  type TurnSummary,
 } from "@/modules/gateway/api/gateway";
 import { useI18n } from "@/modules/gateway/lib/i18n";
 import { readContextLook, saveContextLook } from "@/modules/gateway/lib/preferences";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { VendorIcon } from "@/modules/gateway/components/VendorIcon";
 
 export const PART_ORDER: PromptPartKind[] = [
@@ -368,13 +383,30 @@ interface ContextMapCardProps {
   session: ContextSession;
   selectedRequestId?: string | null;
   onSelectRequest?: (requestId: string) => void;
+  onInspectTrace?: (traceId: string) => void;
   vendorLookup?: (providerSlug: string | null) => string;
+}
+
+const DEFAULT_VISIBLE_ITEMS = 15;
+
+function formatJsonPreview(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function fmtSignedTokens(delta: number): string {
+  if (delta === 0) return "±0";
+  return `${delta > 0 ? "+" : "-"}${fmtTokens(Math.abs(delta))}`;
 }
 
 export function ContextMapCard({
   session,
   selectedRequestId,
   onSelectRequest,
+  onInspectTrace,
   vendorLookup,
 }: ContextMapCardProps) {
   const { locale, formatRelativeTime } = useI18n();
@@ -386,6 +418,8 @@ export function ContextMapCard({
   const [hoverTile, setHoverTile] = useState<TreemapTile | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | PromptPartKind>("all");
   const [expandedItemKey, setExpandedItemKey] = useState<string | null>(null);
+  const [toolsGroupExpanded, setToolsGroupExpanded] = useState(false);
+  const [showAllItems, setShowAllItems] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [mapSize, setMapSize] = useState({ w: 680, h: 210 });
@@ -408,14 +442,22 @@ export function ContextMapCard({
     setLook(next);
   }
 
+  function handleSetActiveTab(next: "all" | PromptPartKind) {
+    setActiveTab(next);
+    setShowAllItems(false);
+  }
+
   // Pick the active turn point (defaults to latest turn in session)
-  const activePoint: ContextTurnPoint = useMemo(() => {
+  const activeIndex = useMemo(() => {
     if (selectedRequestId) {
-      const found = session.series.find((p) => p.request_id === selectedRequestId);
-      if (found) return found;
+      const idx = session.series.findIndex((p) => p.request_id === selectedRequestId);
+      if (idx >= 0) return idx;
     }
-    return session.series[session.series.length - 1];
+    return Math.max(0, session.series.length - 1);
   }, [session, selectedRequestId]);
+
+  const activePoint: ContextTurnPoint | undefined = session.series[activeIndex];
+  const prevPoint: ContextTurnPoint | undefined = activeIndex > 0 ? session.series[activeIndex - 1] : undefined;
 
   const breakdown = activePoint?.prompt_breakdown || session.latest_breakdown;
   const usedTokens = activePoint?.prompt_tokens || breakdown?.tokens || 0;
@@ -426,8 +468,10 @@ export function ContextMapCard({
 
   const cacheRead = activePoint?.cache_read_tokens || 0;
   const cacheWrite = activePoint?.cache_write_tokens || 0;
+  const hasTurnCache = cacheRead > 0 || cacheWrite > 0;
   const cacheDenom = Math.max(usedTokens, cacheRead + cacheWrite);
-  const turnCacheRate = cacheDenom > 0 && (cacheRead > 0 || cacheWrite > 0) ? Math.min(cacheRead, cacheDenom) / cacheDenom : session.cache_hit_rate;
+  const turnCacheRate =
+    hasTurnCache && cacheDenom > 0 ? Math.min(cacheRead, cacheDenom) / cacheDenom : null;
 
   const tiles = useMemo(
     () => buildTiles(breakdown, usedTokens, windowSize, mapSize.w, mapSize.h, locale),
@@ -446,16 +490,38 @@ export function ContextMapCard({
     );
   }, [breakdown]);
 
-  const visibleItems = useMemo(() => {
-    const out: Array<{ key: string; kind: PromptPartKind; item: PromptPartItem }> = [];
+  const { dynamicItems, toolItems, toolsPartTokens } = useMemo(() => {
+    const dyn: Array<{ key: string; kind: PromptPartKind; item: PromptPartItem }> = [];
+    const tools: Array<{ key: string; kind: PromptPartKind; item: PromptPartItem }> = [];
+    let toolToks = 0;
+
     for (const part of activeParts) {
+      if (part.kind === "tools") {
+        toolToks = part.tokens;
+        part.items.forEach((it, idx) => {
+          tools.push({ key: `${part.kind}:${idx}:${it.name}`, kind: part.kind, item: it });
+        });
+        continue;
+      }
       if (activeTab !== "all" && part.kind !== activeTab) continue;
       part.items.forEach((it, idx) => {
-        out.push({ key: `${part.kind}:${idx}:${it.name}`, kind: part.kind, item: it });
+        dyn.push({ key: `${part.kind}:${idx}:${it.name}`, kind: part.kind, item: it });
       });
     }
-    return out.sort((a, b) => b.item.tokens - a.item.tokens);
+
+    dyn.sort((a, b) => b.item.tokens - a.item.tokens);
+    tools.sort((a, b) => b.item.tokens - a.item.tokens);
+
+    return { dynamicItems: dyn, toolItems: tools, toolsPartTokens: toolToks };
   }, [activeParts, activeTab]);
+
+  const showGroupedTools = activeTab === "all" && toolItems.length > 0;
+  const listItems = activeTab === "tools" ? toolItems : dynamicItems;
+  const displayedItems =
+    activeTab === "tools" || showAllItems
+      ? listItems
+      : listItems.slice(0, DEFAULT_VISIBLE_ITEMS);
+  const hasMoreItems = activeTab !== "tools" && listItems.length > DEFAULT_VISIBLE_ITEMS;
 
   const healthBadge =
     health === "near_full"
@@ -465,6 +531,9 @@ export function ContextMapCard({
       : { variant: "success" as const, label: locale === "zh" ? "健康" : "Healthy" };
 
   const vendorId = vendorLookup ? vendorLookup(activePoint?.provider_slug || session.latest_provider_slug) : "";
+  const inspectTraceId = activePoint?.trace_id || activePoint?.request_id || null;
+  const turnSummary: TurnSummary | null = activePoint?.turn_summary ?? null;
+  const promptDelta = prevPoint ? activePoint!.prompt_tokens - prevPoint.prompt_tokens : null;
 
   return (
     <Card className="p-4 space-y-4">
@@ -504,34 +573,49 @@ export function ContextMapCard({
           </div>
         </div>
 
-        {/* Look switcher: Map vs 400-cell Grid */}
-        <div className="inline-flex items-center rounded-lg border border-border bg-secondary/40 p-0.5">
-          <button
-            type="button"
-            onClick={() => handleSetLook("map")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
-              look === "map"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            title={locale === "zh" ? "色块图（Treemap）" : "Context map (Treemap)"}
-          >
-            <MapIcon className="h-3.5 w-3.5" />
-            {locale === "zh" ? "色块图" : "Map"}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSetLook("grid")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
-              look === "grid"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            title={locale === "zh" ? "400 格视图" : "400-cell block grid"}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            {locale === "zh" ? "400 格" : "Grid"}
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {onInspectTrace && inspectTraceId && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-[12px]"
+              onClick={() => onInspectTrace(inspectTraceId)}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              {locale === "zh" ? "查看调用链路" : "View Trace"}
+            </Button>
+          )}
+
+          {/* Look switcher: Map vs 400-cell Grid */}
+          <div className="inline-flex items-center rounded-lg border border-border bg-secondary/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => handleSetLook("map")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                look === "map"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title={locale === "zh" ? "色块图（Treemap）" : "Context map (Treemap)"}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              {locale === "zh" ? "色块图" : "Map"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetLook("grid")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                look === "grid"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title={locale === "zh" ? "400 格视图" : "400-cell block grid"}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              {locale === "zh" ? "400 格" : "Grid"}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -572,33 +656,47 @@ export function ContextMapCard({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <div className="text-[11.5px] font-medium text-muted-foreground flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-            {locale === "zh" ? "提示词缓存（Prompt Cache）" : "Prompt cache"}
+        <div className="space-y-1" data-testid="prompt-cache-card">
+          <div className="text-[11.5px] font-medium text-muted-foreground flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              {locale === "zh" ? "提示词缓存（Prompt Cache）" : "Prompt cache"}
+            </span>
+            {session.cache_hit_rate != null && (
+              <Badge variant="secondary" className="text-[10.5px] font-normal tabular-nums">
+                {locale === "zh"
+                  ? `会话累计命中率 ${fmtPct(session.cache_hit_rate)}`
+                  : `Session avg: ${fmtPct(session.cache_hit_rate)}`}
+              </Badge>
+            )}
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[22px] font-semibold tracking-tight tabular-nums">
-              {turnCacheRate !== null && turnCacheRate !== undefined ? fmtPct(turnCacheRate) : "—"}
+            <span
+              className="text-[22px] font-semibold tracking-tight tabular-nums"
+              data-testid="turn-cache-rate"
+            >
+              {turnCacheRate !== null ? fmtPct(turnCacheRate) : "—"}
             </span>
             <span className="text-[12.5px] text-muted-foreground">
-              {locale === "zh" ? "命中率" : "hit"}
+              {locale === "zh" ? "本轮命中率" : "turn hit"}
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
             <div
               className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-              style={{ width: `${Math.min(100, Math.round((turnCacheRate || 0) * 100))}%` }}
+              style={{
+                width: `${turnCacheRate !== null ? Math.min(100, Math.round(turnCacheRate * 100)) : 0}%`,
+              }}
             />
           </div>
           <div className="text-[11.5px] text-muted-foreground">
-            {cacheRead > 0 || cacheWrite > 0
+            {hasTurnCache
               ? locale === "zh"
                 ? `${fmtTokens(cacheRead)} 命中缓存 · ${fmtTokens(Math.max(0, usedTokens - cacheRead))} 新增`
                 : `${fmtTokens(cacheRead)} cached · ${fmtTokens(Math.max(0, usedTokens - cacheRead))} fresh`
               : locale === "zh"
-              ? "上游未返回缓存明细（支持 OpenAI / Claude / DeepSeek 缓存统计）"
-              : "Vendor did not report cache tokens for this request"}
+              ? "本轮请求未返回缓存明细"
+              : "No cache details returned for this request"}
           </div>
         </div>
       </div>
@@ -743,7 +841,7 @@ export function ContextMapCard({
               type="button"
               onMouseEnter={() => setHoverKind(part.kind)}
               onMouseLeave={() => setHoverKind(null)}
-              onClick={() => setActiveTab(isSelected ? "all" : part.kind)}
+              onClick={() => handleSetActiveTab(isSelected ? "all" : part.kind)}
               title={locale === "zh" ? meta.descZh : meta.descEn}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] transition-colors ${
                 isSelected
@@ -792,6 +890,256 @@ export function ContextMapCard({
         </div>
       )}
 
+      {/* Active Turn Execution Bar */}
+      {activePoint && (
+        <div
+          className="rounded-lg border border-border bg-secondary/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+          data-testid="active-turn-bar"
+        >
+          <div className="flex items-center gap-2 flex-wrap tabular-nums">
+            <span className="font-mono font-semibold text-foreground">
+              #{activeIndex + 1} / {session.series.length}
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="text-muted-foreground inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" />
+              {formatRelativeTime(activePoint.created_at)}
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono">
+              {locale === "zh" ? "输入" : "In"}{" "}
+              <strong className="text-foreground">{fmtTokens(activePoint.prompt_tokens)}</strong>
+              {promptDelta !== null && (
+                <span
+                  className={`ml-1 text-[10.5px] ${
+                    promptDelta > 0
+                      ? "text-amber-600 dark:text-amber-400"
+                      : promptDelta < 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  ({fmtSignedTokens(promptDelta)})
+                </span>
+              )}
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono">
+              {locale === "zh" ? "输出" : "Out"}{" "}
+              <strong className="text-foreground">{fmtTokens(activePoint.completion_tokens)}</strong>
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono text-muted-foreground">{activePoint.latency_ms}ms</span>
+            {activePoint.ttft_ms != null && (
+              <>
+                <span className="text-muted-foreground">·</span>
+                <span className="font-mono text-muted-foreground">TTFT {activePoint.ttft_ms}ms</span>
+              </>
+            )}
+            {activePoint.tps != null && (
+              <>
+                <span className="text-muted-foreground">·</span>
+                <span className="font-mono text-muted-foreground">{activePoint.tps} tok/s</span>
+              </>
+            )}
+            <Badge
+              variant={
+                activePoint.status === "succeeded" || activePoint.status === "ok"
+                  ? "success"
+                  : activePoint.status === "blocked"
+                  ? "warning"
+                  : "danger"
+              }
+              className="text-[10.5px]"
+            >
+              {activePoint.status}
+            </Badge>
+            {activePoint.redaction_count != null && activePoint.redaction_count > 0 && (
+              <Badge variant="outline" className="text-[10.5px] text-[var(--status-green)]">
+                <ShieldCheck className="h-3 w-3" />
+                {activePoint.redaction_count}
+              </Badge>
+            )}
+            {activePoint.attempt_count != null && activePoint.attempt_count > 1 && (
+              <Badge variant="warning" className="text-[10.5px]">
+                {locale === "zh" ? `${activePoint.attempt_count} 次尝试` : `${activePoint.attempt_count} tries`}
+              </Badge>
+            )}
+          </div>
+
+          {turnSummary && turnSummary.tool_calls.length > 0 && (
+            <div className="flex items-center gap-1 flex-wrap">
+              {turnSummary.tool_calls.slice(0, 5).map((tc, idx) => (
+                <Badge
+                  key={`${tc.id || tc.name}-${idx}`}
+                  variant="outline"
+                  className="text-[10.5px] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                >
+                  <Wrench className="h-2.5 w-2.5" />
+                  {tc.name}
+                </Badge>
+              ))}
+              {turnSummary.tool_calls.length > 5 && (
+                <Badge variant="secondary" className="text-[10.5px]">
+                  +{turnSummary.tool_calls.length - 5}
+                </Badge>
+              )}
+            </div>
+          )}
+
+          {activePoint.error_message && (
+            <div className="w-full flex items-start gap-1.5 text-[11.5px] text-[var(--status-red)] bg-[var(--status-red-soft)] rounded px-2 py-1">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              <span className="break-words">{activePoint.error_message}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Turn Summary: Input Delta & Model Output */}
+      {turnSummary && (
+        <div
+          className="space-y-2.5 pt-2 border-t border-border"
+          data-testid="turn-summary-section"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[12px] font-medium text-foreground">
+              {locale === "zh"
+                ? "本轮执行摘要（输入增量 & 模型输出）"
+                : "Turn summary (input delta & model output)"}
+            </span>
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+              <span>
+                {locale === "zh"
+                  ? `消息 ${turnSummary.message_count} 条`
+                  : `${turnSummary.message_count} msgs`}
+              </span>
+              {turnSummary.tool_definition_count > 0 && (
+                <span>
+                  {locale === "zh"
+                    ? `工具定义 ${turnSummary.tool_definition_count} 项`
+                    : `${turnSummary.tool_definition_count} tools`}
+                </span>
+              )}
+              {turnSummary.finish_reason && (
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  {turnSummary.finish_reason}
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Input delta */}
+            <div className="rounded-lg border border-border bg-secondary/15 p-2.5 space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                <MessageSquare className="h-3 w-3" />
+                {locale === "zh" ? "输入增量" : "Input delta"}
+              </div>
+              {turnSummary.input_delta.length === 0 ? (
+                <div className="text-[11.5px] text-muted-foreground">
+                  {locale === "zh" ? "无新增输入消息" : "No new input messages"}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {turnSummary.input_delta.map((item, idx) => (
+                    <div
+                      key={`${item.role}-${item.tool_call_id || idx}`}
+                      className="rounded-md border border-border bg-card p-2 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <Badge
+                            variant={item.role === "tool" ? "success" : "secondary"}
+                            className="text-[10px] font-mono uppercase"
+                          >
+                            {item.role}
+                          </Badge>
+                          {item.name && (
+                            <span className="font-mono text-foreground truncate">{item.name}</span>
+                          )}
+                          {item.tool_call_id && (
+                            <span className="font-mono text-muted-foreground truncate max-w-[140px]">
+                              {item.tool_call_id}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-muted-foreground tabular-nums shrink-0">
+                          {fmtTokens(item.tokens)} tok
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-foreground/90 whitespace-pre-wrap break-words leading-relaxed">
+                        {item.preview || "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Output, Reasoning & Emitted Tool Calls */}
+            <div className="rounded-lg border border-border bg-secondary/15 p-2.5 space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                <Bot className="h-3 w-3" />
+                {locale === "zh" ? "模型输出与工具调用" : "Model output & tool calls"}
+              </div>
+              {turnSummary.output_preview ? (
+                <div className="rounded-md border border-border bg-card p-2 text-[11.5px] whitespace-pre-wrap break-words leading-relaxed">
+                  {turnSummary.output_preview}
+                </div>
+              ) : (
+                <div className="text-[11.5px] text-muted-foreground">
+                  {turnSummary.tool_calls.length > 0
+                    ? locale === "zh"
+                      ? "本轮仅发出工具调用，无文本输出。"
+                      : "Tool calls only, no text output."
+                    : locale === "zh"
+                    ? "无模型文本输出"
+                    : "No text output"}
+                </div>
+              )}
+
+              {turnSummary.reasoning_preview && (
+                <details className="rounded-md border border-border bg-card px-2 py-1.5 text-[11.5px]">
+                  <summary className="cursor-pointer font-medium text-muted-foreground select-none">
+                    {locale === "zh" ? "思考过程（Reasoning）" : "Reasoning"}
+                  </summary>
+                  <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">
+                    {turnSummary.reasoning_preview}
+                  </pre>
+                </details>
+              )}
+
+              {turnSummary.tool_calls.length > 0 && (
+                <div className="space-y-1.5">
+                  {turnSummary.tool_calls.map((tc, idx) => (
+                    <details
+                      key={`${tc.id || tc.name}-${idx}`}
+                      className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-2 py-1.5 text-[11.5px]"
+                    >
+                      <summary className="cursor-pointer flex items-center justify-between gap-2 select-none">
+                        <span className="inline-flex items-center gap-1.5 font-mono font-medium text-emerald-700 dark:text-emerald-300">
+                          <Wrench className="h-3 w-3" />
+                          {tc.name}
+                        </span>
+                        {tc.id && (
+                          <span className="font-mono text-[10.5px] text-muted-foreground truncate max-w-[160px]">
+                            {tc.id}
+                          </span>
+                        )}
+                      </summary>
+                      <pre className="mt-1.5 rounded bg-card border border-border p-2 whitespace-pre-wrap break-all font-mono text-[11px] text-foreground/90 overflow-x-auto">
+                        {formatJsonPreview(tc.arguments_preview || "{}")}
+                      </pre>
+                    </details>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Contents Breakdown List */}
       <div className="space-y-2 pt-1 border-t border-border">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -801,7 +1149,7 @@ export function ContextMapCard({
           <div className="flex items-center gap-1 flex-wrap">
             <button
               type="button"
-              onClick={() => setActiveTab("all")}
+              onClick={() => handleSetActiveTab("all")}
               className={`rounded-md px-2 py-0.5 text-[11.5px] transition-colors ${
                 activeTab === "all"
                   ? "bg-secondary text-foreground font-medium"
@@ -814,7 +1162,7 @@ export function ContextMapCard({
               <button
                 key={p.kind}
                 type="button"
-                onClick={() => setActiveTab(p.kind)}
+                onClick={() => handleSetActiveTab(p.kind)}
                 className={`rounded-md px-2 py-0.5 text-[11.5px] transition-colors ${
                   activeTab === p.kind
                     ? "bg-secondary text-foreground font-medium"
@@ -827,40 +1175,93 @@ export function ContextMapCard({
           </div>
         </div>
 
-        {visibleItems.length === 0 ? (
+        {displayedItems.length === 0 && !showGroupedTools ? (
           <div className="py-5 text-center text-[12px] text-muted-foreground">
             {locale === "zh"
               ? "该请求为历史记录或暂无 7 类上下文明细（新请求将自动采集）"
               : "No itemized breakdown recorded for this request yet."}
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
-            {visibleItems.slice(0, 15).map(({ key, kind, item }) => {
-              const isOpen = expandedItemKey === key;
-              const share = item.tokens / Math.max(1, usedTokens);
-              return (
-                <div key={key} className="bg-card">
+          <div className="space-y-2">
+            <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
+              {displayedItems.map(({ key, kind, item }) => {
+                const isOpen = expandedItemKey === key;
+                const share = item.tokens / Math.max(1, usedTokens);
+                return (
+                  <div key={key} className="bg-card">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedItemKey(isOpen ? null : key)}
+                      className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-secondary/35 transition-colors text-[12px]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        )}
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: PART_META[kind].color }}
+                        />
+                        <span className="font-medium truncate">
+                          {item.name}
+                          {item.n && item.n > 1 ? ` ×${item.n}` : ""}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground shrink-0">
+                          {locale === "zh" ? PART_META[kind].zh : PART_META[kind].en}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="hidden sm:block w-20 h-1.5 rounded-full bg-secondary overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.max(4, Math.round(share * 100))}%`,
+                              backgroundColor: PART_META[kind].color,
+                            }}
+                          />
+                        </div>
+                        <span className="font-mono text-[11.5px] tabular-nums w-14 text-right">
+                          {fmtTokens(item.tokens)}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground tabular-nums w-10 text-right">
+                          {fmtPct(share)}
+                        </span>
+                      </div>
+                    </button>
+                    {isOpen && item.preview && (
+                      <div className="px-9 pb-2.5 pt-1 text-[11.5px] font-mono text-muted-foreground bg-secondary/20 whitespace-pre-wrap break-all">
+                        {item.preview}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Collapsed Tool Definitions group row on "all" tab */}
+              {showGroupedTools && (
+                <div className="bg-card" data-testid="tools-group-row">
                   <button
                     type="button"
-                    onClick={() => setExpandedItemKey(isOpen ? null : key)}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-secondary/35 transition-colors text-[12px]"
+                    aria-expanded={toolsGroupExpanded}
+                    onClick={() => setToolsGroupExpanded((cur) => !cur)}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left bg-secondary/20 hover:bg-secondary/40 transition-colors text-[12px]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      {isOpen ? (
+                      {toolsGroupExpanded ? (
                         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       )}
                       <span
                         className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: PART_META[kind].color }}
+                        style={{ backgroundColor: PART_META.tools.color }}
                       />
                       <span className="font-medium truncate">
-                        {item.name}
-                        {item.n && item.n > 1 ? ` ×${item.n}` : ""}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground shrink-0">
-                        {locale === "zh" ? PART_META[kind].zh : PART_META[kind].en}
+                        {locale === "zh"
+                          ? `工具定义 · ${toolItems.length} 项 · ${fmtTokens(toolsPartTokens)}`
+                          : `Tool definitions · ${toolItems.length} items · ${fmtTokens(toolsPartTokens)}`}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
@@ -868,27 +1269,88 @@ export function ContextMapCard({
                         <div
                           className="h-full rounded-full"
                           style={{
-                            width: `${Math.max(4, Math.round(share * 100))}%`,
-                            backgroundColor: PART_META[kind].color,
+                            width: `${Math.max(
+                              4,
+                              Math.round((toolsPartTokens / Math.max(1, usedTokens)) * 100)
+                            )}%`,
+                            backgroundColor: PART_META.tools.color,
                           }}
                         />
                       </div>
                       <span className="font-mono text-[11.5px] tabular-nums w-14 text-right">
-                        {fmtTokens(item.tokens)}
+                        {fmtTokens(toolsPartTokens)}
                       </span>
                       <span className="text-[11px] text-muted-foreground tabular-nums w-10 text-right">
-                        {fmtPct(share)}
+                        {fmtPct(toolsPartTokens / Math.max(1, usedTokens))}
                       </span>
                     </div>
                   </button>
-                  {isOpen && item.preview && (
-                    <div className="px-9 pb-2.5 pt-1 text-[11.5px] font-mono text-muted-foreground bg-secondary/20 whitespace-pre-wrap break-all">
-                      {item.preview}
+
+                  {toolsGroupExpanded && (
+                    <div className="divide-y divide-border border-t border-border bg-secondary/10">
+                      {toolItems.map(({ key, item }) => {
+                        const isOpen = expandedItemKey === key;
+                        const share = item.tokens / Math.max(1, usedTokens);
+                        return (
+                          <div key={key}>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedItemKey(isOpen ? null : key)}
+                              className="w-full flex items-center justify-between gap-3 pl-7 pr-3 py-1.5 text-left hover:bg-secondary/35 transition-colors text-[12px]"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isOpen ? (
+                                  <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
+                                )}
+                                <span className="font-mono text-[11.5px] truncate">
+                                  {item.name}
+                                  {item.n && item.n > 1 ? ` ×${item.n}` : ""}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0">
+                                <span className="font-mono text-[11px] tabular-nums w-14 text-right text-muted-foreground">
+                                  {fmtTokens(item.tokens)}
+                                </span>
+                                <span className="text-[10.5px] text-muted-foreground tabular-nums w-10 text-right">
+                                  {fmtPct(share)}
+                                </span>
+                              </div>
+                            </button>
+                            {isOpen && item.preview && (
+                              <div className="px-12 pb-2 pt-0.5 text-[11px] font-mono text-muted-foreground whitespace-pre-wrap break-all">
+                                {item.preview}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-              );
-            })}
+              )}
+            </div>
+
+            {hasMoreItems && (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-[11.5px]"
+                  onClick={() => setShowAllItems((cur) => !cur)}
+                >
+                  {showAllItems
+                    ? locale === "zh"
+                      ? "收起"
+                      : "Collapse"
+                    : locale === "zh"
+                    ? `展开全部 ${listItems.length} 项`
+                    : `Show all ${listItems.length} items`}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -910,39 +1372,90 @@ function SessionSparkline({
   onSelect: (requestId: string) => void;
 }) {
   const W = 560;
-  const H = 56;
-  const padX = 12;
+  const H = 64;
+  const padLeft = 44;
+  const padRight = 12;
   const padY = 8;
-  const maxVal = Math.max(windowSize, ...series.map((p) => p.prompt_tokens), 1);
+
+  const values = series.map((p) => p.prompt_tokens);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const span = rawMax - rawMin;
+  const showCeiling = windowSize > 0 && rawMax >= windowSize * 0.6;
+  const effectiveMax = showCeiling ? Math.max(windowSize, rawMax) : rawMax;
+
+  let yMin: number;
+  let yMax: number;
+  if (span === 0 && !showCeiling) {
+    const pad = Math.max(100, rawMin * 0.15);
+    yMin = Math.max(0, rawMin - pad);
+    yMax = rawMax + pad;
+  } else {
+    const pad = Math.max(span * 0.15, effectiveMax * 0.02, 1);
+    yMin = Math.max(0, rawMin - pad);
+    yMax = effectiveMax + (showCeiling ? 0 : pad);
+  }
+  const yRange = Math.max(1, yMax - yMin);
+  const yOf = (val: number) =>
+    span === 0 && !showCeiling
+      ? H / 2
+      : H - padY - ((val - yMin) / yRange) * (H - padY * 2);
 
   const coords = series.map((pt, idx) => {
     const x =
       series.length === 1
-        ? W / 2
-        : padX + (idx / (series.length - 1)) * (W - padX * 2);
-    const y = H - padY - (pt.prompt_tokens / maxVal) * (H - padY * 2);
+        ? (padLeft + (W - padRight)) / 2
+        : padLeft + (idx / (series.length - 1)) * (W - padLeft - padRight);
+    const y = yOf(pt.prompt_tokens);
     return { x, y, pt };
   });
 
-  const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const linePath = coords
+    .map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+    .join(" ");
   const areaPath =
     coords.length > 0
       ? `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${H - padY} L${coords[0].x.toFixed(1)},${H - padY} Z`
       : "";
-  const ceilingY = H - padY - (windowSize / maxVal) * (H - padY * 2);
+  const ceilingY = yOf(windowSize);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[56px] overflow-visible">
-      {/* Window ceiling line */}
-      <line
-        x1={padX}
-        x2={W - padX}
-        y1={ceilingY}
-        y2={ceilingY}
-        stroke="currentColor"
-        strokeOpacity="0.18"
-        strokeDasharray="3 3"
-      />
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="w-full h-[64px] overflow-visible"
+      data-testid="session-sparkline"
+    >
+      {/* Y-axis min/max labels */}
+      <text
+        x={padLeft - 6}
+        y={padY + 3}
+        textAnchor="end"
+        className="fill-muted-foreground text-[9px] tabular-nums font-mono"
+      >
+        {fmtTokens(Math.round(showCeiling ? effectiveMax : yMax))}
+      </text>
+      <text
+        x={padLeft - 6}
+        y={H - padY + 2}
+        textAnchor="end"
+        className="fill-muted-foreground text-[9px] tabular-nums font-mono"
+      >
+        {fmtTokens(Math.round(yMin))}
+      </text>
+
+      {/* Window ceiling line only when maxTokens >= 60% of windowSize */}
+      {showCeiling && (
+        <line
+          data-testid="sparkline-ceiling-line"
+          x1={padLeft}
+          x2={W - padRight}
+          y1={ceilingY}
+          y2={ceilingY}
+          stroke="currentColor"
+          strokeOpacity="0.22"
+          strokeDasharray="3 3"
+        />
+      )}
       {/* Area fill */}
       <path d={areaPath} fill="#6366f1" fillOpacity="0.12" />
       {/* Growth line */}
@@ -960,6 +1473,7 @@ function SessionSparkline({
           >
             <circle cx={x} cy={y} r={isActive ? 8 : 6} fill="transparent" />
             <circle
+              data-testid={`sparkline-dot-${pt.request_id}`}
               cx={x}
               cy={y}
               r={isActive ? 4.5 : 3}
@@ -968,7 +1482,7 @@ function SessionSparkline({
               strokeWidth={isActive ? 2.2 : 1.2}
             >
               <title>
-                #{idx + 1} · {fmtTokens(pt.prompt_tokens)} / {fmtTokens(pt.context_window)} ({fmtPct(pt.fill_ratio)})
+                {`#${idx + 1} · ${fmtTokens(pt.prompt_tokens)} / ${fmtTokens(pt.context_window)} (${fmtPct(pt.fill_ratio)})`}
               </title>
             </circle>
           </g>

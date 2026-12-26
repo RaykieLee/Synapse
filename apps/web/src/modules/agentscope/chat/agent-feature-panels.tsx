@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input'
 import { synapseQueryKey } from '@/lib/query-keys'
 import { agentFeatures } from '../api/agent-features'
-import type { ReplyTrace } from '../api/generated'
+import type { ReplyTrace, TraceSpan } from '../api/generated'
 
 type Scope = Pick<Parameters<typeof synapseQueryKey>, 0 | 1 | 2>
 
@@ -61,16 +61,186 @@ function Transcript({ workspaceId, sessionId, memberId, queryKey }: {
   </div>
 }
 
+function buildAgentSpanTree(spans: TraceSpan[]): Array<{ span: TraceSpan; depth: number }> {
+  if (!spans.length) return []
+  const byId = new Map(spans.map((span) => [span.id, span]))
+  const childrenMap = new Map<string, TraceSpan[]>()
+  const roots: TraceSpan[] = []
+  for (const span of spans) {
+    if (!span.parent_id || span.parent_id === span.id || !byId.has(span.parent_id)) {
+      roots.push(span)
+      continue
+    }
+    const existing = childrenMap.get(span.parent_id)
+    if (existing) {
+      existing.push(span)
+    } else {
+      childrenMap.set(span.parent_id, [span])
+    }
+  }
+  const hasTimes = spans.some((span) => span.start_time_ms != null)
+  const sortSpans = (a: TraceSpan, b: TraceSpan) => {
+    if (hasTimes && a.start_time_ms != null && b.start_time_ms != null && a.start_time_ms !== b.start_time_ms) {
+      return a.start_time_ms - b.start_time_ms
+    }
+    return 0
+  }
+  if (hasTimes) {
+    roots.sort(sortSpans)
+    for (const list of childrenMap.values()) list.sort(sortSpans)
+  }
+  const out: Array<{ span: TraceSpan; depth: number }> = []
+  const visited = new Set<string>()
+  const walk = (span: TraceSpan, depth: number) => {
+    if (visited.has(span.id)) return
+    visited.add(span.id)
+    out.push({ span, depth })
+    for (const child of childrenMap.get(span.id) ?? []) {
+      walk(child, depth + 1)
+    }
+  }
+  for (const root of roots) walk(root, 0)
+  for (const span of spans) {
+    if (!visited.has(span.id)) walk(span, 0)
+  }
+  return out
+}
+
+function formatPreview(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
+
+const OP_STYLE: Record<TraceSpan['operation'], { label: string; badgeClass: string; barClass: string }> = {
+  invoke_agent: {
+    label: 'Agent',
+    badgeClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+    barClass: 'bg-indigo-500',
+  },
+  chat: {
+    label: 'LLM',
+    badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    barClass: 'bg-sky-500',
+  },
+  execute_tool: {
+    label: 'Tool',
+    badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    barClass: 'bg-emerald-500',
+  },
+}
+
 function TraceDetail({ trace }: { trace: ReplyTrace }) {
+  const ordered = buildAgentSpanTree(trace.spans)
+  const maxDuration = Math.max(
+    1,
+    ...trace.spans.map((s) => s.duration_ms || 0)
+  )
+  const timedSpans = trace.spans.filter((s) => s.start_time_ms != null)
+  const hasTimeline = timedSpans.length >= 2
+  const minStart = hasTimeline ? Math.min(...timedSpans.map((s) => s.start_time_ms!)) : 0
+  const totalSpanWindow = hasTimeline
+    ? Math.max(
+        1,
+        Math.max(...timedSpans.map((s) => s.end_time_ms ?? s.start_time_ms! + s.duration_ms)) - minStart,
+        maxDuration
+      )
+    : maxDuration
+
   return <details className='rounded border p-2'>
-    <summary className='min-h-8 cursor-pointer break-all'>
+    <summary className='min-h-8 cursor-pointer break-all text-xs font-medium'>
       <span className='font-mono'>{trace.trace_id}</span> · {trace.spans.length} 个 Span
     </summary>
-    <ul className='grid gap-2 text-xs'>
-      {trace.spans.map(span => <li key={span.id} className='break-all rounded bg-muted p-2'>
-        <p>{span.operation} · {span.status} · {span.duration_ms} ms</p>
-        <p className='font-mono'>{span.id}{span.parent_id && ' ← ' + span.parent_id}</p>
-      </li>)}
+    <ul className='mt-2 grid gap-1.5 text-xs'>
+      {ordered.map(({ span, depth }) => {
+        const op = OP_STYLE[span.operation] ?? {
+          label: span.operation,
+          badgeClass: 'bg-secondary text-secondary-foreground border-border',
+          barClass: 'bg-slate-500',
+        }
+        const label = span.tool_name || span.model || span.name || span.operation
+        const hasExtra = Boolean(span.arguments_preview || span.result_preview || span.error_message)
+        const hasTokens = span.input_tokens != null || span.output_tokens != null
+        const leftPct = hasTimeline && span.start_time_ms != null
+          ? Math.max(0, Math.min(96, ((span.start_time_ms - minStart) / totalSpanWindow) * 100))
+          : 0
+        const widthPct = Math.max(
+          3,
+          Math.min(100 - leftPct, ((span.duration_ms || 0) / totalSpanWindow) * 100)
+        )
+        const statusVariant = span.status === 'error' ? 'danger' : span.status === 'ok' ? 'success' : 'secondary'
+
+        return <li
+          key={span.id}
+          className='rounded bg-muted/70 p-2 space-y-1.5'
+          style={{ marginLeft: `${Math.min(depth, 6) * 14}px` }}
+        >
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='flex items-center gap-1.5 min-w-0'>
+              <Badge variant='outline' className={`text-[10px] px-1.5 py-0 ${op.badgeClass}`}>
+                {op.label}
+              </Badge>
+              <span className='font-medium break-all'>{label}</span>
+              <Badge variant={statusVariant} className='text-[10px] px-1.5 py-0'>
+                {span.status}
+              </Badge>
+            </div>
+            <div className='flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground'>
+              {hasTokens && (
+                <span>
+                  {span.input_tokens ?? 0} in / {span.output_tokens ?? 0} out
+                  {span.cache_read_tokens ? ` · cache ${span.cache_read_tokens}` : ''}
+                </span>
+              )}
+              <span className='text-foreground'>{span.duration_ms} ms</span>
+            </div>
+          </div>
+
+          <div className='relative h-1.5 w-full rounded bg-secondary overflow-hidden'>
+            <div
+              className={`absolute inset-y-0 rounded ${span.status === 'error' ? 'bg-red-500' : op.barClass}`}
+              style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+            />
+          </div>
+
+          {hasExtra ? (
+            <details className='rounded border border-border bg-card px-2 py-1'>
+              <summary className='cursor-pointer text-[11px] text-muted-foreground'>
+                展开详情 · <span className='font-mono'>{span.id}</span>
+              </summary>
+              <div className='mt-1.5 space-y-1.5'>
+                {span.error_message && (
+                  <p className='rounded bg-[var(--status-red-soft)] px-2 py-1 text-[11px] text-[var(--status-red)] break-words'>
+                    {span.error_message}
+                  </p>
+                )}
+                {span.arguments_preview && (
+                  <div>
+                    <p className='text-[10.5px] text-muted-foreground'>参数</p>
+                    <pre className='mt-0.5 rounded bg-muted p-1.5 font-mono text-[10.5px] whitespace-pre-wrap break-all overflow-x-auto'>
+                      {formatPreview(span.arguments_preview)}
+                    </pre>
+                  </div>
+                )}
+                {span.result_preview && (
+                  <div>
+                    <p className='text-[10.5px] text-muted-foreground'>结果</p>
+                    <pre className='mt-0.5 rounded bg-muted p-1.5 font-mono text-[10.5px] whitespace-pre-wrap break-words overflow-x-auto'>
+                      {formatPreview(span.result_preview)}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            </details>
+          ) : (
+            <p className='font-mono text-[10.5px] text-muted-foreground break-all'>
+              {span.id}{span.parent_id && ' ← ' + span.parent_id}
+            </p>
+          )}
+        </li>
+      })}
     </ul>
   </details>
 }
@@ -154,7 +324,7 @@ export function AgentFeaturePanels({ workspaceId, sessionId, queryKey }: {
         </ul>}
       </div>}
     </Panel>
-    {sessionId && <Panel name='回复追踪' description='查看本会话的运行摘要。只显示操作、状态和耗时。' badge={traces.length}>
+    {sessionId && <Panel name='回复追踪' description='查看本会话每轮回复的执行链路、工具调用与耗时。' badge={traces.length}>
       {() => <div className='grid gap-2 text-sm'>
         {observations.isPending && <p role='status'>正在读取追踪…</p>}
         {observations.isError && <ReadError label='追踪' retry={() => void observations.refetch()} />}

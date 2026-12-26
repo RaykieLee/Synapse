@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -274,6 +275,12 @@ class GatewayRequest(GatewayBase):
         String(120), default="default", nullable=False, index=True
     )
     agent_name: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    span_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    parent_span_id: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, index=True
+    )
+    reply_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     requested_model: Mapped[str] = mapped_column(String(160), nullable=False)
     resolved_group: Mapped[str | None] = mapped_column(String(80), nullable=True)
     final_provider_slug: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -291,6 +298,7 @@ class GatewayRequest(GatewayBase):
     cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     context_window: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     prompt_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    turn_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     ttft_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tps: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -332,6 +340,48 @@ class RequestAttempt(GatewayBase):
     )
 
     request: Mapped[GatewayRequest] = relationship(back_populates="attempts")
+
+
+class TraceSpan(GatewayBase):
+    __tablename__ = "trace_spans"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "trace_id",
+            "span_id",
+            name="uq_gateway_trace_spans_tenant_trace_span",
+        ),
+        {"schema": "gateway"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, nullable=True, index=True
+    )
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    span_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    parent_span_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    session_id: Mapped[str] = mapped_column(
+        String(120), default="default", nullable=False, index=True
+    )
+    agent_name: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    reply_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    operation: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="unset", nullable=False)
+    start_time_ms: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    end_time_ms: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    gateway_request_id: Mapped[str | None] = mapped_column(
+        String(48), nullable=True, index=True
+    )
+    attributes: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
 
 
 class AlertConfig(GatewayBase):
@@ -394,6 +444,7 @@ GATEWAY_OWNED_TABLES = (
     "redaction_rules",
     "gateway_requests",
     "request_attempts",
+    "trace_spans",
     "alert_config",
     "alert_logs",
 )

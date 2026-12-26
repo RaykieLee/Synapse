@@ -474,6 +474,10 @@ class GatewayRequestOut(BaseModel):
     api_key_name: str
     session_id: str = "default"
     agent_name: str = ""
+    trace_id: str | None = None
+    span_id: str | None = None
+    parent_span_id: str | None = None
+    reply_id: str | None = None
     requested_model: str
     resolved_group: str | None
     final_provider_slug: str | None
@@ -489,6 +493,7 @@ class GatewayRequestOut(BaseModel):
     cache_write_tokens: int = 0
     context_window: int = 0
     prompt_breakdown: dict[str, Any] | None = None
+    turn_summary: dict[str, Any] | None = None
     latency_ms: int
     ttft_ms: int | None
     tps: float | None = None
@@ -561,6 +566,16 @@ class ContextTurnPointOut(BaseModel):
     status: str
     latency_ms: int
     prompt_breakdown: dict[str, Any] | None = None
+    trace_id: str | None = None
+    span_id: str | None = None
+    parent_span_id: str | None = None
+    reply_id: str | None = None
+    ttft_ms: int | None = None
+    tps: float | None = None
+    redaction_count: int = 0
+    attempt_count: int = 1
+    error_message: str | None = None
+    turn_summary: dict[str, Any] | None = None
 
 
 class AgentScoreDimensionOut(BaseModel):
@@ -730,3 +745,111 @@ class ExecutionTokenIssueOut(BaseModel):
     key_id: uuid.UUID
     expires_at: int
     ttl_seconds: int
+
+
+# --- Trace Observability ---
+
+
+class TraceSpanAttributesIn(BaseModel):
+    tool_name: str | None = None
+    tool_call_id: str | None = None
+    arguments_preview: str | None = None
+    result_preview: str | None = None
+    model: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    finish_reason: str | None = None
+    error_message: str | None = None
+
+    model_config = {"extra": "allow"}
+
+
+class TraceSpanIn(BaseModel):
+    span_id: str = Field(
+        ..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._:-]{1,32}$"
+    )
+    parent_span_id: str | None = Field(
+        default=None, max_length=32, pattern=r"^[A-Za-z0-9._:-]{1,32}$"
+    )
+    operation: Literal["invoke_agent", "chat", "execute_tool"]
+    name: str = Field(default="", max_length=160)
+    status: Literal["ok", "error", "unset"] = "unset"
+    start_time_ms: int = Field(default=0, ge=0)
+    end_time_ms: int = Field(default=0, ge=0)
+    duration_ms: int = Field(default=0, ge=0)
+    gateway_request_id: str | None = Field(default=None, max_length=48)
+    attributes: TraceSpanAttributesIn = Field(default_factory=TraceSpanAttributesIn)
+
+
+class TraceSpanIngestRequest(BaseModel):
+    trace_id: str = Field(
+        ..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]{1,64}$"
+    )
+    session_id: str = Field(default="default", max_length=120)
+    agent_name: str = Field(default="", max_length=80)
+    reply_id: str | None = Field(default=None, max_length=80)
+    spans: list[TraceSpanIn] = Field(default_factory=list, max_length=200)
+
+
+class TraceSpanIngestResponse(BaseModel):
+    ingested: int
+
+
+class TraceSpanDetailOut(BaseModel):
+    span_id: str
+    parent_span_id: str | None = None
+    operation: Literal[
+        "invoke_agent", "chat", "execute_tool", "gateway_request", "attempt"
+    ]
+    name: str
+    status: str
+    start_time_ms: int
+    end_time_ms: int
+    duration_ms: int
+    gateway_request_id: str | None = None
+    model: str | None = None
+    provider_slug: str | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cache_read_tokens: int = 0
+    ttft_ms: int | None = None
+    tps: float | None = None
+    redaction_count: int = 0
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    turn_summary: dict[str, Any] | None = None
+
+
+class UsageTraceSummaryOut(BaseModel):
+    trace_id: str
+    synthetic: bool = False
+    session_id: str
+    agent_name: str
+    reply_id: str | None = None
+    started_at: datetime
+    duration_ms: int
+    status: Literal["ok", "error"]
+    span_count: int
+    llm_calls: int
+    tool_calls: int
+    total_tokens: int
+    prompt_tokens: int
+    completion_tokens: int
+    cache_read_tokens: int
+    models: list[str] = Field(default_factory=list)
+    tool_names: list[str] = Field(default_factory=list)
+    user_preview: str = ""
+    output_preview: str = ""
+    latest_request_id: str | None = None
+    spans: list[TraceSpanDetailOut] = Field(default_factory=list)
+
+
+class UsageTracesOut(BaseModel):
+    period: str
+    total_traces: int
+    total_spans: int
+    total_llm_calls: int
+    total_tool_calls: int
+    error_traces: int
+    avg_duration_ms: int
+    traces: list[UsageTraceSummaryOut] = Field(default_factory=list)

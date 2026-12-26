@@ -51,6 +51,19 @@ class TraceSpan(BaseModel):
     operation: Literal["invoke_agent", "chat", "execute_tool"]
     status: Literal["ok", "error", "unset"]
     duration_ms: int
+    name: str | None = None
+    start_time_ms: int | None = None
+    end_time_ms: int | None = None
+    tool_name: str | None = None
+    tool_call_id: str | None = None
+    arguments_preview: str | None = None
+    result_preview: str | None = None
+    model: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    finish_reason: str | None = None
+    error_message: str | None = None
 
 
 class ReplyTrace(ObservationBase):

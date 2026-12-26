@@ -1163,6 +1163,19 @@ export type TraceSpan = {
   operation: "invoke_agent" | "chat" | "execute_tool"
   status: "ok" | "error" | "unset"
   duration_ms: number
+  name?: string | null
+  start_time_ms?: number | null
+  end_time_ms?: number | null
+  tool_name?: string | null
+  tool_call_id?: string | null
+  arguments_preview?: string | null
+  result_preview?: string | null
+  model?: string | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cache_read_tokens?: number | null
+  finish_reason?: string | null
+  error_message?: string | null
 }
 
 export type TranscriptMessage = {

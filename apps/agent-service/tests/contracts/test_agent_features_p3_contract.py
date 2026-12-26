@@ -13,13 +13,20 @@ from pydantic import ValidationError
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from agentscope.app.storage._model._agent import AgentData
+from agentscope.credential import OpenAICredential
 from agentscope.event import ModelCallEndEvent, ReplyStartEvent
 from agentscope.middleware import ReMeMiddleware, ReplyBudgetControlMiddleware
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.trace import StatusCode
 from extensions.agent_features import (
+    GatewayModelOnly,
     ObservedBudget,
     ScopedReMe,
+    SummarySpanProcessor,
     TeamPolicy,
     TurnObservability,
+    _active_spans,
+    _active_turn_meta,
     memory_cards,
     memory_vault,
 )
@@ -159,3 +166,385 @@ def test_reme_vault_scopes_and_searches_private_cards(tmp_path):
     for field in scope:
         other = memory_vault(tmp_path, NS(**{**scope, field: str(uuid4())}))
         assert memory_cards(other) == []
+
+
+def test_gateway_model_only_injects_trace_headers_without_mutating_shared_client():
+    from urllib.parse import unquote
+
+    async def check():
+        gateway_url = "http://gateway:8010/v1"
+        exec_token = "syn_exec_v1.test-secret-token"
+        credential = OpenAICredential(api_key=exec_token, base_url=gateway_url)
+
+        captured_headers: list[dict[str, str]] = []
+        sentinel_client = object()
+
+        class _FakeClient:
+            def with_options(self, *, default_headers):
+                captured_headers.append(dict(default_headers))
+                return NS(headers=dict(default_headers), parent=sentinel_client)
+
+        shared_client = _FakeClient()
+        shared_model = NS(credential=credential, client=shared_client)
+        agent = NS(
+            name="测试",
+            state=NS(session_id="sess_abc_123", reply_id="reply-42"),
+        )
+
+        provider = TracerProvider()
+        tracer = provider.get_tracer("test-gateway-headers")
+        middleware = GatewayModelOnly(gateway_url, session_id="fallback-session")
+        turn_meta = {
+            "session_id": "meta-session",
+            "agent_name": "",
+            "reply_id": "",
+            "trace_id": "a" * 32,
+            "gateway_credential_token": "",
+        }
+
+        seen_models = []
+
+        async def next_handler(**kwargs):
+            seen_models.append(kwargs["current_model"])
+            return "ok"
+
+        meta_tok = _active_turn_meta.set(turn_meta)
+        try:
+            with tracer.start_as_current_span("chat gpt-4.1") as span:
+                ctx = span.get_span_context()
+                result = await middleware.on_model_call(
+                    agent, {"current_model": shared_model}, next_handler
+                )
+            assert result == "ok"
+            assert len(captured_headers) == 1
+            headers = captured_headers[0]
+            expected_trace = f"{ctx.trace_id:032x}"
+            expected_span = f"{ctx.span_id:016x}"
+            assert headers["X-Session-Id"] == "sess_abc_123"
+            assert headers["X-Agent-Name"] == "%E6%B5%8B%E8%AF%95"
+            headers["X-Agent-Name"].encode("ascii")
+            assert unquote(headers["X-Agent-Name"]) == "测试"
+            assert headers["X-Trace-Id"] == expected_trace
+            assert headers["X-Span-Id"] == expected_span
+            assert headers["X-Reply-Id"] == "reply-42"
+            assert headers["traceparent"] == f"00-{expected_trace}-{expected_span}-01"
+            assert shared_model.client is shared_client
+            assert seen_models[0] is not shared_model
+            assert seen_models[0].client is not shared_client
+            assert turn_meta["gateway_credential_token"] == exec_token
+
+            # Fallback trace_id when no OTel span is active
+            result2 = await middleware.on_model_call(
+                NS(name="ascii-agent", state=NS(reply_id="")),
+                {"current_model": shared_model},
+                next_handler,
+            )
+            assert result2 == "ok"
+            fallback_headers = captured_headers[1]
+            assert fallback_headers["X-Session-Id"] == "fallback-session"
+            assert fallback_headers["X-Agent-Name"] == "ascii-agent"
+            assert fallback_headers["X-Trace-Id"] == "a" * 32
+            assert "X-Span-Id" not in fallback_headers
+            assert "traceparent" not in fallback_headers
+
+            # Mock model without .client.with_options still succeeds
+            bare_model = NS(credential=credential)
+            assert (
+                await middleware.on_model_call(
+                    agent, {"current_model": bare_model}, next_handler
+                )
+                == "ok"
+            )
+            assert seen_models[2] is bare_model
+
+            # Credential enforcement remains intact
+            with pytest.raises(RuntimeError, match="scoped Model Gateway"):
+                await middleware.on_model_call(
+                    agent,
+                    {
+                        "current_model": NS(
+                            credential=OpenAICredential(
+                                api_key="sk-not-exec", base_url=gateway_url
+                            )
+                        )
+                    },
+                    next_handler,
+                )
+        finally:
+            _active_turn_meta.reset(meta_tok)
+
+    asyncio.run(check())
+
+
+def test_summary_span_processor_extracts_and_scrubs_genai_attributes():
+    provider = TracerProvider()
+    provider.add_span_processor(SummarySpanProcessor())
+    tracer = provider.get_tracer("test-summary")
+    spans: list[dict] = []
+    secret_args = (
+        '{"api_key":"sk-live1234567890abcd","auth":"Bearer eyJhbGciOiJIUzI1NiJ9.secret",'
+        '"exec":"syn_exec_v1.payload.signature",'
+        '"pem":"-----BEGIN RSA PRIVATE KEY-----\\nABC123\\n-----END RSA PRIVATE KEY-----",'
+        '"pad":"' + ("x" * 900) + '"}'
+    )
+    tok = _active_spans.set(spans)
+    try:
+        with tracer.start_as_current_span(
+            "execute_tool Read",
+            attributes={
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": "Read",
+                "gen_ai.tool.call.id": "call_123",
+                "gen_ai.tool.call.arguments": secret_args,
+                "gen_ai.tool.call.result": "Bearer topsecret123456 " + ("y" * 900),
+            },
+        ):
+            pass
+
+        with tracer.start_as_current_span(
+            "chat gpt-4.1",
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.request.model": "gpt-4.1",
+                "gen_ai.usage.input_tokens": 120,
+                "gen_ai.usage.output_tokens": 45,
+                "agentscope.usage.cache_input_tokens": 30,
+                "gen_ai.response.finish_reasons": '["stop"]',
+            },
+        ):
+            pass
+
+        with tracer.start_as_current_span(
+            "execute_tool Fail",
+            attributes={
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": "Fail",
+            },
+        ) as err_span:
+            err_span.set_status(
+                StatusCode.ERROR,
+                "Request failed with Bearer secret987654 " + ("e" * 500),
+            )
+    finally:
+        _active_spans.reset(tok)
+
+    assert len(spans) == 3
+    tool_span, chat_span, err_data = spans
+    assert tool_span["tool_name"] == "Read"
+    assert tool_span["tool_call_id"] == "call_123"
+    assert isinstance(tool_span["start_time_ms"], int)
+    assert isinstance(tool_span["end_time_ms"], int)
+    assert tool_span["end_time_ms"] >= tool_span["start_time_ms"]
+    assert tool_span["duration_ms"] >= 0
+    assert len(tool_span["arguments_preview"]) <= 800
+    assert len(tool_span["result_preview"]) <= 800
+    for leaked in (
+        "sk-live1234567890abcd",
+        "eyJhbGciOiJIUzI1NiJ9.secret",
+        "syn_exec_v1.payload.signature",
+        "ABC123",
+        "topsecret123456",
+    ):
+        assert leaked not in tool_span["arguments_preview"]
+        assert leaked not in tool_span["result_preview"]
+
+    assert chat_span["operation"] == "chat"
+    assert chat_span["model"] == "gpt-4.1"
+    assert chat_span["input_tokens"] == 120
+    assert chat_span["output_tokens"] == 45
+    assert chat_span["cache_read_tokens"] == 30
+    assert chat_span["finish_reason"] == "stop"
+
+    assert err_data["status"] == "error"
+    assert len(err_data["error_message"]) <= 400
+    assert "secret987654" not in err_data["error_message"]
+
+
+def test_turn_observability_posts_spans_to_gateway_and_swallows_errors(monkeypatch):
+    import httpx
+    from extensions import agent_features
+
+    posted: list[dict] = []
+    client_options: list[dict] = []
+    should_fail = False
+
+    class _FakeAsyncClient:
+        def __init__(self, *, timeout, trust_env):
+            client_options.append({"timeout": timeout, "trust_env": trust_env})
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, url, *, json, headers):
+            if should_fail:
+                raise httpx.ConnectError("gateway unreachable")
+            posted.append({"url": url, "json": json, "headers": headers})
+            return NS(status_code=200)
+
+    monkeypatch.setattr(agent_features.httpx, "AsyncClient", _FakeAsyncClient)
+
+    async def check():
+        nonlocal should_fail
+        gateway_url = "http://gateway:8010/v1"
+        exec_token = "syn_exec_v1.ingest-token"
+        observations = NS(session="sess-ingest", publish=AsyncMock())
+        provider = TracerProvider()
+        provider.add_span_processor(SummarySpanProcessor())
+        tracer = provider.get_tracer("test-ingest")
+        agent = NS(
+            name="测试助手",
+            state=NS(session_id="sess-ingest", reply_id="reply-1"),
+        )
+        gw_mw = GatewayModelOnly(gateway_url, session_id="sess-ingest")
+        turn_mw = TurnObservability(
+            observations, tracing=True, gateway_url=gateway_url
+        )
+
+        async def run_turn():
+            with tracer.start_as_current_span(
+                "invoke_agent 测试助手",
+                attributes={
+                    "gen_ai.operation.name": "invoke_agent",
+                    "gen_ai.agent.name": "测试助手",
+                },
+            ):
+                with tracer.start_as_current_span(
+                    "chat gpt-4.1",
+                    attributes={
+                        "gen_ai.operation.name": "chat",
+                        "gen_ai.request.model": "gpt-4.1",
+                        "gen_ai.usage.input_tokens": 11,
+                        "gen_ai.usage.output_tokens": 7,
+                    },
+                ):
+                    await gw_mw.on_model_call(
+                        agent,
+                        {
+                            "current_model": NS(
+                                credential=OpenAICredential(
+                                    api_key=exec_token, base_url=gateway_url
+                                )
+                            )
+                        },
+                        AsyncMock(return_value="done"),
+                    )
+            yield ReplyStartEvent(
+                reply_id="reply-1", session_id="sess-ingest", name=agent.name
+            )
+
+        events = [e async for e in turn_mw.on_reply(agent, {}, run_turn)]
+        assert len(events) == 1
+        assert len(posted) == 1
+        assert client_options == [{"timeout": 3.0, "trust_env": False}]
+        req = posted[0]
+        assert req["url"] == "http://gateway:8010/v1/traces/spans"
+        assert req["headers"] == {"Authorization": f"Bearer {exec_token}"}
+        body = req["json"]
+        assert len(body["trace_id"]) == 32
+        assert body["session_id"] == "sess-ingest"
+        assert body["agent_name"] == "测试助手"
+        assert body["reply_id"] == "reply-1"
+        assert [s["operation"] for s in body["spans"]] == ["invoke_agent", "chat"]
+        chat_span = body["spans"][1]
+        assert chat_span["attributes"]["model"] == "gpt-4.1"
+        assert chat_span["attributes"]["input_tokens"] == 11
+        assert chat_span["attributes"]["output_tokens"] == 7
+        assert chat_span["attributes"]["cache_read_tokens"] == 0
+        assert chat_span["gateway_request_id"] is None
+
+        # Network errors must never interrupt the reply
+        should_fail = True
+        events_after_fail = [e async for e in turn_mw.on_reply(agent, {}, run_turn)]
+        assert len(events_after_fail) == 1
+        observations.publish.assert_any_await(
+            "turn", {"reply_id": "reply-1", "status": "completed"}
+        )
+
+    asyncio.run(check())
+
+
+def test_ingest_spans_coerces_null_or_negative_times_and_caps_lengths(monkeypatch):
+    from extensions import agent_features
+
+    posted: list[dict] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, *, timeout, trust_env):
+            _ = (timeout, trust_env)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, url, *, json, headers):
+            posted.append({"url": url, "json": json, "headers": headers})
+            return NS(status_code=200)
+
+    monkeypatch.setattr(agent_features.httpx, "AsyncClient", _FakeAsyncClient)
+
+    async def check():
+        turn_mw = TurnObservability(
+            NS(session="s", publish=AsyncMock()),
+            tracing=True,
+            gateway_url="http://gateway:8010/v1",
+        )
+        await turn_mw._ingest_spans(
+            trace_id="b" * 32,
+            session_id="s" * 200,
+            agent_name="测" * 100,
+            reply_id="r" * 120,
+            spans=[
+                {
+                    "id": "1" * 16,
+                    "parent_id": None,
+                    "operation": "execute_tool",
+                    "name": "n" * 240,
+                    "status": "ok",
+                    "start_time_ms": None,
+                    "end_time_ms": -5,
+                    "duration_ms": -10,
+                }
+            ],
+            token="syn_exec_v1.test",
+        )
+
+    asyncio.run(check())
+    assert len(posted) == 1
+    body = posted[0]["json"]
+    assert len(body["session_id"]) == 120
+    assert len(body["agent_name"]) == 80
+    assert len(body["reply_id"]) == 80
+    span = body["spans"][0]
+    assert len(span["name"]) == 160
+    assert span["start_time_ms"] == 0
+    assert span["end_time_ms"] == 0
+    assert span["duration_ms"] == 0
+
+    # Also verify SummarySpanProcessor caps gen_ai.agent.name at 80 and span.name at 160
+    provider = TracerProvider()
+    provider.add_span_processor(SummarySpanProcessor())
+    tracer = provider.get_tracer("test-caps")
+    spans: list[dict] = []
+    meta: dict = {"agent_name": ""}
+    s_tok = _active_spans.set(spans)
+    m_tok = _active_turn_meta.set(meta)
+    try:
+        with tracer.start_as_current_span(
+            "x" * 240,
+            attributes={
+                "gen_ai.operation.name": "invoke_agent",
+                "gen_ai.agent.name": "测" * 120,
+            },
+        ):
+            pass
+    finally:
+        _active_turn_meta.reset(m_tok)
+        _active_spans.reset(s_tok)
+
+    assert len(meta["agent_name"]) == 80
+    assert len(spans[0]["name"]) == 160

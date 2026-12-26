@@ -267,6 +267,30 @@ export interface PromptBreakdown {
   parts: PromptBreakdownPart[]
 }
 
+export interface TurnInputItem {
+  role: string
+  name?: string | null
+  tool_call_id?: string | null
+  preview: string
+  tokens: number
+}
+
+export interface TurnToolCallItem {
+  id?: string | null
+  name: string
+  arguments_preview: string
+}
+
+export interface TurnSummary {
+  input_delta: TurnInputItem[]
+  output_preview: string
+  reasoning_preview?: string | null
+  tool_calls: TurnToolCallItem[]
+  finish_reason?: string | null
+  message_count: number
+  tool_definition_count: number
+}
+
 export interface GatewayRequestItem {
   id: string
   workspace_id: string | null
@@ -294,6 +318,11 @@ export interface GatewayRequestItem {
   error_message: string | null
   created_at: string
   attempts: RequestAttemptItem[]
+  trace_id?: string | null
+  span_id?: string | null
+  parent_span_id?: string | null
+  reply_id?: string | null
+  turn_summary?: TurnSummary | null
 }
 
 export interface UsageSeriesPoint {
@@ -372,6 +401,83 @@ export interface ContextTurnPoint {
   status: string
   latency_ms: number
   prompt_breakdown: PromptBreakdown | null
+  trace_id?: string | null
+  span_id?: string | null
+  parent_span_id?: string | null
+  reply_id?: string | null
+  ttft_ms?: number | null
+  tps?: number | null
+  redaction_count?: number
+  attempt_count?: number
+  error_message?: string | null
+  turn_summary?: TurnSummary | null
+}
+
+export interface TraceSpanItem {
+  span_id: string
+  parent_span_id: string | null
+  operation: 'invoke_agent' | 'chat' | 'execute_tool' | 'gateway_request' | 'attempt' | string
+  name: string
+  status: string
+  start_time_ms: number
+  end_time_ms: number
+  duration_ms: number
+  gateway_request_id: string | null
+  model: string | null
+  provider_slug: string | null
+  prompt_tokens: number
+  completion_tokens: number
+  cache_read_tokens: number
+  ttft_ms: number | null
+  tps: number | null
+  redaction_count: number
+  attributes: Record<string, unknown>
+  turn_summary: TurnSummary | null
+}
+
+export interface UsageTraceSummary {
+  trace_id: string
+  synthetic: boolean
+  session_id: string
+  agent_name: string
+  reply_id: string | null
+  started_at: string
+  duration_ms: number
+  status: 'ok' | 'error'
+  span_count: number
+  llm_calls: number
+  tool_calls: number
+  total_tokens: number
+  prompt_tokens: number
+  completion_tokens: number
+  cache_read_tokens: number
+  models: string[]
+  tool_names: string[]
+  user_preview: string
+  output_preview: string
+  latest_request_id: string | null
+  spans: TraceSpanItem[]
+}
+
+export interface UsageTracesResponse {
+  period: string
+  total_traces: number
+  total_spans: number
+  total_llm_calls: number
+  total_tool_calls: number
+  error_traces: number
+  avg_duration_ms: number
+  traces: UsageTraceSummary[]
+}
+
+export interface UsageTracesQuery {
+  period?: '24h' | '7d' | '30d' | 'all' | string
+  session_id?: string
+  agent?: string
+  status?: 'all' | 'ok' | 'error' | string
+  workspace_id?: string
+  search?: string
+  limit?: number
 }
 
 export interface AgentScoreDimension {
@@ -771,6 +877,18 @@ export const gatewayApi = {
     if (params.search) sp.set('search', params.search)
     if (params.workspace_id) sp.set('workspace_id', params.workspace_id)
     return apiRequest<UsageContextResponse>(`/gateway/usage/context?${sp.toString()}`)
+  },
+  getUsageTraces: (q: UsageTracesQuery = {}) => {
+    const sp = new URLSearchParams()
+    if (q.period) sp.set('period', q.period)
+    if (q.session_id) sp.set('session_id', q.session_id)
+    if (q.agent) sp.set('agent', q.agent)
+    if (q.status && q.status !== 'all') sp.set('status', q.status)
+    if (q.workspace_id) sp.set('workspace_id', q.workspace_id)
+    if (q.search) sp.set('search', q.search)
+    if (q.limit != null) sp.set('limit', String(q.limit))
+    const qs = sp.toString()
+    return apiRequest<UsageTracesResponse>(`/gateway/usage/traces${qs ? `?${qs}` : ''}`)
   },
 
   playgroundChat: (data: {

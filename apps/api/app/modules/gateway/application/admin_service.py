@@ -58,11 +58,15 @@ from app.modules.gateway.application.schemas import (
     RouteGroupMemberOut,
     RouteGroupOut,
     RouteGroupUpdate,
+    TraceSpanDetailOut,
+    TraceSpanIngestRequest,
     UsageContextOut,
     UsageFilterOptionsOut,
     UsageRequestsPageOut,
     UsageRequestsSummaryOut,
     UsageSeriesPointOut,
+    UsageTracesOut,
+    UsageTraceSummaryOut,
     VendorCatalogOut,
 )
 from app.modules.gateway.domain.agent_evaluator import (
@@ -116,6 +120,7 @@ from app.modules.gateway.infrastructure.models import (
     RedactionRule,
     RouteGroup,
     RouteGroupMember,
+    TraceSpan,
 )
 from app.modules.gateway.infrastructure.redis_store import gateway_runtime_state
 from app.modules.gateway.infrastructure.seed import ensure_tenant_gateway_defaults
@@ -1955,6 +1960,16 @@ def get_usage_context(
                     status=r.status,
                     latency_ms=r.latency_ms or 0,
                     prompt_breakdown=bd,
+                    trace_id=r.trace_id,
+                    span_id=r.span_id,
+                    parent_span_id=r.parent_span_id,
+                    reply_id=r.reply_id,
+                    ttft_ms=r.ttft_ms,
+                    tps=r.tps,
+                    redaction_count=r.redaction_count or 0,
+                    attempt_count=max(1, len(r.attempts or [])),
+                    error_message=r.error_message,
+                    turn_summary=r.turn_summary if isinstance(r.turn_summary, dict) else None,
                 )
             )
 
@@ -2025,6 +2040,627 @@ def get_usage_context(
         overall_cache_hit_rate=overall_cache,
         agents=agents_out,
         sessions=sessions_out[:100],
+    )
+
+
+# --- Trace Observability ---
+
+
+def _ensure_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.min.replace(tzinfo=UTC)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _dt_to_ms(dt: datetime | None) -> int:
+    if dt is None:
+        return 0
+    return int(_ensure_utc(dt).timestamp() * 1000)
+
+
+def _ms_to_dt(ms: int) -> datetime:
+    return datetime.fromtimestamp(ms / 1000.0, tz=UTC)
+
+
+def _clip_preview(text: str | None, limit: int = 240) -> str:
+    if not text:
+        return ""
+    clean = " ".join(text.strip().split())
+    if len(clean) <= limit:
+        return clean
+    return clean[: limit - 1] + "…"
+
+
+def _extract_user_preview(turn_summary: dict[str, Any] | None) -> str:
+    if not isinstance(turn_summary, dict):
+        return ""
+    delta = turn_summary.get("input_delta")
+    if not isinstance(delta, list) or not delta:
+        return ""
+    for item in reversed(delta):
+        if isinstance(item, dict) and item.get("role") == "user" and item.get("preview"):
+            return _clip_preview(str(item["preview"]))
+    first = delta[0]
+    if isinstance(first, dict) and first.get("preview"):
+        return _clip_preview(str(first["preview"]))
+    return ""
+
+
+def _build_attempt_spans(
+    req: GatewayRequest, parent_span_id: str, base_start_ms: int
+) -> list[TraceSpanDetailOut]:
+    attempts = sorted(req.attempts or [], key=lambda a: a.attempt_index)
+    if len(attempts) <= 1:
+        return []
+    out: list[TraceSpanDetailOut] = []
+    cursor_ms = base_start_ms
+    for att in attempts:
+        dur = max(0, int(att.latency_ms or 0))
+        att_start = _dt_to_ms(att.created_at) if att.created_at else cursor_ms
+        att_end = att_start + dur
+        cursor_ms = att_end
+        out.append(
+            TraceSpanDetailOut(
+                span_id=f"{parent_span_id}:att:{att.attempt_index}",
+                parent_span_id=parent_span_id,
+                operation="attempt",
+                name=f"{att.provider_slug}/{att.model_id}",
+                status="ok" if att.status == "succeeded" else "error",
+                start_time_ms=att_start,
+                end_time_ms=att_end,
+                duration_ms=dur,
+                gateway_request_id=req.id,
+                model=att.model_id,
+                provider_slug=att.provider_slug,
+                attributes={
+                    "attempt_index": att.attempt_index,
+                    "http_status": att.http_status,
+                    "error_type": att.error_type,
+                    "error_message": att.error_message,
+                },
+            )
+        )
+    return out
+
+
+def _req_to_span_detail(
+    req: GatewayRequest, *, parent_span_id: str | None = None
+) -> TraceSpanDetailOut:
+    start_ms = _dt_to_ms(req.created_at)
+    dur_ms = max(0, int(req.latency_ms or 0))
+    ts = req.turn_summary if isinstance(req.turn_summary, dict) else None
+    model_used = req.final_model or req.requested_model
+    return TraceSpanDetailOut(
+        span_id=req.span_id or req.id,
+        parent_span_id=parent_span_id if parent_span_id is not None else req.parent_span_id,
+        operation="gateway_request",
+        name=model_used,
+        status="error" if req.status in ("failed", "blocked") else "ok",
+        start_time_ms=start_ms,
+        end_time_ms=start_ms + dur_ms,
+        duration_ms=dur_ms,
+        gateway_request_id=req.id,
+        model=model_used,
+        provider_slug=req.final_provider_slug,
+        prompt_tokens=req.prompt_tokens or 0,
+        completion_tokens=req.completion_tokens or 0,
+        cache_read_tokens=req.cache_read_tokens or 0,
+        ttft_ms=req.ttft_ms,
+        tps=req.tps,
+        redaction_count=req.redaction_count or 0,
+        attributes={
+            "model": model_used,
+            "finish_reason": ts.get("finish_reason") if ts else None,
+            "error_message": req.error_message,
+            "http_status": req.http_status,
+        },
+        turn_summary=ts,
+    )
+
+
+def ingest_trace_spans(
+    db: Session,
+    tenant_id: uuid.UUID,
+    body: TraceSpanIngestRequest,
+    *,
+    workspace_id: uuid.UUID | None = None,
+    api_key_id: uuid.UUID | None = None,
+) -> int:
+    _ = api_key_id
+    if not body.spans:
+        return 0
+
+    redaction_enabled = False
+    engine = None
+    try:
+        redaction_enabled, engine = build_redaction_engine(db, tenant_id)
+    except Exception:
+        redaction_enabled, engine = False, None
+
+    sess_id = (body.session_id or "default").strip()[:120] or "default"
+    agent_name = (body.agent_name or "").strip()[:80]
+    reply_id = body.reply_id.strip()[:80] if body.reply_id else None
+    scope = f"t:{tenant_id}:trace:{body.trace_id}:sess:{sess_id}"
+
+    seen_in_batch: dict[str, TraceSpan] = {}
+    for span_in in body.spans:
+        attrs = span_in.attributes.model_dump()
+        if redaction_enabled and engine is not None:
+            for field_name in ("arguments_preview", "result_preview", "error_message"):
+                raw_val = attrs.get(field_name)
+                if isinstance(raw_val, str) and raw_val:
+                    try:
+                        redacted_val, _ = engine.redact_text(raw_val, scope)
+                        attrs[field_name] = redacted_val
+                    except Exception:
+                        attrs[field_name] = "[redaction unavailable]"
+
+        gw_req_id = span_in.gateway_request_id.strip() if span_in.gateway_request_id else None
+        if not gw_req_id and span_in.operation == "chat":
+            match_q = db.query(GatewayRequest.id).filter(
+                GatewayRequest.tenant_id == tenant_id,
+                GatewayRequest.trace_id == body.trace_id,
+                GatewayRequest.span_id == span_in.span_id,
+            )
+            if workspace_id is not None:
+                match_q = match_q.filter(GatewayRequest.workspace_id == workspace_id)
+            matched_row = match_q.order_by(desc(GatewayRequest.created_at)).first()
+            if matched_row is not None and isinstance(matched_row[0], str) and matched_row[0]:
+                gw_req_id = matched_row[0]
+
+        dur_ms = int(span_in.duration_ms or 0)
+        if dur_ms <= 0 and span_in.end_time_ms > span_in.start_time_ms:
+            dur_ms = int(span_in.end_time_ms - span_in.start_time_ms)
+
+        existing = seen_in_batch.get(span_in.span_id)
+        if existing is None:
+            existing = (
+                db.query(TraceSpan)
+                .filter(
+                    TraceSpan.tenant_id == tenant_id,
+                    TraceSpan.trace_id == body.trace_id,
+                    TraceSpan.span_id == span_in.span_id,
+                )
+                .first()
+            )
+
+        if existing is not None:
+            if (
+                existing.workspace_id is not None
+                and workspace_id is not None
+                and existing.workspace_id != workspace_id
+            ):
+                raise GatewayHttpError(
+                    403,
+                    "Trace span belongs to another workspace",
+                    "permission_denied",
+                )
+            if workspace_id is not None and existing.workspace_id is None:
+                existing.workspace_id = workspace_id
+            existing.parent_span_id = span_in.parent_span_id
+            existing.session_id = sess_id
+            existing.agent_name = agent_name
+            existing.reply_id = reply_id
+            existing.operation = span_in.operation
+            existing.name = (span_in.name or "")[:160]
+            existing.status = span_in.status
+            existing.start_time_ms = span_in.start_time_ms
+            existing.end_time_ms = span_in.end_time_ms
+            existing.duration_ms = max(0, dur_ms)
+            existing.gateway_request_id = gw_req_id or existing.gateway_request_id
+            existing.attributes = attrs
+            seen_in_batch[span_in.span_id] = existing
+        else:
+            row = TraceSpan(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                trace_id=body.trace_id,
+                span_id=span_in.span_id,
+                parent_span_id=span_in.parent_span_id,
+                session_id=sess_id,
+                agent_name=agent_name,
+                reply_id=reply_id,
+                operation=span_in.operation,
+                name=(span_in.name or "")[:160],
+                status=span_in.status,
+                start_time_ms=span_in.start_time_ms,
+                end_time_ms=span_in.end_time_ms,
+                duration_ms=max(0, dur_ms),
+                gateway_request_id=gw_req_id,
+                attributes=attrs,
+            )
+            db.add(row)
+            seen_in_batch[span_in.span_id] = row
+
+    commit_and_rebind(db, tenant_id)
+    return len(body.spans)
+
+
+def _summarize_trace(
+    *,
+    trace_id: str,
+    synthetic: bool,
+    session_id: str,
+    agent_name: str,
+    reply_id: str | None,
+    spans: list[TraceSpanDetailOut],
+    matched_reqs: list[GatewayRequest],
+    root_duration_override: int | None = None,
+    fallback_started_at: datetime | None = None,
+) -> UsageTraceSummaryOut:
+    pos_starts = [s.start_time_ms for s in spans if s.start_time_ms > 0]
+    pos_ends = [s.end_time_ms for s in spans if s.end_time_ms > 0]
+    if pos_starts:
+        started_at = _ms_to_dt(min(pos_starts))
+    elif fallback_started_at is not None:
+        started_at = _ensure_utc(fallback_started_at)
+    else:
+        started_at = datetime.now(UTC)
+
+    if root_duration_override is not None and root_duration_override > 0:
+        duration_ms = int(root_duration_override)
+    elif pos_starts and pos_ends and max(pos_ends) >= min(pos_starts):
+        duration_ms = int(max(pos_ends) - min(pos_starts))
+    else:
+        duration_ms = max((s.duration_ms for s in spans), default=0)
+
+    has_error = any(
+        s.operation != "attempt" and s.status == "error" for s in spans
+    ) or any(r.status in ("failed", "blocked") for r in matched_reqs)
+
+    llm_spans = [s for s in spans if s.operation in ("chat", "gateway_request")]
+    tool_spans = [s for s in spans if s.operation == "execute_tool"]
+
+    prompt_tokens = sum(s.prompt_tokens for s in llm_spans)
+    completion_tokens = sum(s.completion_tokens for s in llm_spans)
+    cache_read_tokens = sum(s.cache_read_tokens for s in llm_spans)
+    req_by_id = {r.id: r for r in matched_reqs}
+    total_tokens = 0
+    for s in llm_spans:
+        r = req_by_id.get(s.gateway_request_id or "")
+        if r is not None and (r.total_tokens or 0) > 0:
+            total_tokens += int(r.total_tokens)
+        else:
+            total_tokens += s.prompt_tokens + s.completion_tokens
+
+    models: list[str] = []
+    for s in llm_spans:
+        if s.model and s.model not in models:
+            models.append(s.model)
+
+    tool_names: list[str] = []
+    for s in tool_spans:
+        tname = str((s.attributes or {}).get("tool_name") or s.name or "").strip()
+        if tname and tname not in tool_names:
+            tool_names.append(tname)
+
+    user_preview = ""
+    for s in llm_spans:
+        candidate = _extract_user_preview(s.turn_summary)
+        if candidate:
+            user_preview = candidate
+            break
+
+    output_preview = ""
+    for s in reversed(llm_spans):
+        ts = s.turn_summary
+        if isinstance(ts, dict) and ts.get("output_preview"):
+            output_preview = _clip_preview(str(ts["output_preview"]))
+            break
+
+    latest_request_id: str | None = None
+    for s in reversed(llm_spans):
+        if s.gateway_request_id:
+            latest_request_id = s.gateway_request_id
+            break
+
+    return UsageTraceSummaryOut(
+        trace_id=trace_id,
+        synthetic=synthetic,
+        session_id=session_id or "default",
+        agent_name=agent_name or "",
+        reply_id=reply_id,
+        started_at=started_at,
+        duration_ms=max(0, duration_ms),
+        status="error" if has_error else "ok",
+        span_count=len(spans),
+        llm_calls=len(llm_spans),
+        tool_calls=len(tool_spans),
+        total_tokens=total_tokens,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cache_read_tokens=cache_read_tokens,
+        models=models,
+        tool_names=tool_names,
+        user_preview=user_preview,
+        output_preview=output_preview,
+        latest_request_id=latest_request_id,
+        spans=spans,
+    )
+
+
+def list_usage_traces(
+    db: Session,
+    tenant_id: uuid.UUID,
+    *,
+    period: str = "7d",
+    session_id: str = "",
+    agent: str = "",
+    status: str = "all",
+    workspace_id: uuid.UUID | None = None,
+    search: str = "",
+    limit: int = 50,
+) -> UsageTracesOut:
+    cutoff = _period_cutoff(period)
+
+    span_q = db.query(TraceSpan).filter(TraceSpan.tenant_id == tenant_id)
+    req_q = (
+        db.query(GatewayRequest)
+        .options(selectinload(GatewayRequest.attempts))
+        .filter(GatewayRequest.tenant_id == tenant_id)
+    )
+    if cutoff is not None:
+        span_q = span_q.filter(TraceSpan.created_at >= cutoff)
+        req_q = req_q.filter(GatewayRequest.created_at >= cutoff)
+    if workspace_id is not None:
+        span_q = span_q.filter(TraceSpan.workspace_id == workspace_id)
+        req_q = req_q.filter(GatewayRequest.workspace_id == workspace_id)
+
+    span_rows = span_q.order_by(desc(TraceSpan.created_at)).limit(4000).all()
+    req_rows = req_q.order_by(desc(GatewayRequest.created_at)).limit(2000).all()
+
+    reqs_by_id: dict[str, GatewayRequest] = {r.id: r for r in req_rows}
+    missing_req_ids = {
+        s.gateway_request_id
+        for s in span_rows
+        if s.gateway_request_id and s.gateway_request_id not in reqs_by_id
+    }
+    if missing_req_ids:
+        extra_q = (
+            db.query(GatewayRequest)
+            .options(selectinload(GatewayRequest.attempts))
+            .filter(
+                GatewayRequest.tenant_id == tenant_id,
+                GatewayRequest.id.in_(missing_req_ids),
+            )
+        )
+        if workspace_id is not None:
+            extra_q = extra_q.filter(GatewayRequest.workspace_id == workspace_id)
+        for extra_r in extra_q.all():
+            reqs_by_id[extra_r.id] = extra_r
+            req_rows.append(extra_r)
+
+    spans_by_trace: dict[str, list[TraceSpan]] = defaultdict(list)
+    for s in span_rows:
+        spans_by_trace[s.trace_id].append(s)
+
+    reqs_by_trace: dict[str, list[GatewayRequest]] = defaultdict(list)
+    reqs_by_trace_span: dict[tuple[str, str], GatewayRequest] = {}
+    for r in req_rows:
+        if r.trace_id:
+            reqs_by_trace[r.trace_id].append(r)
+            if r.span_id:
+                reqs_by_trace_span[(r.trace_id, r.span_id)] = r
+
+    matched_req_ids: set[str] = set()
+    summaries: list[UsageTraceSummaryOut] = []
+
+    for tid, t_spans in spans_by_trace.items():
+        t_spans.sort(
+            key=lambda s: (s.start_time_ms or 0, _ensure_utc(s.created_at), s.span_id)
+        )
+        root_span = next(
+            (s for s in t_spans if s.parent_span_id is None),
+            next((s for s in t_spans if s.operation == "invoke_agent"), t_spans[0]),
+        )
+        span_details: list[TraceSpanDetailOut] = []
+        trace_reqs: list[GatewayRequest] = []
+
+        for s in t_spans:
+            attrs = dict(s.attributes) if isinstance(s.attributes, dict) else {}
+            matched_req: GatewayRequest | None = None
+            if s.gateway_request_id and s.gateway_request_id in reqs_by_id:
+                matched_req = reqs_by_id[s.gateway_request_id]
+            elif s.operation == "chat" and (s.trace_id, s.span_id) in reqs_by_trace_span:
+                matched_req = reqs_by_trace_span[(s.trace_id, s.span_id)]
+
+            if matched_req is not None:
+                matched_req_ids.add(matched_req.id)
+                trace_reqs.append(matched_req)
+                eff_status = s.status
+                if eff_status == "unset":
+                    eff_status = (
+                        "error"
+                        if matched_req.status in ("failed", "blocked")
+                        else "ok"
+                    )
+                model_val = (
+                    attrs.get("model")
+                    or matched_req.final_model
+                    or matched_req.requested_model
+                )
+                span_details.append(
+                    TraceSpanDetailOut(
+                        span_id=s.span_id,
+                        parent_span_id=s.parent_span_id,
+                        operation=s.operation,  # type: ignore[arg-type]
+                        name=s.name or str(model_val or s.operation),
+                        status=eff_status,
+                        start_time_ms=int(s.start_time_ms or 0),
+                        end_time_ms=int(s.end_time_ms or 0),
+                        duration_ms=max(0, int(s.duration_ms or 0)),
+                        gateway_request_id=matched_req.id,
+                        model=str(model_val) if model_val else None,
+                        provider_slug=matched_req.final_provider_slug,
+                        prompt_tokens=matched_req.prompt_tokens
+                        or int(attrs.get("input_tokens") or 0),
+                        completion_tokens=matched_req.completion_tokens
+                        or int(attrs.get("output_tokens") or 0),
+                        cache_read_tokens=matched_req.cache_read_tokens
+                        or int(attrs.get("cache_read_tokens") or 0),
+                        ttft_ms=matched_req.ttft_ms,
+                        tps=matched_req.tps,
+                        redaction_count=matched_req.redaction_count or 0,
+                        attributes=attrs,
+                        turn_summary=(
+                            matched_req.turn_summary
+                            if isinstance(matched_req.turn_summary, dict)
+                            else None
+                        ),
+                    )
+                )
+                span_details.extend(
+                    _build_attempt_spans(
+                        matched_req, s.span_id, int(s.start_time_ms or _dt_to_ms(matched_req.created_at))
+                    )
+                )
+            else:
+                model_raw = attrs.get("model")
+                span_details.append(
+                    TraceSpanDetailOut(
+                        span_id=s.span_id,
+                        parent_span_id=s.parent_span_id,
+                        operation=s.operation,  # type: ignore[arg-type]
+                        name=s.name or str(attrs.get("tool_name") or s.operation),
+                        status=s.status or "unset",
+                        start_time_ms=int(s.start_time_ms or 0),
+                        end_time_ms=int(s.end_time_ms or 0),
+                        duration_ms=max(0, int(s.duration_ms or 0)),
+                        gateway_request_id=s.gateway_request_id,
+                        model=str(model_raw) if model_raw else None,
+                        prompt_tokens=int(attrs.get("input_tokens") or 0),
+                        completion_tokens=int(attrs.get("output_tokens") or 0),
+                        cache_read_tokens=int(attrs.get("cache_read_tokens") or 0),
+                        attributes=attrs,
+                    )
+                )
+
+        # Attach any unmatched GatewayRequests sharing this trace_id under root span.
+        unmatched_trace_reqs = sorted(
+            (r for r in reqs_by_trace.get(tid, []) if r.id not in matched_req_ids),
+            key=lambda r: _ensure_utc(r.created_at),
+        )
+        for req in unmatched_trace_reqs:
+            matched_req_ids.add(req.id)
+            trace_reqs.append(req)
+            req_span = _req_to_span_detail(req, parent_span_id=root_span.span_id)
+            span_details.append(req_span)
+            span_details.extend(
+                _build_attempt_spans(req, req_span.span_id, req_span.start_time_ms)
+            )
+
+        sess_val = root_span.session_id or next(
+            (r.session_id for r in trace_reqs if r.session_id), "default"
+        )
+        agent_val = root_span.agent_name or next(
+            (r.agent_name for r in trace_reqs if r.agent_name), ""
+        )
+        reply_val = root_span.reply_id or next(
+            (r.reply_id for r in trace_reqs if r.reply_id), None
+        )
+        summaries.append(
+            _summarize_trace(
+                trace_id=tid,
+                synthetic=False,
+                session_id=sess_val,
+                agent_name=agent_val,
+                reply_id=reply_val,
+                spans=span_details,
+                matched_reqs=trace_reqs,
+                root_duration_override=(
+                    root_span.duration_ms
+                    if root_span.operation == "invoke_agent" and root_span.duration_ms > 0
+                    else None
+                ),
+                fallback_started_at=root_span.created_at,
+            )
+        )
+
+    # Synthesize traces for GatewayRequests without matching TraceSpan rows.
+    synth_groups: dict[str, list[GatewayRequest]] = defaultdict(list)
+    for r in req_rows:
+        if r.id in matched_req_ids:
+            continue
+        synth_groups[r.trace_id or r.id].append(r)
+
+    for tid, g_reqs in synth_groups.items():
+        g_reqs.sort(key=lambda r: _ensure_utc(r.created_at))
+        span_details = []
+        for req in g_reqs:
+            req_span = _req_to_span_detail(req)
+            span_details.append(req_span)
+            span_details.extend(
+                _build_attempt_spans(req, req_span.span_id, req_span.start_time_ms)
+            )
+        first_req = g_reqs[0]
+        summaries.append(
+            _summarize_trace(
+                trace_id=tid,
+                synthetic=True,
+                session_id=first_req.session_id or "default",
+                agent_name=first_req.agent_name or first_req.api_key_name or "",
+                reply_id=first_req.reply_id,
+                spans=span_details,
+                matched_reqs=g_reqs,
+                fallback_started_at=first_req.created_at,
+            )
+        )
+
+    sess_filter = (session_id or "").strip().lower()
+    agent_filter = (agent or "").strip().lower()
+    status_filter = (status or "all").strip().lower()
+    kw = (search or "").strip().lower()
+
+    filtered: list[UsageTraceSummaryOut] = []
+    for t in summaries:
+        if sess_filter and t.session_id.lower() != sess_filter:
+            continue
+        if agent_filter and t.agent_name.lower() != agent_filter:
+            continue
+        if status_filter in ("ok", "error") and t.status != status_filter:
+            continue
+        if kw:
+            haystack_parts = [
+                t.trace_id,
+                t.session_id,
+                t.agent_name,
+                t.reply_id or "",
+                " ".join(t.models),
+                " ".join(t.tool_names),
+                t.user_preview,
+                t.output_preview,
+            ]
+            for s in t.spans:
+                haystack_parts.append(s.name)
+                if s.gateway_request_id:
+                    haystack_parts.append(s.gateway_request_id)
+                err = (s.attributes or {}).get("error_message")
+                if err:
+                    haystack_parts.append(str(err))
+            if kw not in " ".join(haystack_parts).lower():
+                continue
+        filtered.append(t)
+
+    filtered.sort(key=lambda t: _ensure_utc(t.started_at), reverse=True)
+    clamped_limit = max(1, min(200, int(limit or 50)))
+    total_traces = len(filtered)
+    avg_duration = (
+        int(round(sum(t.duration_ms for t in filtered) / total_traces))
+        if total_traces > 0
+        else 0
+    )
+
+    return UsageTracesOut(
+        period=period,
+        total_traces=total_traces,
+        total_spans=sum(t.span_count for t in filtered),
+        total_llm_calls=sum(t.llm_calls for t in filtered),
+        total_tool_calls=sum(t.tool_calls for t in filtered),
+        error_traces=sum(1 for t in filtered if t.status == "error"),
+        avg_duration_ms=avg_duration,
+        traces=filtered[:clamped_limit],
     )
 
 

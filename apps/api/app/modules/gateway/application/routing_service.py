@@ -22,6 +22,7 @@ from app.modules.gateway.application.alert_service import alert_service
 from app.modules.gateway.domain.context_analyzer import (
     analyze_prompt_context,
     extract_cache_tokens,
+    extract_turn_summary,
     lookup_context_window,
 )
 from app.modules.gateway.domain.crypto import decrypt_secret
@@ -1062,6 +1063,10 @@ async def execute_non_stream_chat(
     agent_name: str = "",
     workspace_id: uuid.UUID | None = None,
     upstream_loop: asyncio.AbstractEventLoop | None = None,
+    trace_id: str | None = None,
+    span_id: str | None = None,
+    parent_span_id: str | None = None,
+    reply_id: str | None = None,
 ) -> dict[str, Any]:
     req_id = f"req_{uuid.uuid4().hex[:16]}"
     requested_model = str(payload.get("model", ""))
@@ -1081,6 +1086,10 @@ async def execute_non_stream_chat(
         api_key_name=api_key.name if api_key else "playground",
         session_id=session_id or "default",
         agent_name=(agent_name or (api_key.name if api_key else "playground"))[:80],
+        trace_id=trace_id,
+        span_id=span_id,
+        parent_span_id=parent_span_id,
+        reply_id=reply_id,
         requested_model=requested_model,
         context_window=lookup_context_window(requested_model),
         stream=False,
@@ -1137,6 +1146,7 @@ async def execute_non_stream_chat(
 
     initial_breakdown = analyze_prompt_context(redacted_payload, requested_model)
     gw_req.prompt_breakdown = initial_breakdown
+    gw_req.turn_summary = extract_turn_summary(redacted_payload)
     gw_req.context_window = int(
         initial_breakdown.get("window") or gw_req.context_window
     )
@@ -1185,6 +1195,56 @@ async def execute_non_stream_chat(
                 }
             )
 
+            # CRITICAL: Compute turn_summary from redacted payload & redacted upstream
+            # response BEFORE unredact_chat_response so raw PII is never persisted.
+            redacted_choice = (
+                upstream_resp["choices"][0]
+                if isinstance(upstream_resp.get("choices"), list)
+                and upstream_resp["choices"]
+                and isinstance(upstream_resp["choices"][0], dict)
+                else {}
+            )
+            redacted_msg = (
+                redacted_choice.get("message")
+                if isinstance(redacted_choice.get("message"), dict)
+                else {}
+            )
+            redacted_content = redacted_msg.get("content")
+            if isinstance(redacted_content, str):
+                redacted_out_text = redacted_content
+            elif isinstance(redacted_content, list):
+                redacted_out_text = "\n".join(
+                    p.get("text", "")
+                    for p in redacted_content
+                    if isinstance(p, dict) and p.get("type") == "text"
+                )
+            else:
+                redacted_out_text = ""
+            redacted_reasoning = redacted_msg.get("reasoning_content")
+            if not isinstance(redacted_reasoning, str):
+                redacted_reasoning = (
+                    redacted_msg.get("reasoning")
+                    if isinstance(redacted_msg.get("reasoning"), str)
+                    else None
+                )
+            redacted_tool_calls = (
+                redacted_msg.get("tool_calls")
+                if isinstance(redacted_msg.get("tool_calls"), list)
+                else None
+            )
+            redacted_finish = (
+                redacted_choice.get("finish_reason")
+                if isinstance(redacted_choice.get("finish_reason"), str)
+                else None
+            )
+            turn_summary = extract_turn_summary(
+                redacted_payload,
+                output_text=redacted_out_text,
+                reasoning_text=redacted_reasoning,
+                tool_calls=redacted_tool_calls,
+                finish_reason=redacted_finish,
+            )
+
             final_resp = (
                 engine.unredact_chat_response(upstream_resp, scope)
                 if (masking_enabled and engine is not None)
@@ -1222,6 +1282,7 @@ async def execute_non_stream_chat(
                 final_breakdown.get("window") or lookup_context_window(cand.model_id)
             )
             gw_req.prompt_breakdown = final_breakdown
+            gw_req.turn_summary = turn_summary
             gw_req.latency_ms = latency_ms
             gw_req.tps = tps
 
@@ -1346,6 +1407,8 @@ async def execute_non_stream_chat(
     gw_req.error_message = (
         last_error.message if last_error else "All upstream candidates failed"
     )
+    if isinstance(gw_req.turn_summary, dict):
+        gw_req.turn_summary = {**gw_req.turn_summary, "finish_reason": "error"}
     gw_req.latency_ms = int((time.perf_counter() - started) * 1000)
     commit_and_rebind(db, tenant_id)
     alert_service.emit_all_failed(
@@ -1371,6 +1434,10 @@ async def prepare_stream_chat(
     session_id: str,
     agent_name: str = "",
     workspace_id: uuid.UUID | None = None,
+    trace_id: str | None = None,
+    span_id: str | None = None,
+    parent_span_id: str | None = None,
+    reply_id: str | None = None,
 ) -> tuple[dict[str, str], AsyncIterator[str]]:
     """StreamGate SSE chat with pre-first-token failover and progressive StreamUnredactor."""
     req_id = f"req_{uuid.uuid4().hex[:16]}"
@@ -1391,6 +1458,10 @@ async def prepare_stream_chat(
         api_key_name=api_key.name if api_key else "playground",
         session_id=session_id or "default",
         agent_name=(agent_name or (api_key.name if api_key else "playground"))[:80],
+        trace_id=trace_id,
+        span_id=span_id,
+        parent_span_id=parent_span_id,
+        reply_id=reply_id,
         requested_model=requested_model,
         context_window=lookup_context_window(requested_model),
         stream=True,
@@ -1441,6 +1512,7 @@ async def prepare_stream_chat(
 
     initial_breakdown = analyze_prompt_context(redacted_payload, requested_model)
     gw_req.prompt_breakdown = initial_breakdown
+    gw_req.turn_summary = extract_turn_summary(redacted_payload)
     gw_req.context_window = int(
         initial_breakdown.get("window") or gw_req.context_window
     )
@@ -1518,6 +1590,8 @@ async def prepare_stream_chat(
         gw_req.error_message = (
             last_error.message if last_error else "All upstream candidates failed"
         )
+        if isinstance(gw_req.turn_summary, dict):
+            gw_req.turn_summary = {**gw_req.turn_summary, "finish_reason": "error"}
         gw_req.latency_ms = int((time.perf_counter() - started) * 1000)
         commit_and_rebind(db, tenant_id)
         alert_service.emit_all_failed(
@@ -1584,9 +1658,16 @@ async def prepare_stream_chat(
         cache_read = 0
         cache_write = 0
         stream_err: str | None = None
+        raw_content_parts: list[str] = []
+        raw_content_len = 0
+        raw_reasoning_parts: list[str] = []
+        raw_reasoning_len = 0
+        raw_tool_calls: dict[int, dict[str, Any]] = {}
+        finish_reason: str | None = None
 
         def _process_chunk(chunk: dict[str, Any]) -> str | None:
             nonlocal prompt_t, comp_t, total_t, cache_read, cache_write
+            nonlocal raw_content_len, raw_reasoning_len, finish_reason
             usage = chunk.get("usage")
             if isinstance(usage, dict):
                 prompt_t = int(usage.get("prompt_tokens") or prompt_t)
@@ -1596,12 +1677,59 @@ async def prepare_stream_chat(
                 cache_read = max(cache_read, cr)
                 cache_write = max(cache_write, cw)
 
+            # CRITICAL: Accumulate content, reasoning, tool_calls, and finish_reason
+            # from the REDACTED upstream chunk BEFORE unredactor.feed(...) mutates it.
             choices = chunk.get("choices")
-            if unredactor is not None and isinstance(choices, list) and choices:
-                delta = choices[0].get("delta")
-                if isinstance(delta, dict) and isinstance(delta.get("content"), str):
-                    emitted = unredactor.feed(delta["content"])
-                    delta["content"] = emitted
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                choice0 = choices[0]
+                fr = choice0.get("finish_reason")
+                if isinstance(fr, str) and fr:
+                    finish_reason = fr
+                delta = choice0.get("delta")
+                if isinstance(delta, dict):
+                    raw_c = delta.get("content")
+                    if isinstance(raw_c, str) and raw_c and raw_content_len < 2100:
+                        raw_content_parts.append(raw_c)
+                        raw_content_len += len(raw_c)
+                    raw_r = delta.get("reasoning_content")
+                    if not isinstance(raw_r, str):
+                        raw_r = delta.get("reasoning")
+                    if isinstance(raw_r, str) and raw_r and raw_reasoning_len < 1100:
+                        raw_reasoning_parts.append(raw_r)
+                        raw_reasoning_len += len(raw_r)
+                    raw_tcs = delta.get("tool_calls")
+                    if isinstance(raw_tcs, list):
+                        for tc in raw_tcs:
+                            if not isinstance(tc, dict):
+                                continue
+                            tc_idx = tc.get("index")
+                            if not isinstance(tc_idx, int):
+                                tc_idx = len(raw_tool_calls)
+                            entry = raw_tool_calls.setdefault(
+                                tc_idx, {"id": "", "name": "", "arguments": ""}
+                            )
+                            if isinstance(tc.get("id"), str) and tc["id"]:
+                                entry["id"] = tc["id"]
+                            fn_obj = tc.get("function")
+                            if isinstance(fn_obj, dict):
+                                if isinstance(fn_obj.get("name"), str) and fn_obj["name"]:
+                                    entry["name"] += fn_obj["name"]
+                                if (
+                                    isinstance(fn_obj.get("arguments"), str)
+                                    and len(entry["arguments"]) < 600
+                                ):
+                                    entry["arguments"] += fn_obj["arguments"]
+                            else:
+                                if isinstance(tc.get("name"), str) and tc["name"]:
+                                    entry["name"] += tc["name"]
+                                if (
+                                    isinstance(tc.get("arguments"), str)
+                                    and len(entry["arguments"]) < 600
+                                ):
+                                    entry["arguments"] += tc["arguments"]
+                    if unredactor is not None and isinstance(delta.get("content"), str):
+                        emitted = unredactor.feed(delta["content"])
+                        delta["content"] = emitted
             return f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
 
         try:
@@ -1650,6 +1778,16 @@ async def prepare_stream_chat(
             )
             eff_prompt = prompt_t or int(final_breakdown.get("tokens") or 0)
             eff_total = total_t or (eff_prompt + comp_t)
+            merged_tool_calls = [
+                raw_tool_calls[i] for i in sorted(raw_tool_calls.keys())
+            ] or None
+            turn_summary = extract_turn_summary(
+                redacted_payload_ref,
+                output_text="".join(raw_content_parts),
+                reasoning_text="".join(raw_reasoning_parts) or None,
+                tool_calls=merged_tool_calls,
+                finish_reason="error" if stream_err else finish_reason,
+            )
 
             def _finalize() -> None:
                 with gateway_tenant_session(
@@ -1676,6 +1814,7 @@ async def prepare_stream_chat(
                             or lookup_context_window(cand_ref.model_id)
                         )
                         req_row.prompt_breakdown = final_breakdown
+                        req_row.turn_summary = turn_summary
                         req_row.latency_ms = total_ms
                         req_row.ttft_ms = ttft_ms
                         req_row.tps = tps

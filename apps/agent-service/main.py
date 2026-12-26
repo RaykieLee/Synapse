@@ -33,6 +33,7 @@ from extensions.agent_features import (
     enable_trace_summaries,
     memory_vault,
     require_gateway_credential,
+    sanitize_session_id,
 )
 from extensions.background_tasks import router as background_task_router
 from extensions.chat_media import MAX_CHAT_BODY, validate_chat_media
@@ -215,7 +216,12 @@ def build_app():
         )
         middlewares = [
             SynapseRunScopeMiddleware(context, external_channel=external_channel),
-            TurnObservability(observations, tracing=tracing, budget=budget),
+            TurnObservability(
+                observations,
+                tracing=tracing,
+                budget=budget,
+                gateway_url=cfg.gateway_url,
+            ),
             TeamPolicy(
                 runtime_storage,
                 user_id,
@@ -234,10 +240,12 @@ def build_app():
                 external_channel=external_channel,
             ),
         ]
-        if cfg.gateway_url:
-            middlewares.append(GatewayModelOnly(cfg.gateway_url))
         if tracing:
             middlewares.append(TracingMiddleware())
+        if cfg.gateway_url:
+            middlewares.append(
+                GatewayModelOnly(cfg.gateway_url, session_id=session_id)
+            )
         if budget:
             middlewares.append(budget)
         reme = behavior.get("reme", {})
@@ -292,7 +300,14 @@ def build_app():
                         ScopedReMe(
                             memory_vault(reme_root, context),
                             OpenAIChatModel(
-                                credential=gateway_credential, model=model_config.model
+                                credential=gateway_credential,
+                                model=model_config.model,
+                                client_kwargs={
+                                    "default_headers": {
+                                        "X-Session-Id": sanitize_session_id(session_id),
+                                        "X-Agent-Name": "reme",
+                                    }
+                                },
                             ),
                             reme,
                             observations,

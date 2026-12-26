@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import time
+import urllib.parse
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.bounded_request import BoundedRequestRoute
 from app.core.config import settings
 from app.core.media_validation import AUDIO_BYTES, validate_media
+from app.modules.gateway.application import admin_service
 from app.modules.gateway.application.audio_routing import AudioUpload, forward_audio
 from app.modules.gateway.application.routing_service import (
     execute_embeddings,
@@ -31,6 +33,10 @@ from app.modules.gateway.application.routing_service import (
     execute_rerank,
     prepare_stream_chat,
     resolve_candidates,
+)
+from app.modules.gateway.application.schemas import (
+    TraceSpanIngestRequest,
+    TraceSpanIngestResponse,
 )
 from app.modules.gateway.domain.crypto import hash_api_key
 from app.modules.gateway.domain.errors import GatewayHttpError
@@ -51,6 +57,11 @@ router = APIRouter(tags=["gateway-openai"])
 audio_router = APIRouter(route_class=BoundedRequestRoute)
 logger = logging.getLogger(__name__)
 _SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_SAFE_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+_SAFE_SPAN_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,32}$")
+_TRACEPARENT_RE = re.compile(
+    r"^00-([0-9a-fA-F]{32})-([0-9a-fA-F]{16})-[0-9a-fA-F]{2}$"
+)
 
 
 def _resolve_request_id(x_request_id: str | None) -> str:
@@ -59,6 +70,62 @@ def _resolve_request_id(x_request_id: str | None) -> str:
         if _SAFE_REQUEST_ID_RE.fullmatch(cleaned):
             return cleaned
     return f"req_{uuid.uuid4().hex[:16]}"
+
+
+def _resolve_session_id(x_session_id: str | None, payload: dict[str, Any]) -> str:
+    raw = (x_session_id or "").strip()
+    if not raw:
+        raw = str(payload.get("user") or "").strip()
+    return (raw or "default")[:120]
+
+
+def _decode_agent_name(x_agent_name: str | None) -> str:
+    if not x_agent_name:
+        return ""
+    try:
+        return urllib.parse.unquote(x_agent_name).strip()[:80]
+    except Exception:
+        return x_agent_name.strip()[:80]
+
+
+def _resolve_trace_context(
+    x_trace_id: str | None,
+    x_span_id: str | None,
+    x_parent_span_id: str | None,
+    x_reply_id: str | None,
+    traceparent: str | None,
+) -> tuple[str | None, str | None, str | None, str | None]:
+    trace_id: str | None = None
+    span_id: str | None = None
+    parent_span_id: str | None = None
+    reply_id: str | None = None
+
+    if x_trace_id:
+        cleaned = x_trace_id.strip()
+        if _SAFE_TRACE_ID_RE.fullmatch(cleaned):
+            trace_id = cleaned
+    if x_span_id:
+        cleaned = x_span_id.strip()
+        if _SAFE_SPAN_ID_RE.fullmatch(cleaned):
+            span_id = cleaned
+    if x_parent_span_id:
+        cleaned = x_parent_span_id.strip()
+        if _SAFE_SPAN_ID_RE.fullmatch(cleaned):
+            parent_span_id = cleaned
+    if x_reply_id:
+        cleaned = x_reply_id.strip()
+        if cleaned:
+            reply_id = cleaned[:80]
+
+    if traceparent and (trace_id is None or span_id is None):
+        match = _TRACEPARENT_RE.fullmatch(traceparent.strip())
+        if match:
+            if trace_id is None:
+                trace_id = match.group(1).lower()
+            if span_id is None:
+                span_id = match.group(2).lower()
+
+    return trace_id, span_id, parent_span_id, reply_id
 
 
 def _extract_bearer_token(authorization: str | None) -> str:
@@ -153,6 +220,10 @@ def _run_non_stream_chat(
     session_id: str,
     agent_name: str,
     upstream_loop: asyncio.AbstractEventLoop,
+    trace_id: str | None = None,
+    span_id: str | None = None,
+    parent_span_id: str | None = None,
+    reply_id: str | None = None,
 ) -> dict[str, Any]:
     # The legacy routing service uses a synchronous Session. Keep pool waits off
     # the ASGI loop while its transactions are reduced to short DB-only phases.
@@ -167,8 +238,40 @@ def _run_non_stream_chat(
                 session_id,
                 agent_name,
                 upstream_loop=upstream_loop,
+                trace_id=trace_id,
+                span_id=span_id,
+                parent_span_id=parent_span_id,
+                reply_id=reply_id,
             )
         )
+
+
+def _run_ingest_trace_spans(
+    tenant_id: uuid.UUID,
+    key_hash: str,
+    expected_workspace_id: uuid.UUID | None,
+    body: TraceSpanIngestRequest,
+) -> int:
+    with gateway_tenant_session(tenant_id) as db:
+        api_key = _load_api_key(db, tenant_id, key_hash)
+        if expected_workspace_id is not None and api_key.workspace_id not in (
+            None,
+            expected_workspace_id,
+        ):
+            raise HTTPException(
+                status_code=403, detail="API key is not valid for this workspace"
+            )
+        eff_workspace_id = expected_workspace_id or api_key.workspace_id
+        try:
+            return admin_service.ingest_trace_spans(
+                db,
+                tenant_id,
+                body,
+                workspace_id=eff_workspace_id,
+                api_key_id=api_key.id,
+            )
+        except GatewayHttpError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.get("/v1/models")
@@ -249,12 +352,47 @@ def list_v1_models(
         )
 
 
+@router.post("/v1/traces/spans", response_model=TraceSpanIngestResponse)
+async def v1_ingest_trace_spans(
+    body: TraceSpanIngestRequest,
+    authorization: str | None = Header(default=None),
+    x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
+    x_synapse_key_workspace: uuid.UUID | None = Header(
+        default=None, alias=KEY_WORKSPACE_HEADER
+    ),
+    x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
+) -> JSONResponse:
+    trace_request_id = _resolve_request_id(x_request_id)
+    effective_workspace_id = _resolve_execution_token_workspace(
+        authorization, x_synapse_key_workspace
+    )
+    tenant_id, key_hash = await asyncio.to_thread(
+        _resolve_tenant_and_key_hash, authorization, x_synapse_key_tenant
+    )
+    ingested = await asyncio.to_thread(
+        _run_ingest_trace_spans,
+        tenant_id,
+        key_hash,
+        effective_workspace_id,
+        body,
+    )
+    return JSONResponse(
+        content={"ingested": ingested},
+        headers={"X-Request-ID": trace_request_id},
+    )
+
+
 @router.post("/v1/chat/completions")
 async def v1_chat_completions(
     request: Request,
     authorization: str | None = Header(default=None),
     x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
     x_agent_name: str | None = Header(default=None, alias="X-Agent-Name"),
+    x_trace_id: str | None = Header(default=None, alias="X-Trace-Id"),
+    x_span_id: str | None = Header(default=None, alias="X-Span-Id"),
+    x_parent_span_id: str | None = Header(default=None, alias="X-Parent-Span-Id"),
+    x_reply_id: str | None = Header(default=None, alias="X-Reply-Id"),
+    traceparent: str | None = Header(default=None, alias="traceparent"),
     x_synapse_key_tenant: uuid.UUID | None = Header(default=None, alias=KEY_TENANT_HEADER),
     x_synapse_key_workspace: uuid.UUID | None = Header(default=None, alias=KEY_WORKSPACE_HEADER),
     x_request_id: str | None = Header(default=None, alias="X-Request-ID"),
@@ -278,8 +416,11 @@ async def v1_chat_completions(
 
     await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, effective_workspace_id)
 
-    session_id = x_session_id or str(payload.get("user") or "").strip() or "default"
-    agent_name = (x_agent_name or "").strip()
+    session_id = _resolve_session_id(x_session_id, payload)
+    agent_name = _decode_agent_name(x_agent_name)
+    trace_id, span_id, parent_span_id, reply_id = _resolve_trace_context(
+        x_trace_id, x_span_id, x_parent_span_id, x_reply_id, traceparent
+    )
 
     stream = bool(payload.get("stream", False))
     try:
@@ -293,6 +434,10 @@ async def v1_chat_completions(
                     api_key,
                     session_id,
                     agent_name,
+                    trace_id=trace_id,
+                    span_id=span_id,
+                    parent_span_id=parent_span_id,
+                    reply_id=reply_id,
                 )
             logger.info(
                 "gateway.v1.chat_completions request_id=%s gateway_request_id=%s tenant_id=%s workspace_id=%s model=%s stream=%s",
@@ -322,6 +467,10 @@ async def v1_chat_completions(
             session_id,
             agent_name,
             asyncio.get_running_loop(),
+            trace_id,
+            span_id,
+            parent_span_id,
+            reply_id,
         )
         logger.info(
             "gateway.v1.chat_completions request_id=%s gateway_request_id=%s tenant_id=%s workspace_id=%s model=%s stream=%s",

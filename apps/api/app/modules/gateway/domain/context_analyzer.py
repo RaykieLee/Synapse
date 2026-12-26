@@ -633,3 +633,117 @@ def estimate_headroom_turns(series_tokens: list[int], free_tokens: int) -> int |
     if median_step <= 0:
         return 999
     return min(999, max(0, int(free_tokens // median_step)))
+
+
+def _truncate_text(text: str | None, limit: int) -> str:
+    if not text:
+        return ""
+    cleaned = text.strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[: limit - 1] + "…"
+
+
+def _normalize_tool_call_summary(tc: dict[str, Any]) -> dict[str, Any]:
+    tc_id = str(tc.get("id") or "")
+    fn_obj = tc.get("function")
+    if isinstance(fn_obj, dict):
+        tc_name = str(fn_obj.get("name") or "tool")
+        raw_args = fn_obj.get("arguments")
+    else:
+        tc_name = str(tc.get("name") or "tool")
+        raw_args = (
+            tc.get("arguments_preview")
+            if tc.get("arguments_preview") is not None
+            else (
+                tc.get("arguments")
+                if tc.get("arguments") is not None
+                else tc.get("input")
+            )
+        )
+    if isinstance(raw_args, str):
+        args_text = raw_args
+    elif raw_args is None:
+        args_text = ""
+    else:
+        args_text = json.dumps(raw_args, ensure_ascii=False)
+    return {
+        "id": tc_id,
+        "name": tc_name,
+        "arguments_preview": _truncate_text(args_text, 500),
+    }
+
+
+def extract_turn_summary(
+    redacted_payload: dict[str, Any],
+    *,
+    output_text: str = "",
+    reasoning_text: str | None = None,
+    tool_calls: list[dict[str, Any]] | None = None,
+    finish_reason: str | None = None,
+) -> dict[str, Any]:
+    """Extract a redacted turn summary from a redacted chat request and redacted response fields."""
+    payload = redacted_payload if isinstance(redacted_payload, dict) else {}
+    raw_messages = payload.get("messages")
+    valid_messages = (
+        [m for m in raw_messages if isinstance(m, dict)]
+        if isinstance(raw_messages, list)
+        else []
+    )
+    raw_tools = payload.get("tools") or payload.get("functions")
+    tool_definition_count = len(raw_tools) if isinstance(raw_tools, list) else 0
+
+    last_asst_idx: int | None = None
+    for idx, msg in enumerate(valid_messages):
+        if str(msg.get("role") or "").lower() == "assistant":
+            last_asst_idx = idx
+
+    if last_asst_idx is not None:
+        delta_msgs = valid_messages[last_asst_idx + 1 :]
+    else:
+        non_sys = [
+            m
+            for m in valid_messages
+            if str(m.get("role") or "").lower() not in ("system", "developer")
+        ]
+        delta_msgs = non_sys[-1:] if non_sys else []
+
+    input_delta: list[dict[str, Any]] = []
+    for msg in delta_msgs[-8:]:
+        raw_role = str(msg.get("role") or "user").lower()
+        if raw_role in ("system", "developer"):
+            continue
+        role = "tool" if raw_role == "function" else raw_role
+        text, img_tokens, img_items = _stringify_content(msg.get("content"))
+        if not text and msg.get("tool_calls"):
+            text = json.dumps(msg.get("tool_calls"), ensure_ascii=False)
+        elif not text and img_items:
+            text = "[image attachment]"
+        raw_name = msg.get("name")
+        raw_tc_id = msg.get("tool_call_id")
+        input_delta.append(
+            {
+                "role": role,
+                "name": str(raw_name).strip() if raw_name else None,
+                "tool_call_id": str(raw_tc_id).strip() if raw_tc_id else None,
+                "preview": _truncate_text(text, 1000),
+                "tokens": estimate_tokens(text) + img_tokens,
+            }
+        )
+
+    normalized_tool_calls = [
+        _normalize_tool_call_summary(tc)
+        for tc in (tool_calls or [])
+        if isinstance(tc, dict)
+    ]
+    reasoning_clean = _truncate_text(reasoning_text, 1000)
+
+    return {
+        "input_delta": input_delta,
+        "output_preview": _truncate_text(output_text, 2000),
+        "reasoning_preview": reasoning_clean or None,
+        "tool_calls": normalized_tool_calls,
+        "finish_reason": str(finish_reason).strip() if finish_reason else None,
+        "message_count": len(valid_messages),
+        "tool_definition_count": tool_definition_count,
+    }

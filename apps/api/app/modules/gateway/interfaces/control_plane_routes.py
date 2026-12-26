@@ -38,6 +38,7 @@ from app.modules.gateway.application.schemas import (
     RouteGroupUpdate,
     UsageContextOut,
     UsageRequestsPageOut,
+    UsageTracesOut,
     VendorCatalogOut,
 )
 from app.modules.gateway.domain.errors import GatewayHttpError
@@ -998,6 +999,52 @@ async def get_gateway_usage_context(
             period=period,
             workspace_id=workspace_id,
             search=search,
+        )
+
+
+@router.get(
+    "/usage/traces",
+    dependencies=[Depends(require_module_access("gateway", "gateway:usage:list"))],
+    response_model=UsageTracesOut,
+)
+async def list_gateway_usage_traces(
+    current_tenant: CurrentTenant,
+    current_principal: CurrentPrincipal,
+    period: str = "7d",
+    session_id: str = "",
+    agent: str = "",
+    status: str = "all",
+    workspace_id: uuid.UUID | None = None,
+    search: str = "",
+    limit: int = 50,
+) -> Any:
+    if _is_proxy_mode():
+        return await proxy_client.forward_json(
+            "GET",
+            "/usage/traces",
+            tenant_id=current_tenant.tenant_id,
+            actor_user_id=current_principal.id,
+            params={
+                "period": period,
+                "session_id": session_id,
+                "agent": agent,
+                "status": status,
+                "workspace_id": workspace_id,
+                "search": search,
+                "limit": limit,
+            },
+        )
+    with gateway_tenant_session(current_tenant.tenant_id) as db:
+        return admin_service.list_usage_traces(
+            db,
+            current_tenant.tenant_id,
+            period=period,
+            session_id=session_id,
+            agent=agent,
+            status=status,
+            workspace_id=workspace_id,
+            search=search,
+            limit=limit,
         )
 
 
