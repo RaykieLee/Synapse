@@ -76,7 +76,10 @@ class Host:
         if history:
             data["background"] = history[:8000]
         data["turn_ref"] = event.metadata.get("turn_ref")
-        await self.callback("inbound", event=data)
+        members = event.metadata.get("batch_ids")
+        return await self.callback(
+            "inbound", event=data, **({"batch_ids": members} if members else {})
+        )
 
     async def enqueue(self, uid, chat, kind, payload):
         ref = self.lease.ref
@@ -122,7 +125,7 @@ class Host:
                 "version": action.v,
             },
         )
-        if action.action!="submit":
+        if action.action != "submit":
             return  # The API owns the durable fan-out for every plan binding.
         title = {
             "succeeded": "已执行",
@@ -150,8 +153,9 @@ class Host:
     async def receipt(self, item, value):
         if not await self.lease.settle(item, value):
             raise RuntimeError("stale delivery receipt")
-        if value and item.kind=="text":
+        if value and item.kind == "text":
             from .notice_receipts import remember
+
             await remember(item)
 
     async def report(self, item, receipt):

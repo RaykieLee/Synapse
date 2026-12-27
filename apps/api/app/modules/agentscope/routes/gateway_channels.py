@@ -16,6 +16,7 @@ from app.modules.agentscope.application.channel_cards import click, matches
 from app.modules.agentscope.application.channel_delivery import (
     ChannelChanged,
     ConversationBusy,
+    accepted_duplicate,
     claim,
     execute_delivery,
 )
@@ -155,8 +156,9 @@ def snapshot(
             for r in routes
         ]
         from ..application.pack_policy import inbound_defaults
+
         config["agents"] = {
-            str(aid): inbound_defaults(session,ws,shared_agent(session, aid))
+            str(aid): inbound_defaults(session, ws, shared_agent(session, aid))
             for aid in {row.default_agent_id, *(r.agent_id for r in routes)}
         }
         return {
@@ -172,6 +174,36 @@ def snapshot(
 
 class Incoming(Owner):
     event: NormalizedEvent
+    batch_ids: list[ExternalId] | None = Field(
+        default=None, min_length=1, max_length=20
+    )
+
+
+def verify_batch(body):
+    ids = body.batch_ids
+    if ids is None:
+        if body.event.message_id.startswith("wf1-"):
+            raise HTTPException(422, "Missing batch membership")
+        return
+    e = body.event
+    fields = [
+        str(body.channel_id),
+        ids,
+        e.chat_id,
+        e.sender_id,
+        e.thread_id or "",
+        e.group,
+        e.mentioned,
+        e.text,
+    ]
+    key = (
+        "wf1-"
+        + hashlib.sha256(
+            json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
+    if len(set(ids)) != len(ids) or key != e.message_id:
+        raise HTTPException(422, "Invalid batch identity")
 
 
 class Action(Owner):
@@ -204,6 +236,7 @@ def authorize(session, ctx, body, token, epoch):
 
 class GatewayOffline(WorkerUnavailable):
     """The lease check rejected the envelope before Redis accepted it."""
+
 
 class Outbox:
     def __init__(self, owner):
@@ -246,7 +279,7 @@ class Outbox:
                 prefix + "gateway-lease:" + cid,
                 prefix + "outbound-log:" + cid,
                 prefix + "outbound:" + cid,
-                prefix + "published:"+cid+":"+eid,
+                prefix + "published:" + cid + ":" + eid,
                 f"{self.owner.pod}:{self.owner.epoch}",
                 eid,
                 raw,
@@ -295,6 +328,7 @@ def inbound(
     x_synapse_lease_epoch: int = Header(),
 ):
     ws = authorize(session, ctx, body, x_channel_token, x_synapse_lease_epoch)
+    verify_batch(body)
     bind = session.get_bind()
     try:
         pending = claim(session, ws, body.channel_id, body.revision, body.event)
@@ -312,7 +346,20 @@ def inbound(
             Outbox(body),
             ctx.request_id,
         )
-    return {"accepted": bool(pending)}
+    result = {"accepted": bool(pending)}
+    if body.batch_ids:
+        event_id = (
+            pending.event_id
+            if pending
+            else accepted_duplicate(session, ws, body.channel_id, body.event)
+        )
+        if event_id:
+            result["receipt"] = {
+                "event_id": str(event_id),
+                "message_id": body.event.message_id,
+                "state": "accepted" if pending else "duplicate",
+            }
+    return result
 
 
 @router.post("/channel-gateway/action")
@@ -328,9 +375,10 @@ async def action(
     state = await click(
         session, ws, body.channel_id, body.revision, body.action, ctx.request_id
     )
-    if body.action.action!="submit":
+    if body.action.action != "submit":
         from ..application.card_outbox import drain
-        background.add_task(drain,session.get_bind(),ws)
+
+        background.add_task(drain, session.get_bind(), ws)
     return {"state": state["state"]}
 
 

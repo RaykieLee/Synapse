@@ -265,3 +265,26 @@ async def test_preprocessing():
             unsupported,
         )
         assert card.await_count == 1 and not dispatch.await_count
+
+
+def test_batch_acceptance_requires_matching_admission():
+    from plugins.pipeline import confirmed
+
+    key = "wf1-" + ("a" * 64)
+    receipt = {"message_id": key, "event_id": str(uuid4()), "state": "duplicate"}
+    assert confirmed({"accepted": False, "receipt": receipt}, key)
+    assert confirmed(
+        {"accepted": True, "receipt": {**receipt, "state": "accepted"}}, key
+    )
+    for bad in (
+        None,
+        False,
+        True,
+        {},
+        {"accepted": False},
+        {"accepted": True, "receipt": receipt},
+        {"accepted": False, "receipt": {**receipt, "message_id": "other"}},
+        {"accepted": False, "receipt": {**receipt, "event_id": None}},
+        {"accepted": False, "receipt": {**receipt, "state": "ignored"}},
+    ):
+        assert not confirmed(bad, key)

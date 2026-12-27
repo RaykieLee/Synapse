@@ -51,6 +51,23 @@ def creator_can_execute(session: Session, workspace: WorkspaceContext) -> bool:
     )
 
 
+def accepted_duplicate(session, workspace, channel_id, event):
+    # A false claim also covers ignored and rejected events. Only prove an
+    # actual admission, scoped to the validated, content-bound batch key.
+    with channel_scope(session, workspace):
+        return session.exec(
+            select(RuntimeChannelEvent.id).where(
+                RuntimeChannelEvent.channel_id == channel_id,
+                RuntimeChannelEvent.direction == "inbound",
+                RuntimeChannelEvent.external_message_id == event.message_id,
+                RuntimeChannelEvent.external_sender_id == event.sender_id,
+                RuntimeChannelEvent.external_chat_id == event.chat_id,
+                RuntimeChannelEvent.session_key.is_not(None),
+                col(RuntimeChannelEvent.status).in_(("processing", "delivered")),
+            )
+        ).first()
+
+
 def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> PendingDelivery | None:
     may_execute = creator_can_execute(session, workspace)
     with channel_scope(session, workspace):

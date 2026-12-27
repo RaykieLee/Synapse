@@ -3,7 +3,7 @@
 import asyncio
 import json
 from hashlib import sha256
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 APPEND = """
 if not redis.call('SET',KEYS[3],'1','NX','EX',ARGV[3]) then return 0 end
@@ -42,6 +42,42 @@ return rows
 
 def digest(*args):
     return sha256(json.dumps(args, ensure_ascii=False).encode()).hexdigest()
+
+
+def batch_identity(channel, item, token, members):
+    # Match the signed API's normalized wire fields. The journal additionally
+    # freezes the turn reference and history; neither is a new source message.
+    fields = [
+        str(channel),
+        members,
+        item.chat_id,
+        item.sender_id,
+        token or item.thread_id or "",
+        item.is_group,
+        item.mentioned,
+        item.text.strip(),
+    ]
+    return (
+        "wf1-"
+        + sha256(
+            json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
+
+
+def confirmed(result, message_id):
+    if not isinstance(result, dict) or not isinstance(result.get("receipt"), dict):
+        return False
+    receipt = result["receipt"]
+    try:
+        if not UUID(str(receipt.get("event_id"))).int:
+            return False
+    except ValueError:
+        return False
+    return receipt.get("message_id") == message_id and (
+        (result.get("accepted") is True and receipt.get("state") == "accepted")
+        or (result.get("accepted") is False and receipt.get("state") == "duplicate")
+    )
 
 
 def string(v):
@@ -226,14 +262,17 @@ class InboundPipeline:
                 not groups
                 or len(groups[-1]) >= c.max_messages
                 or sum(len(i.text) + 1 for i in groups[-1]) + len(item.text)
-                > c.max_chars
+                > min(c.max_chars, 8000)
             ):
                 groups.append([])
             groups[-1].append(item)
         return [
             g[0].model_copy(
                 update={
-                    "metadata": {"batch_ids": [i.message_id for i in g]},
+                    "metadata": {
+                        **g[0].metadata,
+                        "batch_ids": [i.message_id for i in g],
+                    },
                     "text": "\n".join(i.text for i in g),
                 }
             )
