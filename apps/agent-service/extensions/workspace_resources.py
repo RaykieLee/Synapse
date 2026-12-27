@@ -11,8 +11,8 @@ from typing import Literal
 from uuid import UUID
 from weakref import WeakKeyDictionary
 
-from agentscope.app._router._workspace import _stdio_rejection_reason
-from agentscope.app._service import MCPRenderError, render_mcp
+from extensions.sdk_compat import _stdio_rejection_reason
+from extensions.sdk_compat import MCPRenderError, render_mcp
 from agentscope.app.deps import get_current_user_id, get_workspace_service
 from agentscope.mcp import MCPClient
 from fastapi import APIRouter, Depends, HTTPException, Query, Request

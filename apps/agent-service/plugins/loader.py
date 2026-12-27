@@ -40,8 +40,17 @@ class DomainPackSnapshot:
 
 class DataPlugin(PluginBase):
     def __init__(
-        self, manifest: PluginManifest, digest: str, bound_slots=(), knowledge=None
+        self,
+        manifest: PluginManifest,
+        digest: str,
+        bound_slots=(),
+        knowledge=None,
+        *,
+        version_id=None,
+        revision=None,
     ):
+        self.version_id = version_id
+        self.revision = revision
         self.knowledge = freeze(knowledge or {})
         self.bound_slots = frozenset(bound_slots)
         self.manifest = manifest

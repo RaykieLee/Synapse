@@ -104,10 +104,11 @@ def setup_workspace(client):
     return ws, ctx, headers, aid, sid
 
 
-def signed(client, ctx, sid, operation, name, arguments, turn=None):
+def signed(client, ctx, sid, operation, name, arguments, turn=None, **extra):
     path = "/api/v1/ai/internal/decisions/turn"
     raw = json.dumps(
         {
+            **extra,
             "session_id": sid.hex,
             "operation": operation,
             "name": name,
@@ -837,8 +838,8 @@ def test_signed_im_peer(client, scenario, code):
                 ).all()
                 assert states == [("done", "unknown" if code == 500 else "sent")] * 2
             with Session(engine) as db:
-                assert len(n.consume(db,ws,sid))==1
-                assert n.consume(db,ws,sid)==[]
+                assert len(n.consume(db, ws, sid)) == 1
+                assert n.consume(db, ws, sid) == []
             if code == 0:
                 verdict = prepare(client, ctx, sid)
                 with Session(engine) as db:
@@ -869,7 +870,7 @@ def test_signed_im_peer(client, scenario, code):
                     )
                 assert len(calls) == 5 and calls[-1][1].endswith("/web2")
                 with Session(engine) as db:
-                    assert n.consume(db,ws,sid)==[]
+                    assert n.consume(db, ws, sid) == []
             with Session(engine) as db:
 
                 async def unavailable(*args):
@@ -1002,3 +1003,127 @@ def test_reconcile_uncertain_plan(client, scenario, monkeypatch):
     assert (
         len(lookups) == 2 and lookups[0] == lookups[1] and len(fixture.paths) == before
     )
+
+
+def test_turn_lease_switch_and_revoke(client, scenario):
+    from app.modules.agentscope.infrastructure.persistence.plugin_models import (
+        PluginArtifact,
+        PluginBinding,
+        PluginVersion,
+    )
+
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    common = dict(
+        tenant_id=ws.tenant_id,
+        workspace_id=ws.workspace_id,
+        plugin_type="domain_pack",
+        plugin_id="test.lease",
+    )
+    bid, art = uuid4(), uuid4()
+    pins = []
+    with Session(engine) as db, scoped(db, ws):
+        db.add(
+            PluginArtifact(
+                **common,
+                id=art,
+                owner_user_id=ws.user_id,
+                display_name="lease",
+                trust_tier="workspace_custom",
+            )
+        )
+        db.flush()
+        for revision, domains in enumerate((["task"], ["mail"]), 1):
+            vid = uuid4()
+            sha = str(revision) * 64
+            pins.append(
+                dict(
+                    binding_id=str(bid),
+                    version_id=str(vid),
+                    revision=revision,
+                    sha256=sha,
+                    turn_id=uuid4().hex,
+                )
+            )
+            db.add(
+                PluginVersion(
+                    **common,
+                    id=vid,
+                    artifact_id=art,
+                    semver=f"{revision}.0.0",
+                    trust_tier="workspace_custom",
+                    lifecycle_state="active",
+                    artifact_format="zip",
+                    object_bucket="local",
+                    object_key=vid.hex,
+                    sha256=sha,
+                    size_bytes=1,
+                    synapse_api_range="*",
+                    agentscope_spec="*",
+                    isolation_mode="data_only",
+                    manifest_json={
+                        "domain_pack": {
+                            "mcp_services": [],
+                            "recommended_agent_defaults": {
+                                "prepare_action_domains": domains,
+                                "retain_readonly_results": revision == 2,
+                            },
+                        }
+                    },
+                    uploaded_by=ws.user_id,
+                )
+            )
+        db.flush()
+        db.add(
+            PluginBinding(
+                **common,
+                id=bid,
+                target_id=aid,
+                target_kind="agent",
+                active_version_id=UUID(pins[0]["version_id"]),
+                pinned_semver="1.0.0",
+                pinned_sha256="1" * 64,
+                health_state="healthy",
+                updated_by=ws.user_id,
+            )
+        )
+        db.commit()
+
+    def discover(pin):
+        return signed(client, ctx, sid, "discover", "", {}, pin=pin)
+
+    def prepare_turn(pin, proof):
+        return signed(
+            client, ctx, sid, "prepare", "add", {"title": "draft"}, pin=pin, lease=proof
+        )
+
+    old, new = pins
+    first = discover(old).json()
+    assert first["prepare_actions"][0]["action_type"] == "add"
+    with Session(engine) as db, scoped(db, ws):
+        row = db.get(PluginBinding, bid)
+        row.active_version_id = UUID(new["version_id"])
+        row.pinned_semver = "2.0.0"
+        row.pinned_sha256 = new["sha256"]
+        row.binding_revision = 2
+        db.commit()
+    from app.modules.agentscope.application.pack_policy import inbound_defaults
+
+    with Session(engine) as db, scoped(db, ws):
+        agent = db.get(RuntimeResource, aid)
+        assert inbound_defaults(db, ws, agent)["readonly_retention"]["enabled"] is True
+        agent.config_json = {
+            "inbound_pipeline": {"readonly_retention": {"enabled": False}}
+        }
+        assert inbound_defaults(db, ws, agent)["readonly_retention"]["enabled"] is False
+    assert discover(old).status_code == 409
+    second = discover(new).json()
+    assert not second["prepare_actions"]
+    assert prepare_turn(new, first["_lease"]).status_code == 409
+    assert prepare_turn(new, second["_lease"]).status_code == 403
+    assert prepare_turn(old, first["_lease"]).status_code == 200
+    count = len(fixture.paths)
+    with Session(engine) as db, scoped(db, ws):
+        db.get(PluginBinding, bid).enabled = False
+        db.commit()
+    assert prepare_turn(old, first["_lease"]).status_code == 409
+    assert len(fixture.paths) == count

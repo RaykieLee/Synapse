@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from agentscope.app.deps import get_current_user_id, get_workspace_service
-from agentscope.tool._builtin._backend import LocalBackend
+from extensions.sdk_compat import LocalBackend
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field

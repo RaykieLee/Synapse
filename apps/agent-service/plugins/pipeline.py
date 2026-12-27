@@ -26,14 +26,16 @@ if n<=0 then return {} end
 return redis.call('LRANGE',KEYS[1],-math.min(n,tonumber(ARGV[2])),-1)
 """
 BATCH = """
-local n=redis.call('RPUSH',KEYS[1],ARGV[1])
-redis.call('EXPIRE',KEYS[1],60)
-if n==1 then return 1 end
-return 0
+if redis.call('SADD',KEYS[2],ARGV[2])==1 then
+ redis.call('RPUSH',KEYS[1],ARGV[1])
+ redis.call('EXPIRE',KEYS[1],60)
+ redis.call('EXPIRE',KEYS[2],60)
+end
+return redis.call('PTTL',KEYS[1])
 """
 TAKE = """
 local rows=redis.call('LRANGE',KEYS[1],0,-1)
-redis.call('DEL',KEYS[1])
+redis.call('DEL',KEYS[1],KEYS[2])
 return rows
 """
 
@@ -125,7 +127,7 @@ class InboundPipeline:
         obj.config = InboundPipelineConfig.model_validate(data["config"])
         obj.bound_scope = data["scope"]
         obj.token = data["token"]
-        obj.retained = data.get("retained","")
+        obj.retained = data.get("retained", "")
         return obj
 
     def scope(self, ev):
@@ -204,15 +206,22 @@ class InboundPipeline:
         if not c.enabled or ev.kind != "message" or ev.attachments or not c.window_ms:
             return [ev]
         key = self.prefix + "batch:" + self.scope(ev) + ":" + token
-        if not await self.redis.eval(
-            BATCH, 1, key, ev.model_dump_json(exclude={"reply_token"})
-        ):
-            return []
+        key += ":" + getattr(self, "epoch", "local")
+        members = key + ":members"
+        await self.redis.eval(
+            BATCH,
+            2,
+            key,
+            members,
+            ev.model_dump_json(exclude={"reply_token"}),
+            digest(ev.message_id, ev.text),
+        )
+        # Every waiter can close the window. Atomic take elects just one.
         await asyncio.sleep(c.window_ms / 1000)
-        data = await self.redis.eval(TAKE, 1, key)
+        data = await self.redis.eval(TAKE, 2, key, members)
         groups = []
-        for raw in data:
-            item = type(ev).model_validate_json(raw)
+        items = [type(ev).model_validate_json(raw) for raw in data]
+        for item in sorted(items, key=lambda item: item.metadata.get("sequence", 0)):
             if (
                 not groups
                 or len(groups[-1]) >= c.max_messages
@@ -222,7 +231,12 @@ class InboundPipeline:
                 groups.append([])
             groups[-1].append(item)
         return [
-            g[0].model_copy(update={"text": "\n".join(i.text for i in g)})
+            g[0].model_copy(
+                update={
+                    "metadata": {"batch_ids": [i.message_id for i in g]},
+                    "text": "\n".join(i.text for i in g),
+                }
+            )
             for g in groups
         ]
 
@@ -365,7 +379,9 @@ class InboundPipeline:
                     {
                         "scope": self.scope(item),
                         "token": token,
-                        "retained":json.dumps(retained,ensure_ascii=False)[:4000] if retained else "",
+                        "retained": json.dumps(retained, ensure_ascii=False)[:4000]
+                        if retained
+                        else "",
                         "config": self.config.model_dump(),
                         "channel": self.channel.split(":")[0],
                     }
@@ -373,6 +389,10 @@ class InboundPipeline:
                 ex=600,
             )
             await dispatch(
-                item.model_copy(update={"metadata": {"turn_ref": ref}}), token, history
+                item.model_copy(
+                    update={"metadata": {**item.metadata, "turn_ref": ref}}
+                ),
+                token,
+                history,
             )
             await self.observe(item)

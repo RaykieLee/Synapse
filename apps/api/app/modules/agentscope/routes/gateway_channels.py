@@ -154,8 +154,9 @@ def snapshot(
             )
             for r in routes
         ]
+        from ..application.pack_policy import inbound_defaults
         config["agents"] = {
-            str(aid): shared_agent(session, aid).config_json.get("inbound_pipeline", {})
+            str(aid): inbound_defaults(session,ws,shared_agent(session, aid))
             for aid in {row.default_agent_id, *(r.agent_id for r in routes)}
         }
         return {

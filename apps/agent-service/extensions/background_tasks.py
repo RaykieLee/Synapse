@@ -1,6 +1,6 @@
 """Signed task controls which are not exposed by AgentScope 2.0.13's native router."""
 
-from agentscope.app._router._schema._background_task import BackgroundTaskInfo, to_info
+from extensions.sdk_compat import BackgroundTaskInfo, to_info
 from agentscope.app.deps import (
     get_background_task_manager,
     get_current_user_id,

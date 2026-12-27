@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from agentscope.app.workspace_manager import IsolationPolicy, K8sWorkspaceManager
-from agentscope.app.workspace_manager._base import WorkspaceManagerBase
+from agentscope.app.workspace_manager import WorkspaceManagerBase
 from agentscope.workspace import K8sWorkspace, LocalWorkspace
 
 

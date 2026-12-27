@@ -76,7 +76,7 @@ async def test_lifecycle_and_connection_are_separate():
     assert await PluginBase().health_check() == PluginHealthStatus(True)
 
 
-def check_boundary(source, adapter=False):
+def check_boundary(source, adapter=False, legacy=frozenset()):
     tree = ast.parse(source)
     dynamic = {"import_module", "__import__"}
     for node in ast.walk(tree):
@@ -106,17 +106,44 @@ def check_boundary(source, adapter=False):
             continue
         for name in names:
             if name.split(".")[0] == "agentscope":
+                if name in legacy:
+                    continue
                 assert adapter and not any(
                     piece.startswith("_") or piece == "*" for piece in name.split(".")
                 )
 
 
+LEGACY = frozenset(
+    [
+        "agentscope.app._router._schema._background_task.BackgroundTaskInfo",
+        "agentscope.app._router._schema._background_task.to_info",
+        "agentscope.app._router._workspace._stdio_rejection_reason",
+        "agentscope.app._service.MCPRenderError",
+        "agentscope.app._service.render_mcp",
+        "agentscope.tool._builtin._backend.LocalBackend",
+    ]
+)
+
+
 def test_native_import_boundary():
-    for folder in [ROOT / "plugins", ROOT / "business"]:
-        for path in folder.rglob("*.py"):
-            check_boundary(
-                path.read_text(encoding="utf-8-sig"), path == ROOT / "plugins/native.py"
-            )
+    for path in ROOT.rglob("*.py"):
+        rel = path.relative_to(ROOT)
+        if rel.parts[0] == "tests" or any(
+            p.startswith(".") or p in {"venv", "__pycache__"} for p in rel.parts
+        ):
+            continue
+        source = path.read_text(encoding="utf-8-sig")
+        host = rel.parts[0] == "extensions" or rel.as_posix() in {
+            "main.py",
+            "plugins/native.py",
+        }
+        check_boundary(
+            source,
+            host,
+            LEGACY if rel.as_posix() == "extensions/sdk_compat.py" else frozenset(),
+        )
+        if not host:
+            assert "sdk_compat" not in source
 
 
 @pytest.mark.parametrize(

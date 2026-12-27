@@ -69,8 +69,15 @@ class PluginRuntime:
                         key,
                         row["revision"],
                         digest,
-                        lambda m=manifest, d=digest, slots=row.get("bound_slots", []), knowledge=row.get("knowledge", {}): (
-                            DataPlugin(m, d, slots, knowledge)
+                        lambda m=manifest, d=digest, slots=row.get("bound_slots", []), knowledge=row.get("knowledge", {}), version_id=row["version_id"], revision=row["revision"]: (
+                            DataPlugin(
+                                m,
+                                d,
+                                slots,
+                                knowledge,
+                                version_id=version_id,
+                                revision=revision,
+                            )
                         ),
                         host,
                     )

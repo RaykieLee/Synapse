@@ -1,7 +1,9 @@
 """Signed decision discovery/preparation and authenticated personal plan controls."""
 
+import hmac
 import json
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
@@ -12,6 +14,7 @@ from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import select
 
+from app.core.config import settings
 from app.modules.agentscope.application import action_plans as plans
 from app.modules.agentscope.application.notifications import consume
 from app.modules.agentscope.application.workspace_assembly import (
@@ -24,7 +27,6 @@ from app.modules.agentscope.domain.agent_config import AgentBehavior
 from app.modules.agentscope.domain.content_bundles import reconcile
 from app.modules.agentscope.domain.resource_scope import actor_owner_id
 from app.modules.agentscope.infrastructure.persistence.plugin_models import (
-    PluginBinding,
     PluginVersion,
 )
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
@@ -60,7 +62,18 @@ class Verdict(BaseModel):
     decision_turn_id: str = Field(min_length=1, max_length=128)
 
 
+class TurnPin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    binding_id: UUID
+    version_id: UUID
+    revision: int = Field(ge=1)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    turn_id: UUID
+
+
 class DecisionRequest(BaseModel):
+    pin: TurnPin | None = None
+    lease: str | None = Field(default=None, max_length=100)
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=1, max_length=128)
     operation: Literal[
@@ -136,7 +149,67 @@ def safe_schema(schema):
     return schema
 
 
-async def capabilities(session, ws, sid, agent, behavior):
+def turn_manifest(session, ws, sid, agent, body):
+    from ..application.pack_policy import selected_pack
+
+    candidates = selected_pack(session, ws, agent)
+    pin = body.pin
+    if not candidates and pin is None and body.lease is None:
+        return None, None
+    stale = HTTPException(409, "能力包版本或授权已变化，请启动新回合")
+    if len(candidates) != 1 or not pin:
+        raise stale
+    b = candidates[0]
+    if b.id != pin.binding_id or b.binding_revision < pin.revision:
+        raise stale
+    version = session.get(PluginVersion, pin.version_id)
+    if (
+        not version
+        or version.plugin_id != b.plugin_id
+        or version.sha256 != pin.sha256
+        or version.lifecycle_state != "active"
+    ):
+        raise stale
+    initial = body.operation == "discover"
+    if initial:
+        if body.lease or (
+            b.active_version_id,
+            b.binding_revision,
+            b.pinned_sha256,
+            b.health_state,
+        ) != (pin.version_id, pin.revision, pin.sha256, "healthy"):
+            raise stale
+        expiry = int(time.time()) + 600
+    else:
+        if not body.lease or not re.fullmatch(r"[0-9]{10}\.[a-f0-9]{64}", body.lease):
+            raise stale
+        expiry = int(body.lease.split(".")[0])
+        if expiry <= time.time():
+            raise stale
+    payload = plans.digest(
+        [
+            "pack-turn-v1",
+            ws.tenant_id,
+            ws.workspace_id,
+            ws.user_id,
+            sid,
+            agent.id,
+            agent.version,
+            pin.model_dump(mode="json"),
+            expiry,
+        ]
+    )
+    proof = (
+        str(expiry)
+        + "."
+        + hmac.digest(settings.SECRET_KEY.encode(), payload.encode(), "sha256").hex()
+    )
+    if not initial and not hmac.compare_digest(body.lease, proof):
+        raise stale
+    return version.manifest_json, proof
+
+
+async def capabilities(session, ws, sid, agent, behavior, manifest=None):
     visible = {
         "readonly": [],
         "prepare_actions": [],
@@ -144,24 +217,17 @@ async def capabilities(session, ws, sid, agent, behavior):
         "composition_rules": [],
     }
     routes = {}
-    pins = session.exec(
-        select(PluginBinding, PluginVersion)
-        .join(PluginVersion, PluginVersion.id == PluginBinding.active_version_id)
-        .where(
-            PluginBinding.target_kind == "agent",
-            PluginBinding.target_id == agent.id,
-            PluginBinding.enabled,
-            PluginBinding.plugin_type == "domain_pack",
-        )
-    ).all()
-    if len(pins) > 1:
-        raise HTTPException(409, "存在多个领域包绑定")
-    manifest = pins[0][1].manifest_json if pins else None
     if manifest and manifest["domain_pack"]["mcp_services"]:
-        if pins[0][0].health_state != "healthy" or set(behavior.decision_services) != {
+        if set(behavior.decision_services) != {
             item["slot"] for item in manifest["domain_pack"]["mcp_services"]
         }:
             raise HTTPException(409, "能力包绑定尚未就绪")
+    defaults = (
+        manifest["domain_pack"].get("recommended_agent_defaults", {})
+        if manifest
+        else {}
+    )
+    recommended = defaults.get("prepare_action_domains")
     for alias, config in behavior.decision_services.items():
         client, binding = service(session, ws, sid, agent, behavior, alias)
         catalog = await client.discover()
@@ -221,6 +287,7 @@ async def capabilities(session, ws, sid, agent, behavior):
         for a in catalog.get("prepare_actions", []):
             if (
                 a.get("domain") in config.allowed_domains
+                and (recommended is None or a.get("domain") in recommended)
                 and a.get("level") == "execute"
                 and a.get("require_confirm") is True
             ):
@@ -279,8 +346,13 @@ async def turn(body: DecisionRequest, ctx: SignedContext, session: SessionDep):
                 or agent.resource_scope != "workspace"
             ):
                 raise HTTPException(403, "渠道已变更，请重新发起会话")
-        visible, routes = await capabilities(session, ws, sid, agent, behavior)
+        manifest, proof = turn_manifest(session, ws, sid, agent, body)
+        visible, routes = await capabilities(
+            session, ws, sid, agent, behavior, manifest
+        )
         if body.operation == "discover":
+            if proof:
+                visible["_lease"] = proof
             if channel_id and turn_ref:
                 visible["_im_turn"] = [channel_id, turn_ref]
             return visible
@@ -457,10 +529,18 @@ def get_plan(session_id: UUID, workspace: CurrentWorkspace, session: SessionDep)
 
 
 @router.post("/sessions/{session_id}/plan", dependencies=[read])
-async def web_control(session_id:UUID,body:Verdict,workspace:CurrentWorkspace,session:SessionDep,request_id:RequestIdDep,background:BackgroundTasks):
+async def web_control(
+    session_id: UUID,
+    body: Verdict,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+    background: BackgroundTasks,
+):
     from ..application.card_outbox import drain
-    result=await control(session_id,body,workspace,session,request_id)
-    background.add_task(drain,session.get_bind(),workspace,body.plan_id)
+
+    result = await control(session_id, body, workspace, session, request_id)
+    background.add_task(drain, session.get_bind(), workspace, body.plan_id)
     return result
 
 

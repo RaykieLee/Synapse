@@ -138,6 +138,18 @@ class DomainPack(Strict):
     attachment_refs: dict[str, Any]
     recommended_agent_defaults: dict[str, Any]
 
+    @field_validator("recommended_agent_defaults")
+    @classmethod
+    def validate_defaults(cls, values):
+        domains = values.get("prepare_action_domains", [])
+        if not isinstance(domains, list) or not all(
+            isinstance(d, str) and d for d in domains
+        ):
+            raise ValueError("prepare_action_domains must be a list of domain names")
+        if type(values.get("retain_readonly_results", False)) is not bool:
+            raise ValueError("retain_readonly_results must be boolean")
+        return values
+
 
 class PluginManifest(Strict):
     schema_version: Literal["1.0"]
