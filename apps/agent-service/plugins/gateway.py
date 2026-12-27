@@ -37,6 +37,7 @@ return raw
 """
 ACK = """
 if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('HGET',KEYS[2],ARGV[2])~=ARGV[1] then return 0 end
+if redis.call('HEXISTS',KEYS[5],ARGV[2])==1 then return 0 end
 redis.call('HDEL',KEYS[2],ARGV[2])
 if ARGV[3]=='retry' then
  local raw=redis.call('HGET',KEYS[3],ARGV[2])
@@ -115,44 +116,177 @@ class GatewayLease:
         return bool(
             await self.redis.eval(
                 ACK,
-                4,
+                5,
                 self.key,
                 self.log + ":pending",
                 self.log,
                 self.queue,
+                self.log + ":sending",
                 self.token,
                 item.envelope_id,
                 "retry" if retry else "sent",
             )
         )
 
-    async def group_operation(self, key, operation):
+    async def begin_send(self, item):
+        """Fence the unknown-outcome window immediately before external I/O."""
+        if not item.reliable:
+            return await self.renew()
+        return bool(
+            await self.redis.eval(
+                """
+          if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('HGET',KEYS[2],ARGV[2])~=ARGV[1] then return 0 end
+          return redis.call('HSETNX',KEYS[3],ARGV[2],ARGV[1])
+        """,
+                3,
+                self.key,
+                self.log + ":pending",
+                self.log + ":sending",
+                self.token,
+                item.envelope_id,
+            )
+        )
+
+    async def recover(self):
+        """Only an interrupted claim that never reached begin_send is replayable."""
+        pending = self.log + ":pending"
+        async for eid, owner in self.redis.hscan_iter(pending):
+            await self.redis.eval(
+                """
+            if redis.call('GET',KEYS[1])~=ARGV[1] or ARGV[2]==ARGV[1] or redis.call('HGET',KEYS[2],ARGV[3])~=ARGV[2] then return 0 end
+            local raw=redis.call('HGET',KEYS[3],ARGV[3])
+            if raw then
+                if redis.call('HEXISTS',KEYS[4],ARGV[3])==1 or cjson.decode(raw).revision~=tonumber(ARGV[4]) then
+                    redis.call('SET',KEYS[6],raw,'NX','EX',604800)
+                    redis.call('HDEL',KEYS[3],ARGV[3])
+                else
+                    redis.call('RPUSH',KEYS[5],raw)
+                end
+            end
+            redis.call('HDEL',KEYS[4],ARGV[3])
+            return redis.call('HDEL',KEYS[2],ARGV[3])
+            """,
+                6,
+                self.key,
+                pending,
+                self.log,
+                self.log + ":sending",
+                self.queue,
+                self.log
+                + ":unknown:"
+                + (eid.decode() if isinstance(eid, bytes) else eid),
+                self.token,
+                owner,
+                eid,
+                self.ref.revision,
+            )
+
+    async def settle(self, item, value):
+        """Publish a receipt and remove the pending claim atomically."""
+        eid = item.envelope_id
+        key = self.prefix + "receipt:" + str(self.ref.channel_id) + ":" + eid
+        return bool(
+            await self.redis.eval(
+                """
+          if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end
+          if ARGV[4]=='1' then
+            if redis.call('HGET',KEYS[2],ARGV[2])~=ARGV[1] or redis.call('HGET',KEYS[4],ARGV[2])~=ARGV[1] then return 0 end
+            if ARGV[3]=='' then redis.call('SET',KEYS[6],redis.call('HGET',KEYS[3],ARGV[2]),'NX','EX',604800) end
+            for i=2,4 do redis.call('HDEL',KEYS[i],ARGV[2]) end
+          end
+          redis.call('RPUSH',KEYS[5],ARGV[3])
+          return redis.call('EXPIRE',KEYS[5],120)
+        """,
+                6,
+                self.key,
+                self.log + ":pending",
+                self.log,
+                self.log + ":sending",
+                key,
+                self.log + ":unknown:" + eid,
+                self.token,
+                eid,
+                value,
+                int(item.reliable),
+            )
+        )
+
+    def group_key(self, kind, key):
         digest = hashlib.sha256(
-            f"{self.ref.tenant_id}\n{self.ref.workspace_id}\n{self.ref.channel_id}\n{key}".encode()
+            json.dumps([str(self.ref.channel_id), key], separators=(",", ":")).encode()
         ).hexdigest()
-        name = self.prefix + "group-op:" + digest
-        nonce = uuid4().hex
-        if not await self.redis.eval(
-            "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('SET',KEYS[2],ARGV[2],'NX','EX',86400) end",
-            2,
+        return self.prefix + "group-op:" + kind + ":" + digest
+
+    async def reserve_group(self, key, nonce):
+        return await self.redis.eval(
+            """
+        if redis.call('GET',KEYS[1])~=ARGV[1] then return -1 end
+        if not redis.call('SET',KEYS[2],ARGV[2],'NX','EX',300) then return 0 end
+        local cached=redis.call('GET',KEYS[3])
+        if cached then redis.call('DEL',KEYS[2]) return cached end
+        return 1""",
+            3,
             self.key,
-            name,
+            self.group_key("lock", key),
+            self.group_key("result", key),
             self.token,
             nonce,
-        ):
-            return None
-        result = await operation()
-        if not await self.redis.eval(
-            "if redis.call('GET',KEYS[1])==ARGV[1] and redis.call('GET',KEYS[2])==ARGV[2] then return redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end",
-            2,
+        )
+
+    async def group_operation(self, key, operation, *, nonce=None, map_key=None):
+        if not nonce:
+            nonce = uuid4().hex
+            verdict = await self.reserve_group(key, nonce)
+            if verdict == -1:
+                raise RuntimeError("lost lease")
+            if verdict != 1:
+                return json.loads(verdict) if verdict else None
+        lock = self.group_key("lock", key)
+        result_key = self.group_key("result", key)
+        existing = await self.redis.eval(
+            """
+        if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('GET',KEYS[2])~=ARGV[2] then return -1 end
+        local cached=redis.call('GET',KEYS[3])
+        if cached then redis.call('DEL',KEYS[2]) return cached end
+        return 0""",
+            3,
             self.key,
-            name,
+            lock,
+            result_key,
+            self.token,
+            nonce,
+        )
+        if existing == -1:
+            raise RuntimeError("group reservation expired")
+        if existing:
+            return json.loads(existing)
+        result = await operation()
+        if not isinstance(result, dict):
+            raise RuntimeError("group operation outcome unknown")
+        success = result.get("code", 0) == 0 and result.get("ok", True)
+        group_id = result.get("groupId") or result.get("group_id") or ""
+        saved = await self.redis.eval(
+            """
+        if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('GET',KEYS[2])~=ARGV[2] then return nil end
+        if redis.call('SET',KEYS[3],ARGV[3],'NX','EX',ARGV[4]) and ARGV[5]~='' then
+            redis.call('SET',KEYS[4],ARGV[5],'NX','EX',604800)
+        end
+        redis.call('DEL',KEYS[2])
+        return redis.call('GET',KEYS[3])""",
+            4,
+            self.key,
+            lock,
+            result_key,
+            self.group_key("map", map_key or key),
             self.token,
             nonce,
             json.dumps(result),
-        ):
+            604800 if success else 600,
+            str(group_id) if success and map_key else "",
+        )
+        if not saved:
             raise RuntimeError("group operation outcome unknown")
-        return result
+        return json.loads(saved)
 
 
 class GatewayRunner:
@@ -178,6 +312,7 @@ class GatewayRunner:
         try:
             if not await heartbeat(self.lease):
                 return False
+            await self.lease.recover()
             task = asyncio.create_task(plugin.start_gateway(host))
             while not task.done():
                 try:

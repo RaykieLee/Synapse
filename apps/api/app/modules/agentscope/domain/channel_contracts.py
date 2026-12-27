@@ -142,7 +142,8 @@ class CardClick(BaseModel):
     chat:ExternalId
     message:ExternalId
     event_id:ExternalId
-    action:Literal["confirm","cancel"]
+    action:Literal["confirm","cancel","submit"]
+    inputs:dict[Annotated[str,StringConstraints(min_length=1,max_length=64)],Annotated[str,StringConstraints(max_length=4000)]]=Field(default_factory=dict,max_length=32)
     version:Literal[2]
 
 

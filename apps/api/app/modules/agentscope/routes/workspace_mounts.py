@@ -125,7 +125,6 @@ async def turn_mounts(
                     select(PluginBinding).where(
                         PluginBinding.enabled,
                         PluginBinding.plugin_type == "domain_pack",
-                        PluginBinding.health_state == "healthy",
                         (
                             (PluginBinding.target_kind == "agent")
                             & (PluginBinding.target_id == agent.id)
@@ -142,6 +141,8 @@ async def turn_mounts(
                 if len(candidates) > 1:
                     raise HTTPException(409, "Select one domain pack for this agent")
                 if candidates:
+                    if candidates[0].health_state != "healthy":
+                        raise HTTPException(409, "Domain pack is not ready")
                     pack_id = candidates[0].id
             if row.config_json.get("external_channel_id"):
                 return TurnMountSnapshot(

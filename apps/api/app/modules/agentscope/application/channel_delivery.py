@@ -82,7 +82,7 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
         log.agent_id = route.agent_id if route else channel.default_agent_id
         try:
             agent = shared_agent(session, log.agent_id)
-            if agent.config_json.get("engine")=="builtin.harness.structured_decision" and (event.group or not channel_cards.matches(secrets_for_worker(channel),event.sender_id)):
+            if agent.config_json.get("engine")=="builtin.harness.structured_decision" and (event.group or not channel_cards.matches(secrets_for_worker(channel),event.sender_id,channel.platform)):
                 log.status,log.error_summary="ignored","CHANNEL_IDENTITY_REQUIRED"
                 session.add(log)
                 session.commit()

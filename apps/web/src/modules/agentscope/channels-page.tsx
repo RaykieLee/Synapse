@@ -295,7 +295,7 @@ export function ChannelsPage({
         <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <h1 className='text-2xl font-semibold tracking-tight'>外部渠道与消息路由</h1>
-              <Link to='/w/$workspaceId/plugins' params={{ workspaceId }} className='text-sm text-primary underline'>插件中心</Link>
+              <Link to='/w/$workspaceId/plugins' params={{ workspaceId }} search={{ q: undefined, page: undefined }} className='text-sm text-primary underline'>插件中心</Link>
             <Badge variant='outline' className='font-normal'>
               已接入 {items.length}
             </Badge>

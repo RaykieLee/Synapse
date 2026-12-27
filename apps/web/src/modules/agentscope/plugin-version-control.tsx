@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { listAgents } from './api/agents'
 
 type Version = {
   id: string
@@ -58,6 +59,12 @@ export function VersionControl({
     refetchInterval: 10000,
     retry: false,
   })
+  const agents = useQuery({
+    queryKey: ['plugin-agents', tenantId, workspaceId],
+    enabled: !!version.missing_bindings?.length,
+    queryFn: () => listAgents({ workspaceId, scope: 'workspace' }),
+    retry: false,
+  })
   const current = bindings.data?.find(
     (b) =>
       b.plugin_id === version.plugin_id &&
@@ -105,12 +112,27 @@ export function VersionControl({
     <div className='mt-3 space-y-2 text-sm'>
       {!!version.missing_bindings?.length && (
         <label>
-          共享智能体 ID（需已配置槽位）
-          <input
+          共享智能体（需已配置槽位）
+          <select
             className='w-full rounded border p-2'
             value={agent}
-            onChange={(e) => setAgent(e.target.value.trim())}
-          />
+            onChange={(e) => {
+              setAgent(e.target.value)
+              setMessage('')
+            }}
+          >
+            <option value=''>请选择共享智能体</option>
+            {agents.data?.items.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+          {agents.isError && (
+            <Button variant='outline' onClick={() => void agents.refetch()}>
+              智能体读取失败，重试
+            </Button>
+          )}
         </label>
       )}
       {bindings.isError ? (
@@ -130,7 +152,7 @@ export function VersionControl({
           {current.running_version ?? '未知'}
           {current.bundle_verified && (
             <span className='block'>
-              内容摘要对账通过 · 凭据及端点引用{' '}
+              绑定时内容摘要对账通过 · 凭据及端点引用{' '}
               {current.bound_slots?.join('、')}
             </span>
           )}

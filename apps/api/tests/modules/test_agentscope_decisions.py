@@ -430,7 +430,9 @@ def test_workspace_peer_cannot_confirm(client, scenario, db):
     assert len(fixture.paths) == n + 1
 
 
-def test_persisted_dm_card(client, scenario):
+@pytest.mark.parametrize("timeout", [True,False])
+def test_persisted_dm_card(client, scenario, timeout, monkeypatch):
+    platform="feishu"
     import asyncio
     from types import SimpleNamespace
 
@@ -457,7 +459,7 @@ def test_persisted_dm_card(client, scenario):
         }.items()
     }
     pending = SimpleNamespace(
-        channel_id=cid, agent_id=aid, revision=1, platform="feishu"
+        channel_id=cid, agent_id=aid, revision=1, platform=platform
     )
     with Session(engine) as db:
         with scoped(db, ws):
@@ -473,7 +475,7 @@ def test_persisted_dm_card(client, scenario):
                 session_strategy="sender",
                 mention_required=True,
                 enabled=True,
-                platform="feishu",
+                platform=platform,
                 credentials="{}",
                 configured_fields="[]",
             )
@@ -511,6 +513,126 @@ def test_persisted_dm_card(client, scenario):
     assert set(results) == {"succeeded", 403}
     assert invoke({}) == 403 and len(fixture.paths) == before + 1
     assert client.get(path, headers=h).json()["state"] == "succeeded"
+
+    from app.modules.agentscope.application.notifications import consume
+
+    with Session(engine) as db:
+        assert len(consume(db, ws, sid)) == 1
+        assert consume(db, ws, sid) == []
+
+    import hashlib
+    import hmac
+
+    from sqlalchemy import text
+
+    from app.platform.public_api import get_sensitive_value_protector
+
+    code = uuid4().hex
+    url = "https://callback.invalid/form"
+    key = uuid4().hex
+    encrypted = get_sensitive_value_protector().encrypt(
+        json.dumps(
+            [[str(ws.tenant_id), str(ws.workspace_id), code, url, "synapse_hmac"], key]
+        )
+    )
+    with Session(engine) as db, scoped(db, ws):
+        db.execute(
+            text("""INSERT INTO agentscope.runtime_card_callback_profiles
+        (id,tenant_id,workspace_id,profile_code,encrypted_secrets,card_action_url)
+        VALUES(:id,:tid,:wid,:code,:secret,:url)"""),
+            {
+                "id": uuid4(),
+                "tid": ws.tenant_id,
+                "wid": ws.workspace_id,
+                "code": code,
+                "secret": encrypted,
+                "url": url,
+            },
+        )
+        db.execute(
+            text("""INSERT INTO agentscope.runtime_card_bindings
+        (id,tenant_id,workspace_id,channel_id,card_codec_id,binding_kind,card_message_id,conversation_id,recipient_id,session_id,owner_user_id,channel_revision,expires_at,card_context_json,callback_profile_code,external_ref)
+        SELECT :id,tenant_id,workspace_id,channel_id,card_codec_id,'form','form',conversation_id,recipient_id,session_id,owner_user_id,channel_revision,expires_at,cast(:context as jsonb),:code,'r1'
+        FROM agentscope.runtime_card_bindings WHERE channel_id=:cid AND card_message_id='msg'"""),
+            {
+                "id": uuid4(),
+                "code": code,
+                "cid": cid,
+                "context": json.dumps(
+                    {
+                        "profile_revision": 1,
+                        "version": 2,
+                        "inputs": [{"id": "note", "required": True, "maxLength": 12}],
+                    }
+                ),
+            },
+        )
+        db.commit()
+    web_path = f"/api/v1/ai/sessions/{sid}/cards"
+    listing = client.get(web_path, headers=h)
+    assert listing.status_code == 200
+    web = listing.json()[0]
+    assert web["kind"] == "form" and web["state"] == "pending"
+    assert "callback" not in listing.text and "encrypted" not in listing.text
+    submit_path = web_path + "/" + web["id"] + "/submit"
+    assert (
+        client.post(
+            submit_path, headers=h, json={"inputs": {"note": "确认"}, "version": 1}
+        ).status_code
+        == 422
+    )
+    submits = []
+
+    async def callback(self, target, *, content, headers):
+        assert target == url and json.loads(content)["inputs"] == {"note": "确认"}
+        assert hmac.compare_digest(
+            headers["X-Synapse-Signature"],
+            hmac.new(
+                key.encode(),
+                headers["X-Synapse-Timestamp"].encode() + b"." + content,
+                hashlib.sha256,
+            ).hexdigest(),
+        )
+        submits.append(headers["Idempotency-Key"])
+        if timeout:
+            raise httpx.ReadTimeout("simulated unknown")
+        return httpx.Response(204)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", callback)
+    form = {
+        "action": "submit",
+        "message": "form",
+        "event_id": "submit",
+        "inputs": {"note": "确认"},
+    }
+    assert invoke(form) == 409
+    monkeypatch.setenv("SYNAPSE_CARD_CALLBACK_URLS", url)
+    assert invoke({**form, "inputs": {}}) == 422
+    assert invoke({**form, "sender": "other"}) == 403
+    with ThreadPoolExecutor(2) as pool:
+        im = pool.submit(invoke, form)
+        web_result = client.post(
+            submit_path, headers=h, json={"inputs": form["inputs"], "version": 2}
+        )
+        outcomes = [
+            im.result(),
+            web_result.json()["state"]
+            if web_result.status_code == 200
+            else web_result.status_code,
+        ]
+    assert set(outcomes) == {403, "unknown" if timeout else "succeeded"}
+    assert invoke(form) == 403 and len(submits) == 1
+    web = client.get(web_path, headers=h).json()[0]
+    assert web["state"] == ("unknown" if timeout else "succeeded")
+    assert (
+        client.post(
+            submit_path, headers=h, json={"inputs": {"note": "确认"}, "version": 2}
+        ).status_code
+        == 403
+    )
+    assert len(submits) == 1
+    with Session(engine) as db:
+        assert len(consume(db, ws, sid)) == 1 and not consume(db, ws, sid)
 
 
 def test_mcp_slot_and_digest(scenario, monkeypatch):

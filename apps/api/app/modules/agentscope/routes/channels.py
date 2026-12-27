@@ -4,29 +4,86 @@ from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func
 from sqlmodel import col, select
 
 from app.core.clock import get_datetime_utc
+from app.modules.agentscope.application.channel_control import notify
 from app.modules.agentscope.application.channel_delivery import (
-    ChannelChanged, ConversationBusy, claim, creator_can_execute, execute_delivery,
+    ChannelChanged,
+    ConversationBusy,
+    claim,
+    creator_can_execute,
+    execute_delivery,
 )
 from app.modules.agentscope.application.channel_service import (
-    changed, channel_row, channel_scope, channel_view, match_route, route_rows, secrets_for_worker, shared_agent, update_credentials,
+    changed,
+    channel_row,
+    channel_scope,
+    channel_view,
+    match_route,
+    route_rows,
+    secrets_for_worker,
+    shared_agent,
+    update_credentials,
 )
 from app.modules.agentscope.domain.channel_contracts import (
-    ChannelCreate, ChannelEventPublic, ChannelList, ChannelPublic, ChannelUpdate, EventList,
-    NormalizedEvent, Platform, RouteInput, RouteList, RoutePublic, RouteUpdate, SimulationInput, SimulationResult, Status,
+    ChannelCreate,
+    ChannelEventPublic,
+    ChannelList,
+    ChannelPublic,
+    ChannelUpdate,
+    EventList,
+    NormalizedEvent,
+    Platform,
+    RouteInput,
+    RouteList,
+    RoutePublic,
+    RouteUpdate,
+    SimulationInput,
+    SimulationResult,
+    Status,
 )
-from app.modules.agentscope.domain.resource_scope import AgentScopeError, AgentScopeValidationError, ResourceNotFoundError
-from app.modules.agentscope.infrastructure.persistence.channel_models import RuntimeChannel, RuntimeChannelEvent, RuntimeChannelRoute
-from app.modules.agentscope.infrastructure.runtime.channel_client import ChannelWorkerClient, InvalidWebhook, WorkerUnavailable
+from app.modules.agentscope.domain.resource_scope import (
+    AgentScopeError,
+    AgentScopeValidationError,
+    ResourceNotFoundError,
+)
+from app.modules.agentscope.infrastructure.persistence.channel_models import (
+    RuntimeChannel,
+    RuntimeChannelEvent,
+    RuntimeChannelRoute,
+)
+from app.modules.agentscope.infrastructure.runtime.channel_client import (
+    ChannelWorkerClient,
+    InvalidWebhook,
+    WorkerUnavailable,
+)
 from app.modules.agentscope.routes.dependencies import (
-    GatewayModelClientDep, RequestIdDep, RuntimePortDep, check_workspace_configure, enforce_write_permission, raise_domain_http_error,
+    GatewayModelClientDep,
+    RequestIdDep,
+    RuntimePortDep,
+    check_workspace_configure,
+    enforce_write_permission,
+    raise_domain_http_error,
 )
-from app.platform.web_api import CurrentWorkspace, SessionDep, WorkspaceContext, require_module_access
+from app.platform.web_api import (
+    CurrentWorkspace,
+    SessionDep,
+    WorkspaceContext,
+    require_module_access,
+)
 
 router = APIRouter(prefix="/ai/channels", tags=["agentscope"], dependencies=[Depends(require_module_access("agentscope", "agent:read"))])
 ingress = APIRouter(prefix="/ai/channels/webhooks", tags=["agentscope"], include_in_schema=False)
@@ -113,7 +170,7 @@ async def patch_channel(channel_id: UUID, body: ChannelUpdate, workspace: Curren
         with domain_errors(request_id),channel_scope(session,workspace):
             candidate=channel_row(session,channel_id)
             if ("owner_open_id" in body.credentials or "owner_open_id" in candidate.configured_fields) and workspace.user_id!=candidate.created_by:
-                raise HTTPException(403,"仅渠道创建者可设置本人飞书身份")
+                raise HTTPException(403,"仅渠道创建者可设置本人渠道身份")
             session.expunge(candidate)
             update_credentials(candidate,body.credentials)
             tested_revision=candidate.revision
@@ -138,6 +195,7 @@ async def patch_channel(channel_id: UUID, body: ChannelUpdate, workspace: Curren
         session.add(row)
         view = channel_view(session, row)
         session.commit()
+        notify(workspace, channel_id)
         return view
 
 
@@ -147,6 +205,7 @@ def delete_channel(channel_id: UUID, workspace: CurrentWorkspace, session: Sessi
     with domain_errors(request_id), channel_scope(session, workspace):
         session.delete(channel_row(session, channel_id, lock=True))
         session.commit()
+        notify(workspace, channel_id)
     return Response(status_code=204)
 
 
@@ -202,6 +261,7 @@ def create_route(channel_id: UUID, body: RouteInput, workspace: CurrentWorkspace
         session.add(row)
         view = RoutePublic.model_validate(row, from_attributes=True)
         session.commit()
+        notify(workspace, channel_id)
         return view
 
 
@@ -230,6 +290,7 @@ def patch_route(channel_id: UUID, route_id: UUID, body: RouteUpdate, workspace: 
         changed(channel)
         view = RoutePublic.model_validate(row, from_attributes=True)
         session.commit()
+        notify(workspace, channel_id)
         return view
 
 
@@ -241,6 +302,7 @@ def delete_route(channel_id: UUID, route_id: UUID, workspace: CurrentWorkspace, 
         session.delete(_route(session, channel_id, route_id))
         changed(channel)
         session.commit()
+        notify(workspace, channel_id)
     return Response(status_code=204)
 
 
@@ -330,3 +392,60 @@ async def webhook(platform: Platform, channel_id: UUID, tenant: UUID, workspace:
     if platform == "discord" and result.kind == "ignored":
         return JSONResponse({"type": 4, "data": {"content": "Use /ask message to contact the Agent.", "flags": 64}})
     return JSONResponse(result.acknowledgement)
+
+class PipelinePatch(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    batch_ms:int|None=Field(default=None,ge=0,le=5000)
+    observe:bool|None=None
+    attachment_refs:bool|None=None
+    session_pointer:bool|None=None
+    readonly_retention:bool|None=None
+    ttl_turns:int|None=Field(default=None,ge=1,le=50)
+
+    def settings(self):
+        groups={}
+        for name in ("session_pointer","attachment_refs","readonly_retention"):
+            if getattr(self,name) is not None:
+                groups[name]={"enabled":getattr(self,name)}
+        if self.ttl_turns is not None:
+            groups.setdefault("readonly_retention",{})["ttl_turns"]=self.ttl_turns
+        if self.batch_ms is not None:
+            groups["inbound_batch"]={"window_ms":self.batch_ms}
+        if self.observe is not None:
+            groups["group_observe"]={"enabled":self.observe}
+        return groups
+
+class GatewaySettings(PipelinePatch):
+    expected_revision:int=Field(ge=1)
+    allowed_groups:list[str]=Field(default_factory=list,max_length=200)
+    group_ops:bool=False
+    routes:dict[UUID,PipelinePatch]=Field(default_factory=dict,max_length=100)
+    agents:dict[UUID,PipelinePatch]=Field(default_factory=dict,max_length=101)
+
+@router.put("/{channel_id}/gateway-settings", include_in_schema=False)
+def gateway_settings(channel_id:UUID,body:GatewaySettings,workspace:CurrentWorkspace,session:SessionDep,request_id:RequestIdDep):
+    configure(session,workspace,request_id)
+    execute(session,workspace,request_id)
+    with domain_errors(request_id),channel_scope(session,workspace):
+        channel=channel_row(session,channel_id,lock=True)
+        if channel.created_by!=workspace.user_id or channel.transport_mode!="gateway":
+            raise HTTPException(403,"仅渠道创建者可调整网关权限")
+        if body.expected_revision!=channel.revision:
+            raise HTTPException(409,"渠道已调整，请刷新后重试")
+        if any(not item.strip() or len(item)>200 for item in body.allowed_groups):
+            raise HTTPException(422,"请核对允许的群标识")
+        routes = session.exec(route_rows(session,channel_id)).all()
+        agent_ids = {channel.default_agent_id, *(route.agent_id for route in routes)}
+        if set(body.routes)-{route.id for route in routes} or set(body.agents)-agent_ids:
+            raise HTTPException(422,"路由或智能体不属于此渠道")
+        channel.config_json={
+            **channel.config_json,"group_ops":body.group_ops,
+            "allowed_groups":body.allowed_groups,"pipeline":body.settings(),
+            "agent_overrides":{str(key):patch.settings() for key,patch in body.agents.items()},
+            "route_overrides":{str(key):patch.settings() for key,patch in body.routes.items()},
+        }
+        changed(channel)
+        revision=channel.revision
+        session.commit()
+    notify(workspace,channel_id)
+    return {"revision":revision}

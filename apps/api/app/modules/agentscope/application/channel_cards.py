@@ -14,9 +14,11 @@ from app.modules.agentscope.application.channel_service import (
 )
 
 
-def matches(secrets, sender):
+def matches(secrets, sender, platform="feishu"):
     return bool(
-        secrets.get("encrypt_key")
+        (
+            (platform == "feishu" and secrets.get("encrypt_key"))
+        )
         and secrets.get("owner_open_id")
         and secrets["owner_open_id"].get_secret_value() == sender
     )
@@ -26,7 +28,7 @@ def preview(session, ws, pending, event, sid, secrets):
     if (
         pending.platform != "feishu"
         or event.group
-        or not matches(secrets, event.sender_id)
+        or not matches(secrets, event.sender_id, pending.platform)
     ):
         return None
     with channel_scope(session, ws):
@@ -73,7 +75,7 @@ def bind(session, ws, pending, event, sid, view, message):
         session.execute(
             text("""
         INSERT INTO agentscope.runtime_card_bindings(id,tenant_id,workspace_id,channel_id,card_codec_id,binding_kind,card_message_id,conversation_id,recipient_id,session_id,plan_id,owner_user_id,channel_revision,expires_at,card_context_json)
-        VALUES(:id,:t,:w,:channel,'feishu','plan',:msg,:chat,:recipient,:sid,:plan,:owner,:revision,:expires,cast(:context as jsonb))
+        VALUES(:id,:t,:w,:channel,:codec,'plan',:msg,:chat,:recipient,:sid,:plan,:owner,:revision,:expires,cast(:context as jsonb))
         ON CONFLICT DO NOTHING
         """),
             {
@@ -81,6 +83,7 @@ def bind(session, ws, pending, event, sid, view, message):
                 "t": ws.tenant_id,
                 "w": ws.workspace_id,
                 "channel": pending.channel_id,
+                "codec": pending.platform,
                 "msg": message,
                 "chat": event.chat_id,
                 "recipient": event.sender_id,
@@ -103,8 +106,13 @@ def bind(session, ws, pending, event, sid, view, message):
 
 
 async def click(session, ws, cid, revision, action, request_id):
+    from app.modules.agentscope.routes.channels import execute
     from app.modules.agentscope.routes.decisions import Verdict, control
 
+    from . import card_callbacks
+
+    execute(session, ws, request_id)
+    form = action.action == "submit"
     denied = HTTPException(403, "卡片不可用，请在原会话中核对")
     with channel_scope(session, ws):
         channel = channel_row(session, cid, lock=True)
@@ -112,18 +120,20 @@ async def click(session, ws, cid, revision, action, request_id):
             not channel.enabled
             or channel.revision != revision
             or channel.created_by != ws.user_id
-            or not matches(secrets_for_worker(channel), action.sender)
+            or not matches(secrets_for_worker(channel), action.sender, channel.platform)
         ):
             raise denied
         row = (
             session.execute(
                 text("""
-        SELECT * FROM agentscope.runtime_card_bindings WHERE channel_id=:cid AND card_message_id=:message AND card_codec_id='feishu'
-        AND binding_kind='plan' AND recipient_id=:sender AND owner_user_id=:owner AND conversation_id=:chat
+        SELECT * FROM agentscope.runtime_card_bindings WHERE channel_id=:cid AND card_message_id=:message AND card_codec_id=:codec
+        AND binding_kind=:kind AND recipient_id=:sender AND owner_user_id=:owner AND conversation_id=:chat
         AND channel_revision=:revision AND state='pending' AND expires_at>now() FOR UPDATE
         """),
                 {
                     "cid": cid,
+                    "codec": channel.platform,
+                    "kind": "form" if form else "plan",
                     "message": action.message,
                     "sender": action.sender,
                     "owner": ws.user_id,
@@ -134,7 +144,7 @@ async def click(session, ws, cid, revision, action, request_id):
             .mappings()
             .first()
         )
-        if not row or row["card_context_json"]["version"] != action.version:
+        if not row or (row["card_context_json"] or {}).get("version") != action.version:
             raise denied
         meta = row["card_context_json"]
         if session.execute(
@@ -150,12 +160,31 @@ async def click(session, ws, cid, revision, action, request_id):
             ),
             {"id": row["id"], "key": action.event_id},
         )
-        verdict = Verdict(
-            plan_id=row["plan_id"],
-            snapshot=meta["snapshot"],
-            digest=meta["digest"],
-            verdict=action.action,
-            decision_turn_id=request_id,
-        )
+        if form:
+            config = card_callbacks.prepare(session, ws, row, action)
+        else:
+            verdict = Verdict(
+                plan_id=row["plan_id"],
+                snapshot=meta["snapshot"],
+                digest=meta["digest"],
+                verdict=action.action,
+                decision_turn_id=request_id,
+            )
     # The claim transaction also commits the binding transition. Rejections roll both back.
-    return await control(row["session_id"], verdict, ws, session, request_id)
+    result = (
+        await card_callbacks.send(session, ws, row, config)
+        if form
+        else await control(row["session_id"], verdict, ws, session, request_id)
+    )
+    from app.modules.agentscope.application.notifications import (
+        RedisError,
+        silent_queue,
+    )
+
+    client, key = silent_queue(ws, ws.user_id, row["session_id"])
+    try:
+        with client, client.pipeline() as pipe:
+            pipe.rpush(key, str(row["id"])).expire(key, 604800).execute()
+    except RedisError:
+        pass  # Persistent card transitions are the fallback.
+    return result

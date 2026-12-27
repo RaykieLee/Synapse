@@ -253,8 +253,22 @@ def consume(session, ws, sid):
         """),
             {"user": str(ws.user_id), "sid": sid},
         ).all()
+        cards = session.execute(
+            text("""
+        WITH pending AS (
+          SELECT id FROM agentscope.runtime_card_bindings
+          WHERE owner_user_id=:user AND session_id=:sid AND state='done'
+          AND binding_kind IN ('plan','form') AND NOT (card_context_json ? 'silent_consumed')
+          ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 16
+        )
+        UPDATE agentscope.runtime_card_bindings d SET card_context_json=
+        jsonb_set(d.card_context_json,'{silent_consumed}','true'::jsonb)
+        FROM pending p WHERE d.id=p.id RETURNING d.id
+        """),
+            {"user": ws.user_id, "sid": sid},
+        ).all()
     session.commit()
-    return [
+    return ["已收到本人对卡片的操作，请以当前状态为准。" for _ in cards] + [
         row.result_text
         for row in sorted(
             rows,

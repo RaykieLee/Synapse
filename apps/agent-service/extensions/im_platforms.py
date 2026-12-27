@@ -91,10 +91,10 @@ def _feishu(raw, headers, config):
             raise Rejected
         app_event=data["event"]
         action=app_event["action"]["value"]
-        if action.get("v")!=2 or action.get("action") not in ("confirm","cancel") or action.get("button_id")!=action["action"]:
+        if action.get("v")!=2 or action.get("action") not in ("confirm","cancel","submit") or action.get("button_id")!=action["action"]:
             raise Rejected
         context=app_event["context"]
-        return Verification(kind="card_action",card_action={"sender":app_event["operator"]["open_id"],"chat":context["open_chat_id"],"message":context["open_message_id"],"event_id":header["event_id"],"action":action["action"],"version":2})
+        return Verification(kind="card_action",card_action={"sender":app_event["operator"]["open_id"],"chat":context["open_chat_id"],"message":context["open_message_id"],"event_id":header["event_id"],"action":action["action"],"inputs":app_event["action"].get("form_value",{}),"version":2})
     if header.get("event_type") != "im.message.receive_v1":
         return Verification(kind="ignored")
     event = data["event"]

@@ -71,6 +71,24 @@ async def test_redis_takeover():
         op = AsyncMock(return_value={"group": "demo"})
         await asyncio.gather(*(b.group_operation("same", op) for _ in range(8)))
         assert op.await_count == 1
+        assert await b.group_operation("same", op) == {"group": "demo"}
+        assert await b.reserve_group("race", "worker") == 1
+        await r.set(
+            b.group_key("result", "race"), json.dumps({"group": "winner"}), ex=600
+        )
+        assert await b.group_operation("race", op, nonce="worker") == {
+            "group": "winner"
+        }
+        assert not await r.exists(b.group_key("lock", "race"))
+        assert await b.reserve_group("cas", "old") == 1
+        await r.set(b.group_key("lock", "cas"), "new", ex=300)
+        with pytest.raises(RuntimeError):
+            await b.group_operation("cas", op, nonce="old")
+        assert await r.get(b.group_key("lock", "cas")) == b"new"
+        assert op.await_count == 1
+        create = AsyncMock(return_value={"groupId": "g"})
+        await b.group_operation("new", create, map_key="stable")
+        assert await r.get(b.group_key("map", "stable")) == b"g"
         runner = GatewayRunner(b, b"fixture-" * 8)
         raw = runner.signer.sign(
             {
@@ -83,7 +101,22 @@ async def test_redis_takeover():
         runner.refresh.clear()
         runner.notify(raw)
         assert not runner.refresh.is_set()
-        assert await b.release()
+        retry = event.model_copy(update={"envelope_id": "before"})
+        unknown = event.model_copy(update={"envelope_id": "after"})
+        assert await b.enqueue(retry) and await b.pop() == retry
+        assert await b.enqueue(unknown) and await b.pop() == unknown
+        assert await b.begin_send(unknown)
+        assert not await b.ack(unknown, retry=True)
+        assert await b.release() and await a.acquire()
+        await a.recover()
+        await a.recover()
+        assert await a.pop() == retry and not await a.pop()
+        assert await r.exists(a.log + ":unknown:after")
+        assert not await b.settle(unknown, "late")
+        assert await a.begin_send(retry) and await a.settle(retry, "message")
+        assert not await a.settle(retry, "duplicate")
+        assert not await r.hlen(a.log)
+        assert await a.release()
 
 
 @pytest.mark.asyncio
@@ -169,6 +202,52 @@ async def test_preprocessing():
         await pipeline.retain(dm, token, "lookup", {"token": "hidden", "label": "ok"})
         key = pipeline.prefix + "readonly:" + pipeline.scope(dm) + ":" + token
         assert json.loads(await r.lindex(key, 0)) == {"label": "ok"}
+        for _ in range(pipeline.config.readonly_retention.ttl_turns):
+            assert await pipeline.recall(dm, token) == [{"label": "ok"}]
+        assert not await pipeline.recall(dm, token)
+        from plugins.pipeline import effective_pipeline
+
+        flags = {
+            "default_agent_id": "a",
+            "agents": {
+                "a": {
+                    "inbound_batch": {"window_ms": 10},
+                    "readonly_retention": {"enabled": True, "ttl_turns": 3},
+                }
+            },
+            "pipeline": {
+                "inbound_batch": {"window_ms": 20},
+                "readonly_retention": {"ttl_turns": 5},
+            },
+            "rules": [{"id": "r", "external_sender_id": dm.sender_id, "agent_id": "a"}],
+            "route_overrides": {
+                "r": {
+                    "inbound_batch": {"window_ms": 30},
+                    "readonly_retention": {"enabled": False},
+                }
+            },
+        }
+        cfg, part = effective_pipeline(flags, dm)
+        assert (
+            cfg.inbound_batch.window_ms == 30
+            and part == "r"
+            and not cfg.readonly_retention.enabled
+        )
+        cfg, part = effective_pipeline(
+            flags, dm.model_copy(update={"sender_id": "different"})
+        )
+        assert (
+            cfg.inbound_batch.window_ms == 20
+            and part == "a"
+            and cfg.readonly_retention.ttl_turns == 3
+        )
+        del flags["pipeline"]
+        assert (
+            effective_pipeline(flags, dm.model_copy(update={"sender_id": "different"}))[
+                0
+            ].inbound_batch.window_ms
+            == 10
+        )
         await pipeline.ingress(
             event.model_copy(update={"kind": "card_action"}),
             dispatch,

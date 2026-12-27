@@ -77,7 +77,7 @@ async def test_lifecycle_and_connection_are_separate():
 
 
 def test_native_import_boundary():
-    for path in (ROOT / "plugins").rglob("*.py"):
+    for path in [*(ROOT / "plugins").rglob("*.py"), *(ROOT / "business").rglob("*.py")]:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
             if isinstance(node, ast.ImportFrom):
                 names = [node.module or ""]

@@ -122,7 +122,7 @@ def match_route(session: Session, channel: RuntimeChannel, event: NormalizedEven
 
 def conversation_key(channel: RuntimeChannel, event: NormalizedEvent, agent_id: UUID, strategy: str) -> str:
     parts = [str(channel.id), channel.revision, str(agent_id), strategy, event.guild_id, event.chat_id]
-    if strategy == "thread":
+    if strategy == "thread" or (channel.transport_mode=="gateway" and not event.group):
         parts.append(event.thread_id)
     # A private channel always partitions by the external sender as well.
     if strategy == "sender" or not event.group:

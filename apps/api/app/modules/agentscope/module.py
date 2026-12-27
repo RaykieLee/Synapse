@@ -48,6 +48,7 @@ from app.modules.agentscope.routes.rag_runtime import (
 from app.modules.agentscope.routes.rag_runtime import (
     session_router as session_rag_router,
 )
+from app.modules.agentscope.routes.session_cards import router as session_cards_router
 from app.modules.agentscope.routes.workspace_files import (
     router as workspace_files_router,
 )
@@ -81,6 +82,7 @@ definition = ModuleDefinition(
         agents_router,
         decisions_router,
         gateway_channels_router,
+        session_cards_router,
         llm_text_router,
         notifications_router,
         credentials_router,

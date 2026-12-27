@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.modules.agentscope.domain.content_bundles import reconcile
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
+    RuntimeCredential,
     RuntimeResource,
 )
 from app.modules.agentscope.routes.decisions import ENGINE, AgentBehavior, service
@@ -83,7 +84,7 @@ def load_version(session, vid):
     return v
 
 
-def move(session, ctx, b, v, action, actor, request_id):
+def move(session, ctx, b, v, action, actor, request_id, *, slots):
     b.previous_version_id = b.active_version_id if b.binding_revision else None
     b.active_version_id = v.id
     b.binding_revision += 1
@@ -92,7 +93,8 @@ def move(session, ctx, b, v, action, actor, request_id):
     b.health_state = "pending"
     b.config_json = {
         "running_version": b.config_json.get("running_version"),
-        "bound_slots": b.config_json.get("bound_slots", []),
+        "previous_slots": b.config_json.get("bound_slots", []),
+        "bound_slots": slots,
         "acks": [],
     }
     b.updated_by = actor
@@ -153,6 +155,32 @@ async def check_services(session, ws, agent_id, manifest):
     }:
         raise HTTPException(409, "请在智能体中逐一配置相同名称的 MCP 服务槽位")
     bound = set()
+    if manifest.get("permissions", {}).get("model_gateway", {}).get("roles"):
+        from app.modules.agentscope.application.credential_service import (
+            CredentialValidationError,
+            _decode_bound_key,
+        )
+
+        try:
+            credential_id = UUID(str(agent.config_json.get("default_credential_id")))
+        except ValueError:
+            raise HTTPException(409, "请先绑定共享模型凭据") from None
+        credential = session.exec(
+            select(RuntimeCredential)
+            .where(
+                RuntimeCredential.id == credential_id,
+                RuntimeCredential.scope == "workspace",
+                RuntimeCredential.status == "active",
+            )
+            .with_for_update()
+        ).first()
+        if not credential:
+            raise HTTPException(409, "共享模型凭据不可用")
+        try:
+            _decode_bound_key(credential)
+        except CredentialValidationError:
+            raise HTTPException(409, "模型凭据作用域校验失败") from None
+        bound.add("Gateway · " + str(credential_id)[:8])
     for spec in requirements:
         alias = spec["slot"]
         config = behavior.decision_services[alias]
@@ -223,7 +251,7 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
         kind = "agent" if body.agent_id else "workspace"
         session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),
-            {"k": f"{workspace.workspace_id}/{target}/{v.plugin_id}"},
+            {"k": f"{workspace.workspace_id}/{target}/domain_pack"},
         )
         v = session.exec(
             select(PluginVersion)
@@ -233,6 +261,17 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
         ).one()
         if v.lifecycle_state == "yanked" or v.manifest_json != report["manifest"]:
             raise HTTPException(409, "版本状态已改变，请刷新")
+        conflict = session.exec(
+            select(PluginBinding).where(
+                PluginBinding.target_id == target,
+                PluginBinding.target_kind == kind,
+                PluginBinding.enabled,
+                PluginBinding.plugin_type == "domain_pack",
+                PluginBinding.plugin_id != v.plugin_id,
+            )
+        ).first()
+        if conflict:
+            raise HTTPException(409, "此目标已有其他领域包，请先解除原绑定")
         bound = await check_services(session, workspace, body.agent_id, v.manifest_json)
         b = session.exec(
             select(PluginBinding)
@@ -270,8 +309,8 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
             "rollback" if rollback_id else "pin",
             workspace.user_id,
             request_id,
+            slots=bound,
         )
-        b.config_json = {**b.config_json, "bound_slots": bound}
         session.flush()
     session.commit()
     try:
@@ -361,7 +400,14 @@ def report_health(body: Report, ctx: SignedContext, session: SessionDep):
         elif b.previous_version_id:
             previous = load_version(session, b.previous_version_id)
             move(
-                session, ctx, b, previous, "circuit_open", b.updated_by, ctx.request_id
+                session,
+                ctx,
+                b,
+                previous,
+                "circuit_open",
+                b.updated_by,
+                ctx.request_id,
+                slots=b.config_json.get("previous_slots", []),
             )
             b.previous_version_id = None
         else:
