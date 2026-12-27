@@ -36,6 +36,8 @@ export type AgentChatConfig = {
 }
 
 export type AgentCreateRequest = {
+  engine?: "native_react" | "builtin.harness.structured_decision"
+  decision_services?: Record<string, DecisionService>
   chat_config?: AgentChatConfig
   permission_mode?: "default" | "accept_edits" | "explore" | "bypass" | "dont_ask"
   team?: AgentTeamConfig
@@ -88,6 +90,8 @@ export type AgentMemoryConfig = {
 }
 
 export type AgentPublic = {
+  engine?: "native_react" | "builtin.harness.structured_decision"
+  decision_services?: Record<string, DecisionService>
   chat_config?: AgentChatConfig
   permission_mode?: "default" | "accept_edits" | "explore" | "bypass" | "dont_ask"
   team?: AgentTeamConfig
@@ -142,6 +146,8 @@ export type AgentToolGroupConfig = {
 }
 
 export type AgentUpdateRequest = {
+  engine?: "native_react" | "builtin.harness.structured_decision" | null
+  decision_services?: Record<string, DecisionService> | null
   chat_config?: AgentChatConfig | null
   permission_mode?: "default" | "accept_edits" | "explore" | "bypass" | "dont_ask" | null
   team?: AgentTeamConfig | null
@@ -204,10 +210,19 @@ export type BackgroundTaskPublic = {
   output?: string | null
 }
 
+export type Body_agentscope_preview = {
+  file: string
+}
+
 export type Body_agentscope_transcribe = {
   file: string
   model?: string
   credential_id?: string | null
+}
+
+export type Body_agentscope_upload = {
+  file: string
+  ticket: string
 }
 
 export type Body_agentscope_upload_native_knowledge_document = {
@@ -248,6 +263,10 @@ export type ChannelList = {
 }
 
 export type ChannelPublic = {
+  revision?: number
+  transport_mode?: "webhook" | "gateway"
+  lease_epoch?: number
+  heartbeat_at?: string | null
   id: string
   name: string
   platform: "feishu" | "dingtalk" | "discord"
@@ -269,6 +288,7 @@ export type ChannelPublic = {
 }
 
 export type ChannelUpdate = {
+  expected_revision?: number | null
   name?: string | null
   credentials?: Record<string, string> | null
   default_agent_id?: string | null
@@ -361,6 +381,14 @@ export type CredentialUpdateRequest = {
   api_key?: string | null
 }
 
+export type DecisionService = {
+  resource_id: string
+  prepare_tool: string
+  allowed_domains?: string[]
+  direct_tools?: string[]
+  readonly_tools?: string[]
+}
+
 export type EditRule = {
   version: number
   config: MailRuleConfig
@@ -412,6 +440,14 @@ export type GatewayModelsResponse = {
   credential_id?: string | null
   source?: "credential" | "route_group"
   models: GatewayModelPublic[]
+}
+
+export type GeneratedText = {
+  text: string
+  model: string
+  gateway_request_id: string
+  trace_id: string
+  usage: Record<string, number>
 }
 
 export type GoalRoundRecord = {
@@ -686,6 +722,21 @@ export type NativeSearchResult = {
   rerank_error?: string | null
 }
 
+export type Notice = {
+  agent_id: string
+  recipients: string[]
+  event_id: string
+  message: string
+  preview_digest?: string | null
+}
+
+export type Pin = {
+  version_id: string
+  sha256: string
+  expected_revision: number
+  agent_id?: string | null
+}
+
 export type PrivateMemory = {
   available: boolean
   items: MemoryCard[]
@@ -743,6 +794,10 @@ export type ReplyTrace = {
   kind: "trace"
   trace_id: string
   spans: TraceSpan[]
+}
+
+export type Revision = {
+  expected_revision: number
 }
 
 export type RouteInput = {
@@ -1138,6 +1193,17 @@ export type TeamTranscript = {
   before: string | null
 }
 
+export type TextInput = {
+  instruction: string
+  input: string
+  max_source_chars?: number
+  timeout_seconds?: number
+  model_group?: string | null
+  purpose?: "digest" | "rewrite" | "extract" | "custom"
+  agent_id?: string | null
+  trace_id?: string | null
+}
+
 export type ToolApprovalCallItem = {
   id: string
   name: string
@@ -1264,6 +1330,14 @@ export type ValidationError = {
   type: string
   input?: unknown
   ctx?: Record<string, unknown>
+}
+
+export type Verdict = {
+  plan_id: string
+  snapshot: string
+  digest: string
+  verdict: "confirm" | "cancel"
+  decision_turn_id: string
 }
 
 export type WorkspaceMailbox = {
@@ -1498,6 +1572,12 @@ export interface ApiPaths {
       response: NativeSearchResult
     }
   }
+  "/api/v1/ai/llm/text": {
+    post: {
+      request: TextInput
+      response: GeneratedText
+    }
+  }
   "/api/v1/ai/mail-rules/{agent_id}": {
     get: {
       request: never
@@ -1552,6 +1632,56 @@ export interface ApiPaths {
     get: {
       request: never
       response: GatewayModelsResponse
+    }
+  }
+  "/api/v1/ai/notifications": {
+    post: {
+      request: Notice
+      response: unknown
+    }
+    get: {
+      request: never
+      response: unknown
+    }
+  }
+  "/api/v1/ai/notifications/status": {
+    get: {
+      request: never
+      response: unknown
+    }
+  }
+  "/api/v1/ai/plugins": {
+    get: {
+      request: never
+      response: unknown
+    }
+  }
+  "/api/v1/ai/plugins/bindings": {
+    get: {
+      request: never
+      response: unknown
+    }
+    put: {
+      request: Pin
+      response: unknown
+    }
+  }
+  "/api/v1/ai/plugins/bindings/{binding_id}/rollback": {
+    post: {
+      request: Revision
+      response: unknown
+    }
+  }
+  "/api/v1/ai/plugins/preview": {
+    post: {
+      request: Body_agentscope_preview
+      response: unknown
+    }
+  }
+  "/api/v1/ai/plugins/upload": {
+    post: {
+      request: Body_agentscope_upload
+      response: unknown
     }
   }
   "/api/v1/ai/resources/{kind}": {
@@ -1728,6 +1858,16 @@ export interface ApiPaths {
     get: {
       request: never
       response: SessionObservations
+    }
+  }
+  "/api/v1/ai/sessions/{session_id}/plan": {
+    get: {
+      request: never
+      response: unknown
+    }
+    post: {
+      request: Verdict
+      response: unknown
     }
   }
   "/api/v1/ai/sessions/{session_id}/queue": {

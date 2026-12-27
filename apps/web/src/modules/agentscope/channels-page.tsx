@@ -82,13 +82,17 @@ const CREDENTIAL_FIELDS: Record<ChannelPublic['platform'], { key: string; label:
   feishu: [
     { key: 'app_id', label: 'App ID' },
     { key: 'app_secret', label: 'App Secret' },
+    { key: 'encrypt_key', label: 'Encrypt Key（可选）' },
+    { key: 'bot_open_id', label: 'Bot Open ID（群聊提及时需要）' },
     { key: 'verification_token', label: 'Verification Token' },
   ],
   dingtalk: [
     { key: 'client_id', label: 'Client ID / AppKey' },
+    { key: 'robot_code', label: 'Robot Code' },
     { key: 'client_secret', label: 'Client Secret / AppSecret' },
   ],
   discord: [
+    { key: 'application_id', label: 'Application ID' },
     { key: 'bot_token', label: 'Bot Token' },
     { key: 'public_key', label: 'Public Key' },
   ],
@@ -106,6 +110,8 @@ export function ChannelsPage({
   const api = channelApi(workspaceId)
   const queryClient = useQueryClient()
 
+  const [candidate,setCandidate]=useState<Record<string,string>>({})
+  const [probeMessage,setProbeMessage]=useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selectedChannel, setSelectedChannel] = useState<ChannelPublic | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -190,6 +196,20 @@ export function ChannelsPage({
       setSelectedChannel(created)
     },
     onError: (err) => setActionError(err instanceof Error ? err.message : '创建渠道失败'),
+  })
+
+  const connection = useMutation({
+    mutationFn:async ({channel,rotate}:{channel:ChannelPublic;rotate:boolean})=>{
+      if(!rotate)return api.sync(channel.id)
+      return api.update(channel.id,{credentials:candidate,expected_revision:channel.revision})
+    },
+    onSuccess:(updated,{rotate})=>{
+      setSelectedChannel(current=>current?.id===updated.id?updated:current)
+      setCandidate({})
+      setProbeMessage(rotate?'候选凭据已验证并保存，请重新测试当前版本。':updated.sync_status==='healthy'?'连接测试通过，不代表已收到外部消息。':'连接测试失败，请核对配置后重试。')
+      void channels.refetch()
+    },
+    onError:()=>setProbeMessage('连接测试或更新失败，已保留原配置。请刷新并核对凭据。'),
   })
 
   const deleteChannelMutation = useMutation({
@@ -448,6 +468,8 @@ export function ChannelsPage({
                     onClick={() => {
                       setActionError(null)
                       setSimResult(null)
+                      setCandidate({})
+                      setProbeMessage('')
                       setSelectedChannel(channel)
                       if (!routeAgentId && sharedAgents[0]) {
                         setRouteAgentId(sharedAgents[0].id)
@@ -605,7 +627,8 @@ export function ChannelsPage({
                   </Badge>
                 </SheetTitle>
                 <SheetDescription className='text-xs'>
-                  Webhook 路径：{selectedChannel.webhook_path}
+                  空间 {workspaceId} · {selectedChannel.default_agent_name} · 版本 {selectedChannel.revision}
+                  {selectedChannel.transport_mode==='gateway'?<span className='block break-all'>Gateway · 租约 {selectedChannel.lease_epoch} · 最后心跳 {selectedChannel.heartbeat_at??'尚未连接'}</span>:<span className='block break-all'>Webhook · {location.origin}{selectedChannel.webhook_path}</span>}
                 </SheetDescription>
               </SheetHeader>
 
@@ -839,6 +862,20 @@ export function ChannelsPage({
 
                 {/* Tab 3: Settings & Event Log */}
                 <TabsContent value='settings' className='space-y-4'>
+                  <div className='space-y-2 rounded-lg border p-3 text-sm break-all'>
+                    <p>最近事件 {selectedChannel.last_activity_at??'暂无'} · 最近测试 {selectedChannel.synced_at??'未测试'}</p>
+                    <p>已配置 {selectedChannel.configured_fields.join('、')}</p>
+                    <div className='flex flex-wrap gap-2'>
+                    {selectedChannel.transport_mode!=='gateway'&&<Button variant='outline' onClick={()=>void navigator.clipboard.writeText(location.origin+selectedChannel.webhook_path).then(()=>setProbeMessage('回调地址已复制'),()=>setProbeMessage('复制失败，请手动选择地址'))}>复制回调地址</Button>}
+                    <Button disabled={connection.isPending||Object.values(candidate).some(Boolean)} onClick={()=>connection.mutate({channel:selectedChannel,rotate:false})}>测试当前连接</Button>
+                    </div>
+                    <details><summary>轮换凭据</summary>
+                    <p>留空保留原值。验证通过后替换，旧凭据将停止使用。</p>
+                    {CREDENTIAL_FIELDS[selectedChannel.platform].map(f=><label className='block' key={f.key}>{f.label}<Input type='password' autoComplete='new-password' value={candidate[f.key]??''} onChange={e=>{setCandidate({...candidate,[f.key]:e.target.value});setProbeMessage('')}}/></label>)}
+                    <Button disabled={connection.isPending||!Object.values(candidate).some(v=>v.trim())} onClick={()=>connection.mutate({channel:selectedChannel,rotate:true})}>验证并替换凭据</Button>
+                    </details>
+                    <p role='status'>{connection.isPending?'正在测试，不会发送消息。':probeMessage}</p>
+                  </div>
                   <div className='flex items-center justify-between rounded-lg border p-3'>
                     <div>
                       <p className='text-sm font-medium'>启用状态</p>

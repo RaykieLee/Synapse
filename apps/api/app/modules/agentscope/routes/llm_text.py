@@ -200,7 +200,9 @@ async def generate(
                     bytes(raw),
                     "text/event-stream" in r.headers.get("content-type", ""),
                     model,
-                    r.headers.get("x-request-id") or request_id,
+                    r.headers.get("x-gateway-request-id")
+                    or r.headers.get("x-request-id")
+                    or request_id,
                     trace,
                 )
     except AgentScopeError as exc:

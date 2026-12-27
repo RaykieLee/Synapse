@@ -104,17 +104,33 @@ def get_channel(channel_id: UUID, workspace: CurrentWorkspace, session: SessionD
 
 
 @router.patch("/{channel_id}", response_model=ChannelPublic)
-def patch_channel(channel_id: UUID, body: ChannelUpdate, workspace: CurrentWorkspace, session: SessionDep, request_id: RequestIdDep):
+async def patch_channel(channel_id: UUID, body: ChannelUpdate, workspace: CurrentWorkspace, session: SessionDep, request_id: RequestIdDep, worker: Worker):
     configure(session, workspace, request_id)
     if body.enabled is True:
         execute(session, workspace, request_id)
+    tested_revision=None
+    if body.credentials and any(v.get_secret_value().strip() for v in body.credentials.values()):
+        with domain_errors(request_id),channel_scope(session,workspace):
+            candidate=channel_row(session,channel_id)
+            session.expunge(candidate)
+            update_credentials(candidate,body.credentials)
+            tested_revision=candidate.revision
+            secrets=secrets_for_worker(candidate)
+        session.close()
+        try:
+            await worker.health(workspace,request_id,channel_id,candidate.platform,secrets)
+        except WorkerUnavailable:
+            raise HTTPException(422,"候选凭据连接失败，已保留当前配置") from None
+        configure(session,workspace,request_id)
     with domain_errors(request_id), channel_scope(session, workspace):
         row = channel_row(session, channel_id, lock=True)
+        if any(v is not None and v!=row.revision for v in (body.expected_revision,tested_revision)):
+            raise HTTPException(409,"渠道已调整，请刷新后重试")
         if body.default_agent_id is not None:
             shared_agent(session, body.default_agent_id)
         if body.credentials:
             update_credentials(row, body.credentials)
-        for key, value in body.model_dump(exclude={"credentials"}, exclude_none=True).items():
+        for key, value in body.model_dump(exclude={"credentials","expected_revision"}, exclude_none=True).items():
             setattr(row, key, value)
         changed(row)
         session.add(row)
@@ -271,7 +287,7 @@ async def webhook(platform: Platform, channel_id: UUID, tenant: UUID, workspace:
                             workspace_slug="", workspace_status="active", workspace_role="member")
     with domain_errors(request_id), channel_scope(session, hint):
         row = channel_row(session, channel_id)
-        if row.platform != platform:
+        if row.platform != platform or row.transport_mode!="webhook":
             raise HTTPException(404, "IM channel not found")
         authority = WorkspaceContext(tenant_id=tenant, workspace_id=workspace, user_id=row.created_by,
                                      workspace_slug="", workspace_status="active", workspace_role="member")

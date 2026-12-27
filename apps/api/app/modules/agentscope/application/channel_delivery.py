@@ -177,7 +177,7 @@ async def execute_delivery(bind, workspace, pending, event, runtime, gateway, wo
             reply = await _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id)
             secrets = _current(session, workspace, pending, with_secrets=True)
             delivery_attempted = True
-            await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply)
+            await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply,revision=pending.revision)
         except (ChannelChanged, ResourceNotFoundError):
             failure = "CHANNEL_OR_ACCESS_CHANGED"
         except WorkerUnavailable:

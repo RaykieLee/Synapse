@@ -2,6 +2,8 @@ from __future__ import annotations
 
 
 class GatewayHttpError(Exception):
+    before_dispatch = False
+
     def __init__(
         self,
         status_code: int,

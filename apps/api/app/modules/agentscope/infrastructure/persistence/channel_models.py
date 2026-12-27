@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Text
+from sqlalchemy import DateTime, Text, Column, BigInteger
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
 from app.core.clock import get_datetime_utc
@@ -22,6 +23,11 @@ class RuntimeChannel(ChannelScope, table=True):
     __table_args__ = {"schema": "agentscope"}
 
     platform: str = Field(max_length=16)
+    transport_mode: str = Field(default="webhook")
+    lease_epoch:int=Field(default=0,sa_column=Column(BigInteger))
+    lease_owner:str=Field(default="")
+    heartbeat_at: datetime|None=Field(default=None,sa_type=DateTime(timezone=True))
+    config_json:dict=Field(default_factory=dict,sa_column=Column(JSONB))
     name: str = Field(max_length=120)
     credentials: str = Field(sa_type=Text)
     configured_fields: str = Field(sa_type=Text)

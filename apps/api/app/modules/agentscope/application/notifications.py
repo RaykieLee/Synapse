@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import os
 from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
+from redis import Redis, RedisError
 from sqlalchemy import text
 
 from app.modules.agentscope.application.action_plans import digest
@@ -183,6 +185,20 @@ def take_delivery(session, ws):
     return row
 
 
+def silent_queue(ws, user, sid):
+    key = f"synapse:{{{ws.tenant_id}:{ws.workspace_id}}}:silent_context:{user}:{sid}"
+    client = Redis(
+        host=os.getenv("AGENTSCOPE_REDIS_HOST", "agent-redis"),
+        port=int(os.getenv("AGENTSCOPE_REDIS_PORT", "6379")),
+        db=int(os.getenv("AGENTSCOPE_REDIS_DB", "0")),
+        password=os.getenv("AGENTSCOPE_REDIS_PASSWORD") or None,
+        socket_connect_timeout=1,
+        socket_timeout=1,
+        decode_responses=True,
+    )
+    return client, key
+
+
 def receipt(session, ws, row, outcome):
     if outcome not in ("sent", "dead", "retry", "unknown"):
         raise ValueError("invalid outcome")
@@ -206,10 +222,23 @@ def receipt(session, ws, row, outcome):
             },
         ).rowcount
     session.commit()
+    if changed and state == "sent" and row["session_id"]:
+        client, key = silent_queue(ws, row["recipient_user_id"], row["session_id"])
+        try:
+            with client, client.pipeline() as pipe:
+                pipe.rpush(key, str(row["id"])).expire(key, 604800).execute()
+        except RedisError:
+            pass  # PG pending rows repair missed publication on the next turn.
     return changed == 1
 
 
 def consume(session, ws, sid):
+    client, key = silent_queue(ws, ws.user_id, sid)
+    try:
+        with client:
+            batch = client.lpop(key, 16) or []
+    except RedisError:
+        batch = []
     with scoped(session, ws):
         rows = session.execute(
             text("""
@@ -220,14 +249,21 @@ def consume(session, ws, sid):
         )
         UPDATE agentscope.runtime_notification_deliveries d SET context_recorded=true
         FROM pending p,agentscope.runtime_notification_jobs j
-        WHERE d.id=p.id AND j.id=d.job_id RETURNING j.result_text,d.source_sequence,d.created_at
+        WHERE d.id=p.id AND j.id=d.job_id RETURNING j.result_text,d.source_sequence,d.created_at,d.id
         """),
             {"user": str(ws.user_id), "sid": sid},
         ).all()
     session.commit()
     return [
         row.result_text
-        for row in sorted(rows, key=lambda r: (r.source_sequence, r.created_at))
+        for row in sorted(
+            rows,
+            key=lambda r: (
+                r.source_sequence,
+                r.created_at,
+                batch.index(str(r.id)) if str(r.id) in batch else len(batch),
+            ),
+        )
     ]
 
 

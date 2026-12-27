@@ -58,7 +58,9 @@ class Verdict(BaseModel):
 class DecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=1, max_length=128)
-    operation: Literal["discover", "readonly", "prepare", "direct", "workflow"]
+    operation: Literal[
+        "silent", "discover", "readonly", "prepare", "direct", "workflow"
+    ]
     name: str = Field(default="", max_length=120)
     arguments: dict = Field(default_factory=dict)
 
@@ -230,12 +232,14 @@ async def turn(body: DecisionRequest, ctx: SignedContext, session: SessionDep):
         conversation, agent, behavior = resources(
             session, ws, runtime_id=body.session_id
         )
+        if body.operation == "silent":
+            return {"silent_context": consume(session, ws, conversation.id)}
         if behavior.engine != ENGINE:
             raise HTTPException(409, "当前会话未启用决策引擎")
         sid = conversation.id
         visible, routes = await capabilities(session, ws, sid, agent, behavior)
         if body.operation == "discover":
-            return {**visible, "silent_context": consume(session, ws, sid)}
+            return visible
         agent_id = agent.id
         if body.operation in ("readonly", "direct"):
             kind = "readonly" if body.operation == "readonly" else "direct_actions"

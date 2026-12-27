@@ -48,3 +48,40 @@ def test_locked_budget(client):
         with pytest.raises(HTTPException) as e:
             _reserve_tokens(db, key, {"messages": []})
         assert e.value.status_code == 422
+
+
+def test_receipt(client):
+    from app.modules.gateway.interfaces.openai_routes import _settle
+
+    ws, *_ = setup_workspace(client)
+    tenant = ws.tenant_id
+    hashed = hash_api_key(credential(tenant, ws.workspace_id))
+
+    def key(db):
+        return db.query(ApiKey).filter_by(key_hash=hashed).one()
+
+    def reserve():
+        with gateway_tenant_session(tenant) as db:
+            return _reserve_tokens(
+                db,
+                key(db),
+                {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 100},
+            )
+
+    a = reserve()
+    with ThreadPoolExecutor(4) as pool:
+        assert sum(pool.map(lambda _: _settle(tenant, a, 42), range(4))) == 1
+    b = reserve()
+    assert _settle(tenant, b, 0)
+    with gateway_tenant_session(tenant) as db:
+        assert key(db).reserved_monthly == 42
+    late = reserve()
+    with gateway_tenant_session(tenant) as db:
+        k = key(db)
+        assert k.reserved_monthly > 42
+        k.budget_month = "2100-01"
+        k.reserved_monthly = 10
+        db.commit()
+    assert _settle(tenant, late, 23)
+    with gateway_tenant_session(tenant) as db:
+        assert key(db).reserved_monthly == 10

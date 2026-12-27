@@ -148,7 +148,8 @@ def channel_view(session: Session, row: RuntimeChannel) -> ChannelPublic:
     )).first()
     last_activity = session.exec(select(func.max(col(RuntimeChannelEvent.created_at))).where(RuntimeChannelEvent.channel_id == row.id)).one()
     return ChannelPublic(
-        id=row.id, name=row.name, platform=row.platform, default_agent_id=row.default_agent_id,
+        transport_mode=row.transport_mode,lease_epoch=row.lease_epoch,heartbeat_at=row.heartbeat_at,
+        id=row.id, revision=row.revision, name=row.name, platform=row.platform, default_agent_id=row.default_agent_id,
         default_agent_name=agent_name, session_strategy=row.session_strategy, mention_required=row.mention_required,
         enabled=row.enabled, sync_status=row.sync_status, synced_at=row.synced_at, last_error=row.last_error,
         configured_fields=json.loads(row.configured_fields), inbound_count=counts.get("inbound", 0),

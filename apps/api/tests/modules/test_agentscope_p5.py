@@ -146,3 +146,51 @@ async def test_worker_request_is_signed(monkeypatch):
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: origin(transport=httpx.MockTransport(check), **kwargs))
     assert (await ChannelWorkerClient().health(workspace, "p5-test", uuid4(), "feishu", {})).status == "healthy"
+
+
+def test_credentials_probe_and_epoch(scope,monkeypatch):
+    import os
+    from redis import Redis
+    from uuid import UUID
+    from app.modules.agentscope.routes.gateway_channels import Owner,fence
+    from app.modules.agentscope.infrastructure.runtime.channel_client import WorkerUnavailable
+    from fastapi import HTTPException
+    client,h,_,ws,aid,_,_,secret=scope
+    body={"name":"demo","platform":"feishu","default_agent_id":aid,"credentials":{"app_id":"id","app_secret":secret,"verification_token":"fixture"}}
+    original=client.post(BASE,headers=h,json=body).json()
+    path=BASE+"/"+original["id"]
+    worker=app.dependency_overrides[channels.channel_worker]()
+    async def fail(*_args):
+        raise WorkerUnavailable
+    monkeypatch.setattr(worker,"health",fail)
+    update={"credentials":{"app_secret":"candidate"},"expected_revision":1}
+    assert client.patch(path,headers=h,json=update).status_code==422
+    assert client.get(path,headers=h).json()["revision"]==1
+    async def success(*args):
+        assert args[-1]["app_secret"].get_secret_value()=="candidate"
+    monkeypatch.setattr(worker,"health",success)
+    assert client.patch(path,headers=h,json=update).json()["revision"]==2
+    assert client.patch(path,headers=h,json=update).status_code==409
+    if not os.getenv("AGENTSCOPE_REDIS_HOST"):
+        return
+    with Session(engine) as db,WorkspaceUnitOfWork(db,tenant_id=ws.tenant_id,workspace_id=ws.workspace_id):
+        row=db.get(RuntimeChannel,UUID(original["id"]))
+        row.transport_mode="gateway"
+        row.enabled=True
+        row.lease_epoch=1
+        row.lease_owner="a"
+        old=Owner(channel_id=row.id,revision=2,pod="a",epoch=1)
+        new=Owner(channel_id=row.id,revision=2,pod="b",epoch=2)
+        key=f"synapse:{{{ws.tenant_id}:{ws.workspace_id}}}:im:gateway-lease:{row.id}"
+        with Redis(host=os.environ["AGENTSCOPE_REDIS_HOST"],port=int(os.environ["AGENTSCOPE_REDIS_PORT"]),password=os.getenv("AGENTSCOPE_REDIS_PASSWORD") or None,db=int(os.getenv("AGENTSCOPE_REDIS_DB","0"))) as r:
+            r.set(key,"a:1",ex=30)
+            fence(row,ws,old)
+            r.set(key,"b:2",ex=30)
+            with pytest.raises(HTTPException):
+                fence(row,ws,old)
+            fence(row,ws,new,takeover=True)
+            row.lease_epoch=2
+            row.lease_owner="b"
+            with pytest.raises(HTTPException):
+                fence(row,ws,old,takeover=True)
+            fence(row,ws,new)

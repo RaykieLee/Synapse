@@ -48,6 +48,7 @@ from extensions.managed_workspace import (
 from extensions.native_rag import call_synapse, rag_middlewares, rag_options
 from extensions.run_scope import RunScope, SynapseRunScopeMiddleware
 from extensions.synapse_agent import TURN_BEHAVIOR
+from plugins.silent import SilentContextMiddleware
 from plugins.harness.engine import ENGINE_ID, DispatchMiddleware, SynapseDispatchAgent
 from extensions.workspace_files import router as workspace_file_router
 from extensions.workspace_resources import DesiredMounts, WorkspaceAssembly
@@ -251,6 +252,8 @@ def build_app():
             )
         if budget:
             middlewares.append(budget)
+        if context and root_session == session_id and not external_channel:
+            middlewares.append(SilentContextMiddleware(context, session_id))
         if behavior.get("engine")==ENGINE_ID:
             if not context or not cfg.gateway_url:
                 raise RuntimeError("structured decisions require a signed Gateway scope")

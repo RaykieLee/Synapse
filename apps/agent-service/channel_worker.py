@@ -1,5 +1,8 @@
 """Dedicated, stateless IM webhook verification and delivery process."""
 
+from datetime import UTC,datetime
+from plugins.webhook import WEBHOOKS
+from plugins.channels import OutboundEnvelope
 import base64
 import logging
 import os
@@ -20,6 +23,7 @@ MAX_ENVELOPE = 384 * 1024
 
 
 class Binding(BaseModel):
+    revision: int=Field(default=1,ge=1)
     channel_id: UUID
     platform: im_platforms.Platform
     credentials: dict[str, SecretStr]
@@ -89,7 +93,7 @@ def create() -> FastAPI:
     @app.post("/internal/channel/health")
     async def health(body: Binding):
         try:
-            await im_platforms.health(body.platform, body.config())
+            await WEBHOOKS[body.platform].probe_connection(body.credentials,{})
         except (httpx.HTTPError, ValueError, KeyError, TypeError, im_platforms.Rejected):
             raise HTTPException(502, "Platform credentials or connectivity could not be verified") from None
         return {"status": "healthy"}
@@ -97,18 +101,26 @@ def create() -> FastAPI:
     @app.post("/internal/channel/verify")
     async def verify(body: Verify):
         try:
-            result = im_platforms.verify(body.platform, base64.b64decode(body.raw_body, validate=True), body.headers, body.config())
+            result = WEBHOOKS[body.platform].verify_webhook(base64.b64decode(body.raw_body, validate=True),body.headers,body.credentials,{})
         except (ValueError, KeyError, TypeError, AttributeError, InvalidSignature, RecursionError, im_platforms.Rejected):
             raise HTTPException(422, "Platform verification rejected") from None
-        payload = result.model_dump(mode="json", exclude={"event": {"reply_token"}})
-        if result.event and result.event.reply_token:
-            payload["event"]["reply_token"] = result.event.reply_token.get_secret_value()
+        payload={"kind":result.kind,"event":None,"acknowledgement":result.acknowledgement}
+        if result.kind=="message":
+            event=result.model_dump(mode="json",include=set(im_platforms.Event.model_fields)-{"reply_token","group"})
+            event["group"]=result.is_group
+            if result.reply_token:
+                event["reply_token"]=result.reply_token.get_secret_value()
+            payload["event"]=event
         return payload
 
     @app.post("/internal/channel/deliver")
     async def deliver(body: Deliver, request: Request):
         try:
-            await im_platforms.deliver(body.platform, body.config(), body.event, body.text, f"{request.state.scope}/{body.channel_id}")
+            tenant,workspace=request.state.scope.split("/")
+            envelope=OutboundEnvelope(envelope_id=body.event.message_id,tenant_id=tenant,workspace_id=workspace,channel_id=body.channel_id,revision=body.revision,kind="text",chat_id=body.event.chat_id,payload={"text":body.text},created_at=datetime.now(UTC))
+            receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event})
+            if not receipt.ok:
+                raise im_platforms.Rejected
         except (httpx.HTTPError, ValueError, TypeError, KeyError, im_platforms.Rejected):
             raise HTTPException(502, "Platform delivery failed") from None
         return {"status": "delivered"}

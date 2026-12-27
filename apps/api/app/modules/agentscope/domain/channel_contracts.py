@@ -27,6 +27,7 @@ class ChannelCreate(BaseModel):
 
 
 class ChannelUpdate(BaseModel):
+    expected_revision: int | None = Field(default=None,ge=1)
     model_config = ConfigDict(extra="forbid")
 
     name: Name | None = None
@@ -38,6 +39,10 @@ class ChannelUpdate(BaseModel):
 
 
 class ChannelPublic(BaseModel):
+    revision: int = 1
+    transport_mode: Literal["webhook","gateway"]="webhook"
+    lease_epoch: int=0
+    heartbeat_at:datetime|None=None
     id: UUID
     name: str
     platform: Platform

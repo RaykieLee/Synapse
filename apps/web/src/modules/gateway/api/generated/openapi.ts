@@ -77,6 +77,7 @@ export type ApiKeyCreate = {
   name: string
   workspace_id?: string | null
   allowed_groups?: string[]
+  token_quota_monthly?: number | null
   rate_limit_rpm?: number
   enabled?: boolean
   semantic_pii_enabled?: boolean
@@ -90,6 +91,7 @@ export type ApiKeyCreatedOut = {
   key_prefix: string
   enabled: boolean
   allowed_groups: string[]
+  token_quota_monthly?: number | null
   rate_limit_rpm: number
   semantic_pii_enabled?: boolean
   total_requests: number
@@ -107,6 +109,7 @@ export type ApiKeyOut = {
   key_prefix: string
   enabled: boolean
   allowed_groups: string[]
+  token_quota_monthly?: number | null
   rate_limit_rpm: number
   semantic_pii_enabled?: boolean
   total_requests: number
@@ -120,6 +123,7 @@ export type ApiKeyUpdate = {
   workspace_id?: string | null
   clear_workspace?: boolean
   allowed_groups?: string[] | null
+  token_quota_monthly?: number | null
   rate_limit_rpm?: number | null
   enabled?: boolean | null
   semantic_pii_enabled?: boolean | null

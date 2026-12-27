@@ -22,7 +22,7 @@ export interface BuildManifest {
 export const buildManifest: BuildManifest = {
   "schema_version": 2,
   "edition": "items",
-  "source_revision": "ad0d81c85553f4bd8c3b2695336cc11da30e284a",
+  "source_revision": "a4281b0b455329e2b577b2779fa76d63b671d0ed",
   "platform_contract_version": 1,
   "platform_version": "1.0.0",
   "modules": [
@@ -49,19 +49,19 @@ export const buildManifest: BuildManifest = {
       "version": "1.0.0",
       "migration_namespace": "gateway",
       "migration_heads": [
-        "gateway_trace_observability"
+        "gateway_budget_receipts"
       ],
-      "openapi_sha256": "sha256:1066c0bf50ac105052b9156fb30b41dd52e14848e826878f92e56f0508fd102d"
+      "openapi_sha256": "sha256:4819ed8482fdbc11838ad41d0412d3165d1fe01b5768f62ee757c5be950e46c6"
     },
     {
       "code": "agentscope",
       "version": "2.0.0",
       "migration_namespace": "agentscope",
       "migration_heads": [
-        "agentscope_mail_submit_intent"
+        "agentscope_channel_epoch_v1"
       ],
-      "openapi_sha256": "sha256:8526c58bbdf60255bdae0db40e920dc381100992c86977d26c4f8a2e10f66ca9"
+      "openapi_sha256": "sha256:831d03ea40b23d0787a5dd22f73a6e8271879ae34e7b307b1534482528ff642e"
     }
   ],
-  "manifest_digest": "sha256:2272dfb3ff624d9e32b08b6db8b3c884310de3766c58ed4f0886f402161a4b84"
+  "manifest_digest": "sha256:4520c6300678481ea3448d11635f10f433d89bffc14ea56812830f7022334afc"
 } as const

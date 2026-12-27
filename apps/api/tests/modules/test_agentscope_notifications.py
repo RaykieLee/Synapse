@@ -70,9 +70,17 @@ def test_private_queue(client):
         delivery = n.take_delivery(db, ws)
         assert n.receipt(db, ws, delivery, "sent")
         assert not n.receipt(db, ws, delivery, "retry")
+        if n.os.getenv("AGENTSCOPE_REDIS_HOST"):
+            redis, key = n.silent_queue(ws, ws.user_id, sid)
+            with redis:
+                assert redis.lrange(key, 0, -1) == [str(delivery["id"])]
+                assert not redis.exists(n.silent_queue(ws, uuid4(), sid)[1])
         assert n.consume(db, ws, uuid4()) == []
         assert n.consume(db, ws, sid) == ["青山待处理"]
         assert n.consume(db, ws, sid) == []
+        if n.os.getenv("AGENTSCOPE_REDIS_HOST"):
+            with redis:
+                assert not redis.exists(key)
 
 
 def test_gateway_grant(client):
@@ -190,6 +198,6 @@ def test_silent_discovery(client, monkeypatch):
         db.commit()
         assert asyncio.run(n.process(db, ws, model=model))
     for expected in [["青山待处理"], []]:
-        response = signed(client, ctx, sid, "discover", "", {})
+        response = signed(client, ctx, sid, "silent", "", {})
         assert response.status_code == 200, response.text
         assert response.json()["silent_context"] == expected

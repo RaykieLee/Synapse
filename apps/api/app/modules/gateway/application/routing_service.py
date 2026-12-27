@@ -1104,6 +1104,7 @@ async def execute_non_stream_chat(
             db, tenant_id, requested_model, api_key
         )
     except GatewayHttpError as exc:
+        exc.before_dispatch = True
         gw_req.status = "failed"
         gw_req.http_status = exc.status_code
         gw_req.error_message = exc.message
@@ -1476,6 +1477,7 @@ async def prepare_stream_chat(
             db, tenant_id, requested_model, api_key
         )
     except GatewayHttpError as exc:
+        exc.before_dispatch = True
         gw_req.status = "failed"
         gw_req.http_status = exc.status_code
         gw_req.error_message = exc.message

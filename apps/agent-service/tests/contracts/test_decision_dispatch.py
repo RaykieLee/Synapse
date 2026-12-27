@@ -145,3 +145,57 @@ async def test_budget_and_fanout():
         {"name": "edit", "arguments": {"codes": [i]}, "targets": [name]}
         for i, name in [(1, "A"), (2, "B")]
     ]
+
+
+@pytest.mark.asyncio
+async def test_notification_arrives_in_active_native_turn():
+    from plugins.silent import SilentContextMiddleware
+
+    url = "http://127.0.0.1:59999/v1"
+    model = OpenAIChatModel(
+        credential=OpenAICredential(
+            api_key=EXECUTION_TOKEN_PREFIX + "fixture", base_url=url
+        ),
+        model="fixture",
+        stream=False,
+    )
+    queue = []
+    observed = []
+
+    async def generate(**kwargs):
+        observed.append(
+            any("quiet-item" in m.get_text_content() for m in kwargs["messages"])
+        )
+        if len(observed) == 1:
+            queue.append("quiet-item")
+        return StructuredResponse(
+            content={
+                "decision": {"kind": "reply", "text": "done", "status_query": False}
+            }
+        )
+
+    async def drain():
+        data = list(queue)
+        queue.clear()
+        return data
+
+    model.generate_structured_output = generate
+    silent = SilentContextMiddleware(None, "s")
+    silent.drain = drain
+    hook = DispatchMiddleware(None, "s", url, None)
+    hook.invoke = AsyncMock(return_value={})
+    agent = SynapseDispatchAgent(
+        name="demo",
+        system_prompt="fixture",
+        model=model,
+        middlewares=[GatewayModelOnly(url), silent, hook],
+    )
+    for i in range(3):
+        events = [
+            e
+            async for e in agent.reply_stream(
+                UserMsg("user", "hello"), yield_final_msg=True
+            )
+        ]
+        assert len(observed) == i + 1 and events[-1].get_text_content() == "done"
+    assert observed == [False, True, False]

@@ -49,6 +49,7 @@ async def call_synapse(
             content=body,
             headers={
                 **signed,
+                **({"X-Synapse-Lease-Epoch":str(payload["epoch"])} if submodule=="channel-gateway" else {}),
                 "Content-Type": "application/json",
                 "X-Synapse-Signature": signature,
                 "X-Tenant-ID": context.tenant_id,

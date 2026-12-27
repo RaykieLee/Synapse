@@ -94,3 +94,14 @@ M2 POST /api/v1/ai/llm/text 采用当前工作区 agent:execute、可见智能�
 
 - gateway_monthly_budget 升级已在隔离库执行。ApiKey 新增 token_quota_monthly，空值不启用，0 拒绝，通知专用密钥默认 1,000,000，6 RPM，限 notification-rewrite 组。按 UTC 月在转发前原子预留，超限 429。并发 6 连接，1 放行、5 拦截，模拟旧月用量重置，未指定输出上限 422。受限 PG test_gateway_budget、test_agentscope_notifications、test_gateway、test_gateway_rerank 合计 19 通过。
 - 当前预算按序列化文本 UTF-8 字节、消息开销及最大输出保守预占，不按供应商 tokenizer 精算，失败或中断不退预占。受预算约束的 key 仅允许有明确上限的单路文本，音频、嵌入与重排拒绝。该结果证明 PG 并发预占上限，不能保证外部供应商计费或金额上限。
+
+### 通知与预算补验
+
+- 用独立 Redis silent_context:{user}:{session} 队列传递 delivery ID，受限 PG 复核归属并在漏发布时补偿。SilentContextMiddleware 在经认证的根会话 on_reply 入口消费，排除外部渠道。真实 Redis 验证用户隔离及消费清空。真实 SDK 三轮 reply_stream 与模拟模型观测到通知依次为无、有、无，回合内到达未续跑。脚本中的 SDK 监听用内存模拟队列，API 侧另测真实 PG 和 Redis。
+- gateway_budget_receipts 实际迁移成功。预占后按可靠 usage 结算；路由解析失败和脱敏拦截释放，缺用量或中断保留预占。真实受限 PG 四线程重复回执只有一次冲减，模拟跨月迟到结算不影响新月。Gateway budget、notifications、gateway、gateway_rerank 共 20 通过，未对接真实计费方。
+
+### M3 渠道第一轮
+
+- 原有飞书、钉钉、Discord 通过 IMChannelPlugin 验签、探测、文本投递。配置修改复核 revision，候选凭据测试通过才加密保存。GatewayLease 独立 Redis Lua 接管、续约、释放、重试、群操作去重，新增 PG runtime_channel 水位及签名 heartbeat。长连接插件实接与业务回执链路待 M4。
+- 真实隔离 Redis + 2 个逻辑租约持有者、模拟群操作和飞书 challenge，重放控制签名丢弃，含 SDK 决策测试共 7 通过。初次心跳路由缺标签导致 4 项 IndexError，修正后 API 受限 PG 与 Redis 通知、决策、插件、P5、Gateway budget、text 共 25 通过，含旧 epoch、候选探测失败、旧版本更新拒绝及跨空间隔离。
+- [1320 键盘轮换](harness-m3-video/rotate-desktop.webm)、[390 窄屏轮换](harness-m3-video/rotate-mobile.webm)。初次种子缺 default_model 创建返回 422，补入隔离测试模型组后通过。实际 UI、API、签名 channel_worker，模拟外部连接探测，双方每次依次返回 502、200、200。未验证真实飞书账号。
