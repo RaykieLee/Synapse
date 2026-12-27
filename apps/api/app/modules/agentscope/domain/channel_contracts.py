@@ -137,8 +137,18 @@ class NormalizedEvent(BaseModel):
     reply_token: SecretStr | None = None
 
 
+class CardClick(BaseModel):
+    sender:ExternalId
+    chat:ExternalId
+    message:ExternalId
+    event_id:ExternalId
+    action:Literal["confirm","cancel"]
+    version:Literal[2]
+
+
 class WorkerVerification(BaseModel):
-    kind: Literal["challenge", "ignored", "message"]
+    card_action:CardClick|None=None
+    kind: Literal["challenge", "ignored", "message","card_action"]
     event: NormalizedEvent | None = None
     acknowledgement: dict[str, str | int] = Field(default_factory=dict)
 

@@ -112,6 +112,8 @@ async def patch_channel(channel_id: UUID, body: ChannelUpdate, workspace: Curren
     if body.credentials and any(v.get_secret_value().strip() for v in body.credentials.values()):
         with domain_errors(request_id),channel_scope(session,workspace):
             candidate=channel_row(session,channel_id)
+            if ("owner_open_id" in body.credentials or "owner_open_id" in candidate.configured_fields) and workspace.user_id!=candidate.created_by:
+                raise HTTPException(403,"仅渠道创建者可设置本人飞书身份")
             session.expunge(candidate)
             update_credentials(candidate,body.credentials)
             tested_revision=candidate.revision
@@ -304,6 +306,11 @@ async def webhook(platform: Platform, channel_id: UUID, tenant: UUID, workspace:
         return JSONResponse(result.acknowledgement)
     if not enabled:
         raise HTTPException(404, "IM channel is disabled")
+    if result.kind=="card_action" and result.card_action:
+        from app.modules.agentscope.application.channel_cards import click
+        state=await click(session,authority,channel_id,revision,result.card_action,request_id)
+        label={"succeeded":"已执行","failed":"执行失败","unknown":"结果待核实","cancelled":"已取消","awaiting_confirmation":"下一步待确认"}.get(state["state"],"请在原会话查看状态")
+        return JSONResponse({"toast":{"type":"info","content":label}})
     if result.kind == "message" and result.event is not None:
         try:
             with domain_errors(request_id):

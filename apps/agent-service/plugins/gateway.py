@@ -192,7 +192,7 @@ class GatewayRunner:
         finally:
             if task:
                 task.cancel()
-                with suppress(asyncio.CancelledError,Exception):
+                with suppress(asyncio.CancelledError, Exception):
                     await task
             try:
                 await plugin.stop_gateway()
@@ -200,7 +200,18 @@ class GatewayRunner:
                 await self.lease.release()
 
 
-async def heartbeat(ctx,lease):
+async def heartbeat(ctx, lease):
     from security.internal import call_synapse
-    result=await call_synapse(ctx,"heartbeat",{"channel_id":str(lease.ref.channel_id),"revision":lease.ref.revision,"pod":lease.pod,"epoch":lease.epoch},submodule="channel-gateway")
-    return result.is_success and result.json().get("epoch")==lease.epoch
+
+    result = await call_synapse(
+        ctx,
+        "heartbeat",
+        {
+            "channel_id": str(lease.ref.channel_id),
+            "revision": lease.ref.revision,
+            "pod": lease.pod,
+            "epoch": lease.epoch,
+        },
+        submodule="channel-gateway",
+    )
+    return result.is_success and result.json().get("epoch") == lease.epoch

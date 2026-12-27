@@ -23,7 +23,7 @@ REQUIRED = {
     "dingtalk": {"client_id", "client_secret", "robot_code"},
     "discord": {"bot_token", "application_id", "public_key"},
 }
-OPTIONAL = {"feishu": {"verification_token", "encrypt_key", "bot_open_id"}, "dingtalk": set(), "discord": set()}
+OPTIONAL = {"feishu": {"verification_token", "encrypt_key", "bot_open_id","owner_open_id"}, "dingtalk": set(), "discord": set()}
 
 
 def channel_scope(session: Session, workspace: WorkspaceContext):

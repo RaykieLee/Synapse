@@ -2,7 +2,7 @@
 
 from datetime import UTC,datetime
 from plugins.webhook import WEBHOOKS
-from plugins.channels import OutboundEnvelope
+from plugins.channels import OutboundEnvelope,PlanCardView
 import base64
 import logging
 import os
@@ -38,6 +38,7 @@ class Verify(Binding):
 
 
 class Deliver(Binding):
+    view:PlanCardView|None=None
     event: im_platforms.Event
     text: Annotated[str, Field(min_length=1, max_length=8000)]
 
@@ -105,6 +106,8 @@ def create() -> FastAPI:
         except (ValueError, KeyError, TypeError, AttributeError, InvalidSignature, RecursionError, im_platforms.Rejected):
             raise HTTPException(422, "Platform verification rejected") from None
         payload={"kind":result.kind,"event":None,"acknowledgement":result.acknowledgement}
+        if result.kind=="card_action":
+            payload["card_action"]=result.raw_card_action
         if result.kind=="message":
             event=result.model_dump(mode="json",include=set(im_platforms.Event.model_fields)-{"reply_token","group"})
             event["group"]=result.is_group
@@ -117,12 +120,12 @@ def create() -> FastAPI:
     async def deliver(body: Deliver, request: Request):
         try:
             tenant,workspace=request.state.scope.split("/")
-            envelope=OutboundEnvelope(envelope_id=body.event.message_id,tenant_id=tenant,workspace_id=workspace,channel_id=body.channel_id,revision=body.revision,kind="text",chat_id=body.event.chat_id,payload={"text":body.text},created_at=datetime.now(UTC))
-            receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event})
+            envelope=OutboundEnvelope(envelope_id=body.event.message_id,tenant_id=tenant,workspace_id=workspace,channel_id=body.channel_id,revision=body.revision,kind="card" if body.view else "text",chat_id=body.event.chat_id,payload={"text":body.text},created_at=datetime.now(UTC))
+            receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event,"view":body.view})
             if not receipt.ok:
                 raise im_platforms.Rejected
         except (httpx.HTTPError, ValueError, TypeError, KeyError, im_platforms.Rejected):
             raise HTTPException(502, "Platform delivery failed") from None
-        return {"status": "delivered"}
+        return {"status": "delivered","message_id":receipt.external_message_id}
 
     return app

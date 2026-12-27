@@ -105,3 +105,9 @@ M2 POST /api/v1/ai/llm/text 采用当前工作区 agent:execute、可见智能�
 - 原有飞书、钉钉、Discord 通过 IMChannelPlugin 验签、探测、文本投递。配置修改复核 revision，候选凭据测试通过才加密保存。GatewayLease 独立 Redis Lua 接管、续约、释放、重试、群操作去重，新增 PG runtime_channel 水位及签名 heartbeat。长连接插件实接与业务回执链路待 M4。
 - 真实隔离 Redis + 2 个逻辑租约持有者、模拟群操作和飞书 challenge，重放控制签名丢弃，含 SDK 决策测试共 7 通过。初次心跳路由缺标签导致 4 项 IndexError，修正后 API 受限 PG 与 Redis 通知、决策、插件、P5、Gateway budget、text 共 25 通过，含旧 epoch、候选探测失败、旧版本更新拒绝及跨空间隔离。
 - [1320 键盘轮换](harness-m3-video/rotate-desktop.webm)、[390 窄屏轮换](harness-m3-video/rotate-mobile.webm)。初次种子缺 default_model 创建返回 422，补入隔离测试模型组后通过。实际 UI、API、签名 channel_worker，模拟外部连接探测，双方每次依次返回 502、200、200。未验证真实飞书账号。
+
+### M3 卡片与管线第二轮
+
+- agentscope_cards_v1 已建持久化绑定与回调配置双层 RLS。飞书计划卡只在已设置 owner_open_id 和 encrypt_key 的本人私聊展示交互，拒绝群聊确认。卡片事件通过飞书验签后直接走个人计划确认事务，跳过模型，旧卡和重放拒绝。真实受限 PG test_persisted_dm_card 使用模拟事件和 MCP，跨人、跨群拒绝，独立连接并发仅一次执行、旧回执拒绝、网页重新查询同一终态。API 相关套件 26 通过。
+- test_harness_cards、test_im_gateway、test_decision_dispatch 共 10 通过。Web 与飞书编码的 UTF-8 等值阈值、减 1 字节、中文大载荷、敏感内容拒绝、终态不能更新时发新卡都有测试。超限回退仅告知进入登录后原会话，未提供跳转。真实 Redis 10 并发群消息去重、增量水位、全体提及静默、6 条分 5+1、私聊指针、附件短引用和跨人拒绝、只读裁剪及卡片优先级已通过组件验证。
+- 未验证真实飞书消息、表单业务回调、终态远端更新或跨进程实时推送。五项预处理尚需长连接接入，当前网页计划卡沿用 M2 录屏。Gateway 可靠队列未核实的发送中断保留 pending 记录，禁止无条件重发。

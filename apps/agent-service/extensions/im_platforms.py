@@ -36,7 +36,8 @@ class Event(BaseModel):
 
 
 class Verification(BaseModel):
-    kind: Literal["challenge", "ignored", "message"]
+    kind: Literal["challenge", "ignored", "message","card_action"]
+    card_action: dict | None=None
     event: Event | None = None
     acknowledgement: dict[str, str | int] = Field(default_factory=dict)
 
@@ -85,6 +86,15 @@ def _feishu(raw, headers, config):
     header = data["header"]
     if header["app_id"] != config["app_id"]:
         raise Rejected
+    if header.get("event_type")=="card.action.trigger":
+        if not encrypt_key:
+            raise Rejected
+        app_event=data["event"]
+        action=app_event["action"]["value"]
+        if action.get("v")!=2 or action.get("action") not in ("confirm","cancel") or action.get("button_id")!=action["action"]:
+            raise Rejected
+        context=app_event["context"]
+        return Verification(kind="card_action",card_action={"sender":app_event["operator"]["open_id"],"chat":context["open_chat_id"],"message":context["open_message_id"],"event_id":header["event_id"],"action":action["action"],"version":2})
     if header.get("event_type") != "im.message.receive_v1":
         return Verification(kind="ignored")
     event = data["event"]
@@ -200,7 +210,7 @@ async def health(platform: Platform, config):
             await _token(client, platform, config)
 
 
-async def deliver(platform: Platform, config, event: Event, text: str, scope: str):
+async def deliver(platform: Platform, config, event: Event, text: str, scope: str, card=None):
     async with httpx.AsyncClient(base_url=platform_origin(platform), timeout=6, follow_redirects=False, trust_env=False) as client:
         if platform == "discord":
             token = event.reply_token.get_secret_value() if event.reply_token else ""
@@ -217,10 +227,11 @@ async def deliver(platform: Platform, config, event: Event, text: str, scope: st
             message_id = quote(event.message_id, safe="")
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", message_id):
                 raise Rejected
-            await _request(client, "POST", f"/open-apis/im/v1/messages/{message_id}/reply",
+            sent=await _request(client, "POST", f"/open-apis/im/v1/messages/{message_id}/reply",
                            headers={"Authorization": f"Bearer {token}"}, json={
-                               "msg_type": "text", "content": json.dumps({"text": text[:5000]}, ensure_ascii=False), "uuid": delivery_id,
+                               "msg_type": "interactive" if card else "text", "content": json.dumps(card or {"text": text[:5000]}, ensure_ascii=False,separators=(",",":")), "uuid": delivery_id,
                            })
+            return sent.get("data",{}).get("message_id","")
         else:
             token = await _token(client, platform, config)
             path = "groupMessages/send" if event.group else "oToMessages/batchSend"

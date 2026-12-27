@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlmodel import Session, col, select
 
 from app.core.clock import get_datetime_utc
+from app.modules.agentscope.application import channel_cards
 from app.modules.agentscope.application.channel_service import (
     channel_row, channel_scope, conversation_key, match_route, secrets_for_worker, shared_agent,
 )
@@ -176,8 +177,11 @@ async def execute_delivery(bind, workspace, pending, event, runtime, gateway, wo
                 session_id = view.id
             reply = await _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id)
             secrets = _current(session, workspace, pending, with_secrets=True)
+            view=channel_cards.preview(session,workspace,pending,event,session_id,secrets)
             delivery_attempted = True
-            await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply,revision=pending.revision)
+            message=await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply,revision=pending.revision,view=view)
+            if view and message:
+                channel_cards.bind(session,workspace,pending,event,session_id,view,message)
         except (ChannelChanged, ResourceNotFoundError):
             failure = "CHANNEL_OR_ACCESS_CHANGED"
         except WorkerUnavailable:

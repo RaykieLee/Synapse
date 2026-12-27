@@ -82,6 +82,7 @@ const CREDENTIAL_FIELDS: Record<ChannelPublic['platform'], { key: string; label:
   feishu: [
     { key: 'app_id', label: 'App ID' },
     { key: 'app_secret', label: 'App Secret' },
+    { key: 'owner_open_id', label: '本人 Open ID（仅创建者私聊卡片）' },
     { key: 'encrypt_key', label: 'Encrypt Key（可选）' },
     { key: 'bot_open_id', label: 'Bot Open ID（群聊提及时需要）' },
     { key: 'verification_token', label: 'Verification Token' },

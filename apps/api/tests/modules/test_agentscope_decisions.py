@@ -428,3 +428,86 @@ def test_workspace_peer_cannot_confirm(client, scenario, db):
     assert len(fixture.paths) == n
     assert client.post(path, headers=h, json=body).json()["state"] == "succeeded"
     assert len(fixture.paths) == n + 1
+
+
+def test_persisted_dm_card(client, scenario):
+    import asyncio
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from pydantic import SecretStr
+
+    from app.modules.agentscope.application.channel_cards import bind, click, preview
+    from app.modules.agentscope.application.channel_service import update_credentials
+    from app.modules.agentscope.domain.channel_contracts import CardClick
+    from app.modules.agentscope.infrastructure.persistence.channel_models import (
+        RuntimeChannel,
+    )
+
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    prepare(client, ctx, sid)
+    cid = uuid4()
+    secrets = {
+        k: SecretStr(v)
+        for k, v in {
+            "app_id": "id",
+            "app_secret": "sample",
+            "owner_open_id": "owner",
+            "encrypt_key": "key",
+        }.items()
+    }
+    pending = SimpleNamespace(
+        channel_id=cid, agent_id=aid, revision=1, platform="feishu"
+    )
+    with Session(engine) as db:
+        with scoped(db, ws):
+            agent = db.get(RuntimeResource, aid)
+            agent.resource_scope = "workspace"
+            channel = RuntimeChannel(
+                id=cid,
+                tenant_id=ws.tenant_id,
+                workspace_id=ws.workspace_id,
+                created_by=ws.user_id,
+                name="demo",
+                default_agent_id=aid,
+                session_strategy="sender",
+                mention_required=True,
+                enabled=True,
+                platform="feishu",
+                credentials="{}",
+                configured_fields="[]",
+            )
+            update_credentials(channel, secrets)
+            db.add(channel)
+            db.commit()
+        event = SimpleNamespace(sender_id="owner", chat_id="dm", group=True)
+        assert not preview(db, ws, pending, event, sid, secrets)
+        event.group = False
+        view = preview(db, ws, pending, event, sid, secrets)
+        assert bind(db, ws, pending, event, sid, view, "msg")
+    action = CardClick(
+        sender="owner",
+        chat="dm",
+        event_id="click",
+        message="msg",
+        action="confirm",
+        version=2,
+    )
+
+    def invoke(change):
+        with Session(engine) as db:
+            try:
+                return asyncio.run(
+                    click(db, ws, cid, 1, action.model_copy(update=change), uuid4().hex)
+                )["state"]
+            except HTTPException as exc:
+                return exc.status_code
+
+    before = len(fixture.paths)
+    assert invoke({"sender": "peer"}) == 403 and invoke({"chat": "group"}) == 403
+    assert len(fixture.paths) == before
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(invoke, [{}, {}]))
+    assert set(results) == {"succeeded", 403}
+    assert invoke({}) == 403 and len(fixture.paths) == before + 1
+    assert client.get(path, headers=h).json()["state"] == "succeeded"

@@ -3,6 +3,7 @@
 from pydantic import BaseModel
 
 from extensions import im_platforms
+from plugins.cards import FeishuCardCodec
 from plugins.channels import (
     ChannelCapabilities,
     DeliveryReceipt,
@@ -41,6 +42,7 @@ class Webhook(IMChannelPlugin):
         group = data.pop("group", False)
         return NormalizedInboundEvent(
             kind=verified.kind,
+            raw_card_action=verified.card_action,
             acknowledgement=verified.acknowledgement,
             is_group=group,
             chat_base_id=data.get("chat_id", ""),
@@ -49,13 +51,24 @@ class Webhook(IMChannelPlugin):
 
     async def deliver(self, envelope, credentials, channel_config, *, host=None):
         event = channel_config["reply_event"]
-        if envelope.chat_id != event.chat_id or envelope.kind != "text":
+        if envelope.chat_id != event.chat_id or envelope.kind not in ("text", "card"):
             return DeliveryReceipt(ok=False, error_code="unsupported_target")
         scope = f"{envelope.tenant_id}/{envelope.workspace_id}/{envelope.channel_id}"
-        await im_platforms.deliver(
-            self.platform, plain(credentials), event, envelope.payload["text"], scope
+        card = None
+        text = envelope.payload["text"]
+        if envelope.kind == "card":
+            if self.platform != "feishu":
+                raise ValueError("unsupported card transport")
+            encoded = FeishuCardCodec().encode(channel_config["view"])
+            card = encoded.payload
+            if not card:
+                text = encoded.fallback_text
+        message = await im_platforms.deliver(
+            self.platform, plain(credentials), event, text, scope, card=card
         )
-        return DeliveryReceipt(ok=True)
+        return DeliveryReceipt(
+            ok=True, external_message_id=message if card and message else ""
+        )
 
 
 WEBHOOKS = {name: Webhook(name) for name in im_platforms.ORIGINS}
