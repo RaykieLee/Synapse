@@ -201,10 +201,20 @@ async def test_preprocessing():
             )
         await pipeline.retain(dm, token, "lookup", {"token": "hidden", "label": "ok"})
         key = pipeline.prefix + "readonly:" + pipeline.scope(dm) + ":" + token
-        assert json.loads(await r.lindex(key, 0)) == {"label": "ok"}
+        assert json.loads(json.loads(await r.lindex(key, 0))[2]) == {"label": "ok"}
         for _ in range(pipeline.config.readonly_retention.ttl_turns):
             assert await pipeline.recall(dm, token) == [{"label": "ok"}]
         assert not await pipeline.recall(dm, token)
+        await pipeline.retain(dm, token, "lookup", {"label": "older"})
+        for _ in range(pipeline.config.readonly_retention.ttl_turns - 1):
+            await pipeline.recall(dm, token)
+        await pipeline.retain(dm, token, "lookup", {"label": "newer"})
+        assert len(await pipeline.recall(dm, token)) == 2
+        assert await pipeline.recall(dm, token) == [{"label": "newer"}]
+        assert not await pipeline.recall(
+            dm.model_copy(update={"sender_id": "other"}), token
+        )
+        assert not await pipeline.recall(dm, "other")
         from plugins.pipeline import effective_pipeline
 
         flags = {

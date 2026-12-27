@@ -126,6 +126,8 @@ class EventList(BaseModel):
 
 
 class NormalizedEvent(BaseModel):
+    turn_ref: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    background: str = Field(default="",max_length=8000)
     message_id: ExternalId
     chat_id: ExternalId
     sender_id: ExternalId

@@ -262,8 +262,27 @@ async def turn(body: DecisionRequest, ctx: SignedContext, session: SessionDep):
         if behavior.engine != ENGINE:
             raise HTTPException(409, "当前会话未启用决策引擎")
         sid = conversation.id
+        channel_id = conversation.config_json.get("external_channel_id")
+        turn_ref = conversation.config_json.get("im_turn_ref")
+        if channel_id and turn_ref:
+            from app.modules.agentscope.infrastructure.persistence.channel_models import (
+                RuntimeChannel,
+            )
+
+            channel = session.get(RuntimeChannel, UUID(channel_id))
+            if (
+                not channel
+                or not channel.enabled
+                or channel.created_by != ws.user_id
+                or channel.revision
+                != conversation.config_json.get("im_channel_revision")
+                or agent.resource_scope != "workspace"
+            ):
+                raise HTTPException(403, "渠道已变更，请重新发起会话")
         visible, routes = await capabilities(session, ws, sid, agent, behavior)
         if body.operation == "discover":
+            if channel_id and turn_ref:
+                visible["_im_turn"] = [channel_id, turn_ref]
             return visible
         agent_id = agent.id
         if body.operation in ("readonly", "direct"):

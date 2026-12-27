@@ -8,6 +8,7 @@ from app.modules.agentscope.application.schedule_service import (
     run_due_schedule_handler,
 )
 from app.modules.agentscope.proxy import router as native_proxy_router
+from app.modules.agentscope.routes.channels import ingress
 from app.modules.agentscope.routes import (
     agents_router,
     background_tasks_router,
@@ -98,6 +99,7 @@ definition = ModuleDefinition(
         native_proxy_router,
         background_tasks_router,
         channels_router,
+        ingress,
         hub_router,
         plugins_router,
         plugin_internal_router,

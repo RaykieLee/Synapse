@@ -210,7 +210,9 @@ async def health(platform: Platform, config):
             await _token(client, platform, config)
 
 
-async def deliver(platform: Platform, config, event: Event, text: str, scope: str, card=None):
+async def deliver(platform: Platform, config, event: Event, text: str, scope: str, card=None, mode="reply"):
+    if mode!="reply" and (platform!="feishu" or event.group or card):
+        raise Rejected
     async with httpx.AsyncClient(base_url=platform_origin(platform), timeout=6, follow_redirects=False, trust_env=False) as client:
         if platform == "discord":
             token = event.reply_token.get_secret_value() if event.reply_token else ""
@@ -223,10 +225,56 @@ async def deliver(platform: Platform, config, event: Event, text: str, scope: st
                            json={"content": text[:1900], "allowed_mentions": {"parse": []}})
         elif platform == "feishu":
             token = await _token(client, platform, config)
-            delivery_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{scope}:{event.message_id}"))
+            delivery_id = str(
+                uuid.uuid5(uuid.NAMESPACE_URL, f"{scope}:{event.message_id}")
+            )
             message_id = quote(event.message_id, safe="")
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", message_id):
                 raise Rejected
+            headers = {"Authorization": f"Bearer {token}"}
+            if mode == "notice":
+                recipient = config["owner_open_id"]
+                if event.sender_id != recipient or event.chat_id != recipient:
+                    raise Rejected
+                await _request(
+                    client,
+                    "POST",
+                    "/open-apis/im/v1/messages?receive_id_type=open_id",
+                    headers=headers,
+                    json={
+                        "receive_id": recipient,
+                        "msg_type": "text",
+                        "content": json.dumps(
+                            {"text": text[:5000]}, ensure_ascii=False
+                        ),
+                        "uuid": delivery_id,
+                    },
+                )
+                return ""
+            if mode == "terminal":
+                content = json.dumps(
+                    {
+                        "elements": [
+                            {
+                                "tag": "div",
+                                "text": {"tag": "plain_text", "content": text[:500]},
+                            }
+                        ]
+                    },
+                    ensure_ascii=False,
+                )
+                response = await client.patch(
+                    f"/open-apis/im/v1/messages/{message_id}",
+                    headers=headers,
+                    json={"content": content},
+                )
+                response.raise_for_status()
+                code = response.json()["code"]
+                if code == 0:
+                    return event.message_id
+                if code not in {230001,230020,230025}:
+                    raise Rejected
+                text="原卡片已失效。"+text
             sent=await _request(client, "POST", f"/open-apis/im/v1/messages/{message_id}/reply",
                            headers={"Authorization": f"Bearer {token}"}, json={
                                "msg_type": "interactive" if card else "text", "content": json.dumps(card or {"text": text[:5000]}, ensure_ascii=False,separators=(",",":")), "uuid": delivery_id,

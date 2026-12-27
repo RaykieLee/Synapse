@@ -164,6 +164,36 @@ def _current(session, workspace, pending, *, with_secrets=False):
     return result
 
 
+def bind_turn_context(session, workspace, pending, event, session_id):
+    if not event.turn_ref:
+        return event
+    with channel_scope(session, workspace):
+        target = session.get(RuntimeResource, session_id, with_for_update=True)
+        if (
+            not target
+            or target.resource_type != "session"
+            or target.status != "active"
+            or target.owner_user_id != workspace.user_id
+            or target.config_json.get("external_channel_id") != str(pending.channel_id)
+            or target.config_json.get("agent_id") != str(pending.agent_id)
+        ):
+            raise ChannelChanged
+        target.config_json = {
+            **target.config_json,
+            "im_turn_ref": event.turn_ref,
+            "im_channel_revision": pending.revision,
+        }
+        session.add(target)
+        session.commit()
+    if event.background and len(event.text) < 7999:
+        return event.model_copy(
+            update={
+                "text": event.background[: 7999 - len(event.text)] + "\n" + event.text
+            }
+        )
+    return event
+
+
 async def execute_delivery(bind, workspace, pending, event, runtime, gateway, worker, request_id):
     session_id = pending.prior_session
     failure = None
@@ -180,6 +210,7 @@ async def execute_delivery(bind, workspace, pending, event, runtime, gateway, wo
                     channel_id=pending.channel_id,
                 )
                 session_id = view.id
+            event = bind_turn_context(session, workspace, pending, event, session_id)
             reply = await _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id)
             secrets = _current(session, workspace, pending, with_secrets=True)
             view=channel_cards.preview(session,workspace,pending,event,session_id,secrets)

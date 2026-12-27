@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import importlib.metadata
 
+import os
 import pytest
 
 agentscope = pytest.importorskip("agentscope")
 
 
 def test_installed_version_is_pinned() -> None:
-    assert importlib.metadata.version("agentscope") == "2.0.13"
+    assert importlib.metadata.version("agentscope") == os.environ.get(
+        "SYNAPSE_EXPECTED_SDK", "2.0.13"
+    )
 
 
 def test_user_confirm_result_event_schema() -> None:

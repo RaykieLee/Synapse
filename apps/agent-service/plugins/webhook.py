@@ -64,7 +64,13 @@ class Webhook(IMChannelPlugin):
             if not card:
                 text = encoded.fallback_text
         message = await im_platforms.deliver(
-            self.platform, plain(credentials), event, text, scope, card=card
+            self.platform,
+            plain(credentials),
+            event,
+            text,
+            scope,
+            card=card,
+            mode=channel_config.get("mode", "reply"),
         )
         return DeliveryReceipt(
             ok=True, external_message_id=message if card and message else ""

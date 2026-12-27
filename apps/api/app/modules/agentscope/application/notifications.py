@@ -163,7 +163,7 @@ def take_delivery(session, ws):
             session.execute(
                 text("""
         WITH candidate AS (
-          SELECT d.id,j.result_text FROM agentscope.runtime_notification_deliveries d
+          SELECT d.id,j.result_text,j.agent_id FROM agentscope.runtime_notification_deliveries d
           JOIN agentscope.runtime_notification_jobs j ON j.id=d.job_id
           WHERE j.status='ready' AND d.status='pending' AND d.next_attempt_at<=now()
           AND NOT EXISTS (
@@ -174,7 +174,7 @@ def take_delivery(session, ws):
         )
         UPDATE agentscope.runtime_notification_deliveries d SET status='sending',attempts=attempts+1,
           lease_owner=:owner,lease_until=now()+interval '30 seconds',updated_at=now()
-        FROM candidate c WHERE d.id=c.id RETURNING d.*,c.result_text
+        FROM candidate c WHERE d.id=c.id RETURNING d.*,c.result_text,c.agent_id
         """),
                 {"owner": uuid4().hex},
             )
@@ -281,6 +281,79 @@ def consume(session, ws, sid):
     ]
 
 
+def notice_target(session, cid, users, agent):
+    from ..infrastructure.persistence.channel_models import RuntimeChannel
+    from .channel_service import secrets_for_worker
+
+    row = session.get(RuntimeChannel, cid)
+    if (
+        not row
+        or not row.enabled
+        or row.platform != "feishu"
+        or row.transport_mode != "webhook"
+        or users != [row.created_by]
+        or row.default_agent_id != agent
+    ):
+        return None
+    secrets = secrets_for_worker(row)
+    if not secrets.get("owner_open_id"):
+        return None
+    return row.revision, secrets
+
+
+async def send_notice(session, ws, delivery):
+    from uuid import UUID
+
+    from app.platform.web_api import workspace_actor_has_module_access
+
+    from ..domain.channel_contracts import NormalizedEvent
+    from ..infrastructure.runtime.channel_client import ChannelWorkerClient
+
+    try:
+        raw, revision = delivery["channel_id"].split(":")
+        cid = UUID(raw)
+    except ValueError:
+        return "dead"
+    user = UUID(str(delivery["recipient_user_id"]))
+    if not workspace_actor_has_module_access(
+        session,
+        tenant_id=ws.tenant_id,
+        workspace_id=ws.workspace_id,
+        user_id=user,
+        module_code="agentscope",
+        permission_code="agent:read",
+    ):
+        return "dead"
+    with scoped(session, ws):
+        target = notice_target(session, cid, [user], UUID(str(delivery["agent_id"])))
+        if not target or str(target[0]) != revision:
+            return "dead"
+        secrets = target[1]
+        recipient = secrets["owner_open_id"].get_secret_value()
+    session.close()
+    actor = SimpleNamespace(
+        tenant_id=ws.tenant_id, workspace_id=ws.workspace_id, user_id=user
+    )
+    event = NormalizedEvent(
+        message_id=str(delivery["id"]),
+        chat_id=recipient,
+        sender_id=recipient,
+        text=delivery["result_text"],
+    )
+    await ChannelWorkerClient().deliver(
+        actor,
+        uuid4().hex,
+        cid,
+        "feishu",
+        secrets,
+        event,
+        event.text,
+        revision=int(revision),
+        mode="notice",
+    )
+    return "sent"
+
+
 async def process(session, ws, send=None, model=rewrite):
     job = claim(session, ws)
     if job:
@@ -290,11 +363,12 @@ async def process(session, ws, send=None, model=rewrite):
         if delivery["channel_id"] == "web":
             # The sent row itself is the private web inbox item.
             outcome = "sent"
-        elif send is None:
-            outcome = "retry"
         else:
             try:
-                outcome = await asyncio.wait_for(send(delivery), timeout=20)
+                outcome = await asyncio.wait_for(
+                    send(delivery) if send else send_notice(session, ws, delivery),
+                    timeout=20,
+                )
             except Exception:
                 outcome = "unknown"
         receipt(session, ws, delivery, outcome)

@@ -177,8 +177,22 @@ class DispatchMiddleware(MiddlewareBase):
         self.gateway_url = gateway_url
         self.runtime = runtime
         self.binding_id = binding_id
+        self.attachment_refs = {}
+        self.pipeline = None
+        self.contracts = {}
 
     async def invoke(self, operation, name="", arguments=None):
+        if operation == "readonly" and name in self.contracts:
+            if not self.pipeline:
+                raise ValueError("channel attachment required")
+            arguments = dict(arguments or {})
+            contract = self.contracts[name]
+            alias = arguments.pop("attachment_ref")
+            arguments.update(
+                await self.pipeline.translate(
+                    None, self.pipeline.token, alias, contract
+                )
+            )
         response = await call_synapse(
             self.ctx,
             "turn",
@@ -192,7 +206,70 @@ class DispatchMiddleware(MiddlewareBase):
         )
         if not response.is_success:
             raise RuntimeError("decision service unavailable")
-        return response.json()
+        result = response.json()
+        if operation == "discover":
+            from plugins.pipeline import InboundPipeline
+
+            ref = result.pop("_im_turn", None)
+            self.pipeline = (
+                await InboundPipeline.restore(self.runtime.redis, self.ctx, *ref)
+                if ref
+                else None
+            )
+            self.contracts = {}
+            available = []
+            for tool in result.get("readonly", []):
+                schema = tool["input_schema"]
+                declared = schema.pop("x-synapse-attachment", None)
+                contract = (
+                    self.attachment_refs.get(tool["tool_name"])
+                    if self.binding_id
+                    else declared
+                )
+                if declared and not contract:
+                    continue
+                if contract:
+                    if (
+                        not self.pipeline
+                        or not self.pipeline.config.attachment_refs.enabled
+                    ):
+                        continue
+                    if not isinstance(contract, dict) or set(contract) != {
+                        "bucket",
+                        "key",
+                    }:
+                        continue
+                    fields = [contract["bucket"], contract["key"]]
+                    if (
+                        not all(
+                            isinstance(k, str)
+                            and k != "attachment_ref"
+                            and k in schema.get("properties", {})
+                            for k in fields
+                        )
+                        or len(set(fields)) != 2
+                    ):
+                        continue
+                    for field in fields:
+                        schema["properties"].pop(field)
+                    schema["properties"]["attachment_ref"] = {
+                        "type": "string",
+                        "pattern": "^#[1-9][0-9]*$",
+                    }
+                    schema["required"] = [
+                        k for k in schema.get("required", []) if k not in fields
+                    ] + ["attachment_ref"]
+                    self.contracts[tool["tool_name"]] = contract
+                available.append(tool)
+            result["readonly"] = available
+        if operation == "readonly" and self.pipeline:
+            if name in self.contracts and any(
+                str(arguments[f]) in json.dumps(result, ensure_ascii=False)
+                for f in self.contracts[name].values()
+            ):
+                raise ValueError("attachment location in result")
+            await self.pipeline.retain(None, self.pipeline.token, name, result)
+        return result
 
     async def on_model_call(self, agent, input_kwargs, next_handler):
         if not agent.dispatch_engine(ENGINE_ID):
@@ -206,6 +283,9 @@ class DispatchMiddleware(MiddlewareBase):
                 await self.runtime.sync(self.ctx)
             lease = self.runtime.loader.acquire(key)
         async with lease as plugin:
+            self.attachment_refs = (
+                plugin.manifest.domain_pack.attachment_refs if plugin else {}
+            )
             pack = dict(plugin.manifest.domain_pack.disclosure) if plugin else {}
             if plugin and plugin.knowledge:
                 pack["skill_index"] = [

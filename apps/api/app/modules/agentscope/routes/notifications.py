@@ -41,6 +41,7 @@ class Notice(BaseModel):
     recipients: list[UUID] = Field(min_length=1, max_length=50)
     event_id: UUID
     message: str = Field(min_length=1, max_length=512)
+    channel_id: UUID | None = None
     preview_digest: str | None = None
 
 
@@ -103,6 +104,14 @@ def submit(
         version = session.get(PluginVersion, pin.active_version_id)
         if not version or version.sha256 != pin.pinned_sha256:
             raise HTTPException(409, "领域包版本已变化")
+        channel = "web"
+        if body.channel_id:
+            from app.modules.agentscope.application.notifications import notice_target
+
+            target = notice_target(session, body.channel_id, users, agent.id)
+            if not target:
+                raise HTTPException(403, "仅支持已绑定本人身份的飞书私聊渠道")
+            channel = f"{body.channel_id}:{target[0]}"
         token = digest(
             [
                 workspace.tenant_id,
@@ -113,12 +122,13 @@ def submit(
                 pin.id,
                 pin.binding_revision,
                 users,
+                channel,
                 msg,
             ]
         )
         result = {
             "count": len(users),
-            "channel": "web",
+            "channel": channel,
             "agent": agent.name,
             "pack": pin.plugin_id,
             "version": version.semver,
@@ -164,6 +174,7 @@ def submit(
             event,
             rule,
             msg,
+            channel=channel,
         )
         for user in users
     ]

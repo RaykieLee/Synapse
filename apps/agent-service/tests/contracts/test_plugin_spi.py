@@ -76,16 +76,62 @@ async def test_lifecycle_and_connection_are_separate():
     assert await PluginBase().health_check() == PluginHealthStatus(True)
 
 
+def check_boundary(source, adapter=False):
+    tree = ast.parse(source)
+    dynamic = {"import_module", "__import__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for item in node.names:
+                if item.name in dynamic:
+                    dynamic.add(item.asname or item.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names = [(node.module or "") + "." + item.name for item in node.names]
+        elif isinstance(node, ast.Import):
+            names = [entry.name for entry in node.names]
+        elif (
+            isinstance(node, ast.Call)
+            and getattr(node.func, "id", getattr(node.func, "attr", "")) in dynamic
+        ):
+            arg = (
+                node.args[0]
+                if node.args
+                else next((k.value for k in node.keywords if k.arg == "name"), None)
+            )
+            assert isinstance(arg, ast.Constant) and isinstance(arg.value, str), (
+                "unreviewed dynamic import"
+            )
+            names = [arg.value]
+        else:
+            continue
+        for name in names:
+            if name.split(".")[0] == "agentscope":
+                assert adapter and not any(
+                    piece.startswith("_") or piece == "*" for piece in name.split(".")
+                )
+
+
 def test_native_import_boundary():
-    for path in [*(ROOT / "plugins").rglob("*.py"), *(ROOT / "business").rglob("*.py")]:
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
-            if isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            elif isinstance(node, ast.Import):
-                names = [entry.name for entry in node.names]
-            else:
-                continue
-            for name in names:
-                if name.split(".")[0] == "agentscope":
-                    assert path == ROOT / "plugins/native.py"
-                    assert not any(piece.startswith("_") for piece in name.split("."))
+    for folder in [ROOT / "plugins", ROOT / "business"]:
+        for path in folder.rglob("*.py"):
+            check_boundary(
+                path.read_text(encoding="utf-8-sig"), path == ROOT / "plugins/native.py"
+            )
+
+
+@pytest.mark.parametrize(
+    "source,adapter",
+    [
+        ("import agentscope as sdk", False),
+        ("from agentscope.model import _private", True),
+        (
+            "from importlib import import_module as load; load('agentscope.event')",
+            False,
+        ),
+        ("__import__('agentscope')", False),
+        ("importlib.import_module(name='agentscope')", False),
+    ],
+)
+def test_forbidden_import(source, adapter):
+    with pytest.raises(AssertionError):
+        check_boundary(source, adapter)

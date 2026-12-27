@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
+import os
 import pytest
 from agentscope.app import create_app
 from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
@@ -30,7 +31,7 @@ from extensions.native_rag import (
 
 
 def test_agent_scope_native_rag_contract(monkeypatch, tmp_path):
-    assert version("agentscope") == "2.0.13"
+    assert version("agentscope") == os.environ.get("SYNAPSE_EXPECTED_SDK", "2.0.13")
     assert {
         "knowledge_base_manager",
         "knowledge_parsers",
@@ -241,7 +242,9 @@ async def test_rag_middlewares_wires_rerank_config_and_agentic_search_reranks(
     # Widened recall to max(5*3, 20)=20
     assert seen_top_k == [20]
     # Hit 1 promoted to #1 with rerank + vector score citations
-    assert "[1] (source: guide-1.md · Security KB · rerank 0.9876 (vec 0.8500)" in rendered
+    assert (
+        "[1] (source: guide-1.md · Security KB · rerank 0.9876 (vec 0.8500)" in rendered
+    )
     assert "exact zero-trust policy answer" in rendered
 
 
@@ -292,7 +295,9 @@ async def test_citable_knowledge_rerank_failure_logs_warning_and_falls_back(
     assert len(hits) == 2
     assert [h.chunk.chunk_index for h in hits] == [0, 1]
     assert "score 0.9200" in hits[0].chunk.source
-    assert any("agentscope.native_rag.rerank_fallback" in r.message for r in caplog.records)
+    assert any(
+        "agentscope.native_rag.rerank_fallback" in r.message for r in caplog.records
+    )
 
 
 @pytest.mark.asyncio

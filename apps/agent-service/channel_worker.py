@@ -38,6 +38,7 @@ class Verify(Binding):
 
 
 class Deliver(Binding):
+    mode: Literal["reply","terminal","notice"]="reply"
     view:PlanCardView|None=None
     event: im_platforms.Event
     text: Annotated[str, Field(min_length=1, max_length=8000)]
@@ -121,7 +122,7 @@ def create() -> FastAPI:
         try:
             tenant,workspace=request.state.scope.split("/")
             envelope=OutboundEnvelope(envelope_id=body.event.message_id,tenant_id=tenant,workspace_id=workspace,channel_id=body.channel_id,revision=body.revision,kind="card" if body.view else "text",chat_id=body.event.chat_id,payload={"text":body.text},created_at=datetime.now(UTC))
-            receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event,"view":body.view})
+            receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event,"view":body.view,"mode":body.mode})
             if not receipt.ok:
                 raise im_platforms.Rejected
         except (httpx.HTTPError, ValueError, TypeError, KeyError, im_platforms.Rejected):

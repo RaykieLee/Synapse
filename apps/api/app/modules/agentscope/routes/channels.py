@@ -370,8 +370,54 @@ async def webhook(platform: Platform, channel_id: UUID, tenant: UUID, workspace:
         raise HTTPException(404, "IM channel is disabled")
     if result.kind=="card_action" and result.card_action:
         from app.modules.agentscope.application.channel_cards import click
-        state=await click(session,authority,channel_id,revision,result.card_action,request_id)
-        label={"succeeded":"已执行","failed":"执行失败","unknown":"结果待核实","cancelled":"已取消","awaiting_confirmation":"下一步待确认"}.get(state["state"],"请在原会话查看状态")
+
+        state = await click(
+            session, authority, channel_id, revision, result.card_action, request_id
+        )
+        label = {
+            "succeeded": "已执行",
+            "failed": "执行失败",
+            "unknown": "结果待核实",
+            "cancelled": "已取消",
+            "awaiting_confirmation": "下一步待确认",
+        }.get(state["state"], "请在原会话查看状态")
+        if platform == "feishu" and state["state"] in {
+            "succeeded",
+            "failed",
+            "unknown",
+            "cancelled",
+        }:
+            from app.modules.agentscope.domain.channel_contracts import NormalizedEvent
+
+            action = result.card_action
+
+            async def publish_terminal():
+                event = NormalizedEvent(
+                    message_id=action.message,
+                    chat_id=action.chat,
+                    sender_id=action.sender,
+                    text=label,
+                )
+                try:
+                    await worker.deliver(
+                        authority,
+                        request_id,
+                        channel_id,
+                        platform,
+                        secrets,
+                        event,
+                        label,
+                        revision=revision,
+                        mode="terminal",
+                    )
+                except WorkerUnavailable:
+                    import logging
+
+                    logging.getLogger(__name__).warning(
+                        "Card terminal delivery unconfirmed"
+                    )
+
+            background.add_task(publish_terminal)
         return JSONResponse({"toast":{"type":"info","content":label}})
     if result.kind == "message" and result.event is not None:
         try:

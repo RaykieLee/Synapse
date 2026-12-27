@@ -74,13 +74,30 @@ class ChannelWorkerClient:
         except ValidationError:
             raise WorkerUnavailable from None
 
-    async def deliver(self, workspace, request_id, channel_id, platform, credentials, event: NormalizedEvent, reply: str, *, revision: int=1,view=None):
+    async def deliver(
+        self,
+        workspace,
+        request_id,
+        channel_id,
+        platform,
+        credentials,
+        event: NormalizedEvent,
+        reply: str,
+        *,
+        revision: int = 1,
+        view=None,
+        mode="reply",
+    ):
         payload = self._payload(channel_id, platform, credentials)
-        payload["event"] = event.model_dump(mode="json", exclude={"reply_token"})
+        payload["event"] = event.model_dump(
+            mode="json", exclude={"reply_token", "turn_ref", "background"}
+        )
         if event.reply_token:
             payload["event"]["reply_token"] = event.reply_token.get_secret_value()
         payload["revision"] = revision
         payload["text"] = reply
-        payload["view"]=view
-        result=await self._post("deliver", workspace, request_id, payload)
+        payload["view"] = view
+        if mode != "reply":
+            payload["mode"] = mode
+        result = await self._post("deliver", workspace, request_id, payload)
         return json.loads(result).get("message_id")

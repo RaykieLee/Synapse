@@ -74,7 +74,8 @@ class Host:
         if token:
             data["thread_id"] = token
         if history:
-            data["text"] = history[: max(0, 7999 - len(event.text))] + "\n" + event.text
+            data["background"] = history[:8000]
+        data["turn_ref"] = event.metadata.get("turn_ref")
         await self.callback("inbound", event=data)
 
     async def enqueue(self, uid, chat, kind, payload):

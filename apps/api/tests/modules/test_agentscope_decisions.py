@@ -691,3 +691,184 @@ def test_mcp_slot_and_digest(scenario, monkeypatch):
         bundle["sha256"] = "b" * 64
         with pytest.raises(HTTPException):
             asyncio.run(check_services(db, ws, aid, manifest))
+
+
+@pytest.mark.parametrize("code", [0, 230020, 500])
+def test_signed_im_peer(client, scenario, code):
+    import asyncio
+    import hashlib
+    import os
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from types import SimpleNamespace
+
+    from pydantic import SecretStr
+    from sqlalchemy import text
+
+    from app.modules.agentscope.application import notifications as n
+    from app.modules.agentscope.application.channel_cards import bind, preview
+    from app.modules.agentscope.application.channel_service import update_credentials
+    from app.modules.agentscope.infrastructure.persistence.channel_models import (
+        RuntimeChannel,
+    )
+
+    if (
+        os.getenv("AGENTSCOPE_CHANNEL_WORKER_URL") != "http://127.0.0.1:58175"
+        or os.getenv("LOCAL_IM_PEER") != "1"
+    ):
+        pytest.skip("requires disposable loopback channel worker")
+    platform = "feishu"
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    prepare(client, ctx, sid)
+    cid = uuid4()
+    secrets = {
+        k: SecretStr(v)
+        for k, v in {
+            "app_id": "id",
+            "app_secret": "sample",
+            "owner_open_id": "owner",
+            "encrypt_key": "key",
+        }.items()
+    }
+    pending = SimpleNamespace(
+        channel_id=cid, agent_id=aid, revision=1, platform=platform
+    )
+    with Session(engine) as db:
+        with scoped(db, ws):
+            agent = db.get(RuntimeResource, aid)
+            agent.resource_scope = "workspace"
+            channel = RuntimeChannel(
+                id=cid,
+                tenant_id=ws.tenant_id,
+                workspace_id=ws.workspace_id,
+                created_by=ws.user_id,
+                name="demo",
+                default_agent_id=aid,
+                session_strategy="sender",
+                mention_required=True,
+                enabled=True,
+                platform=platform,
+                credentials="{}",
+                configured_fields="[]",
+            )
+            update_credentials(channel, secrets)
+            db.add(channel)
+            db.commit()
+        event = SimpleNamespace(sender_id="owner", chat_id="dm", group=True)
+        assert not preview(db, ws, pending, event, sid, secrets)
+        event.group = False
+        view = preview(db, ws, pending, event, sid, secrets)
+        assert bind(db, ws, pending, event, sid, view, "msg")
+
+    calls = []
+
+    class Peer(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            status = 200
+            if self.path.endswith("/internal"):
+                result = {"tenant_access_token": "fixture"}
+            else:
+                assert self.headers["authorization"] == "Bearer fixture"
+                calls.append((self.command, self.path, body))
+                patch = self.command == "PATCH"
+                status = 500 if patch and code == 500 else 200
+                result = {"code": code if patch else 0}
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(result).encode())
+
+        do_PATCH = do_POST
+
+    with ThreadingHTTPServer(("127.0.0.1", 58174), Peer) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            raw = json.dumps(
+                {
+                    "header": {
+                        "app_id": "id",
+                        "event_type": "card.action.trigger",
+                        "event_id": "click",
+                    },
+                    "event": {
+                        "operator": {"open_id": "owner"},
+                        "context": {"open_chat_id": "dm", "open_message_id": "msg"},
+                        "action": {
+                            "value": {"button_id": "cancel", "action": "cancel", "v": 2}
+                        },
+                    },
+                }
+            ).encode()
+            ts = str(int(time.time()))
+            headers = {
+                "x-lark-request-timestamp": ts,
+                "x-lark-request-nonce": "nonce",
+                "x-lark-signature": hashlib.sha256(
+                    (ts + "noncekey").encode() + raw
+                ).hexdigest(),
+            }
+            url = f"/api/v1/ai/channels/webhooks/feishu/{cid}?tenant={ws.tenant_id}&workspace={ws.workspace_id}"
+            response = client.post(url, content=raw, headers=headers)
+            assert response.status_code == 200, response.text
+            assert client.post(url, content=raw, headers=headers).status_code == 403
+            assert client.get(path, headers=h).json()["state"] == "cancelled"
+            assert calls[0][:2] == ("PATCH", "/open-apis/im/v1/messages/msg")
+            assert "已取消" in calls[0][2]["content"]
+            assert len(calls) == (2 if code == 230020 else 1)
+            if code == 230020:
+                assert (
+                    calls[1][1].endswith("/msg/reply")
+                    and "原卡片已失效" in calls[1][2]["content"]
+                )
+            with Session(engine) as db:
+
+                async def unavailable(*args):
+                    raise TimeoutError
+
+                with scoped(db, ws):
+                    assert not n.notice_target(db, cid, [uuid4()], aid)
+                n.queue(
+                    db,
+                    ws,
+                    aid,
+                    "demo",
+                    "1.0.0",
+                    "event",
+                    "alert",
+                    ws.user_id,
+                    sid,
+                    {"facts": {"name": "青山"}},
+                    {"fields": [{"key": "name", "required": True}], "max_chars": 32},
+                    "青山待处理",
+                    channel=f"{cid}:1",
+                )
+                db.commit()
+
+                def compete(_):
+                    with Session(engine) as contender:
+                        return asyncio.run(n.process(contender, ws, model=unavailable))
+
+                with ThreadPoolExecutor(3) as pool:
+                    assert any(list(pool.map(compete, range(3))))
+                assert sum("?receive_id_type=open_id" in req[1] for req in calls) == 1
+                with scoped(db, ws):
+                    assert (
+                        db.execute(
+                            text(
+                                "select status from agentscope.runtime_notification_deliveries"
+                            )
+                        ).scalar_one()
+                        == "sent"
+                    )
+                assert not asyncio.run(n.process(db, ws, model=unavailable))
+                assert calls[-1][1].endswith("?receive_id_type=open_id")
+                assert (
+                    calls[-1][2]["receive_id"] == "owner"
+                    and "青山待处理" in calls[-1][2]["content"]
+                )
+        finally:
+            server.shutdown()
+            thread.join()
