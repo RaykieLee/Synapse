@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -20,6 +21,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.bounded_request import BoundedRequestRoute
@@ -198,19 +200,54 @@ def _load_api_key(db: Session, tenant_id: uuid.UUID, key_hash: str) -> ApiKey:
     return api_key
 
 
+def _reserve_tokens(db, key, payload):
+    # The conservative reservation is retained on disconnects and ambiguous failures.
+    if payload is None or not isinstance(payload.get("messages"), list):
+        raise HTTPException(422, "Monthly budgets require bounded text requests")
+    messages = payload["messages"]
+    limit = payload.get("max_completion_tokens", payload.get("max_tokens"))
+    if (
+        type(limit) is not int or not 1 <= limit <= 131072
+        or payload.get("n", 1) != 1 or payload.get("best_of", 1) != 1
+        or any(not isinstance(m, dict) or not isinstance(m.get("content"), str) for m in messages)
+        or ("max_completion_tokens" in payload and "max_tokens" in payload)
+        or any(field in payload for field in ("audio", "modalities", "extra_body"))
+    ):
+        raise HTTPException(422, "Provide a single bounded text completion")
+    charge = len(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()) + 64 + 16 * len(messages) + limit
+    result = db.execute(text("""
+        WITH period AS (SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM') AS month)
+        UPDATE gateway.api_keys AS k
+        SET budget_month=p.month, reserved_monthly=
+          (CASE WHEN k.budget_month=p.month THEN k.reserved_monthly ELSE 0 END)+:charge
+        FROM period p
+        WHERE k.tenant_id=:tenant AND k.id=:id AND k.enabled
+          AND (CASE WHEN k.budget_month=p.month THEN k.reserved_monthly ELSE 0 END)+:charge <= k.token_quota_monthly
+        RETURNING k.id
+    """), {"charge":charge, "tenant":key.tenant_id, "id":key.id})
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(429, "Monthly token budget exhausted")
+    db.commit()
+
+
 def _enforce_rate_limit(
     tenant_id: uuid.UUID, key_hash: str, expected_workspace_id: uuid.UUID | None = None,
+    payload: dict | None = None,
 ) -> None:
     with gateway_tenant_session(tenant_id) as db:
         api_key = _load_api_key(db, tenant_id, key_hash)
         if expected_workspace_id is not None and api_key.workspace_id not in (None, expected_workspace_id):
             raise HTTPException(status_code=403, detail="API key is not valid for this workspace")
         key_id, rate_limit_rpm = api_key.id, api_key.rate_limit_rpm
+        limited = api_key.token_quota_monthly is not None
     if not gateway_runtime_state.check_and_record_rpm(str(key_id), rate_limit_rpm):
         raise HTTPException(
             status_code=429,
             detail=f"Rate limit exceeded ({rate_limit_rpm} RPM)",
         )
+    if limited:
+        with gateway_tenant_session(tenant_id) as db:
+            _reserve_tokens(db, _load_api_key(db, tenant_id, key_hash), payload)
 
 
 def _run_non_stream_chat(
@@ -414,7 +451,7 @@ async def v1_chat_completions(
     if not isinstance(payload, dict) or not payload.get("model"):
         raise HTTPException(status_code=400, detail="Field 'model' is required")
 
-    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, effective_workspace_id)
+    await asyncio.to_thread(_enforce_rate_limit, tenant_id, key_hash, effective_workspace_id, payload)
 
     session_id = _resolve_session_id(x_session_id, payload)
     agent_name = _decode_agent_name(x_agent_name)

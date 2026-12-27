@@ -197,6 +197,9 @@ class ApiKey(GatewayBase):
     )
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     allowed_groups: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
+    token_quota_monthly: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reserved_monthly: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    budget_month: Mapped[str] = mapped_column(String(7), default="", nullable=False)
     rate_limit_rpm: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     semantic_pii_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False

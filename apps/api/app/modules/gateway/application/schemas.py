@@ -325,6 +325,7 @@ class ApiKeyCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     workspace_id: uuid.UUID | None = None
     allowed_groups: list[str] = Field(default_factory=list)
+    token_quota_monthly: int | None = Field(default=None, ge=0, le=10**15)
     rate_limit_rpm: int = Field(default=60, ge=1, le=100000)
     enabled: bool = True
     semantic_pii_enabled: bool = False
@@ -335,6 +336,7 @@ class ApiKeyUpdate(BaseModel):
     workspace_id: uuid.UUID | None = None
     clear_workspace: bool = False
     allowed_groups: list[str] | None = None
+    token_quota_monthly: int | None = Field(default=None, ge=0, le=10**15)
     rate_limit_rpm: int | None = Field(default=None, ge=1, le=100000)
     enabled: bool | None = None
     semantic_pii_enabled: bool | None = None
@@ -348,6 +350,7 @@ class ApiKeyOut(BaseModel):
     key_prefix: str
     enabled: bool
     allowed_groups: list[str]
+    token_quota_monthly: int | None = Field(default=None, ge=0, le=10**15)
     rate_limit_rpm: int
     semantic_pii_enabled: bool = False
     total_requests: int

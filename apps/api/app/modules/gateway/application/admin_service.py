@@ -1217,6 +1217,7 @@ def create_api_key(
         enabled=body.enabled,
         allowed_groups=[g.strip() for g in body.allowed_groups if g.strip()],
         rate_limit_rpm=body.rate_limit_rpm,
+        token_quota_monthly=body.token_quota_monthly,
         semantic_pii_enabled=body.semantic_pii_enabled,
     )
     db.add(k)
@@ -1248,6 +1249,8 @@ def update_api_key(
         k.workspace_id = body.workspace_id
     if body.allowed_groups is not None:
         k.allowed_groups = [g.strip() for g in body.allowed_groups if g.strip()]
+    if "token_quota_monthly" in body.model_fields_set:
+        k.token_quota_monthly = body.token_quota_monthly
     if body.rate_limit_rpm is not None:
         k.rate_limit_rpm = body.rate_limit_rpm
     if body.enabled is not None:

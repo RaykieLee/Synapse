@@ -89,3 +89,8 @@ PyPI 官方最新正式版查询为 2.0.13。临时 Python 3.12.16 虚拟环境�
 - 真实受限 PG tests/modules/test_agentscope_{notifications,decisions,plugins}.py 共 17 通过。覆盖 3 并发去重、租约过期接管、旧写拒绝、部分恢复、隔离渲染、五维拒绝、超时回退、两次签名 discover 仅首次取到静默通知。D-03 已实际签发独立 Gateway key（notification-rewrite 单组、6 RPM），停用后拒绝重签。未使用线上供应商。
 - [桌面键盘](harness-m2-video/notice-desktop.webm) 和 [390 窄屏](harness-m2-video/notice-mobile.webm) 经真实 API、PG、已绑定最小包、独立本地工作进程执行。首次脚本未传登录环境变量导致 422，修复后两端均确认送达一条且兜底一条。模型超时由注入模拟。尚未验证真实调度进程、生产模型、外部 IM 和跨渠道回执。当前静默上下文为 PG 消费标记，尚无 Redis 辅助缓存与原生引擎接入。
 M2 POST /api/v1/ai/llm/text 采用当前工作区 agent:execute、可见智能体、启用路由组与短时执行票据。未指定模型时选择 default 或唯一非空路由组，多组无 default 时返回 422。受限 PG test_agentscope_text.py 两项通过，覆盖非流式、SSE 完整末片优先、用量、拒绝超限输入和不可用模型组。Gateway 票据和 HTTP 响应模拟，未验证生产模型。
+
+### M3 D-03 月度预算
+
+- gateway_monthly_budget 升级已在隔离库执行。ApiKey 新增 token_quota_monthly，空值不启用，0 拒绝，通知专用密钥默认 1,000,000，6 RPM，限 notification-rewrite 组。按 UTC 月在转发前原子预留，超限 429。并发 6 连接，1 放行、5 拦截，模拟旧月用量重置，未指定输出上限 422。受限 PG test_gateway_budget、test_agentscope_notifications、test_gateway、test_gateway_rerank 合计 19 通过。
+- 当前预算按序列化文本 UTF-8 字节、消息开销及最大输出保守预占，不按供应商 tokenizer 精算，失败或中断不退预占。受预算约束的 key 仅允许有明确上限的单路文本，音频、嵌入与重排拒绝。该结果证明 PG 并发预占上限，不能保证外部供应商计费或金额上限。

@@ -39,12 +39,14 @@ def credential(tenant, workspace):
                 key_hash=hashed,
                 allowed_groups=[GROUP],
                 rate_limit_rpm=RPM,
+                token_quota_monthly=1_000_000,
                 enabled=True,
             )
             db.add(key)
             db.commit()
         if (
-            not key.enabled
+            key.token_quota_monthly is None
+            or not key.enabled
             or key.workspace_id != workspace
             or key.allowed_groups != [GROUP]
             or not 0 < key.rate_limit_rpm <= RPM
