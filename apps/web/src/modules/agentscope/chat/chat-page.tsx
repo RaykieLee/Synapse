@@ -1,3 +1,4 @@
+import { NoticeInbox } from '../notice-console'
 import { PlanCard } from './plan-card'
 import { transcribeAudio, type ImageAttachment } from '../api/media'
 import { DEFAULT_MEDIA_SETTINGS, MAX_AUDIO_BYTES, MAX_IMAGES, readImage, useSpeechPlayback } from './media'
@@ -1561,6 +1562,7 @@ export function ChatPage({
                 </ChatConfigLink>
               )}
 
+              {user && <NoticeInbox workspaceId={workspaceId} userId={user.id} />}
               {sessionId && user && perms.canExecute && selectedAgentObj && 'engine' in selectedAgentObj && selectedAgentObj.engine === 'builtin.harness.structured_decision' && (
                 <PlanCard key={sessionId} workspaceId={workspaceId} userId={user.id} sessionId={sessionId} streaming={isStreaming} />
               )}

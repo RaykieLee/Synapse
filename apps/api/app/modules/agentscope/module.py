@@ -1,5 +1,6 @@
 from app.modules.agentscope.application.mail_events import register_mail_event_handler
 from app.modules.agentscope.application.mail_run_worker import run_due_mail_handler
+from app.modules.agentscope.application.notifications import run_due_notifications
 from app.modules.agentscope.application.revocation_handler import (
     register_agentscope_event_handlers,
 )
@@ -32,6 +33,7 @@ from app.modules.agentscope.routes.mail_rules import router as mail_rules_router
 from app.modules.agentscope.routes.native_knowledge import (
     router as native_knowledge_router,
 )
+from app.modules.agentscope.routes.notifications import router as notifications_router
 from app.modules.agentscope.routes.plugin_bindings import (
     internal_router as plugin_internal_router,
 )
@@ -74,6 +76,7 @@ definition = ModuleDefinition(
     routers=(
         agents_router,
         decisions_router,
+        notifications_router,
         credentials_router,
         models_router,
         sessions_router,
@@ -106,7 +109,6 @@ definition = ModuleDefinition(
             "runtime_action_plans",
             "runtime_action_plan_pointers",
             "runtime_execution_grants",
-
             "plugin_artifact",
             "plugin_version",
             "plugin_binding",
@@ -146,6 +148,11 @@ definition = ModuleDefinition(
         EventContract(MAIL_RECEIVED, MAIL_RECEIVED_VERSION, True),
     ),
     schedule_handlers=(
+        ScheduleHandler(
+            code="agentscope.notifications",
+            interval_seconds=5,
+            handler=run_due_notifications,
+        ),
         ScheduleHandler(
             code="agentscope.mail-runs",
             interval_seconds=5,

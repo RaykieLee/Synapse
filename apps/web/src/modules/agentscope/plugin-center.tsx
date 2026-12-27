@@ -1,3 +1,4 @@
+import { NoticeConsole } from './notice-console'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PackageOpen, Upload } from 'lucide-react'
@@ -142,6 +143,7 @@ export function PluginCenter({
           租户 {data?.tenant_id ?? tenantId} · 空间 {workspaceId}
         </p>
       </header>
+      {data?.can_import && <NoticeConsole key={workspaceId} workspaceId={workspaceId} />}
       {data?.can_import ? (
         <section
           className='rounded-xl border border-dashed bg-muted/30 p-5'

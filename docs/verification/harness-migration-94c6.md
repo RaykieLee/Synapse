@@ -82,3 +82,9 @@ PyPI 官方最新正式版查询为 2.0.13。临时 Python 3.12.16 虚拟环境�
 - 受限 PG 跑 decisions 和 plugins 共 7 通过，含同账号两个真实会话交叉确认 409、独立缓存、直接调用去重及第三次拒绝、超时阻断、工作流刷新续办和旧卡拒绝。官方 2.0.13 test_decision_dispatch.py 4 通过，含自定义 code/label/codes 字段映射与两次上限。MCP 和模型均为模拟。
 - Edge [1320 键盘确认并重载](harness-m2-video/workflow-desktop.webm) 及 [390 独立浏览器上下文继续确认](harness-m2-video/workflow-mobile.webm) 通过，实际 API、受限 PG 与前端，模拟聊天历史和本机 HTTP MCP。未覆盖真实业务 MCP、跨用户、多渠道确认或真实模型生成。
 补验 test_workspace_peer_cannot_confirm 在 app_runtime 受限 PG 建立同租户第二账号，通过真实登录和空间成员 API 验证其为同一空间 admin。读取和确认个人计划均 403/404，未返回摘要，模拟 MCP 调用量不变。原用户随后确认成功，调用量仅加一。决策及插件 API 回归合计 8 通过。
+
+### M2 持久化网页通知
+
+- 04 三表迁移 agentscope_notifications_v1 在隔离 PG 升级成功。POST /api/v1/ai/notifications 预览与摘要确认，GET 同路径仅返回本人网页通知，GET /status 供空间管理员查脱敏状态。生产调度每 5 秒执行，按收件人独立改写，PG 行锁抢占及租约令牌拒绝旧回执。投递状态未知禁止盲重发，仅明确 retry 进入有界退避。结构化引擎下一轮 discover 消费个人静默记录，不触发官方 inbox。
+- 真实受限 PG tests/modules/test_agentscope_{notifications,decisions,plugins}.py 共 17 通过。覆盖 3 并发去重、租约过期接管、旧写拒绝、部分恢复、隔离渲染、五维拒绝、超时回退、两次签名 discover 仅首次取到静默通知。D-03 已实际签发独立 Gateway key（notification-rewrite 单组、6 RPM），停用后拒绝重签。未使用线上供应商。
+- [桌面键盘](harness-m2-video/notice-desktop.webm) 和 [390 窄屏](harness-m2-video/notice-mobile.webm) 经真实 API、PG、已绑定最小包、独立本地工作进程执行。首次脚本未传登录环境变量导致 422，修复后两端均确认送达一条且兜底一条。模型超时由注入模拟。尚未验证真实调度进程、生产模型、外部 IM 和跨渠道回执。当前静默上下文为 PG 消费标记，尚无 Redis 辅助缓存与原生引擎接入。

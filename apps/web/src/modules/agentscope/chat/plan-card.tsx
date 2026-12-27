@@ -113,11 +113,20 @@ export function PlanCard({
       {plan.presentation.steps && plan.presentation.steps.length > 1 && (
         <ol aria-label='流程进度' aria-live='polite'>
           {plan.presentation.steps.map((title, i) => (
-            <li key={i}>{i + 1}. {title} · {i < (plan.presentation.index ?? 0) ? '已完成' : i === plan.presentation.index ? labels[plan.state] : '等待前一步成功'}</li>
+            <li key={i}>
+              {i + 1}. {title} ·{' '}
+              {i < (plan.presentation.index ?? 0)
+                ? '已完成'
+                : i === plan.presentation.index
+                  ? labels[plan.state]
+                  : '等待前一步成功'}
+            </li>
           ))}
         </ol>
       )}
-      {!!plan.presentation.targets?.length && <p>目标 · {plan.presentation.targets.join('、')}</p>}
+      {!!plan.presentation.targets?.length && (
+        <p>目标 · {plan.presentation.targets.join('、')}</p>
+      )}
       <pre className='break-all whitespace-pre-wrap'>
         {JSON.stringify(plan.presentation.parameters, null, 2)}
       </pre>

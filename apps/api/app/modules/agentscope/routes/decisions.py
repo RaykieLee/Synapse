@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import select
 
 from app.modules.agentscope.application import action_plans as plans
+from app.modules.agentscope.application.notifications import consume
 from app.modules.agentscope.application.workspace_assembly import (
     own_sessions,
     scoped,
@@ -234,7 +235,7 @@ async def turn(body: DecisionRequest, ctx: SignedContext, session: SessionDep):
         sid = conversation.id
         visible, routes = await capabilities(session, ws, sid, agent, behavior)
         if body.operation == "discover":
-            return visible
+            return {**visible, "silent_context": consume(session, ws, sid)}
         agent_id = agent.id
         if body.operation in ("readonly", "direct"):
             kind = "readonly" if body.operation == "readonly" else "direct_actions"
