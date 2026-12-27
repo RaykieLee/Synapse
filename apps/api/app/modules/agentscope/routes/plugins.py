@@ -271,6 +271,7 @@ def import_package(session, ws, request_id, data, result):
                 manifest_json=m,
                 permissions_json=m["permissions"],
                 scan_report_json={
+                    "knowledge":result.get("knowledge",{}),
                     "missing_bindings": result.get("preview", {}).get(
                         "missing_bindings", []
                     )

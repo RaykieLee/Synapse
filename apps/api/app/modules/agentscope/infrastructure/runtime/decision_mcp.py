@@ -111,11 +111,11 @@ class McpService:
             raise ValueError("invalid MCP result")
         return data["result"]
 
-    async def discover(self):
+    async def discover(self, *, refresh=False):
         cached = _CACHE.get(self.key)
-        if cached and cached[0] > time.monotonic():
+        if not refresh and cached and cached[0] > time.monotonic():
             return cached[1]
-        await self.request(
+        hello = await self.request(
             "initialize",
             {
                 "protocolVersion": "2025-03-26",
@@ -128,7 +128,13 @@ class McpService:
             for tool in (await self.request("tools/list"))["tools"]
         }
         metadata = await self.request("model-tools")
-        metadata = {**metadata, "schemas": specs}
+        metadata = {
+            **metadata,
+            "schemas": specs,
+            "server_name": (hello.get("serverInfo") or {}).get("name")
+            or metadata.get("mcp_server_name")
+            or metadata.get("server_name"),
+        }
         _CACHE[self.key] = (time.monotonic() + 120, metadata)
         if len(_CACHE) > 512:
             _CACHE.popitem(last=False)

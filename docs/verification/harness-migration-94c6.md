@@ -111,3 +111,4 @@ M2 POST /api/v1/ai/llm/text 采用当前工作区 agent:execute、可见智能�
 - agentscope_cards_v1 已建持久化绑定与回调配置双层 RLS。飞书计划卡只在已设置 owner_open_id 和 encrypt_key 的本人私聊展示交互，拒绝群聊确认。卡片事件通过飞书验签后直接走个人计划确认事务，跳过模型，旧卡和重放拒绝。真实受限 PG test_persisted_dm_card 使用模拟事件和 MCP，跨人、跨群拒绝，独立连接并发仅一次执行、旧回执拒绝、网页重新查询同一终态。API 相关套件 26 通过。
 - test_harness_cards、test_im_gateway、test_decision_dispatch 共 10 通过。Web 与飞书编码的 UTF-8 等值阈值、减 1 字节、中文大载荷、敏感内容拒绝、终态不能更新时发新卡都有测试。超限回退仅告知进入登录后原会话，未提供跳转。真实 Redis 10 并发群消息去重、增量水位、全体提及静默、6 条分 5+1、私聊指针、附件短引用和跨人拒绝、只读裁剪及卡片优先级已通过组件验证。
 - 未验证真实飞书消息、表单业务回调、终态远端更新或跨进程实时推送。五项预处理尚需长连接接入，当前网页计划卡沿用 M2 录屏。Gateway 可靠队列未核实的发送中断保留 pending 记录，禁止无条件重发。
+槽位补验：共享智能体的 decision_services 逐一匹配服务别名、工作区 HTTP MCP、加密凭据、prepare 工具及 pin_exact content_bundles。候选启用强制刷新发现，运行发现按作用域缓存。test_mcp_slot_and_digest 在受限 PG 模拟目录验证个人资源拒绝、正确摘要通过和漂移拒绝；API 合计 27、服务合计 38 通过。挂载时提供技能索引及有界 composer 知识。

@@ -114,10 +114,6 @@ async def turn_mounts(
                     or agent.resource_scope != "workspace"
                 ):
                     raise HTTPException(403, "IM channel execution is unavailable")
-                return TurnMountSnapshot(
-                    external_channel=True,
-                    behavior=AgentBehavior(permission_mode="dont_ask"),
-                )
             behavior = AgentBehavior.from_resource(agent.config_json)
             pack_id = None
             if behavior.engine == "builtin.harness.structured_decision":
@@ -147,6 +143,16 @@ async def turn_mounts(
                     raise HTTPException(409, "Select one domain pack for this agent")
                 if candidates:
                     pack_id = candidates[0].id
+            if row.config_json.get("external_channel_id"):
+                return TurnMountSnapshot(
+                    external_channel=True,
+                    pack_binding_id=pack_id,
+                    behavior=AgentBehavior(
+                        permission_mode="dont_ask",
+                        engine=behavior.engine,
+                        decision_services=behavior.decision_services,
+                    ),
+                )
     if row is None:
         # Native schedule sessions are dispatched by the existing platform scheduler.
         return TurnMountSnapshot(tool_policy_json=policy)

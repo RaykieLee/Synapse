@@ -4,15 +4,18 @@ import os
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.agentscope.domain.content_bundles import reconcile
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeResource,
 )
+from app.modules.agentscope.routes.decisions import ENGINE, AgentBehavior, service
 from app.modules.agentscope.routes.plugins import (
     AgentScopeError,
     CurrentWorkspace,
@@ -58,6 +61,8 @@ class Report(Revision):
 def binding_view(b):
     return {
         "binding_id": b.id,
+        "bound_slots": b.config_json.get("bound_slots", []),
+        "bundle_verified": bool(b.config_json.get("bound_slots")),
         "target_id": b.target_id,
         "target_kind": b.target_kind,
         "plugin_id": b.plugin_id,
@@ -87,6 +92,7 @@ def move(session, ctx, b, v, action, actor, request_id):
     b.health_state = "pending"
     b.config_json = {
         "running_version": b.config_json.get("running_version"),
+        "bound_slots": b.config_json.get("bound_slots", []),
         "acks": [],
     }
     b.updated_by = actor
@@ -122,6 +128,66 @@ def bindings(session: SessionDep, workspace: CurrentWorkspace):
         ]
 
 
+async def check_services(session, ws, agent_id, manifest):
+    requirements = manifest["domain_pack"]["mcp_services"]
+    if not requirements:
+        return []
+    if not agent_id:
+        raise HTTPException(409, "含服务槽位的领域包需指定共享智能体")
+    agent = session.exec(
+        select(RuntimeResource)
+        .where(
+            RuntimeResource.id == agent_id,
+            RuntimeResource.resource_scope == "workspace",
+            RuntimeResource.status == "active",
+            RuntimeResource.resource_type == "agent",
+        )
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    ).first()
+    if not agent:
+        raise HTTPException(409, "共享智能体已变化")
+    behavior = AgentBehavior.from_resource(agent.config_json)
+    if behavior.engine != ENGINE or set(behavior.decision_services) != {
+        spec["slot"] for spec in requirements
+    }:
+        raise HTTPException(409, "请在智能体中逐一配置相同名称的 MCP 服务槽位")
+    bound = set()
+    for spec in requirements:
+        alias = spec["slot"]
+        config = behavior.decision_services[alias]
+        resource = session.exec(
+            select(RuntimeResource)
+            .where(
+                RuntimeResource.id == config.resource_id,
+                RuntimeResource.resource_scope == "workspace",
+                RuntimeResource.resource_type == "mcp",
+                RuntimeResource.status == "active",
+            )
+            .with_for_update()
+        ).first()
+        if not resource or config.prepare_tool != spec["prepare_tool"]:
+            raise HTTPException(409, "请检查共享 MCP 资源和预检工具")
+        client, _ = service(session, ws, agent.id, agent, behavior, alias)
+        try:
+            catalog = await client.discover(refresh=True)
+        except httpx.HTTPError, ValueError, KeyError, TypeError:
+            raise HTTPException(409, "MCP 服务探活失败，保留原绑定") from None
+        reconcile(manifest, catalog)
+        expected = spec.get("expected_server_name")
+        if (
+            (expected and catalog.get("server_name") != expected)
+            or config.prepare_tool not in catalog["schemas"]
+            or not any(
+                t.get("level") == "prepare" and t.get("name") == config.prepare_tool
+                for t in catalog["tools"]
+            )
+        ):
+            raise HTTPException(409, "MCP 服务声明与领域包不一致")
+        bound.update((spec["endpoint_param"], spec["auth_credential_ref"]["slot"]))
+    return sorted(bound)
+
+
 async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
     admin(session, workspace, request_id)
     ctx = runtime_context(workspace, request_id)
@@ -148,7 +214,7 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
     if (
         report.get("error")
         or report.get("sha256") != body.sha256
-        or report["preview"]["missing_bindings"]
+        or (report["preview"]["missing_bindings"] and not body.agent_id)
     ):
         raise HTTPException(409, "探活失败或缺少绑定，已保留旧版本")
     admin(session, workspace, request_id)
@@ -167,6 +233,7 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
         ).one()
         if v.lifecycle_state == "yanked" or v.manifest_json != report["manifest"]:
             raise HTTPException(409, "版本状态已改变，请刷新")
+        bound = await check_services(session, workspace, body.agent_id, v.manifest_json)
         b = session.exec(
             select(PluginBinding)
             .where(
@@ -204,6 +271,8 @@ async def pin(body, workspace, session, runtime, request_id, rollback_id=None):
             workspace.user_id,
             request_id,
         )
+        b.config_json = {**b.config_json, "bound_slots": bound}
+        session.flush()
     session.commit()
     try:
         await runtime.refresh_plugins(ctx)
@@ -258,7 +327,13 @@ def desired(ctx: SignedContext, session: SessionDep):
             .where(PluginBinding.enabled, PluginVersion.lifecycle_state == "active")
         ).all()
         return [
-            {**binding_view(b), "sha256": v.sha256, "manifest": v.manifest_json}
+            {
+                **binding_view(b),
+                "sha256": v.sha256,
+                "manifest": v.manifest_json,
+                "knowledge": v.scan_report_json.get("knowledge", {}),
+                "bound_slots": b.config_json.get("bound_slots", []),
+            }
             for b, v in rows
         ]
 

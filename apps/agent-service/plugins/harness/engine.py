@@ -206,7 +206,16 @@ class DispatchMiddleware(MiddlewareBase):
                 await self.runtime.sync(self.ctx)
             lease = self.runtime.loader.acquire(key)
         async with lease as plugin:
-            pack = plugin.manifest.domain_pack.disclosure if plugin else {}
+            pack = dict(plugin.manifest.domain_pack.disclosure) if plugin else {}
+            if plugin and plugin.knowledge:
+                pack["skill_index"] = [
+                    k for k in plugin.knowledge if k.endswith("/SKILL.md")
+                ]
+                pack["composer_knowledge"] = "\n".join(
+                    v
+                    for k, v in plugin.knowledge.items()
+                    if k.endswith("/composer_knowledge.md")
+                )[:8192]
             text, result = await DecisionEngine().decide(
                 model, input_kwargs["messages"], self.invoke, pack
             )

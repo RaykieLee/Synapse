@@ -223,6 +223,7 @@ export function CapabilitiesTab({
               return <fieldset key={item.id} className='space-y-2 rounded-lg border p-3' disabled={readOnly}>
                 <Label>{item.name}<Switch disabled={readOnly} checked={!!config} onCheckedChange={checked=>change(checked?{resource_id:item.id,prepare_tool:'',allowed_domains:[],readonly_tools:[]}:undefined)}/></Label>
                 {config&&<>
+                  <label className='block text-sm'>领域包服务槽位<Input defaultValue={key} onBlur={e=>{const slot=e.target.value.trim();if(!/^[a-zA-Z0-9_.-]{1,80}$/.test(slot)||slot===key||slot in (draft.behavior.decision_services??{})){e.target.value=key;return}onChange(prev=>{const services={...prev.behavior.decision_services};delete services[key];services[slot]=config;return {...prev,behavior:{...prev.behavior,decision_services:services}}})}}/></label>
                   <label className='block text-sm'>预检工具名称<Input required value={config.prepare_tool} onChange={e=>change({...config,prepare_tool:e.target.value})}/></label>
                   <label className='block text-sm'>允许预检的业务域（逗号分隔）<Input value={config.allowed_domains.join(',')} onChange={e=>change({...config,allowed_domains:e.target.value.split(/[,，]/).map(v=>v.trim())})}/></label>
                   <label className='block text-sm'>允许查询的工具（逗号分隔）<Input value={config.readonly_tools.join(',')} onChange={e=>change({...config,readonly_tools:e.target.value.split(/[,，]/).map(v=>v.trim())})}/></label>

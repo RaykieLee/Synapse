@@ -39,12 +39,16 @@ class DomainPackSnapshot:
 
 
 class DataPlugin(PluginBase):
-    def __init__(self, manifest: PluginManifest, digest: str):
+    def __init__(
+        self, manifest: PluginManifest, digest: str, bound_slots=(), knowledge=None
+    ):
+        self.knowledge = freeze(knowledge or {})
+        self.bound_slots = frozenset(bound_slots)
         self.manifest = manifest
         self.snapshot = DomainPackSnapshot.build(manifest, digest)
 
     async def health_check(self):
-        missing = self.manifest.required_bindings()
+        missing = self.manifest.required_bindings() - self.bound_slots
         return PluginHealthStatus(
             healthy=not missing, message="missing bindings" if missing else "ok"
         )

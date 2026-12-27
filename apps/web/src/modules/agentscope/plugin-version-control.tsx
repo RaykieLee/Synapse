@@ -21,6 +21,9 @@ type Version = {
 type Binding = {
   binding_id: string
   target_kind: string
+  target_id: string
+  bound_slots?: string[]
+  bundle_verified?: boolean
   plugin_id: string
   version_id: string
   version: string
@@ -43,6 +46,7 @@ export function VersionControl({
   items: Version[]
   refresh: () => void
 }) {
+  const [agent, setAgent] = useState('')
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
@@ -55,7 +59,11 @@ export function VersionControl({
     retry: false,
   })
   const current = bindings.data?.find(
-    (b) => b.plugin_id === version.plugin_id && b.target_kind === 'workspace'
+    (b) =>
+      b.plugin_id === version.plugin_id &&
+      (agent
+        ? b.target_kind === 'agent' && b.target_id === agent
+        : b.target_kind === 'workspace')
   )
   const active = current?.version_id === version.id
   const previous = snapshot?.previous_version_id === version.id
@@ -76,6 +84,7 @@ export function VersionControl({
           workspaceId,
           method: 'PUT',
           body: {
+            agent_id: agent || undefined,
             version_id: version.id,
             sha256: version.digest,
             expected_revision: revision,
@@ -94,6 +103,16 @@ export function VersionControl({
   }
   return (
     <div className='mt-3 space-y-2 text-sm'>
+      {!!version.missing_bindings?.length && (
+        <label>
+          共享智能体 ID（需已配置槽位）
+          <input
+            className='w-full rounded border p-2'
+            value={agent}
+            onChange={(e) => setAgent(e.target.value.trim())}
+          />
+        </label>
+      )}
       {bindings.isError ? (
         <Button variant='outline' onClick={() => void bindings.refetch()}>
           绑定读取失败，重试
@@ -109,8 +128,14 @@ export function VersionControl({
                 : '等待探活'}{' '}
           · 已确认 {current.replicas} 个副本 · 最近运行{' '}
           {current.running_version ?? '未知'}
+          {current.bundle_verified && (
+            <span className='block'>
+              内容摘要对账通过 · 凭据及端点引用{' '}
+              {current.bound_slots?.join('、')}
+            </span>
+          )}
         </p>
-      ) : version.missing_bindings?.length ? (
+      ) : version.missing_bindings?.length && !agent ? (
         <p>缺少绑定，暂不可切换 · {version.missing_bindings.join('、')}</p>
       ) : (
         <Dialog
@@ -137,7 +162,8 @@ export function VersionControl({
             </DialogTitle>
             <DialogDescription>
               租户 {tenantId} · 空间 {workspaceId}
-              。影响使用此空间默认绑定的智能体，已开始的回合继续使用原版本。
+              。影响 {agent || '使用此空间默认绑定的智能体'}
+              ，已开始的回合继续使用原版本。
             </DialogDescription>
             <p>
               {snapshot?.version ?? '未启用'} → {version.version}

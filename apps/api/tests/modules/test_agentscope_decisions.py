@@ -511,3 +511,61 @@ def test_persisted_dm_card(client, scenario):
     assert set(results) == {"succeeded", 403}
     assert invoke({}) == 403 and len(fixture.paths) == before + 1
     assert client.get(path, headers=h).json()["state"] == "succeeded"
+
+
+def test_mcp_slot_and_digest(scenario, monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.modules.agentscope.routes.plugin_bindings import check_services
+
+    ws, _, _, aid, *_ = scenario
+    spec = {
+        "slot": "todo",
+        "prepare_tool": "prepare",
+        "auth_credential_ref": {"slot": "token"},
+        "endpoint_param": "ENDPOINT",
+    }
+    manifest = {
+        "id": "demo",
+        "version": "1.0.0",
+        "domain_pack": {
+            "integrity": {"content_sha256": "a" * 64},
+            "mcp_services": [spec],
+        },
+    }
+    bundle = {
+        "name": "demo",
+        "version": "1.0.0",
+        "sha256": "a" * 64,
+        "policy": "pin_exact",
+    }
+
+    async def catalog(_self, *, refresh):
+        assert refresh
+        return {
+            "content_bundles": [bundle],
+            "tools": [{"name": "prepare", "level": "prepare"}],
+            "schemas": {"prepare": {}},
+        }
+
+    monkeypatch.setattr(McpService, "discover", catalog)
+    with Session(engine) as db, scoped(db, ws):
+        agent = db.get(RuntimeResource, aid)
+        agent.resource_scope = "workspace"
+        db.flush()
+        with pytest.raises(HTTPException):
+            asyncio.run(check_services(db, ws, aid, manifest))
+        mcp = db.exec(
+            select(RuntimeResource).where(RuntimeResource.resource_type == "mcp")
+        ).one()
+        mcp.resource_scope = "workspace"
+        db.flush()
+        assert asyncio.run(check_services(db, ws, aid, manifest)) == [
+            "ENDPOINT",
+            "token",
+        ]
+        bundle["sha256"] = "b" * 64
+        with pytest.raises(HTTPException):
+            asyncio.run(check_services(db, ws, aid, manifest))

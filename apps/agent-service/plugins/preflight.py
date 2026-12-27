@@ -135,7 +135,16 @@ def inspect_package(data: bytes) -> dict:
             )
         if manifest.artifact.format != "zip":
             raise ValueError("plugin.yaml: domain packs require ZIP format")
+        knowledge = {}
+        for name in sorted(archive.namelist()):
+            if name.startswith("skills/") and name.endswith(
+                ("/SKILL.md", "/composer_knowledge.md")
+            ):
+                knowledge[name] = archive.read(name).decode("utf8")
+        if sum(len(value) for value in knowledge.values()) > 512000:
+            raise ValueError("skills: reduce combined knowledge size")
         return {
+            "knowledge": knowledge,
             "sha256": digest,
             "manifest": manifest.model_dump(mode="json"),
             "preview": manifest.preview(set()),

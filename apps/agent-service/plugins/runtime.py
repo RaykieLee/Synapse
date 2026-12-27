@@ -69,7 +69,9 @@ class PluginRuntime:
                         key,
                         row["revision"],
                         digest,
-                        lambda m=manifest, d=digest: DataPlugin(m, d),
+                        lambda m=manifest, d=digest, slots=row.get("bound_slots", []), knowledge=row.get("knowledge", {}): (
+                            DataPlugin(m, d, slots, knowledge)
+                        ),
                         host,
                     )
                 except (RuntimeError, TimeoutError, ValueError):

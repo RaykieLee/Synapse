@@ -21,7 +21,12 @@ from app.modules.agentscope.application.workspace_assembly import (
     visible_resources,
 )
 from app.modules.agentscope.domain.agent_config import AgentBehavior
+from app.modules.agentscope.domain.content_bundles import reconcile
 from app.modules.agentscope.domain.resource_scope import actor_owner_id
+from app.modules.agentscope.infrastructure.persistence.plugin_models import (
+    PluginBinding,
+    PluginVersion,
+)
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeResource,
 )
@@ -139,9 +144,29 @@ async def capabilities(session, ws, sid, agent, behavior):
         "composition_rules": [],
     }
     routes = {}
+    pins = session.exec(
+        select(PluginBinding, PluginVersion)
+        .join(PluginVersion, PluginVersion.id == PluginBinding.active_version_id)
+        .where(
+            PluginBinding.target_kind == "agent",
+            PluginBinding.target_id == agent.id,
+            PluginBinding.enabled,
+            PluginBinding.plugin_type == "domain_pack",
+        )
+    ).all()
+    if len(pins) > 1:
+        raise HTTPException(409, "存在多个领域包绑定")
+    manifest = pins[0][1].manifest_json if pins else None
+    if manifest and manifest["domain_pack"]["mcp_services"]:
+        if pins[0][0].health_state != "healthy" or set(behavior.decision_services) != {
+            item["slot"] for item in manifest["domain_pack"]["mcp_services"]
+        }:
+            raise HTTPException(409, "能力包绑定尚未就绪")
     for alias, config in behavior.decision_services.items():
         client, binding = service(session, ws, sid, agent, behavior, alias)
         catalog = await client.discover()
+        if manifest and manifest["domain_pack"]["mcp_services"]:
+            reconcile(manifest, catalog)
         schemas = catalog["schemas"]
 
         def add(
