@@ -29,6 +29,7 @@ from app.modules.agentscope.routes.extensions_api import (
     router as extensions_api_router,
 )
 from app.modules.agentscope.routes.hub import router as hub_router
+from app.modules.agentscope.routes.llm_text import router as llm_text_router
 from app.modules.agentscope.routes.mail_rules import router as mail_rules_router
 from app.modules.agentscope.routes.native_knowledge import (
     router as native_knowledge_router,
@@ -76,6 +77,7 @@ definition = ModuleDefinition(
     routers=(
         agents_router,
         decisions_router,
+        llm_text_router,
         notifications_router,
         credentials_router,
         models_router,
