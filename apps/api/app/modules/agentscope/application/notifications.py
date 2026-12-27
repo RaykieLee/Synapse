@@ -258,7 +258,7 @@ def consume(session, ws, sid):
         WITH pending AS (
           SELECT id FROM agentscope.runtime_card_bindings
           WHERE owner_user_id=:user AND session_id=:sid AND state='done'
-          AND binding_kind IN ('plan','form') AND NOT (card_context_json ? 'silent_consumed')
+          AND idempotency_key<>'' AND binding_kind IN ('plan','form') AND NOT (card_context_json ? 'silent_consumed')
           ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 16
         )
         UPDATE agentscope.runtime_card_bindings d SET card_context_json=
@@ -283,14 +283,14 @@ def consume(session, ws, sid):
 
 def notice_target(session, cid, users, agent):
     from ..infrastructure.persistence.channel_models import RuntimeChannel
-    from .channel_service import secrets_for_worker
+    from .channel_service import NOTICE_MODES, secrets_for_worker
 
     row = session.get(RuntimeChannel, cid)
     if (
         not row
         or not row.enabled
-        or row.platform != "feishu"
-        or row.transport_mode != "webhook"
+        or row.platform not in NOTICE_MODES
+        or row.transport_mode != NOTICE_MODES[row.platform]
         or users != [row.created_by]
         or row.default_agent_id != agent
     ):
@@ -298,7 +298,19 @@ def notice_target(session, cid, users, agent):
     secrets = secrets_for_worker(row)
     if not secrets.get("owner_open_id"):
         return None
-    return row.revision, secrets
+    return (
+        row.revision,
+        secrets,
+        row.platform,
+        row.name,
+        SimpleNamespace(
+            gateway=row.transport_mode == "gateway",
+            channel_id=cid,
+            revision=row.revision,
+            pod=row.lease_owner,
+            epoch=row.lease_epoch,
+        ),
+    )
 
 
 async def send_notice(session, ws, delivery):
@@ -340,11 +352,25 @@ async def send_notice(session, ws, delivery):
         sender_id=recipient,
         text=delivery["result_text"],
     )
+    if target[4].gateway:
+        from ..routes.gateway_channels import GatewayOffline, Outbox
+
+        try:
+            await Outbox(target[4]).send(
+                actor,
+                recipient,
+                "text",
+                {"text": event.text},
+                delivery_id=event.message_id,
+            )
+        except GatewayOffline:
+            return "retry"
+        return "sent"
     await ChannelWorkerClient().deliver(
         actor,
         uuid4().hex,
         cid,
-        "feishu",
+        target[2],
         secrets,
         event,
         event.text,
@@ -375,6 +401,51 @@ async def process(session, ws, send=None, model=rewrite):
     return bool(job or delivery)
 
 
+def reconcile_notices(session, ws):
+    import hmac
+
+    secret = os.getenv("AGENTSCOPE_CHANNEL_INTERNAL_TOKEN", "")
+    if len(secret) < 32:
+        return 0
+    with scoped(session, ws):
+        rows = session.execute(
+            text("""
+            WITH due AS (SELECT id FROM agentscope.runtime_notification_deliveries
+            WHERE status='unknown' AND channel_id!='web' AND next_attempt_at<=now()
+            ORDER BY next_attempt_at,id LIMIT 32 FOR UPDATE SKIP LOCKED)
+            UPDATE agentscope.runtime_notification_deliveries d SET next_attempt_at=now()+interval '30 seconds'
+            FROM due WHERE due.id=d.id RETURNING d.id,d.channel_id
+        """)
+        ).all()
+    session.commit()
+    if not rows:
+        return 0
+    keys = [
+        f"synapse:{{{ws.tenant_id}:{ws.workspace_id}}}:notice-receipt:{row.channel_id}:{row.id}"
+        for row in rows
+    ]
+    client, _ = silent_queue(ws, "", "")
+    try:
+        with client:
+            proofs = client.mget(keys)
+    except RedisError:
+        return 0
+    count = 0
+    with scoped(session, ws):
+        for row, key, proof in zip(rows, keys, proofs, strict=True):
+            if proof and hmac.compare_digest(
+                proof.encode(),
+                hmac.digest(secret.encode(), key.encode(), "sha256").hex().encode(),
+            ):
+                count += session.execute(
+                    text("""UPDATE agentscope.runtime_notification_deliveries
+                SET status='sent',last_error='',updated_at=now() WHERE id=:id AND status='unknown' AND channel_id=:channel"""),
+                    dict(id=row.id, channel=row.channel_id),
+                ).rowcount
+    session.commit()
+    return count
+
+
 def run_due_notifications(session, tenant_id):
     with workspace_mail_subscriber_scope(session, tenant_id):
         workspaces = list_active_workspace_ids(session, tenant_id=tenant_id)
@@ -382,6 +453,13 @@ def run_due_notifications(session, tenant_id):
     for workspace in workspaces:
         ws = SimpleNamespace(tenant_id=tenant_id, workspace_id=workspace)
         try:
+            reconcile_notices(session, ws)
+            from .reconcile import reconcile_due
+
+            asyncio.run(reconcile_due(session.get_bind(), ws))
+            from .card_outbox import drain
+
+            asyncio.run(drain(session.get_bind(), ws))
             for _ in range(8):
                 if not asyncio.run(process(session, ws)):
                     break

@@ -211,10 +211,24 @@ async def health(platform: Platform, config):
 
 
 async def deliver(platform: Platform, config, event: Event, text: str, scope: str, card=None, mode="reply"):
-    if mode!="reply" and (platform!="feishu" or event.group or card):
+    if mode=="notice" and (event.chat_id!=event.sender_id or event.sender_id!=config.get("owner_open_id")):
+        raise Rejected
+    if mode!="reply" and ((mode=="terminal" and platform!="feishu") or event.group or card):
         raise Rejected
     async with httpx.AsyncClient(base_url=platform_origin(platform), timeout=6, follow_redirects=False, trust_env=False) as client:
         if platform == "discord":
+            if mode=="notice":
+                if not re.fullmatch(r"[0-9]{1,20}",event.sender_id):
+                    raise Rejected
+                headers={"Authorization": f"Bot {config['bot_token']}"}
+                dm=await _request(client,"POST","users/@me/channels",headers=headers,json={"recipient_id":event.sender_id})
+                channel=dm.get("id","")
+                if not re.fullmatch(r"[0-9]{1,20}",channel) or dm.get("type")!=1:
+                    raise Rejected
+                sent=await _request(client,"POST",f"channels/{channel}/messages",headers=headers,json={"content":text[:1900],"allowed_mentions":{"parse":[]},"nonce":uuid.uuid5(uuid.NAMESPACE_URL,scope+event.message_id).hex[:24],"enforce_nonce":True})
+                if not sent.get("id"):
+                    raise Rejected
+                return sent["id"]
             token = event.reply_token.get_secret_value() if event.reply_token else ""
             if not re.fullmatch(r"[A-Za-z0-9_.-]{1,256}", token):
                 raise Rejected
@@ -284,6 +298,8 @@ async def deliver(platform: Platform, config, event: Event, text: str, scope: st
             token = await _token(client, platform, config)
             path = "groupMessages/send" if event.group else "oToMessages/batchSend"
             target = {"openConversationId": event.chat_id} if event.group else {"userIds": [event.sender_id]}
-            await _request(client, "POST", f"/v1.0/robot/{path}", headers={"x-acs-dingtalk-access-token": token}, json={
+            sent = await _request(client, "POST", f"/v1.0/robot/{path}", headers={"x-acs-dingtalk-access-token": token}, json={
                 "robotCode": config["robot_code"], "msgKey": "sampleText", "msgParam": json.dumps({"content": text[:5000]}, ensure_ascii=False), **target,
             })
+            if mode=="notice" and (not sent.get("processQueryKey") or sent.get("invalidStaffIdList") or sent.get("flowControlledStaffIdList")):
+                raise Rejected

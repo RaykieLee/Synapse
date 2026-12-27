@@ -201,15 +201,18 @@ def authorize(session, ctx, body, token, epoch):
     return ws
 
 
+class GatewayOffline(WorkerUnavailable):
+    """The lease check rejected the envelope before Redis accepted it."""
+
 class Outbox:
     def __init__(self, owner):
         self.owner = owner
 
-    async def send(self, ws, chat, kind, payload):
+    async def send(self, ws, chat, kind, payload, *, delivery_id=None):
 
         prefix = f"synapse:{{{ws.tenant_id}:{ws.workspace_id}}}:im:"
         cid = str(self.owner.channel_id)
-        eid = uuid4().hex
+        eid = delivery_id or uuid4().hex
         raw = json.dumps(
             {
                 "envelope_id": eid,
@@ -234,17 +237,21 @@ class Outbox:
             decode_responses=True,
         ) as client:
             ok = await client.eval(
-                """if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end
+                """if redis.call('GET',KEYS[1])~=ARGV[1] then return -1 end
+            if not redis.call('SET',KEYS[4],'1','NX','EX',604800) then return 0 end
             redis.call('HSET',KEYS[2],ARGV[2],ARGV[3])
             return redis.call('RPUSH',KEYS[3],ARGV[3])""",
-                3,
+                4,
                 prefix + "gateway-lease:" + cid,
                 prefix + "outbound-log:" + cid,
                 prefix + "outbound:" + cid,
+                prefix + "published:"+cid+":"+eid,
                 f"{self.owner.pod}:{self.owner.epoch}",
                 eid,
                 raw,
             )
+            if ok == -1:
+                raise GatewayOffline
             if not ok:
                 raise WorkerUnavailable
             result = await client.blpop(
@@ -310,6 +317,7 @@ def inbound(
 @router.post("/channel-gateway/action")
 async def action(
     body: Action,
+    background: BackgroundTasks,
     ctx: SignedContext,
     session: SessionDep,
     x_channel_token: str = Header(),
@@ -319,6 +327,9 @@ async def action(
     state = await click(
         session, ws, body.channel_id, body.revision, body.action, ctx.request_id
     )
+    if body.action.action!="submit":
+        from ..application.card_outbox import drain
+        background.add_task(drain,session.get_bind(),ws)
     return {"state": state["state"]}
 
 

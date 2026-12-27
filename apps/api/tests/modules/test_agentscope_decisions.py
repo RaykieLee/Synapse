@@ -720,7 +720,7 @@ def test_signed_im_peer(client, scenario, code):
         pytest.skip("requires disposable loopback channel worker")
     platform = "feishu"
     ws, ctx, h, aid, sid, fixture, path = scenario
-    prepare(client, ctx, sid)
+    verdict = prepare(client, ctx, sid)
     cid = uuid4()
     secrets = {
         k: SecretStr(v)
@@ -761,6 +761,7 @@ def test_signed_im_peer(client, scenario, code):
         view = preview(db, ws, pending, event, sid, secrets)
         assert bind(db, ws, pending, event, sid, view, "msg")
 
+        assert bind(db, ws, pending, event, sid, view, "other")
     calls = []
 
     class Peer(BaseHTTPRequestHandler):
@@ -815,14 +816,60 @@ def test_signed_im_peer(client, scenario, code):
             assert response.status_code == 200, response.text
             assert client.post(url, content=raw, headers=headers).status_code == 403
             assert client.get(path, headers=h).json()["state"] == "cancelled"
-            assert calls[0][:2] == ("PATCH", "/open-apis/im/v1/messages/msg")
+            assert {item[1] for item in calls if item[0] == "PATCH"} == {
+                "/open-apis/im/v1/messages/msg",
+                "/open-apis/im/v1/messages/other",
+            }
             assert "已取消" in calls[0][2]["content"]
-            assert len(calls) == (2 if code == 230020 else 1)
+            assert len(calls) == (4 if code == 230020 else 2)
             if code == 230020:
                 assert (
-                    calls[1][1].endswith("/msg/reply")
+                    calls[1][1].endswith("/reply")
                     and "原卡片已失效" in calls[1][2]["content"]
                 )
+            from app.modules.agentscope.application import card_outbox
+
+            with Session(engine) as db, scoped(db, ws):
+                states = db.execute(
+                    text(
+                        "SELECT state,card_context_json->>'sync' FROM agentscope.runtime_card_bindings"
+                    )
+                ).all()
+                assert states == [("done", "unknown" if code == 500 else "sent")] * 2
+            with Session(engine) as db:
+                assert len(n.consume(db,ws,sid))==1
+                assert n.consume(db,ws,sid)==[]
+            if code == 0:
+                verdict = prepare(client, ctx, sid)
+                with Session(engine) as db:
+                    view = preview(db, ws, pending, event, sid, secrets)
+                    for name in ("web1", "web2"):
+                        assert bind(db, ws, pending, event, sid, view, name)
+                assert (
+                    client.post(path, headers=h, json=verdict).json()["state"]
+                    == "succeeded"
+                )
+                assert {item[1].split("/")[-1] for item in calls[2:]} == {
+                    "web1",
+                    "web2",
+                }
+                assert all("已执行" in item[2]["content"] for item in calls[2:])
+                with Session(engine) as db, scoped(db, ws):
+                    db.execute(
+                        text("""UPDATE agentscope.runtime_card_bindings SET updated_at=now()-interval '2 minutes',
+                     card_context_json=card_context_json || '{"sync":"claimed","sync_token":"stale"}'::jsonb WHERE card_message_id='web2'""")
+                    )
+                    db.commit()
+                with ThreadPoolExecutor(2) as pool:
+                    list(
+                        pool.map(
+                            lambda _: asyncio.run(card_outbox.drain(engine, ws)),
+                            range(2),
+                        )
+                    )
+                assert len(calls) == 5 and calls[-1][1].endswith("/web2")
+                with Session(engine) as db:
+                    assert n.consume(db,ws,sid)==[]
             with Session(engine) as db:
 
                 async def unavailable(*args):
@@ -864,6 +911,41 @@ def test_signed_im_peer(client, scenario, code):
                         == "sent"
                     )
                 assert not asyncio.run(n.process(db, ws, model=unavailable))
+                if os.getenv("LOCAL_NOTICE_RECEIPTS") == "1":
+                    with scoped(db, ws):
+                        db.execute(
+                            text(
+                                "UPDATE agentscope.runtime_notification_deliveries SET status='unknown',next_attempt_at=now()"
+                            )
+                        )
+                        db.commit()
+                    with scoped(db, ws):
+                        row = db.execute(
+                            text(
+                                "select id,channel_id from agentscope.runtime_notification_deliveries"
+                            )
+                        ).one()
+                    key = f"synapse:{{{ws.tenant_id}:{ws.workspace_id}}}:notice-receipt:{row.channel_id}:{row.id}"
+                    redis, _ = n.silent_queue(ws, "", "")
+                    with redis:
+                        valid = redis.get(key)
+                        assert valid
+                        redis.set(key, "forged", ex=60)
+                        assert n.reconcile_notices(db, ws) == 0
+                        redis.set(key, valid, ex=60)
+                    with scoped(db, ws):
+                        db.execute(
+                            text(
+                                "UPDATE agentscope.runtime_notification_deliveries SET next_attempt_at=now() WHERE status='unknown'"
+                            )
+                        )
+                        db.commit()
+                    assert n.reconcile_notices(db, ws) == 1
+                    assert n.reconcile_notices(db, ws) == 0
+                    assert not asyncio.run(n.process(db, ws, model=unavailable))
+                    assert (
+                        sum("?receive_id_type=open_id" in req[1] for req in calls) == 1
+                    )
                 assert calls[-1][1].endswith("?receive_id_type=open_id")
                 assert (
                     calls[-1][2]["receive_id"] == "owner"
@@ -872,3 +954,51 @@ def test_signed_im_peer(client, scenario, code):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_reconcile_uncertain_plan(client, scenario, monkeypatch):
+    import asyncio
+
+    from app.modules.agentscope.application.reconcile import reconcile_due
+
+    ws, ctx, h, aid, sid, fixture, path = scenario
+    body = prepare(client, ctx, sid)
+    fixture.fail = True
+    assert client.post(path, headers=h, json=body).json()["state"] == "unknown"
+    before = len(fixture.paths)
+    lookups = []
+
+    async def discover(self):
+        return {
+            "tools": [
+                {
+                    "name": "result",
+                    "level": "readonly",
+                    "purpose": "execution_status",
+                    "audience": "server-only",
+                }
+            ],
+            "schemas": {"result": {}},
+        }
+
+    async def call(self, name, query):
+        assert name == "result"
+        lookups.append(query)
+        return {
+            **query,
+            "action_result": "succeeded",
+            "snapshot_id": query["snapshot_id"] if len(lookups) > 1 else "other",
+        }
+
+    monkeypatch.setattr(McpService, "discover", discover)
+    monkeypatch.setattr(McpService, "call", call)
+    for expected in ["unknown", "succeeded", "succeeded"]:
+        with Session(engine) as db, scoped(db, ws):
+            plan = plans.current(db, ws, sid, aid)
+            plan.updated_at = datetime.now(UTC) - timedelta(minutes=1)
+            db.commit()
+        asyncio.run(reconcile_due(engine, ws))
+        assert client.get(path, headers=h).json()["state"] == expected
+    assert (
+        len(lookups) == 2 and lookups[0] == lookups[1] and len(fixture.paths) == before
+    )

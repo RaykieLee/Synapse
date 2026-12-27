@@ -125,6 +125,9 @@ def create() -> FastAPI:
             receipt=await WEBHOOKS[body.platform].deliver(envelope,body.credentials,{"reply_event":body.event,"view":body.view,"mode":body.mode})
             if not receipt.ok:
                 raise im_platforms.Rejected
+            if body.mode=="notice":
+                from plugins.notice_receipts import remember
+                await remember(envelope)
         except (httpx.HTTPError, ValueError, TypeError, KeyError, im_platforms.Rejected):
             raise HTTPException(502, "Platform delivery failed") from None
         return {"status": "delivered","message_id":receipt.external_message_id}

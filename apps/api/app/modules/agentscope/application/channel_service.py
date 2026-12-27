@@ -23,7 +23,8 @@ REQUIRED = {
     "dingtalk": {"client_id", "client_secret", "robot_code"},
     "discord": {"bot_token", "application_id", "public_key"},
 }
-OPTIONAL = {"feishu": {"verification_token", "encrypt_key", "bot_open_id","owner_open_id"}, "dingtalk": set(), "discord": set()}
+NOTICE_MODES = {'feishu':'webhook','dingtalk':'webhook','discord':'webhook'}
+OPTIONAL = {"feishu": {"verification_token", "encrypt_key", "bot_open_id","owner_open_id"}, "dingtalk": {"owner_open_id"}, "discord": {"owner_open_id"}}
 
 
 def channel_scope(session: Session, workspace: WorkspaceContext):
@@ -74,6 +75,8 @@ def update_credentials(row: RuntimeChannel, credentials: dict[str, SecretStr]):
             continue
         if len(value) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise AgentScopeValidationError("Invalid credential format", code="CHANNEL_CREDENTIAL_FORMAT")
+        if key=="owner_open_id" and (len(value)>200 or (row.platform=="discord" and not re.fullmatch(r"[0-9]{1,20}",value))):
+            raise AgentScopeValidationError("Invalid private notification identity", code="CHANNEL_CREDENTIAL_FORMAT")
         if key == "public_key" and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
             raise AgentScopeValidationError("Discord public key must be 64 hexadecimal characters", code="CHANNEL_CREDENTIAL_FORMAT")
         if key == "application_id" and not re.fullmatch(r"[0-9]{1,20}", value):

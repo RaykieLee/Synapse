@@ -122,6 +122,8 @@ class Host:
                 "version": action.v,
             },
         )
+        if action.action!="submit":
+            return  # The API owns the durable fan-out for every plan binding.
         title = {
             "succeeded": "已执行",
             "failed": "执行失败",
@@ -148,6 +150,9 @@ class Host:
     async def receipt(self, item, value):
         if not await self.lease.settle(item, value):
             raise RuntimeError("stale delivery receipt")
+        if value and item.kind=="text":
+            from .notice_receipts import remember
+            await remember(item)
 
     async def report(self, item, receipt):
         await self.receipt(item, receipt.external_message_id or "")

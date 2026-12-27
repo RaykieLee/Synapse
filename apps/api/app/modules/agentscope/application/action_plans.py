@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlmodel import select
 
+from .card_outbox import enqueue
 from app.core.config import settings
 from app.modules.agentscope.application.workspace_assembly import scoped
 from app.modules.agentscope.infrastructure.persistence.plan_models import (
@@ -112,8 +113,10 @@ def current(session, ws, sid, agent_id):
         now = datetime.now(UTC)
         if plan.state == "awaiting_confirmation" and plan.expires_at <= now:
             plan.state = "expired"
+            enqueue(session,plan)
         if plan.state == "executing" and now - plan.updated_at > timedelta(minutes=2):
             plan.state = "unknown"
+            enqueue(session,plan)
         session.flush()
     return plan
 
@@ -149,6 +152,7 @@ def save_prepared(
                 raise HTTPException(409, "请先核对上一项执行结果")
             if before.state == "awaiting_confirmation":
                 before.state = "amended_replaced"
+                enqueue(session,before)
         pid = uuid4()
         plan = Plan(
             id=pid,
@@ -200,6 +204,7 @@ def claim(session, ws, sid, agent_id, body, binding):
         return public(plan), None
     if body.verdict == "cancel":
         plan.state = "cancelled"
+        enqueue(session,plan)
         session.flush()
         return public(plan), None
     if (
@@ -261,6 +266,7 @@ def finish(session, ws, plan_id, execution_id, state):
         ).one()
         if plan.state in {"executing", "unknown"}:
             plan.state = state
+            enqueue(session,plan)
             plan.updated_at = datetime.now(UTC)
             grant.result_json = {"state": state}
             session.flush()

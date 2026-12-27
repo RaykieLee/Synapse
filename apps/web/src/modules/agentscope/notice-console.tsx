@@ -4,17 +4,35 @@ import { apiRequest } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
+type Destination = {
+  user: string
+  name?: string
+  platform?: string
+  revision?: number
+  reason?: string
+  channel?: string
+}
+const names: Record<string, string> = {
+  web: '网页通知',
+  feishu: '飞书',
+  dingtalk: '钉钉',
+  discord: 'Discord',
+}
 type Preview = {
+  channel: string
+  workspace_id: string
+  targets: Destination[]
   count: number
   agent: string
   pack: string
   version: string
-  preview_digest: string
+  preview_digest: string | null
   fallback_text: string
   deliveries?: string[]
 }
 type Row = {
   delivery_id: string
+  recipient_user_id: string
   status: string
   result_source: string
   error_code: string
@@ -59,6 +77,34 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
     message: '',
     event_id: crypto.randomUUID(),
   })
+  const [mode, setMode] = useState('web')
+  const [selected, pick] = useState<Record<string, string>>({})
+  const users = [
+    ...new Set(
+      body.users
+        .trim()
+        .toLowerCase()
+        .split(/[,，\s]+/)
+        .filter(Boolean)
+    ),
+  ]
+  const options = useQuery({
+    queryKey: ['notice-targets', workspaceId, body.agent_id],
+    queryFn: ({ signal }) =>
+      apiRequest<Destination[]>(
+        path + '/targets?agent_id=' + encodeURIComponent(body.agent_id),
+        { workspaceId, signal }
+      ),
+    enabled: mode === 'im' && /^[a-f0-9-]{36}$/i.test(body.agent_id),
+    retry: false,
+  })
+  function binding(user: string) {
+    const choices = options.data?.filter((t) => t.user === user) ?? []
+    return (
+      choices.find((t) => t.channel === selected[user])?.channel ??
+      (choices.length === 1 ? choices[0].channel : null)
+    )
+  }
   const [preview, setPreview] = useState<Preview>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -73,7 +119,7 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
   const rows = q.data?.filter((r) => ids?.includes(r.delivery_id)) ?? []
   const sent = rows.filter((r) => r.status === 'sent').length
   const summary = rows.some((r) => r.status === 'unknown')
-    ? '结果未知，请先核对回执'
+    ? '结果待核实，正在自动核对回执，请勿重发'
     : sent === ids?.length
       ? '已全部送达'
       : sent
@@ -86,6 +132,7 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
             ? '投递中'
             : '排队中'
   function change(field: string, value: string) {
+    if (field !== 'message') pick({})
     setBody({ ...body, [field]: value, event_id: crypto.randomUUID() })
     setPreview(undefined)
     setError('')
@@ -103,8 +150,12 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
             agent_id: body.agent_id,
             event_id: body.event_id,
             message: body.message,
-            recipients: body.users.trim().split(/[,，\s]+/),
-            preview_digest: preview?.preview_digest,
+            recipients: users,
+            bindings:
+              mode === 'im'
+                ? Object.fromEntries(users.map((user) => [user, binding(user)]))
+                : undefined,
+            preview_digest: preview?.preview_digest ?? undefined,
           },
         })
       )
@@ -134,6 +185,68 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
             onChange={(e) => change('users', e.target.value)}
           />
         </label>
+        <p>当前空间 · {workspaceId}</p>
+        <label>
+          投递方式
+          <select
+            className='block w-full rounded border bg-background p-2'
+            disabled={busy}
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value)
+              change('users', body.users)
+            }}
+          >
+            <option value='web'>网页通知</option>
+            <option value='im'>逐人选择授权私聊渠道</option>
+          </select>
+        </label>
+        {mode === 'im' && (
+          <div className='grid gap-2'>
+            <p>
+              仅可选择收件人本人已绑定的渠道。缺少绑定时，请收件人在渠道设置中配置本人身份。
+            </p>
+            {options.isFetching && <p role='status'>正在核对渠道…</p>}
+            <Button
+              disabled={busy || options.isFetching || !body.agent_id}
+              onClick={() => {
+                change('users', body.users)
+                void options.refetch()
+              }}
+            >
+              {options.isError ? '渠道读取失败，重试' : '刷新渠道绑定'}
+            </Button>
+            {users.map((user) => {
+              const choices = options.data?.filter((t) => t.user === user) ?? []
+              return (
+                <label key={user}>
+                  {user}
+                  <select
+                    aria-label={'收件渠道 ' + user}
+                    className='block w-full min-w-0 rounded border bg-background p-2'
+                    disabled={busy || !choices.length}
+                    value={binding(user) ?? ''}
+                    onChange={(e) => {
+                      pick({ ...selected, [user]: e.target.value })
+                      change('message', body.message)
+                    }}
+                  >
+                    {choices.length !== 1 && (
+                      <option value=''>
+                        {choices.length ? '请选择本人渠道' : '缺少有效绑定'}
+                      </option>
+                    )}
+                    {choices.map((t) => (
+                      <option key={t.channel} value={t.channel}>
+                        {names[t.platform!]} · {t.name} · 修订 {t.revision}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            })}
+          </div>
+        )}
         <label>
           通知正文与兜底文案
           <textarea
@@ -148,15 +261,31 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
           {preview ? (
             <>
               <p>
-                {preview.agent} · {preview.pack} {preview.version} · 网页通知 ·{' '}
+                {preview.agent} · {preview.pack} {preview.version} ·{' '}
+                {preview.channel === 'web' ? '网页通知' : '私聊通知'} ·{' '}
                 {preview.count} 人
               </p>
+              {preview.targets.map((t) => (
+                <p key={t.user}>
+                  {t.user} ·{' '}
+                  {t.reason ??
+                    (t.platform === 'web'
+                      ? '网页通知'
+                      : names[t.platform!] +
+                        ' · ' +
+                        t.name +
+                        ' · 修订 ' +
+                        t.revision)}
+                </p>
+              ))}
               <p>兜底文案 · {preview.fallback_text}</p>
               {ids ? (
                 <p>
                   {summary} · 已送达 {sent} · 使用兜底{' '}
                   {rows.filter((r) => r.result_source === 'fallback').length}
                 </p>
+              ) : !preview.preview_digest ? (
+                <p role='alert'>尚未投递。请补齐绑定后重新预览。</p>
               ) : (
                 <p>尚未投递，请核对范围和文案。</p>
               )}
@@ -172,7 +301,7 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
         )}
         {rows.map((r, i) => (
           <p key={r.delivery_id}>
-            第 {i + 1} 项 ·{' '}
+            第 {i + 1} 项 · {r.recipient_user_id} ·{' '}
             {
               (
                 {
@@ -191,11 +320,20 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
         {!ids && (
           <Button
             disabled={
-              busy || !body.agent_id || !body.users || !body.message.trim()
+              busy ||
+              !body.agent_id ||
+              !users.length ||
+              !body.message.trim() ||
+              (mode === 'im' && options.isFetching) ||
+              (!!preview && !preview.preview_digest)
             }
             onClick={() => void submit()}
           >
-            {busy ? '提交中…' : preview ? '确认发送' : '预览通知'}
+            {busy
+              ? '提交中…'
+              : preview?.preview_digest
+                ? '确认发送'
+                : '预览通知'}
           </Button>
         )}
       </div>

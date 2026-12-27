@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import select
@@ -457,6 +457,13 @@ def get_plan(session_id: UUID, workspace: CurrentWorkspace, session: SessionDep)
 
 
 @router.post("/sessions/{session_id}/plan", dependencies=[read])
+async def web_control(session_id:UUID,body:Verdict,workspace:CurrentWorkspace,session:SessionDep,request_id:RequestIdDep,background:BackgroundTasks):
+    from ..application.card_outbox import drain
+    result=await control(session_id,body,workspace,session,request_id)
+    background.add_task(drain,session.get_bind(),workspace,body.plan_id)
+    return result
+
+
 async def control(
     session_id: UUID,
     body: Verdict,

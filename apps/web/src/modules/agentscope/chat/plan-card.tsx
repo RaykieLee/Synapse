@@ -54,7 +54,7 @@ export function PlanCard({
     refetchInterval: (q) =>
       q.state.data?.state === 'executing'
         ? 2000
-        : q.state.data?.state === 'awaiting_confirmation'
+        : q.state.data?.state === 'awaiting_confirmation' || q.state.data?.state === 'unknown'
           ? 10000
           : false,
   })

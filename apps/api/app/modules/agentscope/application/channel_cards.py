@@ -123,6 +123,11 @@ async def click(session, ws, cid, revision, action, request_id):
             or not matches(secrets_for_worker(channel), action.sender, channel.platform)
         ):
             raise denied
+        if not form:
+            sid=session.execute(text("SELECT session_id FROM agentscope.runtime_card_bindings WHERE channel_id=:cid AND card_message_id=:message AND owner_user_id=:user"),dict(cid=cid,message=action.message,user=ws.user_id)).scalar()
+            if not sid:
+                raise denied
+            plans.pointer(session,ws,sid)
         row = (
             session.execute(
                 text("""
@@ -145,6 +150,8 @@ async def click(session, ws, cid, revision, action, request_id):
             .first()
         )
         if not row or (row["card_context_json"] or {}).get("version") != action.version:
+            raise denied
+        if not form and not session.execute(text("SELECT 1 FROM agentscope.runtime_action_plans WHERE id=:id AND owner_user_id=:owner AND state='awaiting_confirmation'"),dict(id=row["plan_id"],owner=ws.user_id)).first():
             raise denied
         meta = row["card_context_json"]
         if session.execute(

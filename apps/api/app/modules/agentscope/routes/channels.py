@@ -381,43 +381,19 @@ async def webhook(platform: Platform, channel_id: UUID, tenant: UUID, workspace:
             "cancelled": "已取消",
             "awaiting_confirmation": "下一步待确认",
         }.get(state["state"], "请在原会话查看状态")
-        if platform == "feishu" and state["state"] in {
-            "succeeded",
-            "failed",
-            "unknown",
-            "cancelled",
-        }:
+        if result.card_action.action!="submit":
+            from ..application.card_outbox import drain
+            background.add_task(drain,bind,authority)
+        elif platform=="feishu":
             from app.modules.agentscope.domain.channel_contracts import NormalizedEvent
-
-            action = result.card_action
-
-            async def publish_terminal():
-                event = NormalizedEvent(
-                    message_id=action.message,
-                    chat_id=action.chat,
-                    sender_id=action.sender,
-                    text=label,
-                )
+            action=result.card_action
+            event=NormalizedEvent(message_id=action.message,chat_id=action.chat,sender_id=action.sender,text=label)
+            async def publish_form():
                 try:
-                    await worker.deliver(
-                        authority,
-                        request_id,
-                        channel_id,
-                        platform,
-                        secrets,
-                        event,
-                        label,
-                        revision=revision,
-                        mode="terminal",
-                    )
+                    await worker.deliver(authority,request_id,channel_id,platform,secrets,event,label,revision=revision,mode="terminal")
                 except WorkerUnavailable:
-                    import logging
-
-                    logging.getLogger(__name__).warning(
-                        "Card terminal delivery unconfirmed"
-                    )
-
-            background.add_task(publish_terminal)
+                    return
+            background.add_task(publish_form)
         return JSONResponse({"toast":{"type":"info","content":label}})
     if result.kind == "message" and result.event is not None:
         try:

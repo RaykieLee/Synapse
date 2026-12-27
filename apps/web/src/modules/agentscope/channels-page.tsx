@@ -82,17 +82,19 @@ const CREDENTIAL_FIELDS: Record<ChannelPublic['platform'], { key: string; label:
   feishu: [
     { key: 'app_id', label: 'App ID' },
     { key: 'app_secret', label: 'App Secret' },
-    { key: 'owner_open_id', label: '本人 Open ID（仅创建者私聊卡片）' },
+    { key: 'owner_open_id', label: '本人 Open ID（私聊卡片和通知）' },
     { key: 'encrypt_key', label: 'Encrypt Key（可选）' },
     { key: 'bot_open_id', label: 'Bot Open ID（群聊提及时需要）' },
     { key: 'verification_token', label: 'Verification Token' },
   ],
   dingtalk: [
+    { key: 'owner_open_id', label: '本人钉钉员工 ID（私聊通知）' },
     { key: 'client_id', label: 'Client ID / AppKey' },
     { key: 'robot_code', label: 'Robot Code' },
     { key: 'client_secret', label: 'Client Secret / AppSecret' },
   ],
   discord: [
+    { key: 'owner_open_id', label: '本人 Discord 数字 ID（私聊通知）' },
     { key: 'application_id', label: 'Application ID' },
     { key: 'bot_token', label: 'Bot Token' },
     { key: 'public_key', label: 'Public Key' },
