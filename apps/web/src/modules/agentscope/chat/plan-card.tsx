@@ -1,6 +1,7 @@
 ﻿import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/lib/api-client'
+import { createUuid } from '@/lib/uuid'
 import { Button } from '@/components/ui/button'
 
 type Plan = {
@@ -54,7 +55,8 @@ export function PlanCard({
     refetchInterval: (q) =>
       q.state.data?.state === 'executing'
         ? 2000
-        : q.state.data?.state === 'awaiting_confirmation' || q.state.data?.state === 'unknown'
+        : q.state.data?.state === 'awaiting_confirmation' ||
+            q.state.data?.state === 'unknown'
           ? 10000
           : false,
   })
@@ -87,7 +89,7 @@ export function PlanCard({
           snapshot: plan.snapshot,
           digest: plan.digest,
           verdict,
-          decision_turn_id: crypto.randomUUID(),
+          decision_turn_id: createUuid(),
         },
       })
     } catch (e) {

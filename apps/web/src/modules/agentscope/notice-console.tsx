@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/lib/api-client'
+import { createUuid } from '@/lib/uuid'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -75,7 +76,7 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
     agent_id: '',
     users: '',
     message: '',
-    event_id: crypto.randomUUID(),
+    event_id: createUuid(),
   })
   const [mode, setMode] = useState('web')
   const [selected, pick] = useState<Record<string, string>>({})
@@ -133,7 +134,7 @@ export function NoticeConsole({ workspaceId }: { workspaceId: string }) {
             : '排队中'
   function change(field: string, value: string) {
     if (field !== 'message') pick({})
-    setBody({ ...body, [field]: value, event_id: crypto.randomUUID() })
+    setBody({ ...body, [field]: value, event_id: createUuid() })
     setPreview(undefined)
     setError('')
   }
