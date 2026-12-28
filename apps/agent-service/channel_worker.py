@@ -6,7 +6,7 @@ from plugins.channels import OutboundEnvelope,PlanCardView
 import base64
 import logging
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx

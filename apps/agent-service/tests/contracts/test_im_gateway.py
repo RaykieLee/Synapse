@@ -15,6 +15,12 @@ from plugins.gateway import GatewayLease, GatewayRunner
 from plugins.webhook import WEBHOOKS
 
 
+def test_channel_worker_imports_with_python_312_annotations():
+    import channel_worker
+
+    assert channel_worker.Deliver.model_fields["mode"].default == "reply"
+
+
 def test_webhook():
     plugin = WEBHOOKS["feishu"]
     credentials = {"verification_token": SecretStr("token")}
