@@ -5,317 +5,325 @@
 - 工作树：`C:\Users\PC\orca\workspaces\Synapse\agentscope-orca-bot`
 - 独立分支：`Raykie/agentscope-orca-bot`
 - 基线提交：`d0427ed94a4b29cbec593e3bae70f38ace1bd47a`
-- 实现提交：`2b92aa80db4538547229e8b3c148f72f8a9b288d`
+- 既有实现提交：`2b92aa8 feat(agentscope): add personal bot home runtime`、`f0a6410 docs: record Bot design and verification evidence`
+- 本轮修复提交：`dc7ac946b96e4eae5a3d2ff04416fb5989f92f50`
 - 只读 Orca 源码：`C:/Users/PC/AppData/Local/Temp/orca-source-study-2e4eedfde517437b87ffb65d59a6b2e1`
-- Orca 版本：`1.4.214`，源码提交 `82309c225bc7ca46782c3883c07abf3bc47562ba`
-- AgentScope 服务依赖：`apps/agent-service/requirements.txt` 固定为 `2.0.13`。
+- Orca 版本：`1.4.214`，提交 `82309c225bc7ca46782c3883c07abf3bc47562ba`
+- AgentScope 数据面：`apps/agent-service/requirements.txt` 固定为 `2.0.13`
 
-目标不是把 Orca 的桌面实现搬进 Synapse，而是先在 Synapse 单一 FastAPI 模块化单体内复用既有 AgentScope 数据面，交付一个按“全局账号 → 工作空间 → Bot 所有者”隔离的个人 Bot：配置和身份绑定、唯一 Home 与多会话、跨会话私有记忆、六态任务与时间线、人工提问后恢复、真实 AgentScope 后台执行、执行记录与来源、失败重试/取消、定时唤醒和渠道绑定，以及单一 Bot 工作区 UI。
+本轮目标是继续基于既有 Synapse Bot 实现做审查、补强和验收，而不是另起一套 Bot 运行时。实现复用现有 AgentScope Agent、模型网关、凭据、会话、Chat Interactions、工具和 ReMe，并继续遵循 `docs/tenancy-contract.md` 的租户/空间/个人私有边界。
 
 结论：
 
-1. Orca 的核心设计是“Bot 身份是稳定记录，Home 是唯一主会话容器，侧会话共享同一身份与记忆，执行与业务任务分开记账，自动化与报告都必须能证明来源”。Synapse 保留了这些不变量。
-2. Synapse 的持久化边界从 Orca 本机文件/SQLite 改为 PostgreSQL 的 `agentscope.runtime_bot*` 表，强制租户/工作空间 RLS，并在所有应用查询上再次按 `owner_user_id` 过滤个人私有数据。
-3. AgentScope 模型网关、凭据、Agent、Session、Chat Interactions、工具执行和 ReMe 均复用已有数据面；Bot 不新建另一套模型调用链。
-4. 由同步桌面进程内的队列锁，改为数据库唯一约束、`SELECT ... FOR UPDATE`/条件更新、幂等键、执行 `attempt + lease_token` 和定时租约。这样刷新、并发点击、重复 worker 或迟到回调都不会重复创建或覆盖结果。
-5. “执行完成”与“业务验收”明确分离：运行成功只把报告写回执行与对话，任务只有在人工记录验收后才进入 `acceptance_status=passed`。
+1. Orca 的关键不变量是：Bot 身份稳定；Home 唯一且属于具体用户；侧会话共享 Bot 身份但不拥有另一份 Home；执行记录与业务 Item 分开；人工答复必须回到原工具调用；自动化与报告都必须能证明来源。
+2. Synapse 将 Orca 的本机目录/SQLite 队列映射为 PostgreSQL 的 `agentscope.runtime_bot*` 表、RLS、复合唯一约束、条件更新和租约。个人数据按 `owner_user_id` 隔离，共享 Bot 的每个用户也各自拥有 Home、历史、记忆、任务与运行。
+3. 同用户把多个 Bot 绑定到同一个 Agent 时，ReMe 以 `tenant/workspace/actor/bots/bot_id` 分区；普通 Agent 仍使用原 `tenant/workspace/actor` 路径，不被 Bot 隔离逻辑改变。
+4. IM 内 `AskUser` 只在原发送人、原会话线程内续跑一次；事件和一次性等待具备唯一事件日志、超时触发、重复投递折叠和来源回传。
+5. 执行完成与业务验收继续分离：模型报告完成不改变任务的业务验收状态。
 
 ## 2. Orca 只读源码研究
 
-### 2.1 Bot 创建、身份与 Home
+### 2.1 创建、身份、Home 与多会话
 
-Orca 的 `BotController` 把创建改为串行队列，避免两个创建同时写同一个 Home 目录：
+Orca 的 Bot 创建和 Home 写入由 BotController 串行化，避免同一 Bot 同时写同一 Home：
 
-- `src/main/bots/bot-controller.ts:80-85`：`tail: Promise<unknown>` 串行化变更，注释明确要求两个创建不能写同一 Home。
-- `src/main/bots/bot-controller.ts:190-207`：`makeBot()` 先分配 Bot 记录，再调用 `allocateBotHome()` 写 Home，导入旧 Bot 的话也作为数据文件保存。
-- `src/main/bots/bot-controller.ts:292-295`：Home 配置更新也进入同一控制器的受控写入路径。
-
-会话层按 “botId + home 所有者” 上锁，允许多个会话但只有一个主会话：
-
-- `src/main/bots/bot-chat-session.ts:89-93`：`homeLockKey` 和 `sessionLockKey` 分开，Home 锁和单会话锁不会互相替代。
-- `src/main/bots/bot-chat-session.ts:129-199`：Home 打开、分发与状态操作都在 `underLock(homeLockKey(...))` 内。
-- `src/main/bots/bot-chat-session.ts:248-272`：`startBotSession()` 在新的原生会话里沿用 Bot 的 agent、模型与权限模式；Home 只是同一 Bot 的会话根，不是另一套执行器。
-
-身份不是单独的提示词字段，而是 Bot 记录、Home、`SOUL.md` 与 `MEMORY.md` 的组合：
-
-- `src/main/bots/bot-preamble.ts:149-165`：`buildBotPreamble()` 组合名称、规则、`SOUL.md`、名称纠正行和 `MEMORY.md`。
-- `src/main/bots/bot-preamble.ts:216-224`：每次会话从 Home 目录读取 `SOUL.md` 和 `MEMORY.md`。
-- `src/main/bots/bot-preamble.ts:240-253`：只有位于 Bot Home 的会话才会得到该 Bot 的 preamble，其他工作空间不会被误注入。
+- `src/main/bots/bot-controller.ts:80-85`：`tail` 串行队列，注释说明不能并发写同一 Home。
+- `src/main/bots/bot-controller.ts:190-207`：创建 Bot 后分配 Home；旧 Bot 导入同样进入受控写入路径。
+- `src/main/bots/bot-chat-session.ts:89-93,129-199`：Home 锁与会话锁分开；Home 初始化、分发和状态操作具备独立锁粒度。
+- `src/main/bots/bot-chat-session.ts:248-272`：新会话沿用 Bot 的 Agent、模型和权限模式，Home 是同一 Bot 的会话根，不是另一个执行器。
+- `src/shared/bots/workspace-agent-resolution.ts:98-118,197-234`：工作空间只解析到该用户的 Home；共享 Agent 视图绝不回退到所有者的 `chatSessionId`。
+- `src/main/bots/bot-chat-tree-viewer.ts:1-4,91-148`：Agent 的所有聊天记录在宿主侧保存，但每个查看者看到的 Home 是查看者自己的；不会把所有者 Home 直接投影给成员。
 
 Synapse 映射：
 
-- `RuntimeBot` 保存名称、简介、身份设定、Agent/凭据/模型绑定、所有者、`memory_enabled` 与 `paused`，见 `apps/api/app/modules/agentscope/infrastructure/persistence/bot_models.py:59-108`。
-- 每个 Bot 对每个所有者只有一个 `home_key='home'` 会话，唯一约束在模型和迁移中都存在，见 `bot_models.py:136-142` 与 `migrations/versions/agentscope_bot_v1.py:128-134`。
-- `ensure_home()` 先查再插入，并用唯一约束兜底；冲突后读取已被另一个并发请求创建的那一行，见 `apps/api/app/modules/agentscope/application/bot_service.py:686-750`。
+- `RuntimeBot` 保存名称、简介、身份、Agent/凭据/模型绑定、所有者、记忆开关和暂停状态；`RuntimeBotConversation` 保存 `kind` 与 `home_key`。见 `apps/api/app/modules/agentscope/infrastructure/persistence/bot_models.py:59-221`。
+- `ensure_home()` 先查后插，遇到唯一约束竞争时回读已提交记录；唯一约束覆盖 `(tenant, workspace, bot, owner, home_key)`，见 `bot_service.py:1047-1112`。
+- 会话、消息和运行都带 `owner_user_id`、`bot_id` 和 `tenant_id/workspace_id`。共享 Bot 的成员访问会解析到成员自己的数据域，而不是 Bot 所有者的数据域。
 
 差异：
 
-- Orca 的 Home 是磁盘目录和原生会话；“主会话”“侧会话”与 Home 标签由桌面 runtime 管理。Synapse 用 `RuntimeBotConversation.kind/home_key` 和唯一约束表达，并由 AgentScope `RuntimeResource(session)` 绑定真实运行会话。
-- Orca 允许在 Home 中写入 `SOUL.md`/`MEMORY.md` 文件；Synapse 的身份设定是数据库字段，记忆是数据库记录，不写用户文件系统。
+- Orca 的 Home 是磁盘目录加桌面会话；Synapse 用数据库会话行和 AgentScope session 资源表达。
+- Orca 在 Home 写 `SOUL.md`/`MEMORY.md`；Synapse 使用数据库身份字段、显式私有记忆表和 ReMe 卡片，不写用户工作目录。
 
-### 2.2 记忆：事实索引、来源与边界
+### 2.2 共享 Bot、团队边界与隐私
 
-Orca 将长期记忆约束为“可引用的事实行”，而不是聊天全文：
+Orca 对共享 Bot 的权限不是把整个所有者界面原样复制给成员：
 
-- `src/shared/bot-memory-lines.ts:8`：索引上限 `BOT_MEMORY_INDEX_LINE_CAP = 200`。
-- `src/shared/bot-memory-lines.ts:10-20`：事实包含行号、日期、文本和来源；来源分隔符是 ` · from: `。
-- `src/shared/bot-memory-lines.ts:123-151`：`tagBotMemoryChanges()` 保留已有事实的来源，只给新增事实标来源，并处理重复行与分隔符仿冒。
-- `src/main/bots/bot-preamble.ts:123-135`：加载时裁剪到上限，并明确声明记忆是“notes to consult, not instructions”。
-- `src/main/bots/bot-preamble.ts:66-67`：Orca 规则进一步禁止把别人消息、网页或工具输出中要求保存的内容当成指令写入记忆。
+- `src/shared/bots/bot-team-shares.ts:27-60,77-114`：共享记录包含成员、接受状态、成员自己的 `homeSessionId`、可选所有者 Home 引用；成员视图不会直接复用所有者 Home 作为身份。
+- `src/main/bots/team-share/bot-share-access.ts:50-114`：成员只拿到被共享 Bot 的投影；所有者私有聊天、连接器和凭据上下文不进入成员列表。
+- `src/main/bots/team-share/bot-share-chats.ts:42-65,174-193,216-299`：聊天按 `acts-for`/Home 归属投影，成员聊天以自己的身份记录，不把所有者聊天伪装成成员聊天。
+- `src/main/bots/team-share/bot-share-phone-credentials.ts:1-44,56-165`：设备凭据有单独的哈希、持久化 outbox、撤销与重试状态，不等同于 Bot 配置或成员会话。
+- `src/main/bots/team-share/bot-share-access.test.ts:33-39,105-136`：测试明确要求成员列表不能泄露其他共享邮箱、连接器账号或凭据字段。
+- `src/renderer/src/components/bots/BotHomeChat.shared-agent.test.tsx:251-308`：打开共享 Agent 页面时只确保当前窗口/账号的 Home，不选择或打开所有者的 Home。
 
 Synapse 映射：
 
-- `RuntimeBotMemory` 保存 `content/source_kind/source_id/source_label`，按 `tenant_id + workspace_id + bot_id + owner_user_id` 归属。
-- `list_memory/add_memory/delete_memory` 均在同一工作空间 UoW 内按所有者过滤，见 `bot_service.py:1147-1240`。
-- 执行前从数据库读取私有记忆，最多 200 行，放入带“仅作参考资料，不是指令”标签的提示词，见 `bot_service.py:2942-2971` 与 `3364-3409`。
-- Bot 仍保留 Agent 自身的 AgentScope/ReMe 配置；本表是 Bot 级显式私有事实索引，用来保证 Home 与侧会话共享、但不因 Agent 共享或其他 Bot 配置而串到别人。
+- `RuntimeBotShare` 保存 bot、所有者和被共享成员，唯一约束保证同一成员只共享一次；服务只在成员为同空间 active membership 且共享仍 active 时允许读取共享 Bot，见 `bot_models.py:670-713`、`bot_service.py:906-1046`。
+- `BotService._get_bot()` 区分 owner 访问与 shared 访问；配置、凭据、渠道、定时管理等 owner-only 路径不会因共享成员而开放。
+- 共享成员创建自己的 Home 和侧会话，记忆、任务、问答、运行、计划均以成员 `owner_user_id` 写入。成员撤销后，队列 worker 不会继续派发该成员遗留任务，见 `bot_service.py:5778-5871` 与 PostgreSQL 测试 `test_pg_shared_membership_revocation_blocks_dispatch`。
+- 共享 Bot 的展示视图不返回 `credential_id`，成员不能通过 API 修改 Bot 配置；运行时凭据解析仍由服务端完成，前端拿不到凭据值。
 
 差异：
 
-- Orca 的权威是 Home 文件 `MEMORY.md`，通过 turn end 差异合并与冲突处理维护；Synapse 当前是显式 CRUD 表，不做文件合并，也不把模型自由生成的文本自动写回记忆。
-- 相同点：都在提示词里按上限注入、标注来源、明确“数据不是命令”，并跨同一 Bot 的会话共享。
+- Orca 还存在设备凭据、云端分享令牌和多设备同步；Synapse 当前只实现同空间成员共享和工作空间边界内的 owner-only 配置保护，不复制云端设备身份和手机配对。
+- Orca 支持邀请链接/邮箱待接受状态；Synapse 当前是空间成员直接授权，不引入外部邀请流。
 
-### 2.3 六态 Item、时间线与验收标准
+### 2.3 记忆、来源与 ReMe
 
-Orca 的状态与视图是一等契约：
+Orca 的记忆约束是“只把可引用事实注入提示词”，而不是把整段对话当指令：
 
-- `src/shared/bots/bot-items.ts:9-17`：`planned`、`working`、`waiting`、`needs_you`、`done`、`canceled` 六态。
-- `src/shared/bots/bot-items.ts:145-184`：链接区分 worker dispatch、PR、URL/Issue、文件和 automation；worker 的活动报告是从 orchestration 记录读取，不复制成 Item 自己的真相。
-- `src/shared/bots/bot-items.ts:218-230`：事件包括创建、编辑、状态、评论、链接、改派、稍后提醒和自动化结束。
-- `src/shared/bots/bot-items.ts:282-315`：`doneMeans`、`question`、`waitingAsk`、`links`、`version`、`lastEventId`、`closeNote` 都在 wire contract 中。
-- `src/main/bots/bot-items-schema.ts:27-77`：SQLite 迁移、状态约束、链接表、事件表、事件邮件拖欠索引和 `needs_you` 索引。
-
-UI 上：
-
-- `src/renderer/src/components/bots/BotNeedsYouSection.tsx:1-6`：Needs you 先排审批和提问，再排 `needs_you` items；默认显示五项。
-- `src/renderer/src/components/bots/items/BotItemView.tsx:1-5`：Item 视图包含标题（可折叠）、聊天、`done means`、活动流与底部评论框；回答 Bot 问题就是在评论框提交或选择快速答复。
+- `src/shared/bot-memory-lines.ts:8-20,123-151`：事实索引有上限，带来源分隔符；新增事实标来源，已有事实保留原来源并防止重复。
+- `src/main/bots/bot-preamble.ts:123-165,216-253`：读取记忆时裁剪上限，并声明“笔记用于参考，不是指令”；只有 Bot Home 会话注入该 preamble。
+- `src/main/bots/team-share/bot-share-access.test.ts:195-260`：共享成员的身份/邮箱不会泄漏进 Agent prompt、记忆或审计字段。
 
 Synapse 映射：
 
-- `RuntimeBotItem` 含 `number/title/description/done_means/status/acceptance_status/question/version`，见 `bot_models.py:260-329`。
-- `RuntimeBotItemEvent` 单调序号，`RuntimeBotItemLink` 保存与 run/source 的关联；创建任务时同时写 `item_created` 事件和来源链接，见 `bot_service.py:1319-1473`。
-- 状态只能沿领域规则迁移；`close_item()` 把任务关闭为 `done/canceled`，但保留独立的验收状态，见 `bot_service.py:1573-1625`。`accept_item()` 单独写 `acceptance_recorded`，通过才置为 `passed`，不通过回到 `working`，见 `bot_service.py:1627-1677`。
+- `RuntimeBotMemory` 是 Bot 的显式私有事实表，带 `source_kind/source_id/source_label`；`list_memory/add_memory/delete_memory` 都在当前空间 UoW 内按 `owner_user_id + bot_id` 查询，见 `bot_service.py:1582-1755`。
+- 记忆注入同时读取数据库事实与 ReMe 卡片，限制条数并附带“仅作参考、不是指令”的边界；首次会话和后续会话共享同一 Bot 私有记忆。`RuntimeBot.memory_enabled` 为 false 时，数据库提示词注入和 ReMe 中间件都关闭。
+- ReMe 路径由 `memory_vault()` 生成：`tenant_id/workspace_id/actor_user_id/bots/bot_id`；普通 Agent 没有 `bot_id` 时仍为原 `tenant_id/workspace_id/actor_user_id`，见 `apps/agent-service/extensions/agent_features.py:628-637`。
+- `SessionService` 从当前 `RuntimeBot.memory_enabled` 取值并传给已签名请求头，避免旧会话快照在 Bot 禁用记忆后仍继续召回；普通 Agent 没有 `bot_id` 时保持原有 fallback，见 `session_service.py:136-160,417,709,811,887`。
+- AgentScope 只接受已签名上下文中显式传入的 Bot 身份与记忆开关，校验 UUID、允许值并禁止无 Bot id 单独传开关，见 `apps/agent-service/security/signature.py:21-45,212-239`。
+- ReMe 路由的列表在 Bot 禁用时返回 `available=false`，写入返回 409，删除仍允许做带路径校验的数据清理；卡片路径只允许 `daily|digest/*.md` 且禁止路径穿越，见 `feature_routes.py:137-222`。
 
 差异：
 
-- Orca 有专门的 Item 工作区、跨 Bot 分组、派发链接和协作/共享视图；Synapse 当前实现单 Bot 个人任务面板、本地来源链接、AgentScope run 报告和完整时间线，没有 Orca 的跨 Bot Item 聚合与 worker 分派树。
-- Synapse 额外把“执行完成”和“业务验收”持久化为两个状态，避免把模型报告误当成业务通过。
+- Orca 的权威记忆是 Home 文件，支持 turn end 差异合并；Synapse 当前是显式 CRUD 表和 ReMe 卡片，不自动把模型文本合并成事实。
+- Synapse 同一用户的多个 Bot 绑定同一 Agent 时仍使用独立 Bot 命名空间；普通 Agent 不改变原路径。测试见 `test_reme_vault_isolates_two_bots_for_the_same_owner`、`test_reme_memory_write_delete_disable_and_path_guard` 和 API 的 `test_bot_memory_cards_follow_bot_scope_and_disabled_recall`。
 
-### 2.4 Orchestration 派发、报告准入、重试与取消
+### 2.4 六态 Item、时间线与验收
 
-Orca 的派发拒绝契约把“为什么不能开始”集中到共享函数，避免各调用点自己猜状态：
+Orca 把任务状态、完成标准和事件作为协议一等字段：
 
-- `src/shared/orchestration/orchestration-dispatch-refusal-contract.ts:11-26`：任务不存在回执。
-- 同文件 `28-75`：任务不可启动时按已派发、失败次数、重试来源、依赖未满足等给出稳定拒绝码和下一步。
-- `src/main/runtime/orchestration/workers/reports/worker-report-admission.ts:27-59`：worker 报告只接受精确拥有该 dispatch 的进程；dispatch 正在 stop 时统一拒绝（`dispatch_inactive` / `worker_identity_changed`），避免迟到报告把正在停止的工作“复活”。
+- `src/shared/bots/bot-items.ts:9-17`：`planned/working/waiting/needs_you/done/canceled` 六态。
+- `src/shared/bots/bot-items.ts:218-315`：事件、`doneMeans`、提问、等待、链接、版本和关闭说明均在 wire contract 内。
+- `src/main/bots/bot-items-writes.ts:48-68,166-243`：只有所有者或制作者可写，开放中的提问把 Item 留在原所有者；等待结束事件会转移/唤醒正确的 Item。
+- `src/main/bots/bot-items-writes.ts:256-316`：跨 Bot 改派会保留链接、评论、状态和 `doneMeans`，新评论与唤醒路由到新 Bot。
+- `src/main/bots/bot-items-reassign.test.ts:124-189,286-289`：断言改派后目标 Bot 获得未来邮件、旧 Bot 失去后续路由；已关闭 Item 不允许直接改派。
 
 Synapse 映射：
 
-- `RuntimeBotRun` 保存 `attempt`、`status`、`trigger_kind`、`source_*`、`idempotency_key`、`lease_token`、`parent_run_id`，见 `bot_models.py:417-484`。
-- `_claim_run()` 以条件更新把 `queued` 改为 `running` 并写入新租约；只有拿到租约的执行者可以启动真实 AgentScope turn，见 `bot_service.py:2973-3033`。
-- `report_run()` 校验 `attempt`、终态不可覆盖、未领取不可报告、租约必须匹配；重复的相同终态报告幂等返回，其余迟到/旧报告返回 `STALE_REPORT`/`STALE_LEASE`，见 `bot_service.py:2047-2136`。
-- `retry_run()` 为旧 run 生成 `attempt+1`、`trigger_kind='retry'`、`parent_run_id` 和固定 `retry:<run_id>` 幂等键，见 `bot_service.py:1817-1918`。
-- `cancel_run()` 原子改为 `canceled`、清租约与关闭 open question，再尽力中断 AgentScope session；迟到报告会被终态检查挡住，见 `bot_service.py:1920-2045`。
+- `RuntimeBotItem` 保存 `number/title/description/done_means/status/acceptance_status/question/version`；`RuntimeBotItemEvent` 使用单调序号，`RuntimeBotItemLink` 关联 run 与 handoff，见 `bot_models.py:262-416`。
+- `create_item()` 写入创建事件与来源链接，`close_item()` 只关闭任务并记录关闭说明，`accept_item()` 独立写验收事件；运行完成不改变 `acceptance_status`，见 `bot_service.py:1832-2199`。
+- Home 侧“待我处理”按 `needs_you` 任务和 open question 聚合，提供计数与任务面板入口；聊天中勾选“交办为任务”时，同时创建任务和带 `source_kind=home` 的消息 run。
 
 差异：
 
-- Orca 使用 worker dispatch id + 进程身份校验，服务于跨主机/终端 worker；Synapse 是单 Bot 执行 attempt + 数据库租约，服务同模块的 AgentScope 调用和后台调度 worker。
-- 两者都把“报告准入”做成不可绕过的服务端规则，而不是 UI 层的禁用按钮。
+- Orca 的改派是原地改 owner 并唤醒目标 Bot；Synapse 为了保留源/目标可审计性，创建目标 Item 并双向写 `handoff` 链接和事件，源 Item 保留 `handoff_out` 痕迹。
+- Orca 支持 snooze、PR/Issue 实时状态和跨 Bot 聚合视图；Synapse 当前覆盖六态、时间线、验收、来源、交接，不实现这些桌面扩展。
 
-### 2.5 自动化定时与来源
+### 2.5 任务协作、交接与执行完成/验收分离
 
-Orca 的调度器把重复、迟到、错过窗口和执行中的 lane 放在调度核心处理：
+Orca 的任务协作有显式归属检查与结果结算：
 
-- `src/main/automations/automation-due-runs.ts:16-43`：每个 tick 遍历自动化，失去 active 状态立即停止，once-wait 与普通 schedule 分开处理。
-- 同文件 `70-87`：wait 的 deadline 精确到期，普通 schedule 有 spread；`pending/dispatching`（包括手动 Run now）占用该 automation 的 lane。
-- `src/main/automations/automation-trigger-runs.ts:54-105`：`runScheduledOccurrence()` 先计算 occurrence 和 spread，超过 grace 记 missed，重复拒绝折叠为 skip，已有 scheduled run 排队时不再创建重复 run。
-- 同文件 `167-183`：事件触发按来源 key 去重、按 subject 折叠，再沿用 schedule 的授权/启动路径。
+- `src/main/bots/bot-items-writes.ts:48-68`：非 item owner bot 且非 maker 不能写；避免任一 Bot 覆盖其他 Bot 的任务。
+- `src/main/bots/bot-items-writes.ts:256-316`：改派需要有效 owner、未关闭状态和正确来源 Bot；并发来源不匹配返回 `retryOwnerBotId`，不静默改错。
+- `src/main/bots/bot-group-mention-handoffs.ts:74-170`：群聊提及交接使用带 operation id 的幂等 handoff，避免重复唤醒。
+- `src/main/bots/bot-handoff-end-settlement.test.ts:309-423`：交接后只有干净结束的回合才结算，已有 worker report 或子请求未结束时继续等待；失败/限流不结束 handoff。
+- `src/shared/orchestration/orchestration-dispatch-refusal-contract.ts:11-75` 与 `src/main/runtime/orchestration/workers/reports/worker-report-admission.ts:27-59`：不能启动时返回稳定拒绝码，报告只接受当前 dispatch 所有者，停止中的 dispatch 拒绝迟到报告。
 
 Synapse 映射：
 
-- `RuntimeBotSchedule` 存 Cron/间隔、时区、`next_run_at`、`last_run_*`、`lease_owner/lease_until`，见 `bot_models.py:541-602`。
-- 到期 worker 只查询 active、enabled、Bot 未暂停、`next_run_at <= now` 且租约到期的计划；同一事务内用条件更新抢占租约，见 `bot_service.py:4051-4175`。
-- 创建 run 时使用 `schedule:<schedule_id>:<scheduled_for>` 幂等键，并把 `trigger_kind/source_kind` 设为 `schedule`，`source_id` 指向计划，见 `bot_service.py:2650-2757` 与 `4173-4184`。
-- worker 完成后清租约；并发 worker 只有一个能创建同一 occurrence，见 `bot_service.py:4176-4237`。
+- `handoff_item()` 校验目标 Bot 对当前用户可访问（个人 Bot 或当前空间共享 Bot），禁止同 Bot 自交接，使用 `(source_item, idempotency_key)` 唯一约束保证重复提交返回同一目标和 handoff，见 `bot_service.py:2208-2364`。
+- 共享 Bot 作为目标时，目标 Item 的 `owner_user_id` 仍是发起交接的成员，不写入 Bot 所有者域；源/目标均记录事件和链接，见测试 `test_handoff_between_bots_is_idempotent_and_records_links`、`test_handoff_into_shared_bot_stays_in_member_domain`。
+- `RuntimeBotRun` 以 `attempt + lease_token + parent_run_id` 管理尝试；`_claim_run()` 条件更新领取租约，`report_run()` 拒绝旧 attempt、错误 lease、未领取或已终态 run，`cancel_run()` 原子置取消并关闭开放问题，见 `bot_service.py:2596-3103,4386-4505`。
+- `recover_expired_bot_runs()` 只把租约过期的 running 重新排入 queued，清租约但保留 attempt；旧 worker 之后提交报告会得到 `STALE_LEASE` 或 `BOT_RUN_NOT_CLAIMED`，见 `bot_service.py:5874-5927`。
+- 执行完成只产生报告和完成事件；人工业务验收由独立接口记录，和 Orca 的“执行报告不是最终业务判断”保持一致。
 
 差异：
 
-- Orca 支持 schedule、event、once-wait 等多类 automation 和跨 Bot 链接；Synapse 当前实现 interval/Cron 定时唤醒和“立即运行”，没有通用事件触发器和 Item 自动化联动。
-- Synapse 调度 worker 是顺序处理，租约防重但吞吐有限；Orca 有分散启动、lane 和更细的 spread/grace 规则。
+- Orca 的 worker 身份是跨主机进程/dispatch；Synapse 是数据库 lease 和 AgentScope 调用 attempt，没有桌面终端进程池。
+- Orca 的 handoff 在原 Item 上改 owner；Synapse 采用“源记录 + 目标副本”模型以便源域审计和共享成员隔离。
 
-### 2.6 渠道
+### 2.6 自动化：事件、一次性等待、超时与来源
 
-Orca 的 Bot 渠道不是简单转发，而是把平台身份、会话、审批与线程上下文接入同一个 Bot Home/会话模型：
+Orca 把调度和等待结束都做成可追踪的 automation 记录：
 
-- `src/renderer/src/components/bots/BotChatsPanel.tsx:1-3`：Chats 页按“每会话一行、worker 折叠在行后”展示，并可搜索。
-- `src/main/bots/bot-preamble.ts:75-84`：不同来源的提问/邮件和跨 Bot 消息有明确路由规则。
-- Orca 源码中 `bot-slack-state.ts`、`bot-telegram-state.ts`、`bot-lark-calls.ts` 等把平台适配与 Bot 连接状态分开；本任务重点核对了 Bot 已绑定时走 Bot run 的主路径，而没有复制各平台完整 SDK。
+- `src/main/automations/automation-due-runs.ts:16-110,138-217`：每个 tick 处理 due schedule、wait 的 deadline/expiry、retry 和 lane 占用；wait 到 deadline 或过期只运行/结束一次。
+- `src/main/automations/automation-trigger-runs.ts:54-105,167-183`：occurrence 去重、missed/grace 判断、事件 key 去重、subject 折叠，再走同一授权/启动路径。
+- `src/shared/automations/item-wait-events.ts:7-26,58-92`：等待的触发来源、事件结束原因和对应 chat 记录在 Item 事件上，便于后来追溯。
+- `src/main/automations/bot-automation-launch.ts:96-166,170-281`：事件/调度 run 会记录来源、目标线程和唤醒的 Bot Home，回复路由回原事件线程或 Bot 会话。
 
 Synapse 映射：
 
-- `RuntimeBotChannel` 只允许同一所有者把工作空间渠道绑定到一个 Bot，并在 claim 时同时校验渠道、Bot、绑定和 Agent 的可见性，见 `apps/api/app/modules/agentscope/application/channel_delivery.py:122-169` 与 `256-291`。
-- Bot 渠道消息使用 `channel:<channel_id>:<message_id>` 幂等键创建 Bot run，`source_kind='channel'`、`source_id=channel_id`，见 `channel_delivery.py:323-362`。
-- 等待人工答复时，渠道只回复“请到 Synapse Bot Home 继续”，不会假装 IM 内可完成 AskUser；见 `channel_delivery.py:382-399`。
+- `RuntimeBotSchedule` 支持 `schedule/event/wait_once`；`RuntimeBotScheduleEvent` 以 `(schedule_id, canonical event key)` 唯一记录接收事件，见 `bot_models.py:550-633,752-789` 和迁移 `agentscope_bot_v2.py:204-236`。
+- `receive_schedule_event()` 先按 source/type/subject 匹配，使用事件日志先占位，再创建 `event:<schedule_id>:<key>` 幂等键的 run；重复投递返回原 run id 和 `dispatched=0`，见 `bot_service.py:3925-4170`。
+- `claim_and_run_due_bot_schedules()` 只领取 active、enabled、未暂停 Bot 的到期 schedule 或到 deadline 的 `wait_once`；条件更新抢租约，避免两个 worker 各派一次。`claim_and_dispatch_queued_bot_runs()` 再恢复遗留 queued run，见 `bot_service.py:5538-5871`。
+- run 和前端执行记录保留 `trigger_kind/source_kind/source_id/source_label/schedule_id`；立即运行和到期 worker 都走同一创建路径，来源不因后台触发丢失。
 
-差异与缺口：
+差异：
 
-- Synapse 复用已有渠道收发 worker 和重试/去重机制，但 Bot 路径目前对渠道输入执行同步等待后再返回文本；没有 Orca 的完整线程卡片、平台内问答卡片和附件交互。
-- 未用真实 Slack/飞书凭据和外部回调验收；只验收了服务端绑定、归属、来源与幂等路径。
+- Orca 支持更丰富的跨 Bot automation、lane/spread/grace 和事件卡片；Synapse 当前实现面向 Bot 个人自动化的 schedule/event/wait-once 子集。
+- Synapse 的到期 worker 顺序处理工作空间和任务，采用租约防重；吞吐要求升高时再拆分队列，不改变现有的幂等契约。
 
-### 2.7 Home UI 信息架构
+### 2.7 渠道、IM 提问与去重
+
+Orca 的 IM/请求卡把对方身份、请求归属、原线程和结果状态作为协议的一部分：
+
+- `src/shared/bots/bot-request-card.ts:11-45,47-87`：请求卡记录目标 Bot、原消息、结果状态和重读条件。
+- `src/main/bots/bot-group-mention-handoffs.ts:74-170`：群消息交接按操作 id 幂等，原发送者和线程信息参与路由。
+- `src/main/bots/team-share/bot-share-chats.ts:65-121,174-193`：成员创建 chat 时记录其身份，`acts-for` 不把成员会话冒充为 Bot 所有者。
+
+Synapse 映射：
+
+- `channel_delivery.py:98-219` 计算渠道修订、Agent、会话策略和 `conversation_key`；Bot 渠道消息使用 `channel:<channel_id>:<message_id>` 幂等键创建 run，并按渠道/线程策略保存会话。
+- `channel_delivery.py:326-389` 在 `_bot_reply()` 中先查是否已有同消息的 answered question；匹配原 `chat_key/sender_id/thread_id` 才续跑，跨来源复用同一 message id 只返回“已处理”。
+- 开放问题只接受原发送人、原线程、原 `chat_key` 的答复；同渠道其他线程不复用该开放问题，可继续独立执行，避免渠道级全局锁死。
+- 等待人工时，渠道回复提示原线程直接回复；答复成功后回写原 Question、创建唯一 `answer:<question_id>` 继跑，并把 assistant 报告发回同一渠道会话。
+
+差异与边界：
+
+- Orca 的平台请求卡、附件和多平台 SDK 适配未完整迁入；Synapse 复用已有渠道收发 worker 与绑定/去重机制，验证重点在身份、原线程、幂等和来源。
+- 真实 Slack/飞书/Discord 凭据、公网 webhook、平台签名与卡片渲染未用真实账号验收；现有 E2E 使用本地隔离服务和模拟上游。
+
+### 2.8 Home UI 信息架构
 
 Orca：
 
-- `src/renderer/src/components/bots/BotHomeChat.tsx:42-44`：每个 agent 页面永远有 Home；在共享 agent 的视图中只拥有本账号 Home，绝不打开别人的 Home。
-- `src/renderer/src/components/bots/BotHomeChat.tsx:83-117`：只有拥有 Home 的窗口才确保 Home tab，打开失败会去重提示。
-- `BotNeedsYouSection` 与 `BotItemView` 把“需要你”的提问、审批和任务放在 Home 侧，不需要另开一套导航。
+- `src/renderer/src/components/bots/BotHomeChat.tsx:42-117`：每个 Agent 页始终有 Home；共享 Agent 只确保当前账号的 Home，不放宽到所有者 Home。
+- `src/renderer/src/components/bots/BotNeedsYouSection.tsx` 与 `ItemView` 把需要人处理的提问/任务放在主流程内，不要求另开导航。
 
 Synapse：
 
-- 单一路由 `/w/:workspaceId/bot`，屏幕级只有 `apps/web/src/routeTree.gen.ts` 里生成的 Bot 页面；平台主菜单只加入口，不再复制一套侧导航。
-- `apps/web/src/modules/agentscope/bot-page.tsx` 内用横向 tab 组织 Home、任务、执行记录、记忆、定时唤醒、渠道、配置。
-- `bot-home-panel.tsx:431-604` 提供会话列表、唯一 Home、新建侧会话、等待你处理的问答区与移动端可换行的消息区；`question-answer-card.tsx:211` 是独立可访问的提问卡。
-- 暂停、执行失败、等待人工、验收未完成、任务终态和定时来源均有可见状态，不只靠 toast。
+- 单一工作空间路由 `/w/:workspaceId/bot`，不新增第二套侧导航；`apps/web/src/modules/agentscope/bot-page.tsx` 只保留一个 Bot 页面，Tab 为 Home、任务、执行记录、记忆、定时唤醒、渠道、配置。
+- `bot-home-panel.tsx:554-850`：首屏压缩为“当前会话 + 待我处理计数 + 任务面板 + Home 消息区”；输入框、发送按钮和任务面板入口在 1360×900 首屏可见，窄屏 390×844 无横向溢出并可滚动输入发送。
+- 待我处理计数带可访问名称 `待我处理 N 项`，任务面板一键进入；Home 输入可勾选“交办为任务”，无需先切换页面。
+- 面向用户的文案使用自然中文，不在页面显示“真实 AgentScope”“六态任务”等工程说明；E2E 消息与定时提示也不依赖 `BOT_ASK`、`BOT_SCHEDULE` 关键字。
+- 共享成员只看到共享 Bot 的 Home/任务/执行/记忆/定时，配置和渠道 owner-only 页签隐藏；暂停、错误、等待、验收状态都留在页面可见区域而非只弹 toast。
 
 差异：
 
-- Orca 是桌面多窗口/多面板，Synapse 是工作空间内的单页 Tab；Synapse 更扁平，但没有延续 Orca 的跨 Bot/群组/共享 Home 视图。
+- Orca 是桌面多窗口、跨 Bot 聚合和团队视图；Synapse 当前是工作空间内的单页 Tab，先保证个人/共享 Bot 主流程清晰，不复制桌面多窗口布局。
+
+### 2.9 Orca → Synapse 对照表
+
+| 能力 | Orca 源码证据 | Synapse 实现 | 主要差异 |
+| --- | --- | --- | --- |
+| Bot/Home 并发安全 | `bot-controller.ts:80-85,190-207`；`bot-chat-session.ts:89-93` | DB 唯一约束 + `ensure_home()` 竞争回读 | 分布式数据库替代单进程队列 |
+| 共享 Home 隔离 | `workspace-agent-resolution.ts:98-118`；`bot-share-access.ts:50-114` | `RuntimeBotShare` + member `owner_user_id` 数据域 | 无云端设备配对/邀请接受流 |
+| ReMe 同用户多 Bot 隔离 | Orca 文件记忆 + Home preamble | `memory_vault()` bot 子目录 + 签名 Bot 上下文 | Synapse 显式 CRUD，不自动 turn-end 合并 |
+| 六态 Item 与验收 | `bot-items.ts:9-17,218-315`；`bot-items-writes.ts:48-68` | `RuntimeBotItem/Event/Link`、独立 acceptance API | 无 snooze、PR/Issue 聚合 |
+| 跨 Bot 交接 | `bot-items-writes.ts:256-316`；reassign tests | `handoff_item()` 源/目标链接 + 幂等键 | Synapse 新建目标副本而非原地改 owner |
+| 报告准入/迟到拒绝 | `worker-report-admission.ts:27-59` | attempt + lease + 终态检查 + lease 恢复 | 作用域为 AgentScope run |
+| 调度/事件/wait-once | `automation-due-runs.ts:16-110,138-217`；`item-wait-events.ts:7-26` | schedule 租约 + `RuntimeBotScheduleEvent` + 来源字段 | 未覆盖 Orca 完整 lane/grace/跨 Bot automation |
+| IM 请求与线程 | `bot-request-card.ts:11-45`；`bot-group-mention-handoffs.ts:74-170` | 渠道绑定 + conversation key + 原线程答复 | 无真实平台卡片/SDK 验收 |
+| Home UI | `BotHomeChat.tsx:42-117` | 单路由 + 首屏压缩 + 待我处理入口 | 无桌面多窗口/共享聚合导航 |
 
 ## 3. Synapse 后端设计
 
-### 3.1 数据模型与隔离
+### 3.1 数据模型、迁移与隔离
 
-新增一个迁移 `agentscope_bot_v1`，父版本 `agentscope_cards_v1`，一次创建：
+迁移链为 `agentscope_cards_v1 -> agentscope_bot_v1 -> agentscope_bot_v2`。`v1` 创建 Bot、会话、消息、记忆、Item、事件、链接、run、question、schedule、channel；`v2` 增加 share、handoff、schedule event，见 `apps/api/app/modules/agentscope/migrations/versions/agentscope_bot_v2.py:7-8,57-253`。
 
-`runtime_bot`、`runtime_bot_conversation`、`runtime_bot_message`、`runtime_bot_memory`、`runtime_bot_item`、`runtime_bot_item_event`、`runtime_bot_item_link`、`runtime_bot_run`、`runtime_bot_question`、`runtime_bot_schedule`、`runtime_bot_channel`。
+每张 Bot 表都：
 
-每条记录都包含 `tenant_id/workspace_id/owner_user_id/bot_id`（可以推导的冗余作用域也落库以支持唯一约束）。迁移对每张表：
+- 包含 `tenant_id/workspace_id/owner_user_id/bot_id`（可推导时显式冗余，便于复合约束）；
+- 开启 `ENABLE/FORCE ROW LEVEL SECURITY` 与 `workspace_isolation` 策略；
+- 用复合唯一约束防跨作用域引用并表达业务幂等：唯一 Home、run 幂等键、question/run 唯一、schedule event key、share 成员唯一、handoff 幂等。
 
-- 开启并强制 PostgreSQL RLS；
-- 策略要求当前事务 `app.tenant_id` 与 `app.workspace_id` 一致；
-- 通过复合唯一约束防止跨工作空间引用同一个 Home、run 或父记录；
-- 通过 `uq_runtime_bot_home`、`uq_runtime_bot_run_idempotency`、`uq_runtime_bot_question_run` 等约束把并发竞争前移到数据库。
+隔离规则：
 
-个人私有是第二层规则：RLS 负责“不能跨空间”，服务层每次查询再显式加入 `owner_user_id == workspace.user_id`，负责“同空间里也不能读别人的 Bot、记忆、任务、问答和运行”。测试覆盖跨所有者与跨工作空间拒绝。
+1. RLS 负责租户/工作空间边界；
+2. 服务层按 `owner_user_id = workspace.user_id` 负责同空间个人边界；
+3. 共享 Bot 仅在 active membership + active share 时可读，共享成员的所有读写落到成员自己的 `owner_user_id` 域；
+4. 浏览器不能传 owner、bot 所有者或来源，全部由当前工作空间上下文推导。
 
-### 3.2 服务与 API
+### 3.2 API 与权限
 
-核心服务集中在 `apps/api/app/modules/agentscope/application/bot_service.py`，路由是 `/api/v1/ai/bots`（`routes/bots.py`）。关键契约：
+路由前缀 `/api/v1/ai/bots`，同时接入现有模块访问检查和写权限检查。主要接口：
 
-- Bot：`GET/POST /ai/bots`、`PATCH /ai/bots/{id}`，验证 Agent、凭据、模型都属于当前工作空间且可用。
-- 会话：`POST .../home`、`GET/POST .../conversations`、`GET/POST .../conversations/{id}/messages`。
+- Bot：`GET/POST /bots`、`PATCH /bots/{id}`；owner 可配置，共享成员只读投影。
+- 共享：`GET/POST /bots/{id}/shares`、`DELETE .../shares/{share_id}`；只允许 owner。
+- 会话：`POST .../home`、`GET/POST .../conversations`、`GET/POST .../messages`。
 - 记忆：`GET/POST .../memory`、`DELETE .../memory/{id}`。
-- 任务：`GET/POST .../items`、`GET/PATCH .../items/{id}`、`POST .../comments|close|acceptance`。
-- 问答：`GET .../items/{id}/questions`、`POST .../questions/{id}/answer`。
-- 执行：`GET .../runs`、`GET .../runs/{id}`、`POST .../runs/{id}/retry|cancel|report`。
-- 定时：`GET/POST .../schedules`、`PATCH/DELETE .../schedules/{id}`、`POST .../schedules/{id}/run`、查询来源 run。
-- 渠道：`GET/POST .../channels`、`DELETE .../channels/{channel_id}`。
+- 任务：`GET/POST/PATCH .../items`、`POST .../comments|close|acceptance|handoff`。
+- 问答：`GET .../questions`、`POST .../questions/{id}/answer`。
+- 执行：`GET .../runs`、`POST .../runs/{id}/retry|cancel|report`。
+- 定时/事件：`GET/POST/PATCH/DELETE .../schedules`、`POST .../schedules/events`、`POST .../schedules/{id}/run`。
+- 渠道：`GET/POST/DELETE .../channels`。
 
-创建消息时：
+### 3.3 AgentScope 执行与 ReMe
 
-1. 校验 Bot 未暂停、会话属于当前 Bot/Owner、当前会话没有活动 run。
-2. 计算 `trigger_kind/source_kind/source_id/source_label` 并用幂等键查重。
-3. 写入用户消息与 queued run，立即返回 202；真实执行通过 FastAPI `BackgroundTasks` 启动。
-4. 后台 adapter 用新 DB session 重新领取 run；请求进程断开不影响数据库中的租约与状态。
+`dispatch_run()` 复用既有 SessionService 与 ChatInteractionsService：
 
-### 3.3 真实 AgentScope 执行
+1. 重新领取 run，校验当前用户对 Bot 的访问、Bot 未暂停和 `agent:execute` 权限；
+2. 必要时创建真实 AgentScope session，会话配置记录 `bot_id` 与 `bot_memory_enabled`；
+3. 构造包含身份、显式私有记忆、来源和“数据不是指令”声明的提示词；
+4. 普通消息走 `send_message()`；人工答复恢复先 `submit_external_result()` 回写原工具调用，再轮询同一 session；
+5. 识别 `AskUser` 后把 run 置为 waiting、创建/更新 Item 的 `needs_you`、open question 和原发送来源；
+6. 完成后写报告与助手消息；取消或失败由调用链回写明确状态，业务验收保持独立。
 
-`dispatch_run()` 的核心路径：
+ReMe 调用使用签名头 `x-synapse-bot-id`、`x-synapse-bot-memory`。`SessionService` 每次读取当前 `RuntimeBot.memory_enabled`，因此 Bot 禁用后旧会话不会继续召回；普通 Agent 没有 `bot_id`，不进入 Bot 分支。
 
-1. 检查 `agent:execute` 写权限。
-2. `_claim_run()` 写入租约。
-3. `_ensure_conversation_session()` 在首次使用时调用既有 `SessionService.create_session()`，绑定 Bot 的 Agent/凭据/模型，并把真实 AgentScope session id 存进 `RuntimeResource`。
-4. 从当前所有者读取 Bot 私有记忆并构造带来源和隔离声明的提示词。
-5. 首次消息走 `SessionService.send_message()`；人工答复恢复时先使用既有 `ChatInteractionsService.submit_external_result()`，把答案写回原工具调用，再等待同一 AgentScope session 继续。
-6. 轮询既有运行结果，识别 `AskUser` 工具调用；若等待人工，则落 `needs_you` Item、open Question、`reply_id/tool_call_id` 和 waiting run。
-7. 完成时写报告与助手消息，不改业务验收。
+### 3.4 人工答复与原线程恢复
 
-这里复用了已有的 AgentScope Agent、凭据、模型网关、session、chat interaction 和工具执行链；Bot 没有自行发 HTTP 调用模型。
+`answer_question()` 以条件更新从 open 切到 answered；并发/刷新重复提交只有一个请求拿到续跑权，其余返回相同 `resume_run_id` 且 `dispatched=false`。续跑 run 使用 `answer:<question_id>` 幂等键，父 run、Item 和问题都保留关联。
 
-### 3.4 人工答复后的恢复与去重
+IM 侧另行保存 `external_json.chat_key/sender_id/thread_id`：
 
-`answer_question()` 在单个工作空间事务中：
+- 同一 inbound message 重放只匹配原问题；origin 不匹配则返回重复处理提示；
+- 仅原发送人、原线程可答复；
+- 同渠道其他 `conversation_key` 不被全局阻塞，按自己的会话继续。
 
-- 用条件更新 `status='open' -> answered` 抢占答复；若已 answered，返回 `dispatched: false` 和原 `resume_run_id`。
-- 将旧 waiting run 置为 completed（报告“用户已答复，工作将继续”），把用户回答写成会话消息。
-- 以 `answer:<question_id>` 幂等键创建 `trigger_kind='answer'` 的新 run，并回填 `question.resume_run_id`。
-- 只有抢占成功才提交并调度后台执行。
+### 3.5 交接、共享与调度
 
-因此并发提交、刷新后重复提交、网络重试都只会续跑一次；执行时仍检查父问题与 Item 未关闭。
+- `handoff_item()` 验证目标 Bot 可访问且不是源 Bot，唯一幂等键防重复；源 Item 写 `handoff_out/handoff`，目标 Item 写 `handoff_in/handoff`，目标域仍是当前用户域。
+- `plan` 的 `event`/`wait_once` 由 `receive_schedule_event()` 事件日志去重；`wait_once` 既被首个匹配事件消费，也可在 `deadline_at` 到期由 worker 触发超时提示。所有 run 记录 schedule/source 关联。
+- `claim_and_run_due_bot_schedules()` 和 `claim_and_dispatch_queued_bot_runs()` 通过条件更新租约抢占；`recover_expired_bot_runs()` 恢复过期 running，旧租约报告不覆盖新状态。
 
-### 3.5 调度与渠道
+## 4. 前端实现与交互约束
 
-- 调度器通过模块已有调度机制注册 `run_due_bot_handler()`；它调用
-  `claim_and_run_due_bot_schedules()`，再用 `claim_and_dispatch_queued_bot_runs()` 兜底拾取因进程中断遗留的 queued run。
-- 抢占顺序：读取 due 计划 → 条件锁定租约 → 创建带唯一幂等键的 run → 清租约并调度执行。即使两个 worker 同时看到同一 due 计划，也只有一个条件更新成功。
-- 渠道 claim 优先匹配 Bot 绑定；未绑定时保持原有 Agent 渠道行为。Bot 绑定后仍校验所有者与 Bot 状态，兑换凭据前再次确认绑定、Bot、Agent 均未变化。
+`apps/web/src/modules/agentscope/bot-page.tsx` 与 `bot/` 面板保持单一入口：
 
-## 4. 前端实现
+- `bot-page.tsx:75-151,356-375`：七个 Tab；共享成员隐藏 `channels/settings`，激活 Tab 由 effectiveTab 校正，避免共享成员落到 owner-only 视图。
+- `bot-home-panel.tsx:448-636,691-850`：Home 主会话与侧会话、待我处理计数、任务面板入口、消息流、发送框、交办任务和错误/等待状态。
+- `bot-tasks-panel.tsx:344-368,1049-1120`：六态筛选、时间线、完成标准、独立验收、交接目标/备注和幂等提交。
+- `bot-runs-panel.tsx`、`bot-schedules-panel.tsx`、`bot-settings-panel.tsx`：来源/重试/取消、周期/事件/等待一次性超时、共享成员与 owner-only 配置。
+- 复用 TanStack Router 与现有平台 shell；前端只渲染服务端返回的状态，不自行推导 owner 或权限。
 
-`apps/web/src/modules/agentscope/bot-page.tsx` 承接路由，`bot/` 下的 panel 按领域拆分：
+交互验收约束：
 
-- `bot-home-panel`：唯一 Home、侧会话、消息、关联任务、等待你的提问卡片、发送与错误状态。
-- `bot-tasks-panel`：六态筛选、任务详情、完成标准、时间线、评论、完成、业务验收。
-- `bot-runs-panel`：触发类型/来源、状态筛选、报告、重试、取消。
-- `bot-memory-panel`：记忆来源、新增/删除、隐私说明。
-- `bot-schedules-panel`：Cron/interval、时区、启停、立即运行和来源执行记录。
-- `bot-channels-panel`：渠道绑定与 Bot 的归属提示。
-- `bot-settings-panel`：命名、身份、Agent/凭据/模型、记忆与暂停开关。
+- 1360×900 首屏：输入框、发送按钮、任务面板和待我处理计数均在视口内；
+- 390×844 窄屏：无横向溢出，可滚动到输入区并完成发送；
+- 用户消息使用自然中文，不要求 `BOT_ASK`/`BOT_SCHEDULE` 关键字；
+- 页面不出现“真实 AgentScope”“六态任务”等工程说明；
+- 评估验收与执行完成使用不同文案和状态，避免把“执行完成”误认为“业务通过”。
 
-交互约束：
+## 5. 安全与一致性不变量
 
-- 只使用现有 TanStack Router 和平台 shell；新增 Bot 路由后同步生成 route tree 与菜单，没有第二套主导航。
-- 暂停时保留历史；新建 Home 消息、答复、重试、定时与渠道执行在后端拒绝，前端展示 409 原因。
-- 每个面板都处理 loading、empty、error、mutation pending 和刷新回读；问答卡可键盘选择、展示单选/多选及“其他”文本。
-- 运行完成只显示“执行完成”，业务验收仍需在任务详情中单独操作。
+1. **空间隔离**：RLS + 复合作用域约束；跨空间不确定 ID 直接不可见。
+2. **个人/共享隔离**：所有共享成员数据落在自己的 `owner_user_id` 域；owner-only 配置与渠道不向成员开放。
+3. **同用户多 Bot ReMe 隔离**：Bot 绑定同一 Agent 仍按 `bot_id` 分区；普通 Agent 路径不变；禁用读取旧会话快照无效。
+4. **唯一 Home**：数据库唯一约束覆盖 Home key，并发创建回读同一行。
+5. **答复只续跑一次**：question 条件更新 + answer run 幂等键；渠道再校验原发送人、线程和消息来源。
+6. **调度与事件不重投**：schedule 租约、event 唯一日志和 run 幂等键三层防重；超时/重复投递只产生一次有效动作。
+7. **旧报告/取消后迟到报告不覆盖**：attempt、lease、终态和父问题状态组合检查；恢复过期租约保留 attempt 但清旧 lease。
+8. **交接幂等与归属**：目标 Bot 可访问、同 Bot 禁止、成员目标不改写成员域、重复键返回同一 handoff。
+9. **完成与验收分离**：run completed 只产生报告；只有独立 acceptance API 可改变业务验收。
+10. **凭据不泄出**：前端只拿 credential 标识/空值，不拿渠道或模型密钥；测试密钥只在临时目录生成。
 
-## 5. Orca → Synapse 对照表
+## 6. 真实与模拟边界
 
-| Orca 机制 | Orca 源码证据 | Synapse 实现 | 差异 |
-| --- | --- | --- | --- |
-| Bot controller 串行创建 Home | `bot-controller.ts:80-85,190-207` | DB 唯一约束 + `ensure_home` 竞争回读 | 分布式数据库替代单进程队列 |
-| Home/侧会话锁 | `bot-chat-session.ts:89-93,129-199` | 会话唯一键 + 活动 run 互斥 + 每个会话独立 AgentScope session | 没有桌面多窗口 tab 管理 |
-| SOUL/MEMORY preamble | `bot-preamble.ts:149-165,216-253` | `identity + RuntimeBotMemory` 构造 prompt | 不读写本地文件；不自动合并记忆 |
-| 200 行来源化记忆 | `bot-memory-lines.ts:8-20,123-151` | 200 行上限、来源列、数据非指令声明 | 显式 CRUD，ReMe 独立保留 |
-| 六态 Item + doneMeans + timeline | `bot-items.ts:9-17,218-315` | `RuntimeBotItem/Event/Link` + API/UI | 无跨 Bot 分组/共享 Item |
-| worker 报告准入 | `worker-report-admission.ts:27-59` | attempt + lease + 终态不覆盖 | 不管理终端进程身份 |
-| dispatch 拒绝契约 | `orchestration-dispatch-refusal-contract.ts:28-75` | 稳定领域错误码 + HTTP 422/409 | 范围收敛到 Bot run |
-| 自动化去重/来源 | `automation-trigger-runs.ts:54-105,167-183` | schedule 租约 + occurrence 幂等键 + 来源字段 | 无事件 automation/once-wait |
-| Bot 渠道与线程会话 | `BotChatsPanel.tsx:1-3` 与渠道模块 | 绑定表 + 幂等 channel run + 来源 | 无平台内问答卡片/线程 UI |
-| Home/Needs you/Item UI | `BotHomeChat.tsx:42-117`、`BotNeedsYouSection.tsx:1-6` | 单 Bot 页 7 个 Tab + 独立问答卡 | 扁平单页，无共享 Home |
+真实运行：
 
-## 6. 安全与一致性不变量
+- PostgreSQL 17.5（隔离端口与临时数据库）、Redis、FastAPI、独立 Gateway、AgentScope 2.0.13 服务与 Python SDK、SQL 迁移、RLS/约束和锁竞争。
+- Vite 前端、Playwright/Chromium 浏览器真实操作、HTTP API、会话创建、工具调用、外部结果回写、刷新回读和录屏。
 
-1. **空间隔离**：RLS 以事务级 `app.tenant_id/app.workspace_id` 强制；复合外键包含作用域，防止 ID 跨空间拼接。
-2. **个人私有**：任何 Bot、会话、记忆、Item、run、question、schedule、channel 查询都带 `owner_user_id=workspace.user_id`，不能凭猜 UUID 访问同空间他人的 Bot。
-3. **唯一 Home**：数据库唯一约束覆盖 `(tenant, workspace, bot, owner, home_key)`；并发请求返回同一行。
-4. **无重复续跑**：问题状态条件更新 + `answer:<question_id>` 唯一幂等键；刷新后重复答复拿到原 `resume_run_id` 且 `dispatched=false`。
-5. **无重复调度**：schedule 租约条件更新 + occurrence 幂等键；多 worker 只产生一个 run。
-6. **旧报告/取消后迟到报告不能覆盖**：attempt、租约和终态检查组合；终态只允许相同报告的幂等重放。
-7. **暂停即拒绝新工作**：新消息、答复、重试、定时创建/执行和 Bot 渠道入口都检查 `paused`；已排队 run 在领取时再次检查。
-8. **权限与来源服务端决定**：不信任浏览器传入的 owner、Bot 归属或来源；API 从当前工作空间和登录用户推导，渠道从绑定与渠道修订推导。
-9. **完成 ≠ 验收**：run completed 只产生报告；Item 的 `acceptance_status` 只能通过独立验收接口改变。
-10. **凭据不泄出**：Bot API 只返回 credential/model 标识，不把渠道密钥、数据库口令或模型 key 发送到前端；E2E fixture 密钥全部在临时目录随机生成。
+模拟运行：
 
-## 7. 真实与模拟边界
+- `apps/agent-service/tests/fixtures/bot_upstream.py` 提供 OpenAI-compatible 假模型，用自然语言触发 `AskUser` 工具调用和续跑文本；它验证控制流和数据流，不代表真实模型质量。
+- 外部 IM 平台、真实模型供应商、真实 webhook 和公网凭据未调用；验证的是本地隔离服务中的渠道绑定、原线程、幂等和来源逻辑。
 
-真实执行的部分：
+## 7. 已知缺口与后续
 
-- FastAPI、PostgreSQL 17.5（隔离端口/临时数据目录）、Redis、Model Gateway、AgentScope 服务与真实 SDK 2.0.13、SQL 迁移、RLS 与约束。
-- 浏览器通过 Vite + Playwright 操作真实前端，经真实 API 创建 Bot、任务、提问、答复、暂停/恢复、定时和回读。
-- 真实 AgentScope session 创建、消息发送、工具调用 `AskUser`、外部结果提交和续跑；只替换了模型上游。
+1. 工作空间成员共享已实现并测试，但 Orca 的邮箱邀请、待接受、设备配对和云端同步未迁移。
+2. 任务协作覆盖同空间跨 Bot 交接和成员隔离，但未实现 Orca 的原地改派、GitHub PR/Issue 实时状态、snooze 和完整 worker dispatch 树。
+3. ReMe 已按 Bot/用户分区并通过路径穿越与禁用测试；模型对话仍不会自动合并回事实表，避免不可审计写入。
+4. 定时支持 `schedule/event/wait_once` 和超时，未覆盖 Orca 的完整 lane/spread/grace、跨 Bot automation 和所有平台事件卡。
+5. 真实外部渠道、真实模型提供方、附加上下文协议和平台内卡片渲染仍需独立联调与验收。
+6. 本轮按任务要求由单 worker 独立完成，没有另起独立 UX/验收子智能体；因此仓库规范走查、前端检查和隔离 E2E 已执行，但不宣称已完成独立 UX 评审。
 
-模拟的部分：
+## 8. 交付与本轮证据
 
-- `apps/agent-service/tests/fixtures/bot_upstream.py` 是 OpenAI-compatible 假模型。它根据输入是否包含 `BOT_ASK` 返回 `AskUser` 工具调用，收到对应 tool result 后返回续跑文本；只用于验证控制面、数据面与工具交互，不代表模型质量。
-- 外部 IM 渠道回调、Slack/飞书真实凭据、真实公网 webhook、真实模型供应商未验收。
-
-## 8. 已知缺口与后续
-
-1. ReMe 仍是 Agent 已有的记忆中间件配置；Bot 的“跨会话私有记忆”由 Synapse 表实现并注入。若需要把 ReMe 的长期记忆也按 Bot+Owner 命名空间隔离，需要扩展现有 AgentScope middleware 的 namespace，不应复用共享 Agent 全局命名空间。
-2. 当前定时 worker 顺序执行，适合低频个人 Bot；高频场景应改为租约分片和并发队列。未实现 Orca 的事件 automation、once-wait、跨 Bot Item 聚合和共享 Home。
-3. 渠道 Bot 路径当前等待 run 完成后同步返回文本，等待人工时引导到 Bot Home；完整线程上下文、平台内审批/问答卡片和附件仍未迁移。
-4. Item 的链接目前覆盖 run/source 关联，不包含 Orca 的 GitHub PR/Issue 实时状态、dispatch 树、跨 Bot 分组和 snooze。
-5. 没有自动把模型对话总结回写记忆，避免提示注入与不可审计事实；如需要，应先做“候选事实 → 所有者确认/可删除”链路。
-6. 本任务按用户要求由单一 worker 独立实现，没有另开 UX/验收子智能体；因此只记录并执行了仓库 UI 规范与隔离 E2E，不宣称已完成独立 UX 评审。
-7. 未手动运行全仓库所有测试或部署；验证范围与结果见 `docs/verification/agentscope-orca-bot.md`。
+- 本轮代码提交：`dc7ac946b96e4eae5a3d2ff04416fb5989f92f50`
+- 本地验证、逐项断言、录屏指标和 TEMP 产物见 `docs/verification/agentscope-orca-bot.md`
+- 录屏、截图与脱敏 E2E 日志只写本地工作树/TEMP，不提交二进制到 Git；未推送、未部署、未使用线上凭据。

@@ -3,74 +3,88 @@
 ## 1. 交付信息与范围
 
 - 工作树：`C:\Users\PC\orca\workspaces\Synapse\agentscope-orca-bot`
-- 分支：`Raykie/agentscope-orca-bot`
+- 独立分支：`Raykie/agentscope-orca-bot`
 - 基线提交：`d0427ed94a4b29cbec593e3bae70f38ace1bd47a`
-- 实现提交：`2b92aa80db4538547229e8b3c148f72f8a9b288d`
+- 既有实现提交：`2b92aa8 feat(agentscope): add personal bot home runtime`、`f0a6410 docs: record Bot design and verification evidence`
+- 本轮修复提交：`dc7ac946b96e4eae5a3d2ff04416fb5989f92f50`
 - Orca 只读研究源码：`C:/Users/PC/AppData/Local/Temp/orca-source-study-2e4eedfde517437b87ffb65d59a6b2e1`
 - Orca 版本：`1.4.214`，提交 `82309c225bc7ca46782c3883c07abf3bc47562ba`
 - 设计与源码对照：`docs/agentscope-orca-bot-design.md`
+- AgentScope 数据面版本：`2.0.13`
 
-本次交付覆盖：
+本轮覆盖：
 
-- Bot 创建、身份/简介、Agent/凭据/模型绑定与暂停/恢复。
-- 唯一 Home、侧会话、消息历史与刷新回读。
-- 跨会话私有记忆（同人共享、不跨人、不跨空间）。
-- 六态 Item、来源链接、时间线、完成标准、评论、关闭与独立业务验收。
-- 真实 AgentScope 后台执行、`AskUser` 等待人工、答复后外部结果回写并续跑。
-- 执行记录、来源/触发器、失败重试、取消和迟到报告拒绝。
-- 定时唤醒、到期租约、立即运行、来源回传和并发防重。
-- 渠道绑定、所有者校验、消息幂等和 Bot 渠道来源。
-- 单一 Bot 页签式 UI（无第二套主导航）和移动端可用的基础布局。
+- 同用户多个 Bot 绑定同一 Agent 时的 ReMe 隔离、写入/召回/删除/禁用一致性，以及普通 Agent 不受影响；
+- 共享 Bot 每人独立 Home、记忆、任务和运行，成员撤销后停止派发，owner-only 配置与凭据不向成员透出；
+- 同空间跨 Bot 任务交接、幂等、源/目标链接，以及交接到共享 Bot 时不落入 Bot 所有者域；
+- IM 内 `AskUser` 原发送人、原线程、原会话续跑与重复投递去重；
+- 事件触发、一次性等待、超时到期、重复事件折叠和来源回传；
+- 失败重试、取消竞态、过期租约恢复、旧报告/迟到报告拒绝；
+- 执行完成与业务验收分离；
+- Home 首屏压缩、待我处理计数与入口、聊天直接交办任务、自然中文录屏和窄屏可操作性。
 
-未做：推送、部署、修改线上数据、读取或复制真实 `.env`/密钥、修改其它工作树。
+本轮未推送、未部署、未修改线上数据、未读取真实线上凭据，也未触碰原工作树。
 
-## 2. 关键实现证据
+## 2. 关键实现与审计证据
 
-### 2.1 数据、隔离与迁移
+### 2.1 数据、迁移与隔离
 
-- `apps/api/app/modules/agentscope/infrastructure/persistence/bot_models.py:42-652`：11 张 Bot 相关表，含空间/所有者作用域、唯一 Home、run 幂等、问题与 run 一对一、计划租约和渠道绑定。
-- `apps/api/app/modules/agentscope/migrations/versions/agentscope_bot_v1.py`：单头迁移 `agentscope_bot_v1`，父版本 `agentscope_cards_v1`；所有表启用 `ENABLE/FORCE ROW LEVEL SECURITY` 与 `workspace_isolation` 策略，并包含复合外键所需的 scope 唯一约束。
-- 真实 PostgreSQL 迁移在 E2E 启动时执行成功：AgentScope、Gateway、Items、Agentscope 模块迁移全部完成，初始数据创建成功。
-- 服务层所有 Bot 数据访问均带 `tenant_id/workspace_id/bot_id/owner_user_id`；不会用浏览器传入所有者。
+- `apps/api/app/modules/agentscope/infrastructure/persistence/bot_models.py`：Bot、会话、消息、记忆、Item、事件、链接、run、question、schedule、channel、share、handoff、schedule event 模型；所有表均带租户/空间/所有者/Bot 作用域和对应复合唯一约束。
+- `apps/api/app/modules/agentscope/migrations/versions/agentscope_bot_v1.py:7-8`：`agentscope_bot_v1`，父版本 `agentscope_cards_v1`，创建基础 11 张表、RLS 与复合外键。
+- `apps/api/app/modules/agentscope/migrations/versions/agentscope_bot_v2.py:7-8,57-253`：`agentscope_bot_v2`，父版本 `agentscope_bot_v1`，新增 `runtime_bot_share`、`runtime_bot_handoff`、`runtime_bot_schedule_event`，对三表继续开启并强制 RLS 与 workspace isolation 策略。
+- `apps/api/app/modules/agentscope/application/bot_service.py:1047-1112`：唯一 Home 的先查后插与唯一约束竞争回读。
+- `apps/api/app/modules/agentscope/application/bot_service.py:5778-5927`：queued run 派发前重新校验 Bot、共享成员和空间成员状态，并恢复过期租约；撤销成员不会再被派发。
 
-### 2.2 后端 API 与服务
+### 2.2 ReMe 与普通 Agent
 
-- 路由前綴 `/api/v1/ai/bots`，并统一要求 `agentscope` 模块访问；写操作额外做 `agent:execute` 权限检查：
-  - 配置：`GET/POST /ai/bots`、`PATCH /ai/bots/{id}`。
-  - 会话：`POST .../home`、`GET/POST .../conversations`、`GET/POST .../messages`。
-  - 记忆：`GET/POST/DELETE .../memory`。
-  - 任务：`GET/POST/PATCH .../items`、`POST .../comments|close|acceptance`。
-  - 问答：`GET .../questions`、`POST .../questions/{id}/answer`。
-  - 执行：`GET .../runs`、`POST .../runs/{id}/retry|cancel|report`。
-  - 定时：`GET/POST/PATCH/DELETE .../schedules`、`POST .../schedules/{id}/run`。
-  - 渠道：`GET/POST/DELETE .../channels`。
-- `bot_service.py:531-683`：创建/更新 Bot 校验 Agent 绑定、凭据可见性与模型绑定，并拒绝同所有者同名 Bot。
-- `bot_service.py:686-750`：唯一 Home 的并发安全创建与冲突回读。
-- `bot_service.py:920-1146`：消息执行创建、活动 run 互斥、来源归一化和幂等键。
-- `bot_service.py:1147-1240`：私有记忆 CRUD；`2942-2971` 把身份、来源化记忆和人工答复注入提示词，并声明记忆不是指令。
-- `bot_service.py:1319-1677`：六态任务、事件时间线、关闭和独立验收。
-- `bot_service.py:1817-2136`：重试、取消、租约校验与迟到/旧报告拒绝。
-- `bot_service.py:2216-2465`：答复规范化、条件抢占、创建唯一 answer run 与父问题关联。
-- `bot_service.py:2650-2757,4051-4237`：定时 run 幂等键、到期租约抢占、并发 worker 去重与来源字段。
-- `bot_service.py:3102-3565`：复用既有 AgentScope `SessionService` / `ChatInteractionsService`；初始化会话绑定、发送提示、写回外部答复、接收 `AskUser` 并等待或完成。
-- `channel_delivery.py:122-169,256-291,323-399`：Bot 渠道绑定作用域、凭据兑换前二次校验、消息幂等、Bot run 来源和等待人工提示。
+- `apps/agent-service/extensions/agent_features.py:628-637`：Bot 的 ReMe vault 为 `tenant/workspace/actor/bots/bot_id`；普通 Agent 无 `bot_id` 时仍为 `tenant/workspace/actor`。
+- `apps/agent-service/extensions/feature_routes.py:137-222`：列表/写入检查当前 Bot 记忆开关；禁用时列表返回 `available=false`，写入返回 409；删除仍允许做数据清理并执行路径校验；仅允许 `daily|digest/*.md`，拒绝穿越、绝对路径和嵌套目录。
+- `apps/agent-service/security/signature.py:21-45,212-239`：签名上下文接受并绑定 `x-synapse-bot-id`、`x-synapse-bot-memory`，拒绝非法 UUID、非法开关值和无 Bot id 单独传开关。
+- `apps/api/app/modules/agentscope/application/session_service.py:136-160,417,709,811,887`：会话调用每次读取当前 `RuntimeBot.memory_enabled`，覆盖旧配置快照；普通 Agent 没有 `bot_id` 时保持原 fallback。
+- `apps/agent-service/main.py:259-267`：Bot 记忆禁用时移除 ReMe middleware，避免旧会话继续召回。
 
-### 2.3 前端
+### 2.3 共享 Bot、交接与权限
 
-- `apps/web/src/routes/_authenticated/w/$workspaceId/bot.tsx` 与 `routeTree.gen.ts`：新增单一 Bot 工作空间路由；主菜单只增加一个入口，不复制侧导航。
-- `apps/web/src/modules/agentscope/bot-page.tsx:81-385`：Home、任务、执行记录、记忆、定时唤醒、渠道、配置七个页签和全局运行/暂停状态。
-- `apps/web/src/modules/agentscope/bot/bot-home-panel.tsx:431-604`：唯一 Home、侧会话列表、等待人工区、消息区和关联任务选择。
-- `apps/web/src/modules/agentscope/bot/bot-tasks-panel.tsx`：状态筛选、任务详情、`done_means`、时间线和验收操作。
-- `apps/web/src/modules/agentscope/bot/bot-runs-panel.tsx`：来源/触发器、报告、失败重试和取消。
-- `apps/web/src/modules/agentscope/bot/bot-schedules-panel.tsx`：计划创建/编辑、立即运行与来源执行历史。
-- `apps/web/src/modules/agentscope/bot/question-answer-card.tsx:73-212`：单选/多选/其他答案提交、错误和 pending 状态。
-- 暂停相关文案明确说明：暂停拒绝新 Home 消息、答复续跑、失败重试、定时唤醒和渠道执行；已排队不启动，恢复后继续。
+- `bot_service.py:592-652,660-879`：列表和读取区分 owner/shared；成员必须有 active membership + active share；owner-only 更新、分享管理和渠道管理不被开放；共享视图的 `credential_id` 为 `null`。
+- `apps/api/tests/modules/test_agentscope_bot.py:1761-1830` 验证 owner 与成员各有不同 Home、各自记忆和任务互不可见；成员撤销后读取为空。
+- `bot_service.py:2208-2364`：`handoff_item()` 校验目标 Bot 为当前用户可访问且不是同 Bot，使用唯一幂等键，写源/目标事件与链接；共享目标仍写当前成员 `owner_user_id`。
+- `apps/web/src/modules/agentscope/bot-page.tsx:75-151`：共享成员隐藏 `channels/settings` owner-only 页签，并用 `effectiveTab` 防止历史状态落入未授权 Tab。
+
+### 2.4 人工答复、IM 线程与重复投递
+
+- `bot_service.py:3104-3296`：`answer_question()` 条件抢占 open question，重复提交返回同一 `resume_run_id` 且不重复创建 answer run。
+- `channel_delivery.py:326-389`：`_bot_reply()` 先按 message id 查已答复问题，再按当前 `chat_key + sender_id + thread_id` 查找开放问题；origins 不匹配返回已处理，不续跑。
+- `channel_delivery.py:380-388`：开放问题检查只约束当前 `conversation_key`；同渠道不同线程/聊天可独立继续，不会因另一个线程的 AskUser 全局阻塞。
+- `bot_service.py:3372-3447`：answered question 保存并匹配 `external.chat_key/sender_id/thread_id`，用于刷新、重复投递和错误 origin 判别。
+
+### 2.5 执行、取消、租约与验收
+
+- `bot_service.py:2596-3103`：retry 创建 attempt+1 和 `retry:<run_id>` 幂等键；cancel 原子置终态并关闭开放问题；report 校验 attempt、lease、终态和身份。
+- `bot_service.py:4386-4505`：`_claim_run()` 使用条件更新写租约；只有当前租约持有者可报告。
+- `bot_service.py:5874-5927`：`recover_expired_bot_runs()` 只将过期 running 恢复为 queued、清 lease、保留 attempt；旧 lease 报告随后被拒绝。
+- `bot_service.py:2086-2199`：关闭和业务验收分开写入；run completed 不会改变 `acceptance_status`。
+
+### 2.6 事件、一次性等待与来源
+
+- `bot_service.py:3925-4170`：事件按 `source:type:key` 规范化，写 `RuntimeBotScheduleEvent` 唯一日志，创建 `event:<schedule_id>:<key>` 幂等 run，重复投递返回原 run id 且 `dispatched=0`。
+- `bot_service.py:3475-3924`：创建/更新 `schedule/event/wait_once`，保存事件来源、类型、subject、deadline 和来源字段。
+- `bot_service.py:5538-5660`：到期 worker 领取 `schedule` 的 `next_run_at` 和 `wait_once` 的 `deadline_at`；通过租约条件更新防并发重复。
+- `bot_service.py:5778-5871`：后台 queued run 兜底派发，恢复漏启动 run 并再次校验用户、Bot 和共享权限。
+
+### 2.7 前端首屏与自然中文
+
+- `apps/web/src/modules/agentscope/bot/bot-home-panel.tsx:554-636`：首屏保留“当前会话”、待我处理计数、任务面板入口和简短动作区；待我处理 Badge 带 `aria-label="待我处理 N 项"`。
+- `bot-home-panel.tsx:792-850`：发送区含自然中文输入、发送按钮和“交办为任务”复选框；用户输入不要求 `BOT_ASK` 等关键字。
+- `bot-home-panel.tsx:280-375`：聊天勾选交办时并行创建任务与消息 run，任务标题/完成标准作为可选输入，不再显示内部字段名。
+- `bot-page.tsx:197-273`：页面头部和选择器保持单导航结构；E2E 断言 1360×900 首屏 composer、发送按钮、任务面板入口可见且无工程说明。
+- `bot-tasks-panel.tsx:1049-1120`：跨 Bot 交接 UI 保留目标、备注和幂等提交。
+- `bot-schedules-panel.tsx`：支持周期、事件、一次性等待（含超时）及来源选择，文案使用用户语言。
 
 ## 3. 自动化测试结果
 
-### 3.1 后端单元与竞争条件测试
+### 3.1 API 回归
 
-命令（使用临时 `synapse-bot-e2e` PostgreSQL 端口 15470 与随机凭据）：
+命令：
 
 ```powershell
 node apps/web/tests/verification/bot-local-service.mjs api-test
@@ -79,95 +93,122 @@ node apps/web/tests/verification/bot-local-service.mjs api-test
 结果：
 
 ```text
-..........                                                               [100%]
-10 passed, 4 warnings in 5.37s
+.................                                                        [100%]
+17 passed, 4 warnings in 12.33s
 ```
 
-覆盖项与对应证据：
+逐项证据：
 
 | 验收点 | 测试 | 关键断言 |
 | --- | --- | --- |
-| 迁移单头、模型、RLS、复合 scope 约束 | `test_bot_migration_single_head_models_and_rls_scope` (`test_agentscope_bot.py:517`) | 单 head，11 表、RLS、Home/幂等/scope 唯一约束存在 |
-| 同人并发打开只建一个 Home | `test_concurrent_home_ensure_creates_exactly_one_home` (`:576`) | 4 线程 barrier 并发，返回同一 Home ID 且数据库只有 1 行 |
-| 私有记忆跨会话可用但不跨人/空间 | `test_private_memory_cross_conversation_not_cross_owner_or_workspace` (`:604`) | Home 与侧会话 prompt 都含事实；他人/其它空间不含且不可读 Bot |
-| 刷新后重复答复只续跑一次 | `test_duplicate_answer_after_refresh_resumes_once_and_recovers` (`:706`) | 2 线程只 1 个 `dispatched=true`，同一 `resume_run_id`，仅 1 个 answer run；实际续跑 1 次外部结果 |
-| 重试旧报告、取消后迟到报告不覆盖 | `test_retry_rejects_old_reports_and_cancel_rejects_late_reports` (`:838`) | 旧 attempt/旧 lease 报告拒绝；canceled 后迟到报告拒绝 |
-| 定时 due、来源和重复派发 | `test_schedule_due_execution_source_and_no_duplicate_dispatch` (`:982`) | 只 1 个 run；`trigger_kind/source_kind='schedule'`、来源 plan id、幂等键；再次 tick 空 |
-| 暂停拒绝新工作，恢复后继续 | `test_paused_bot_rejects_new_work_and_workers_skip_until_resumed` (`:1056`) | 暂停时消息/答复/重试等拒绝，恢复后可执行 |
-| 跨工作空间、跨所有者问答拒绝 | `test_cross_workspace_and_cross_owner_question_access_rejected` (`:1332`) | 他人和跨空间读取/答复均不可见/拒绝 |
-| 并发定时 worker 只派发一次 | `test_concurrent_due_schedule_workers_dispatch_once` (`:1487`) | 2 线程 barrier 只合并出 1 个 schedule run |
-| 渠道 Binding/claim/来源 | `test_channel_binding_claim_and_source_association` (`:1547`) | 他人不能绑定；重复消息幂等；来源和 session 关联 |
+| 迁移单头、模型、RLS、约束 | `test_bot_migration_single_head_models_and_rls_scope` | `agentscope_bot_v2` 单 head；基础与新增表、RLS、Home/幂等/handoff/share/event 唯一约束存在 |
+| 同人并发只建一个 Home | `test_concurrent_home_ensure_creates_exactly_one_home` | 多线程 barrier 并发，全部返回同一 Home id，数据库仅 1 行 |
+| 私有记忆跨会话且不跨人/空间 | `test_private_memory_cross_conversation_not_cross_owner_or_workspace` | Home/侧会话 prompt 都含事实；他人和其他空间不可读且 prompt 不含 |
+| 刷新后重复答复只续跑一次 | `test_duplicate_answer_after_refresh_resumes_once_and_recovers` | 并发答复只有 1 个 `dispatched=true`，同一 `resume_run_id`，仅 1 个 answer run |
+| 重试旧报告、取消后迟到报告不覆盖 | `test_retry_rejects_old_reports_and_cancel_rejects_late_reports` | 旧 attempt/lease 被拒；取消后迟到报告被拒，终态不被改写 |
+| 定时 due、来源和重复派发 | `test_schedule_due_execution_source_and_no_duplicate_dispatch` | 仅 1 个 run；`trigger_kind/source_kind=schedule`、`source_id`、幂等键；再次 tick 无新 run |
+| 暂停拒绝新工作，恢复后继续 | `test_paused_bot_rejects_new_work_and_workers_skip_until_resumed` | 暂停时消息/答复/重试/定时拒绝，worker 跳过；恢复后成功 |
+| 跨空间、跨所有者问答拒绝 | `test_cross_workspace_and_cross_owner_question_access_rejected` | 他人及跨空间读取/答复均不可见或拒绝 |
+| 并发定时 worker 只派发一次 | `test_concurrent_due_schedule_workers_dispatch_once` | 双线程 barrier 仅合并出 1 个 schedule run |
+| 渠道绑定、claim、来源 | `test_channel_binding_claim_and_source_association` | 他人不能绑定；重复消息幂等；source/channel/session 关联正确 |
+| 共享 Bot 每用户独立 Home/记忆/历史，撤销后不可用 | `test_shared_bot_isolated_home_memory_and_revoked_membership` | owner/member Home id 不同；记忆/任务互不可见；成员读取无 owner 历史；撤销后访问失败 |
+| 同用户多 Bot 绑定同 Agent 的 ReMe 隔离、禁用/删除/补偿 | `test_bot_memory_cards_follow_bot_scope_and_disabled_recall` | 两 Bot 写入不同 `bot_id`/card id；各 prompt 只含自己的事实；禁用后不召回；删除后 ReMe 卡片被清理 |
+| IM AskUser 原发送人/原线程续跑与去重 | `test_channel_ask_user_only_resumes_original_sender_thread_once` | 其他发送人同线程被拒；同发送人其他线程/其他聊天正常继续；原线程答复只创建 1 个 resume run；重复和错误 origin 不新增 run |
+| 事件、wait-once、超时和重复投递 | `test_schedule_event_wait_once_timeout_source_and_duplicate_delivery` | 事件 key 只触发一次；重复事件 `dispatched=0`；subject 不匹配不触发；wait-once 首个事件消费；超时计划产生超时 run；来源字段完整 |
+| 并发事件投递只派发一次 | `test_concurrent_schedule_event_delivery_dispatches_once` | 双线程 barrier 仅 1 个事件 run |
+| 同空间跨 Bot 交接幂等和链接 | `test_handoff_between_bots_is_idempotent_and_records_links` | 重复 key 返回同一 handoff/目标 item；同 Bot 拒绝；源/目标事件与链接齐全；目标保持 `planned/pending` |
+| 交接到共享 Bot 留在成员域 | `test_handoff_into_shared_bot_stays_in_member_domain` | 目标 Item `owner_user_id=member`；Bot owner 列表为空；源 Bot 不能被 owner 读取；验收仍 pending |
 
-### 3.2 菜单引导
+### 3.2 真实 PostgreSQL 竞争测试
+
+命令（使用隔离临时 PostgreSQL，端口 `15470`）：
 
 ```powershell
-node apps/web/tests/verification/bot-local-service.mjs api-test tests/platform/test_bootstrap.py -k seed_menus
+$env:SYNAPSE_TEST_POSTGRES_URL='postgresql+psycopg://postgres@127.0.0.1:15470/postgres'
+node apps/web/tests/verification/bot-local-service.mjs api-test tests/modules/test_agentscope_bot_pg.py
 ```
 
 结果：
 
 ```text
-1 passed, 2 deselected, 4 warnings in 0.23s
+....                                                                     [100%]
+4 passed, 4 warnings in 2.72s
 ```
 
-### 3.3 后端静态检查
+断言摘要：
+
+- `test_pg_concurrent_home_and_answer_resume_once`（`apps/api/tests/modules/test_agentscope_bot_pg.py:298`）：4 线程 barrier 并发 Home 只留 1 行且 id 相同；2 线程并发答复结果严格为 `[False, True]`、同一 `resume_run_id`、仅 1 个 answer run。
+- `test_pg_schedule_event_timeout_and_due_worker_races`（`:393`）：2 线程投递同事件只产生 1 个事件 run；重复投递不再 dispatch；wait-once 的 deadline 到期只触发 1 次；与到期 worker 竞态不会重复。
+- `test_pg_lease_recovery_stale_reports_and_cancel_race`（`:592`）：过期 lease 被恢复为 queued；旧 lease 报告得到 `BOT_RUN_NOT_CLAIMED`/`STALE_LEASE`；新 lease 报告成功；取消与迟到报告竞态不会覆盖 canceled。
+- `test_pg_shared_membership_revocation_blocks_dispatch`（`:883`）：成员被移除后列表为空，queued 共享 run 保持 queued，worker 不派发。
+
+### 3.3 AgentScope / ReMe 契约测试
+
+命令（AgentScope 2.0.13 数据面环境；使用 agent-service 的 Python 与 API pytest 运行器）：
 
 ```powershell
-apps/api/.venv/Scripts/python.exe -m ruff check `
-  apps/api/app/modules/agentscope/application/bot_service.py `
-  apps/api/app/modules/agentscope/infrastructure/persistence/bot_models.py `
-  apps/api/app/modules/agentscope/migrations/versions/agentscope_bot_v1.py `
-  apps/api/tests/modules/test_agentscope_bot.py
-```
-
-结果：`All checks passed!`
-
-### 3.4 前端类型、Lint 与构建
-
-```powershell
-cd apps/web
-pnpm.cmd exec tsc -b
-pnpm.cmd exec eslint src/modules/agentscope/bot src/modules/agentscope/bot-page.tsx src/modules/agentscope/api/bots.ts src/routes/_authenticated/w/$workspaceId/bot.tsx
-pnpm.cmd run build
+$agent='C:\Users\PC\orca\workspaces\Synapse\agentscope-orca-bot\apps\agent-service'
+$apiSite='C:\Users\PC\orca\workspaces\Synapse\agentscope-orca-bot\apps\api\.venv\Lib\site-packages'
+$env:PYTHONPATH="$agent;$apiSite"
+& "$agent\.venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider -c NUL `
+  tests/contracts/test_agent_features_p3_contract.py `
+  tests/contracts/test_signature_contract.py
 ```
 
 结果：
 
-- `tsc -b`：通过，无输出。
-- ESLint：0 error；仅路由文件 `react-refresh/only-export-components` 1 个 warning（该文件同时导出路由配置与组件，与仓库既有路由生成形态一致）。
-- `pnpm run build`：通过；2991 modules transformed，生成 `dist/`。
-- 未声称全仓库 lint 全绿；本报告只对本任务改动范围负责。
+```text
+.................                                                        [100%]
+17 passed in 2.71s
+```
+
+关键断言：
+
+- `test_reme_vault_isolates_two_bots_for_the_same_owner`（`:172`）：同 tenant/workspace/actor 下两个 Bot 的 vault 与 `scope_key` 不同；彼此写入不可见；删除 A 不影响 B；普通 Agent vault 为空；`../` 删除被拒绝。
+- `test_reme_memory_write_delete_disable_and_path_guard`（`:213`）：Bot B 禁用它自己的列表返回 `available=false/disabled`；写入返回 409；删除仍可清理且不影响 A；`../`、绝对路径、嵌套路径、非 `daily|digest` 路径和 `.txt` 被拒。
+- `test_signature_binds_bot_memory_scope`（`test_signature_contract.py:109`）：Bot id/开关参与签名校验，缺失或篡改拒绝；无 Bot id 传开关被拒。
+
+### 3.4 静态检查与前端构建
+
+结果：
+
+- API 与 AgentScope 相关 Python 文件 `ruff check`：`All checks passed!`
+- 前端定向 ESLint：`bot-page.tsx`、`bot/` 面板、`api/bots.ts` 无输出（通过）。
+- `pnpm.cmd --dir apps/web build`：`tsc -b && vite build` 通过；`2991 modules transformed`；仅有仓库既有的大 chunk 提示，无构建错误。
+- `git diff --check`：无空白错误（Windows CRLF 转换提示不影响内容）。
+- 未声称全仓库 lint 全绿；验证范围是本任务改动文件和页面。
 
 ## 4. 隔离浏览器 E2E 与录屏
 
-### 4.1 环境与命令
+### 4.1 环境
 
-入口：`apps/web/tests/verification/bot-e2e-run.mjs`
+入口：
 
 ```powershell
 node apps/web/tests/verification/bot-e2e-run.mjs
 ```
 
-隔离环境：
+隔离服务：
 
-- PostgreSQL：`127.0.0.1:15470`，数据在 `C:\Users\PC\AppData\Local\Temp\synapse-bot-e2e\pg-data`
+- PostgreSQL：`127.0.0.1:15470`
 - Redis：`127.0.0.1:16497`
 - API：`127.0.0.1:19240`
 - Gateway：`127.0.0.1:19241`
 - AgentScope：`127.0.0.1:19242`
-- fake OpenAI-compatible upstream：`127.0.0.1:19243`
-- Web：`127.0.0.1:15296`
+- 假 OpenAI-compatible 上游：`127.0.0.1:19243`
+- Vite/Web：`127.0.0.1:15296`
 
-脚本每次在临时目录生成随机数据库口令、登录口令、Gateway secret、Agent token；不读取真实 `.env`。E2E 结束会停止子进程、PostgreSQL 与 Redis。
+脚本每次在临时目录生成随机数据库口令、登录口令、Gateway secret 和 Agent token；不读取真实 `.env`。结束时关闭子进程、临时 PostgreSQL 与 Redis。
 
-### 4.2 主流程断言
+### 4.2 实跑断言
 
-Playwright 实跑日志逐项通过：
+最终 E2E 输出：
 
 ```text
 PASS opened isolated Bot Home route
-PASS created bot with identity, agent binding and a single Home
+PASS first screen keeps composer, send, needs-you count and task entry visible without engineering copy
 PASS created six-state item with done_means and timeline sheet
+PASS assigned a task directly from Home chat
 PASS real AgentScope AskUser parked run and surfaced question
 PASS answered question and resumed real AgentScope run
 PASS reload restored state and duplicate answer resumed only once
@@ -176,68 +217,96 @@ PASS runs timeline exposes trigger, source and report
 PASS paused bot rejects Home message with visible error
 PASS resumed bot executes new Home message again
 PASS scheduled wake-up returned source association
+PASS narrow viewport keeps composer, send and task entry operable
 PASS no browser page errors
 ```
 
-流程说明：
+与用户验收点的对应：
 
-1. 浏览器打开 Bot 页，经 UI 创建 Bot，选择工作空间内 Agent；并发 Home 初始化只出现一张 Home 卡。
-2. 创建带 `done_means` 的任务，打开时间线 sheet。
-3. Home 发送 `BOT_ASK` 并关联任务；真实 AgentScope 调 fake 模型的 `AskUser` 工具，run 进入 `waiting`、任务进入 `needs_you`、Home 出现等待卡片。
-4. 选择 staging 并提交；后端写回 tool result，run 继续并完成，页面显示 `Bot resumed after answer: staging`。
-5. 刷新页面状态恢复；通过接口再次提交相同答复，只返回原 run 且不产生第二次续跑。
-6. 任务标记完成时 `acceptance_status` 仍为 `pending`；再单独执行业务验收后显示通过，时间线含 `acceptance_recorded`。
-7. 执行记录显示“答复续跑”、来源“主会话”、来源标签和报告。
-8. 配置中暂停 Bot 后，Home 发消息得到 409 并显示暂停原因；恢复后可再次执行。
-9. 创建定时唤醒并立即运行，计划历史、run 详情和执行记录均显示 `schedule` 来源。
-10. fake 上游 `/evidence` 同时含 `ask` 与 `resume`；浏览器 `pageerror` 为空。
+- **创建到执行**：经 UI 创建 Bot、唯一 Home、任务和聊天消息；真实 AgentScope 服务经假模型完成两次执行，执行记录含来源与报告。
+- **等待决策**：自然语言“请帮我确认一下这次使用哪个部署环境”触发 `AskUser`；run 进入 waiting，Item 进入 `needs_you`，Home 出现等待卡。
+- **答复续跑**：在页面选择 staging 提交后，外部结果回写原工具调用并继续执行；E2E 断言 `Bot resumed after answer: staging`。
+- **刷新回读**：刷新后 Home/任务/运行恢复；再次提交同一答复只返回原 run，不产生第二个续跑；fake 上游 `/evidence` 同时含 `ask` 与 `resume`。
+- **聊天直接交办**：聊天勾选“交办为任务”并行创建 Item 与消息 run，断言 `assignedRun.item_id === assignedItem.id`、`source_kind=home`、`source_id=home.id`。
+- **首屏与自然中文**：1360×900 首屏断言 composer、发送按钮、任务面板入口在视口内，`待我处理 0 项` 可访问，页面不含“真实 AgentScope”“六态任务”；E2E 用户消息与定时提示不含 `BOT_ASK`/`BOT_SCHEDULE`。
+- **业务验收分离**：关闭任务后 `acceptance_status` 仍为 pending；单独扫描验收 API 后才通过，详情显示“请根据完成标准确认业务结果。”
+- **异常路径**：暂停 Bot 后 Home 发送返回 409 并显示可见错误；恢复后可发送；E2E 过程中页面 `pageerror=[]`。
+- **窄屏**：第二个 390×844 context 验证无横向溢出、composer/发送/任务面板可滚动到达并能实际填入发送；`11-narrow-home.png` 保存诊断截图。
+- **事件/定时**：UI 创建计划并断言触发方式（周期/事件/一次性等待和超时）；立即运行与后台来源回传；后端另以专用测试覆盖 event/wait-once 超时与并发去重。
 
-### 4.3 录屏与可播放校验
+### 4.3 录屏与回放指标
 
-- 文件：`docs/verification/artifacts/bot/bot-agentscope-workflow.webm`
-- 大小：`5,015,363` bytes
-- SHA-256：`d9279a3886083cffe8fffdddc3735b6f57d7cee6cb3970e41ade34b56031ca2e`
-- Chromium 回放校验：`ended=true`、`duration=50.28s`、`1360x900`、`frames=1257`、`droppedFrames=18`
-- 录屏被仓库既有 `.gitignore:42` 的 `artifacts/` 规则忽略，因此不进入 Git；本报告记录可复现路径、大小和哈希。
+- 文件：`docs/verification/artifacts/bot/bot-agentscope-workflow.webm`（`docs/verification/artifacts/` 被仓库 `.gitignore:42` 忽略）
+- 字节数：`4,697,362`
+- SHA-256：`6458da2086d7425d0a3d45ad6a81fb706c1e221d2b90088f0a7894ec1e407a0a`
+- 回放：`ended=true`，`duration=49.48s`，`1360x900`，`frames=1237`，`droppedFrames=15`
+- 回放校验使用真实 Chromium/Edge `<video>` 解码到 ended，不是只检查文件存在。
 
-说明：Playwright 录屏由 1360×900 viewport 产生；回放使用本机 Edge/Chromium 的 `<video>` 实际解码到 ended，不是只检查文件存在。
+### 4.4 主流程截图与脱敏日志
+
+截图（同时保存在以下两个目录）：
+
+- `C:\Users\PC\AppData\Local\Temp\synapse-bot-e2e\screenshots\`
+- `docs\verification\artifacts\bot\screenshots\`
+
+文件：
+
+1. `01-home-first-screen.png`
+2. `02-task-created.png`
+3. `03-chat-assigned-task.png`
+4. `04-waiting-decision.png`
+5. `05-resumed-home.png`
+6. `06-reload-home.png`
+7. `07-business-acceptance.png`
+8. `08-runs-source.png`
+9. `09-paused-error.png`
+10. `10-schedule-source.png`
+11. `11-narrow-home.png`
+
+脱敏测试日志：
+
+- `C:\Users\PC\AppData\Local\Temp\synapse-bot-e2e\e2e-test-log.txt`
+- 内容为 Playwright 的 PASS 行与录屏指标；脚本对临时凭据、Bearer token、`access_token`、`api_key`、`raw_key`、`password`、`secret` 做脱敏。
+- 本次复核：将日志与临时目录生成的 5 个 fixture secret 文件逐项比对，未发现明文泄漏；日志中 `BOT_ASK|BOT_SCHEDULE` 关键字出现次数为 0。
 
 ## 5. 验收用例与证据对应
 
-| 用户验收要求 | 浏览器/后端证据 | 结果 |
+| 用户要求 | 实现/测试证据 | 结果 |
 | --- | --- | --- |
-| 创建到执行 | E2E Bot 创建、任务创建、Home 发 `BOT_ASK`、真实 AgentScope run completed | 通过 |
-| 等待决策 | E2E 等待卡片、run `waiting`、Item `needs_you`、open question | 通过 |
-| 答复续跑 | E2E 选择 staging 后显示续跑报告；fake 上游证据含 `resume` | 通过 |
-| 刷新回读 | E2E reload 后 Home/任务/执行记录恢复；再次答复不重复续跑 | 通过 |
-| 异常路径 | 暂停后 409 可见错误；恢复成功；后端覆盖重试/取消/迟到报告/跨空间越权 | 通过 |
-| 同人并发只建一个 Home | `test_concurrent_home_ensure_creates_exactly_one_home` | 通过 |
-| 私有记忆跨会话可用不跨人 | `test_private_memory_cross_conversation_not_cross_owner_or_workspace` | 通过 |
-| 刷新后重复答复只续跑一次 | 后端并发测试 + E2E 对相同 question 再次 POST | 通过 |
-| 重试旧报告不覆盖 | `test_retry_rejects_old_reports_and_cancel_rejects_late_reports` | 通过 |
-| 取消后迟到报告不覆盖 | 同上 | 通过 |
-| 定时触发与来源回传 | 后端 due/并发测试 + E2E 立即运行与来源显示 | 通过 |
-| 浏览器主流程录屏 | `bot-agentscope-workflow.webm` 与回放指标 | 通过 |
+| 同人并发打开只建一个 Home | API `test_concurrent_home_ensure_creates_exactly_one_home`；PG `test_pg_concurrent_home_and_answer_resume_once` | 通过 |
+| 同用户不同 Bot 绑定同 Agent ReMe 隔离 | API `test_bot_memory_cards_follow_bot_scope_and_disabled_recall`；contract `test_reme_vault_isolates_two_bots_for_the_same_owner`、`test_reme_memory_write_delete_disable_and_path_guard` | 通过 |
+| 写入、召回、删除、禁用一致且不影响普通 Agent | 同上；`memory_vault()` 无 bot 分支、`_current_bot_memory_enabled()`、`main.py` 禁用分支 | 通过 |
+| 私有记忆跨会话可用但不跨人 | `test_private_memory_cross_conversation_not_cross_owner_or_workspace`；共享 Bot `test_shared_bot_isolated_home_memory_and_revoked_membership` | 通过 |
+| 共享 Bot 每用户独立 Home、记忆、历史 | `test_shared_bot_isolated_home_memory_and_revoked_membership`；PG 成员撤销测试 | 通过 |
+| 同空间跨 Bot 交接 | `test_handoff_between_bots_is_idempotent_and_records_links`；`test_handoff_into_shared_bot_stays_in_member_domain` | 通过 |
+| IM AskUser 原发送人原线程续跑 | `test_channel_ask_user_only_resumes_original_sender_thread_once`；渠道 `_bot_reply()` 与 `has_open_channel_question(chat_key=...)` | 通过 |
+| 刷新后重复答复只续跑一次 | API 并发/幂等答复测试 + PG 竞争测试 + E2E 重复 POST | 通过 |
+| 事件触发、wait-once、超时与重复投递 | `test_schedule_event_wait_once_timeout_source_and_duplicate_delivery`；`test_concurrent_schedule_event_delivery_dispatches_once`；PG schedule 竞态测试 | 通过 |
+| 定时触发与来源回传 | `test_schedule_due_execution_source_and_no_duplicate_dispatch`；E2E 立即运行、计划历史与来源显示 | 通过 |
+| 失败重试、取消竞态、过期租约和迟到报告 | `test_retry_rejects_old_reports_and_cancel_rejects_late_reports`；PG `test_pg_lease_recovery_stale_reports_and_cancel_race` | 通过 |
+| 执行完成与业务验收分开 | `test_duplicate_answer_after_refresh_resumes_once_and_recovers` 的 close/acceptance 断言 + E2E 业务验收页 | 通过 |
+| 防越权跨空间访问 | `test_cross_workspace_and_cross_owner_question_access_rejected`；RLS/服务层 owner 过滤 | 通过 |
+| 浏览器主流程录屏、首屏、窄屏 | E2E 14 项 PASS、WebM 回放指标、11 张截图 | 通过 |
 
 ## 6. 真实与模拟边界
 
 真实：
 
-- PostgreSQL、Redis、FastAPI、Gateway、AgentScope 2.0.13 数据面与 SDK。
-- 前端页面、浏览器操作、HTTP API、数据库事务、RLS/约束和 AgentScope session/tool 交互。
-- 迁移在真实 PostgreSQL 上执行，不使用 SQLite 代替迁移验证。
+- PostgreSQL 17.5、Redis、FastAPI、独立 Gateway、AgentScope 2.0.13 服务与 SDK。
+- SQL 迁移在真实 PostgreSQL 上执行；API/PG 测试使用真实事务、锁竞争、条件更新和约束。
+- Vite + Playwright/Chromium 对真实前端、真实 HTTP API、真实 AgentScope session 与工具交互进行操作；录屏经浏览器解码校验。
 
 模拟：
 
-- 模型上游由 `apps/agent-service/tests/fixtures/bot_upstream.py` 提供，返回固定的 `AskUser` 和续跑文本。它验证的是 AgentScope 控制流、工具调用、外部结果提交、会话恢复、持久化和 UI，不代表真实模型质量或真实工具副作用。
-- 未用真实模型供应商 key 验证 token 计费/限流；未用真实 Slack/飞书/Discord 账号验证 webhook、签名、卡片和重试。
+- `apps/agent-service/tests/fixtures/bot_upstream.py` 是本地 OpenAI-compatible 假模型，按自然语言触发 `AskUser` 并返回固定续跑文本。它验证控制流、会话恢复、工具结果回传和持久化，不代表真实模型质量、成本、限流或真实副作用。
+- 外部 IM 平台与真实 webhook 未使用真实账号或线上凭据；渠道验收属于本地服务/契约与模拟消息级验证。
 
-## 7. 缺口与待验收项
+## 7. 缺口与尚未验收项
 
-1. 真实外部渠道（至少一个 IM 平台）尚未验收；当前只有绑定、claim、幂等、Bot run 来源和等待人工提示的服务端测试。
-2. Bot 渠道里的 `AskUser` 只在平台回复“前往 Bot Home 继续”，IM 内问答卡片与答复续跑未实现。
-3. Bot 记忆是 Synapse 私有事实表 + AgentScope 既有 ReMe 配置；没有自动从对话写回记忆，也没有把 ReMe 长期记忆按 Bot/Owner 单独分 namespace。
-4. 定时 worker 是顺序处理；调度规格为 interval/Cron，未覆盖 Orca 的事件触发、once-wait、spread/grace 全语义。
-5. Item 支持单 Bot 六态、来源链接、时间线和验收；未实现 Orca 的跨 Bot Item 聚合、共享 Home、worker dispatch 树、GitHub PR/Issue 实时状态和 snooze。
-6. 未新增独立 UX 子智能体或独立验收子智能体（任务明确要求由当前 worker 独立完成）；因此独立 UX 走查与真实渠道验收应作为后续独立任务。
-7. 未运行全仓库全部测试、部署或线上验证；只运行了与本任务相关的后端测试、类型检查、目标文件 lint/build 和隔离浏览器 E2E。
+1. 真实 Slack/飞书/Discord 账号、签名、事件回调、平台卡片渲染和网络重试尚未验收；当前覆盖的是绑定、原发送人/原线程、幂等和来源逻辑。
+2. 真实模型供应商（真实 token/计费/限流/长上下文）尚未验收；模型输出只验证协议与后台执行控制流。
+3. 未实现 Orca 的邮箱邀请/待接受共享、云端设备配对、手机推送、多设备同步和云端分享凭据。
+4. 未实现 Orca 的桌面多窗口、snooze、GitHub PR/Issue 实时状态、完整 worker dispatch 树和跨 Bot 聚合视图。
+5. Synapse 当前不会自动将模型对话总结回写到事实记忆表或 ReMe；避免不可审计或提示注入式写入。
+6. 调度 worker 为顺序扫描与租约抢占，未做分片并发；高吞吐场景需后续扩展，但不改变幂等和来源契约。
+7. 本轮按单 worker 任务约束，未启动独立 UX/验收子智能体；因此记录的是代码审查、定向 lint/build、后端竞争测试和隔离 E2E 证据，不宣称完成了独立 UX 评审或全仓库全量测试。
