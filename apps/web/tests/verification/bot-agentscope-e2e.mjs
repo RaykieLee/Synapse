@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,6 +14,10 @@ const dir = fileURLToPath(
   new URL('../../../../docs/verification/artifacts/bot/', import.meta.url),
 )
 const artifact = resolve(dir, 'bot-agentscope-workflow.webm')
+const screenshotDir = resolve(root, 'screenshots')
+const artifactScreenshotDir = resolve(dir, 'screenshots')
+await mkdir(screenshotDir, { recursive: true })
+await mkdir(artifactScreenshotDir, { recursive: true })
 const pass = (await readFile(resolve(root, 'login-password'), 'utf8')).trim()
 const authStore = await readFile(
   new URL('../../src/stores/auth-store.ts', import.meta.url),
@@ -66,7 +70,7 @@ const workspace = await api('/workspaces', {
   method: 'POST',
   expected: 200,
   body: {
-    name: `Bot E2E ${stamp}`,
+    name: '发布协作空间',
     slug: `bot-e2e-${stamp}`,
   },
 })
@@ -76,7 +80,7 @@ const provider = await api('/gateway/providers', {
   workspaceId: workspace.id,
   expected: 201,
   body: {
-    name: 'Bot E2E deterministic upstream',
+    name: '本地模拟模型',
     slug: `bot-upstream-${stamp}`,
     protocol: 'openai_compatible',
     base_url: upstream + '/v1',
@@ -110,12 +114,12 @@ const credential = await api('/ai/credentials', {
   workspaceId: workspace.id,
   expected: 201,
   body: {
-    name: `Bot E2E 凭据 ${stamp}`,
+    name: '发布环境凭据',
     api_key: gatewayKey.raw_key,
     scope: 'workspace',
   },
 })
-const agentName = `Bot E2E 智能体 ${stamp}`
+const agentName = '发布协调助手'
 const agent = await api('/ai/agents', {
   method: 'POST',
   workspaceId: workspace.id,
@@ -123,7 +127,7 @@ const agent = await api('/ai/agents', {
   body: {
     name: agentName,
     scope: 'workspace',
-    system_prompt: '你是 Bot E2E 测试智能体，请严格根据用户消息作答。',
+    system_prompt: '你是发布协调助手，请根据用户消息完成任务。',
     default_credential_id: credential.id,
     default_model: modelGroup,
   },
@@ -165,6 +169,20 @@ const waitText = (text, source = page, timeout = 30_000) =>
     state: 'visible',
     timeout,
   })
+async function capture(name) {
+  const path = resolve(screenshotDir, name)
+  await page.screenshot({ path })
+  await copyFile(path, resolve(artifactScreenshotDir, name))
+}
+
+function assertInViewport(box, label) {
+  assert(box, `${label} must have a layout box`)
+  assert(box.y >= 0, `${label} must start within the viewport`)
+  assert(
+    box.y + box.height <= viewport.height,
+    `${label} must fit in the ${viewport.width}x${viewport.height} first screen`,
+  )
+}
 
 async function until(fn, limit = 45_000, label = 'condition') {
   const end = Date.now() + limit
@@ -190,12 +208,17 @@ async function action(suffix, method, run, expected) {
   return body
 }
 
-const botName = `Bot 发布协调员 ${stamp}`
+const botName = '发布协调员'
 const identity =
   '你是团队发布协调员。遇到部署环境等不确定决策时必须先向用户提问，得到答复后再继续。'
-const taskTitle = `确认 staging 部署 ${stamp}`
+const taskTitle = '确认 staging 部署环境'
 const doneMeans = '负责人确认部署环境为 staging 并记录在任务时间线中'
-const scheduleName = `每日站会摘要 ${stamp}`
+const scheduleName = '今日进度汇总'
+const askMessage = '请帮我确认一下这次使用哪个部署环境，确认后我再整理结论'
+const schedulePrompt = '汇总一下今天的进度'
+const chatTaskTitle = '整理发布结论'
+const chatTaskDoneMeans = '结论已整理并写入任务时间线'
+const chatTaskMessage = '请整理一下这次发布的结论，方便我直接查看'
 
 let verified = false
 try {
@@ -237,7 +260,13 @@ try {
   const home = await rawJson(await homeResponse, 200)
   assert.equal(home.kind, 'home')
   assert.equal(home.bot_id, createdBot.id)
-  await waitText(`${botName} · Home`)
+  const selectedBotLabel = page.locator('#bot-page-selector')
+  await selectedBotLabel.waitFor()
+  await until(
+    async () => (await selectedBotLabel.innerText()).includes(botName),
+    20_000,
+    'selected bot selector to show the created bot',
+  )
   const conversations = await api(
     `/ai/bots/${createdBot.id}/conversations`,
     { workspaceId: workspace.id },
@@ -247,16 +276,39 @@ try {
     1,
     'creating a bot must expose exactly one Home conversation',
   )
-  console.log('PASS created bot with identity, agent binding and a single Home')
+
+  const composer = page.getByLabel('发送消息', { exact: true })
+  await composer.waitFor()
+  await until(() => composer.isEnabled(), 25_000, 'Home composer to enable')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const sendButton = button('发送')
+  await sendButton.waitFor()
+  const taskPanelEntry = button('任务面板')
+  await taskPanelEntry.waitFor()
+  assertInViewport(await composer.boundingBox(), 'Home message composer')
+  assertInViewport(await sendButton.boundingBox(), 'Home send button')
+  assertInViewport(await taskPanelEntry.boundingBox(), 'Home task panel entry')
+  await waitText('待我处理')
+  await page.locator('[aria-label="待我处理 0 项"]').waitFor()
+  const homeText = await page.locator('main').innerText()
+  assert.match(homeText, /待我处理/)
+  assert(!homeText.includes('真实 AgentScope'))
+  assert(!homeText.includes('六态任务'))
+  await capture('01-home-first-screen.png')
+  console.log(
+    'PASS first screen keeps composer, send, needs-you count and task entry visible without engineering copy',
+  )
 
   await tab('任务').click()
   await button('新建任务').first().click()
   const taskDialog = page.getByRole('dialog', { name: '新建 Bot 任务' })
   await taskDialog.waitFor()
-  await taskDialog.getByLabel('任务标题').fill(taskTitle)
-  await taskDialog.getByLabel('任务描述').fill('确认部署环境并记录到任务时间线')
+  await taskDialog.getByLabel('任务标题', { exact: true }).fill(taskTitle)
   await taskDialog
-    .getByLabel('完成标准（done_means）')
+    .getByLabel('任务描述', { exact: true })
+    .fill('确认部署环境并记录到任务时间线')
+  await taskDialog
+    .getByLabel('完成标准', { exact: true })
     .fill(doneMeans)
   const item = await action(
     `/ai/bots/${createdBot.id}/items`,
@@ -272,21 +324,71 @@ try {
   await itemSheet.waitFor()
   await waitText(doneMeans, itemSheet)
   await waitText('待业务验收', itemSheet)
+  await waitText('执行时间线', itemSheet)
+  await capture('02-task-created.png')
   await page.keyboard.press('Escape')
   await itemSheet.waitFor({ state: 'hidden' })
   console.log('PASS created six-state item with done_means and timeline sheet')
 
-  const itemsLoaded = page.waitForResponse(
+  await tab('Home').click()
+  await composer.waitFor()
+  await until(() => composer.isEnabled(), 25_000, 'Home composer after task tab')
+  await page.getByRole('checkbox', { name: '交办为任务' }).click()
+  await page.getByLabel('任务标题', { exact: true }).fill(chatTaskTitle)
+  await page
+    .getByLabel('完成标准（可选）', { exact: true })
+    .fill(chatTaskDoneMeans)
+  await composer.fill(chatTaskMessage)
+  const createdCompanionItem = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname.endsWith(`/ai/bots/${createdBot.id}/items`) &&
+      res.request().method() === 'POST',
+  )
+  const assignedMessageResponse = page.waitForResponse(
     (res) =>
       new URL(res.url()).pathname.endsWith(
-        `/ai/bots/${createdBot.id}/items`,
-      ) && res.request().method() === 'GET',
+        `/ai/bots/${createdBot.id}/conversations/${home.id}/messages`,
+      ) && res.request().method() === 'POST',
   )
+  await sendButton.click()
+  const assignedItem = await rawJson(await createdCompanionItem, 201)
+  const assignedRun = await rawJson(await assignedMessageResponse, 202)
+  assert.equal(assignedItem.title, chatTaskTitle)
+  assert.equal(assignedItem.done_means, chatTaskDoneMeans)
+  assert.equal(assignedItem.conversation_id, home.id)
+  assert.equal(assignedRun.item_id, assignedItem.id)
+  assert.equal(assignedRun.source_kind, 'home')
+  assert.equal(assignedRun.source_id, home.id)
+  await waitText(`Bot completed: ${chatTaskMessage}`, page, 45_000)
+  await until(
+    async () => {
+      const current = await api(
+        `/ai/bots/${createdBot.id}/runs/${assignedRun.id}`,
+        { workspaceId: workspace.id },
+      )
+      return current.status === 'completed' ? current : null
+    },
+    45_000,
+    'chat-assigned task run to complete',
+  )
+  await tab('任务').click()
+  const assignedCard = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: chatTaskTitle })
+    .first()
+  await assignedCard.waitFor()
+  await waitText(chatTaskDoneMeans, assignedCard)
+  await capture('03-chat-assigned-task.png')
   await tab('Home').click()
-  await itemsLoaded.catch(() => undefined)
-  await page
-    .getByLabel('发送消息', { exact: true })
-    .fill('BOT_ASK 请确认部署环境')
+  await composer.waitFor()
+  await until(
+    () => composer.isEnabled(),
+    25_000,
+    'Home composer before asking for a decision',
+  )
+  console.log('PASS assigned a task directly from Home chat')
+
+  await composer.fill(askMessage)
   await page
     .getByRole('combobox', { name: '关联任务（可选）' })
     .click()
@@ -308,6 +410,7 @@ try {
   await questionCard.waitFor()
   await waitText('Which environment?', questionCard)
   await waitText('需要你', needsYou)
+  await page.locator('[aria-label="待我处理 1 项"]').waitFor()
   const waitingRun = await until(
     async () => {
       const current = await api(
@@ -320,6 +423,8 @@ try {
     'AskUser run to park in waiting',
   )
   assert.equal(waitingRun.status, 'waiting')
+  assert.equal(waitingRun.item_id, item.id)
+  await capture('04-waiting-decision.png')
   console.log('PASS real AgentScope AskUser parked run and surfaced question')
 
   const questions = await api(
@@ -343,6 +448,7 @@ try {
   assert.equal(answered.answer_text, 'Which environment? -> staging')
   assert(answered.resume_run_id)
   await needsYou.waitFor({ state: 'hidden', timeout: 30_000 })
+  await page.locator('[aria-label="待我处理 0 项"]').waitFor()
   await waitText('Bot resumed after answer: staging', page, 45_000)
   const resumed = await until(
     async () => {
@@ -358,12 +464,21 @@ try {
   assert.equal(resumed.trigger_kind, 'answer')
   assert.equal(resumed.parent_run_id, askRun.id)
   assert.match(resumed.report, /Bot resumed after answer: staging/)
+  await capture('05-resumed-home.png')
   console.log('PASS answered question and resumed real AgentScope run')
 
   await page.reload()
-  await page.getByRole('heading', { name: botName }).first().waitFor()
+  await page.getByRole('heading', { name: 'Bot', exact: true }).first().waitFor()
+  await page.locator('#bot-page-selector').waitFor()
+  await until(
+    async () =>
+      (await page.locator('#bot-page-selector').innerText()).includes(botName),
+    20_000,
+    'selected bot to restore after reload',
+  )
   await waitText('Bot resumed after answer: staging', page, 45_000)
-  await waitText('BOT_ASK 请确认部署环境')
+  await waitText(askMessage)
+  await page.locator('[aria-label="待我处理 0 项"]').waitFor()
   const conversationsAfterReload = await api(
     `/ai/bots/${createdBot.id}/conversations`,
     { workspaceId: workspace.id },
@@ -397,6 +512,7 @@ try {
     1,
     'duplicate answer after refresh must not dispatch a second resume run',
   )
+  await capture('06-reload-home.png')
   console.log('PASS reload restored state and duplicate answer resumed only once')
 
   await tab('任务').click()
@@ -411,7 +527,8 @@ try {
     .getByRole('dialog')
     .filter({ hasText: `#${item.number} ${taskTitle}` })
   await detailSheet.waitFor()
-  await waitText('完成标准（done_means）', detailSheet)
+  await waitText('完成标准', detailSheet)
+  await waitText(doneMeans, detailSheet)
   await detailSheet.getByLabel('结束说明（可选）').fill('Bot 已完成部署环境确认')
   const closed = await action(
     `/ai/bots/${createdBot.id}/items/${item.id}/close`,
@@ -422,10 +539,11 @@ try {
   assert.equal(closed.status, 'done')
   assert.equal(closed.acceptance_status, 'pending')
   await waitText('待业务验收', detailSheet)
-  await waitText('执行完成仅表示 Bot 已完成运行', detailSheet)
+  await waitText('请根据完成标准确认业务结果。', detailSheet)
   await detailSheet
     .getByLabel('验收说明（可选）')
     .fill('已核对 staging 环境结果')
+  await capture('07-business-acceptance.png')
   const accepted = await action(
     `/ai/bots/${createdBot.id}/items/${item.id}/acceptance`,
     'POST',
@@ -446,6 +564,7 @@ try {
   await waitText('来源 · 主会话')
   await waitText('Home 对话')
   await waitText('Bot resumed after answer: staging')
+  await capture('08-runs-source.png')
   console.log('PASS runs timeline exposes trigger, source and report')
 
   await tab('配置').click()
@@ -461,9 +580,14 @@ try {
   assert.equal(paused.paused, true)
   await waitText('Bot 已暂停')
   await tab('Home').click()
-  await page
-    .getByLabel('发送消息', { exact: true })
-    .fill('暂停期间不应执行')
+  const pausedComposer = page.getByLabel('发送消息', { exact: true })
+  await pausedComposer.waitFor()
+  await until(
+    () => pausedComposer.isEnabled(),
+    25_000,
+    'paused Home composer to stay usable for rejection feedback',
+  )
+  await pausedComposer.fill('暂停期间不应执行')
   const pausedResponse = await action(
     `/ai/bots/${createdBot.id}/conversations/${home.id}/messages`,
     'POST',
@@ -473,6 +597,7 @@ try {
   assert.match(JSON.stringify(pausedResponse), /Bot 已暂停/)
   await waitText('消息发送失败')
   await waitText('Bot 已暂停', page)
+  await capture('09-paused-error.png')
   console.log('PASS paused bot rejects Home message with visible error')
 
   await tab('配置').click()
@@ -488,9 +613,14 @@ try {
   assert.equal(resumedBot.paused, false)
   await tab('Home').click()
   await waitText('运行中')
-  await page
-    .getByLabel('发送消息', { exact: true })
-    .fill('恢复后继续工作')
+  const activeComposer = page.getByLabel('发送消息', { exact: true })
+  await activeComposer.waitFor()
+  await until(
+    () => activeComposer.isEnabled(),
+    25_000,
+    'resumed Home composer to enable',
+  )
+  await activeComposer.fill('恢复后继续工作')
   const resumedMessage = await action(
     `/ai/bots/${createdBot.id}/conversations/${home.id}/messages`,
     'POST',
@@ -517,10 +647,21 @@ try {
     name: '新建定时唤醒',
   })
   await scheduleDialog.waitFor()
+  await scheduleDialog.getByRole('combobox', { name: '触发方式' }).click()
+  await page.getByRole('option', { name: '收到事件时触发' }).click()
+  await scheduleDialog.getByLabel('事件来源', { exact: true }).waitFor()
+  await scheduleDialog.getByLabel('事件类型', { exact: true }).waitFor()
+  await scheduleDialog.getByRole('combobox', { name: '触发方式' }).click()
+  await page
+    .getByRole('option', { name: '等一次事件，超时后也触发' })
+    .click()
+  await scheduleDialog.getByLabel('超时时间', { exact: true }).waitFor()
+  await scheduleDialog.getByRole('combobox', { name: '触发方式' }).click()
+  await page.getByRole('option', { name: '按周期定时执行' }).click()
   await scheduleDialog.getByLabel('名称', { exact: true }).fill(scheduleName)
   await scheduleDialog
     .getByLabel('唤醒提示', { exact: true })
-    .fill('BOT_SCHEDULE 汇总今日进度')
+    .fill(schedulePrompt)
   const schedule = await action(
     `/ai/bots/${createdBot.id}/schedules`,
     'POST',
@@ -563,14 +704,111 @@ try {
   })
   await historyDialog.waitFor()
   await waitText('执行完成', historyDialog)
-  await waitText('BOT_SCHEDULE 汇总今日进度', historyDialog)
+  await waitText(schedulePrompt, historyDialog)
   await page.keyboard.press('Escape')
   await historyDialog.waitFor({ state: 'hidden' })
   await tab('执行记录').click()
   await waitText('定时触发')
   await waitText('来源 · 定时任务')
   await waitText(scheduleName)
+  await capture('10-schedule-source.png')
   console.log('PASS scheduled wake-up returned source association')
+
+  const storageState = await context.storageState()
+  const narrowContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    storageState,
+  })
+  const narrowPage = await narrowContext.newPage()
+  narrowPage.setDefaultTimeout(20_000)
+  const narrowErrors = []
+  narrowPage.on('pageerror', (error) => narrowErrors.push(error.message))
+  try {
+    await narrowPage.goto(web + '/w/' + workspace.id + '/bot')
+    await narrowPage
+      .getByRole('heading', { name: 'Bot', exact: true })
+      .first()
+      .waitFor()
+    const narrowComposer = narrowPage.getByLabel('发送消息', {
+      exact: true,
+    })
+    await narrowComposer.waitFor()
+    await until(
+      () => narrowComposer.isEnabled(),
+      25_000,
+      'narrow Home composer to enable',
+    )
+    const overflow = await narrowPage.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }))
+    assert(
+      overflow.scrollWidth <= overflow.clientWidth + 1,
+      `narrow layout overflows horizontally: ${JSON.stringify(overflow)}`,
+    )
+    await narrowComposer.scrollIntoViewIfNeeded()
+    const narrowViewport = await narrowPage.evaluate(() => ({
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+    }))
+    const narrowComposerBox = await narrowComposer.boundingBox()
+    const narrowShot = resolve(screenshotDir, '11-narrow-home.png')
+    await narrowPage.screenshot({ path: narrowShot })
+    await copyFile(
+      narrowShot,
+      resolve(artifactScreenshotDir, '11-narrow-home.png'),
+    )
+    assert(
+      narrowComposerBox &&
+        narrowComposerBox.x >= 0 &&
+        narrowComposerBox.x + narrowComposerBox.width <=
+          narrowViewport.innerWidth + 1 &&
+        narrowComposerBox.y >= 0 &&
+        narrowComposerBox.y + narrowComposerBox.height <=
+          narrowViewport.innerHeight + 2,
+      `narrow composer must fit and be reachable: box=${JSON.stringify(narrowComposerBox)} viewport=${JSON.stringify(narrowViewport)}`,
+    )
+    const narrowSend = narrowPage.getByRole('button', {
+      name: '发送',
+      exact: true,
+    })
+    await narrowSend.scrollIntoViewIfNeeded()
+    const narrowSendBox = await narrowSend.boundingBox()
+    assert(
+      narrowSendBox &&
+        narrowSendBox.x >= 0 &&
+        narrowSendBox.x + narrowSendBox.width <= 391,
+      'narrow send button must fit horizontally',
+    )
+    const narrowTaskEntry = narrowPage.getByRole('button', {
+      name: '任务面板',
+      exact: true,
+    })
+    await narrowTaskEntry.scrollIntoViewIfNeeded()
+    assert(
+      await narrowTaskEntry.isVisible(),
+      'narrow task panel entry must be visible',
+    )
+    await narrowComposer.fill('窄屏下继续工作')
+    const narrowMessageResponse = narrowPage.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname.endsWith(
+          `/ai/bots/${createdBot.id}/conversations/${home.id}/messages`,
+        ) && res.request().method() === 'POST',
+    )
+    await narrowSend.click()
+    await rawJson(await narrowMessageResponse, 202)
+    await narrowPage
+      .getByText('Bot completed: 窄屏下继续工作', { exact: false })
+      .first()
+      .waitFor({ state: 'visible', timeout: 45_000 })
+    assert.deepEqual(narrowErrors, [])
+  } finally {
+    await narrowContext.close()
+  }
+  console.log('PASS narrow viewport keeps composer, send and task entry operable')
 
   const evidence = await rawJson(await fetch(upstream + '/evidence'), 200)
   assert(evidence.some((event) => event.kind === 'ask'))
@@ -652,12 +890,16 @@ try {
   assert(metrics.ended && metrics.frames > 0 && metrics.duration > 0)
   assert.equal(metrics.width, viewport.width)
   assert.equal(metrics.height, viewport.height)
+  const screenshots = (await readdir(screenshotDir)).sort()
   console.log(
     JSON.stringify({
       artifact,
       bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       ...metrics,
+      screenshotDir,
+      artifactScreenshotDir,
+      screenshots,
     }),
   )
 } finally {

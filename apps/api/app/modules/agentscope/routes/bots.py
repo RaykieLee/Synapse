@@ -80,6 +80,8 @@ class BotPublic(BaseModel):
     memory_enabled: bool
     paused: bool
     status: str
+    owner_user_id: uuid.UUID
+    access_role: str
     owner_display_name: str
     version: int
     created_at: datetime
@@ -88,6 +90,26 @@ class BotPublic(BaseModel):
 
 class BotListResponse(BaseModel):
     items: list[BotPublic]
+
+
+class BotShareCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shared_user_id: uuid.UUID
+
+
+class BotSharePublic(BaseModel):
+    id: uuid.UUID
+    bot_id: uuid.UUID
+    shared_user_id: uuid.UUID
+    role: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class BotShareListResponse(BaseModel):
+    items: list[BotSharePublic]
 
 
 class ConversationCreateRequest(BaseModel):
@@ -202,6 +224,14 @@ class ItemAcceptanceRequest(BaseModel):
     note: str = Field(default="", max_length=4000)
 
 
+class ItemHandoffRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_bot_id: uuid.UUID
+    note: str = Field(default="", max_length=4000)
+    idempotency_key: str | None = Field(default=None, max_length=200)
+
+
 class ItemLinkPublic(BaseModel):
     id: uuid.UUID
     kind: str
@@ -249,6 +279,26 @@ class ItemListResponse(BaseModel):
     items: list[ItemPublic]
 
 
+class HandoffPublic(BaseModel):
+    id: uuid.UUID
+    from_bot_id: uuid.UUID
+    to_bot_id: uuid.UUID
+    source_item_id: uuid.UUID
+    target_item_id: uuid.UUID
+    source_run_id: uuid.UUID | None
+    note: str
+    status: str
+    idempotency_key: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ItemHandoffResponse(BaseModel):
+    handoff: HandoffPublic
+    source_item: ItemPublic
+    target_item: ItemPublic
+
+
 class RunPublic(BaseModel):
     id: uuid.UUID
     bot_id: uuid.UUID
@@ -263,7 +313,9 @@ class RunPublic(BaseModel):
     source_label: str
     idempotency_key: str | None
     parent_run_id: uuid.UUID | None
+    schedule_id: uuid.UUID | None
     lease_token: str | None
+    lease_expires_at: datetime | None
     prompt: str
     report: str
     error: str | None
@@ -341,6 +393,11 @@ class ScheduleCreateRequest(BaseModel):
     cron_expr: str | None = Field(default=None, max_length=120)
     timezone: str = Field(default="UTC", max_length=128)
     enabled: bool = True
+    trigger_kind: Literal["schedule", "event", "wait_once"] = "schedule"
+    event_source: str | None = Field(default=None, max_length=64)
+    event_type: str | None = Field(default=None, max_length=128)
+    event_subject: str | None = Field(default=None, max_length=200)
+    deadline_at: datetime | None = None
 
 
 class ScheduleUpdateRequest(BaseModel):
@@ -352,6 +409,11 @@ class ScheduleUpdateRequest(BaseModel):
     cron_expr: str | None = Field(default=None, max_length=120)
     timezone: str | None = Field(default=None, max_length=128)
     enabled: bool | None = None
+    trigger_kind: Literal["schedule", "event", "wait_once"] | None = None
+    event_source: str | None = Field(default=None, max_length=64)
+    event_type: str | None = Field(default=None, max_length=128)
+    event_subject: str | None = Field(default=None, max_length=200)
+    deadline_at: datetime | None = None
 
 
 class SchedulePublic(BaseModel):
@@ -362,6 +424,14 @@ class SchedulePublic(BaseModel):
     interval_minutes: int
     cron_expr: str | None
     timezone: str
+    trigger_kind: str
+    event_source: str | None
+    event_type: str | None
+    event_subject: str | None
+    deadline_at: datetime | None
+    consumed_at: datetime | None
+    consumed_event_key: str | None
+    last_event_key: str | None
     enabled: bool
     status: str
     next_run_at: datetime
@@ -375,6 +445,25 @@ class SchedulePublic(BaseModel):
 
 class ScheduleListResponse(BaseModel):
     items: list[SchedulePublic]
+
+
+class ScheduleEventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str = Field(min_length=1, max_length=64)
+    event_type: str = Field(min_length=1, max_length=128)
+    event_key: str = Field(min_length=1, max_length=200)
+    subject: str | None = Field(default=None, max_length=200)
+    occurred_at: datetime | None = None
+
+
+class ScheduleEventResult(BaseModel):
+    matched: int
+    dispatched: int
+    duplicates: int
+    ignored: int
+    event_key: str
+    run_ids: list[uuid.UUID]
 
 
 class ChannelBindRequest(BaseModel):
@@ -491,6 +580,75 @@ def update_bot(
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return BotPublic.model_validate(view)
+
+
+# --------------------------------------------------------------- sharing
+@router.get("/{bot_id}/shares", response_model=BotShareListResponse)
+def list_bot_shares(
+    bot_id: uuid.UUID,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+) -> BotShareListResponse:
+    service = BotService()
+    try:
+        items = service.list_shares(session, workspace=workspace, bot_id=bot_id)
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return BotShareListResponse(
+        items=[BotSharePublic.model_validate(item) for item in items]
+    )
+
+
+@router.post("/{bot_id}/shares", status_code=201, response_model=BotSharePublic)
+def create_bot_share(
+    bot_id: uuid.UUID,
+    body: BotShareCreateRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+) -> BotSharePublic:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:configure",
+        request_id=request_id,
+    )
+    service = BotService()
+    try:
+        view = service.create_share(
+            session,
+            workspace=workspace,
+            bot_id=bot_id,
+            shared_user_id=body.shared_user_id,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return BotSharePublic.model_validate(view)
+
+
+@router.delete("/{bot_id}/shares/{share_id}", status_code=204)
+def delete_bot_share(
+    bot_id: uuid.UUID,
+    share_id: uuid.UUID,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+) -> Response:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:configure",
+        request_id=request_id,
+    )
+    service = BotService()
+    try:
+        service.delete_share(
+            session, workspace=workspace, bot_id=bot_id, share_id=share_id
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return Response(status_code=204)
 
 
 # ------------------------------------------------------------ conversations
@@ -667,6 +825,7 @@ def add_memory(
     body: MemoryCreateRequest,
     workspace: CurrentWorkspace,
     session: SessionDep,
+    runtime: RuntimePortDep,
     request_id: RequestIdDep,
 ) -> MemoryPublic:
     enforce_write_permission(
@@ -675,7 +834,7 @@ def add_memory(
         permission_code="agent:configure",
         request_id=request_id,
     )
-    service = BotService()
+    service = BotService(runtime=runtime)
     try:
         view = service.add_memory(
             session,
@@ -697,6 +856,7 @@ def delete_memory(
     memory_id: uuid.UUID,
     workspace: CurrentWorkspace,
     session: SessionDep,
+    runtime: RuntimePortDep,
     request_id: RequestIdDep,
 ) -> Response:
     enforce_write_permission(
@@ -705,7 +865,7 @@ def delete_memory(
         permission_code="agent:configure",
         request_id=request_id,
     )
-    service = BotService()
+    service = BotService(runtime=runtime)
     try:
         service.delete_memory(
             session, workspace=workspace, bot_id=bot_id, memory_id=memory_id
@@ -909,6 +1069,41 @@ def accept_item(
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
+
+
+@router.post(
+    "/{bot_id}/items/{item_id}/handoff",
+    status_code=201,
+    response_model=ItemHandoffResponse,
+)
+def handoff_item(
+    bot_id: uuid.UUID,
+    item_id: uuid.UUID,
+    body: ItemHandoffRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+) -> ItemHandoffResponse:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = BotService()
+    try:
+        result = service.handoff_item(
+            session,
+            workspace=workspace,
+            bot_id=bot_id,
+            item_id=item_id,
+            target_bot_id=body.target_bot_id,
+            note=body.note,
+            idempotency_key=body.idempotency_key,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ItemHandoffResponse.model_validate(result)
 
 
 @router.get("/{bot_id}/items/{item_id}/questions", response_model=QuestionListResponse)
@@ -1206,6 +1401,11 @@ def create_schedule(
             cron_expr=body.cron_expr,
             timezone=body.timezone,
             enabled=body.enabled,
+            trigger_kind=body.trigger_kind,
+            event_source=body.event_source,
+            event_type=body.event_type,
+            event_subject=body.event_subject,
+            deadline_at=body.deadline_at,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
@@ -1241,10 +1441,50 @@ def update_schedule(
             fields_set=set(body.model_fields_set),
             timezone=body.timezone,
             enabled=body.enabled,
+            trigger_kind=body.trigger_kind,
+            event_source=body.event_source,
+            event_type=body.event_type,
+            event_subject=body.event_subject,
+            deadline_at=body.deadline_at,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)
     return SchedulePublic.model_validate(view)
+
+
+@router.post(
+    "/{bot_id}/schedules/events",
+    status_code=202,
+    response_model=ScheduleEventResult,
+)
+def receive_schedule_event(
+    bot_id: uuid.UUID,
+    body: ScheduleEventRequest,
+    workspace: CurrentWorkspace,
+    session: SessionDep,
+    request_id: RequestIdDep,
+) -> ScheduleEventResult:
+    enforce_write_permission(
+        session,
+        workspace,
+        permission_code="agent:execute",
+        request_id=request_id,
+    )
+    service = BotService()
+    try:
+        result = service.receive_schedule_event(
+            session,
+            workspace=workspace,
+            bot_id=bot_id,
+            source=body.source,
+            event_type=body.event_type,
+            event_key=body.event_key,
+            subject=body.subject,
+            occurred_at=body.occurred_at,
+        )
+    except AgentScopeError as exc:
+        raise_domain_http_error(exc, request_id=request_id)
+    return ScheduleEventResult.model_validate(result)
 
 
 @router.delete("/{bot_id}/schedules/{schedule_id}", status_code=204)
@@ -1337,8 +1577,7 @@ def list_schedule_runs(
             item_id=None,
             conversation_id=None,
             status=None,
-            source_kind="schedule",
-            source_id=str(schedule_id),
+            schedule_id=schedule_id,
         )
     except AgentScopeError as exc:
         raise_domain_http_error(exc, request_id=request_id)

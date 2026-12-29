@@ -253,6 +253,8 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             actor_user_id=str(ctx.actor_user_id),
             request_id=ctx.request_id,
             tool_policy_json=ctx.tool_policy_json,
+            bot_id=str(ctx.bot_id) if ctx.bot_id is not None else "",
+            bot_memory_enabled=ctx.bot_memory_enabled,
             extra_headers=extra_headers,
         )
 
@@ -404,6 +406,36 @@ class HttpAgentScopeRuntimeClient(AgentRuntimePort):
             raise ValueError("Invalid AgentScope feature binding")
         return await self._request_json(
             ctx=ctx, method="GET", path=path, query=params, redact_errors=True
+        )
+
+    async def write_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+        content: str,
+    ) -> dict[str, Any]:
+        return await self._request_json(
+            ctx=ctx,
+            method="POST",
+            path="/synapse/agent-features/memory",
+            payload={"id": card_id, "content": content},
+            redact_errors=True,
+        )
+
+    async def delete_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+    ) -> dict[str, Any] | None:
+        return await self._request_json(
+            ctx=ctx,
+            method="DELETE",
+            path="/synapse/agent-features/memory",
+            payload={"id": card_id},
+            redact_errors=True,
+            allow_404_on_delete=True,
         )
 
     async def create_agent(

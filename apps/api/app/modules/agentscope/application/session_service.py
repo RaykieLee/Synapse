@@ -107,6 +107,8 @@ class SessionService:
         workspace: WorkspaceContext,
         request_id: str,
         tool_policy_json: str = "",
+        bot_id: uuid.UUID | None = None,
+        bot_memory_enabled: bool = True,
     ) -> RuntimeRequestContext:
         return RuntimeRequestContext(
             tenant_id=workspace.tenant_id,
@@ -118,7 +120,42 @@ class SessionService:
             ),
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
+
+    @staticmethod
+    def _session_bot_scope(
+        config_json: object,
+    ) -> tuple[uuid.UUID | None, bool]:
+        cfg = config_json if isinstance(config_json, dict) else {}
+        bot_id = _parse_uuid(cfg.get("bot_id"))
+        bot_memory_enabled = cfg.get("bot_memory_enabled") is not False
+        return bot_id, bot_memory_enabled
+
+    def _current_bot_memory_enabled(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID | None,
+        fallback: bool,
+    ) -> bool:
+        if bot_id is None:
+            return fallback
+        from app.modules.agentscope.infrastructure.persistence.bot_models import (
+            RuntimeBot,
+        )
+
+        current = db_session.exec(
+            select(RuntimeBot.memory_enabled).where(
+                RuntimeBot.id == bot_id,
+                RuntimeBot.tenant_id == workspace.tenant_id,
+                RuntimeBot.workspace_id == workspace.workspace_id,
+                RuntimeBot.status == "active",
+            )
+        ).first()
+        return fallback if current is None else bool(current)
 
     def _get_personal_session_record(
         self,
@@ -376,6 +413,13 @@ class SessionService:
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
+            bot_id, bot_memory_enabled = self._session_bot_scope(record.config_json)
+            bot_memory_enabled = self._current_bot_memory_enabled(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                fallback=bot_memory_enabled,
+            )
             view = self._to_view(record, agents_map=agents_map, creds_map=creds_map)
 
         db_session.close()
@@ -384,7 +428,12 @@ class SessionService:
         if include_runtime_status and runtime_agent_id:
             try:
                 runtime_status = await self._runtime.get_session_status(
-                    self._runtime_ctx(workspace=workspace, request_id=request_id),
+                    self._runtime_ctx(
+                        workspace=workspace,
+                        request_id=request_id,
+                        bot_id=bot_id,
+                        bot_memory_enabled=bot_memory_enabled,
+                    ),
                     runtime_session_id,
                     runtime_agent_id=runtime_agent_id,
                 )
@@ -414,6 +463,8 @@ class SessionService:
         request_id: str,
         channel_id: uuid.UUID | None = None,
         restricted_mail_session_id: uuid.UUID | None = None,
+        bot_id: uuid.UUID | None = None,
+        bot_memory_enabled: bool = True,
     ) -> SessionView:
         with WorkspaceUnitOfWork(
             session=db_session,
@@ -472,7 +523,12 @@ class SessionService:
             runtime_cred_id = managed_cred.runtime_credential_id
             cred_name = WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME
 
-        ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
+        ctx = self._runtime_ctx(
+            workspace=workspace,
+            request_id=request_id,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
+        )
         runtime_res = await self._runtime.create_session(
             ctx,
             RuntimeSessionPayload(
@@ -508,6 +564,12 @@ class SessionService:
                 "agent_name": agent_name,
                 "agent_scope": agent_scope,
                 "runtime_agent_id": runtime_agent_id,
+                **({"bot_id": str(bot_id)} if bot_id is not None else {}),
+                **(
+                    {"bot_memory_enabled": bot_memory_enabled}
+                    if bot_id is not None
+                    else {}
+                ),
                 "credential_id": str(cred.id) if cred is not None else None,
                 "managed_credential_id": (
                     str(managed_cred.id) if managed_cred is not None else None
@@ -643,6 +705,13 @@ class SessionService:
                 self._session_runtime_agent_id(db_session, record)
                 or agent.runtime_resource_id
             )
+            bot_id, bot_memory_enabled = self._session_bot_scope(cfg)
+            bot_memory_enabled = self._current_bot_memory_enabled(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                fallback=bot_memory_enabled,
+            )
             if not runtime_agent_id:
                 raise ResourceNotFoundError(
                     "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
@@ -665,7 +734,12 @@ class SessionService:
             runtime_cred_id = managed_cred.runtime_credential_id
             cred_name = WORKSPACE_GATEWAY_ROUTE_DISPLAY_NAME
 
-        ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
+        ctx = self._runtime_ctx(
+            workspace=workspace,
+            request_id=request_id,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
+        )
         runtime_res = await self._runtime.update_session(
             ctx,
             runtime_session_id,
@@ -733,6 +807,13 @@ class SessionService:
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
+            bot_id, bot_memory_enabled = self._session_bot_scope(record.config_json)
+            bot_memory_enabled = self._current_bot_memory_enabled(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                fallback=bot_memory_enabled,
+            )
             if not runtime_agent_id:
                 raise ResourceNotFoundError(
                     "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
@@ -740,7 +821,12 @@ class SessionService:
 
         db_session.close()
 
-        ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
+        ctx = self._runtime_ctx(
+            workspace=workspace,
+            request_id=request_id,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
+        )
         await self._runtime.delete_session(
             ctx,
             runtime_session_id,
@@ -772,9 +858,18 @@ class SessionService:
         touch_title: str | None = None,
         channel_id: uuid.UUID | None = None,
         verified_mail_submission: bool = False,
-    ) -> tuple[str, str, _PreparedCredentialBinding | None, str]:
+    ) -> tuple[
+        str,
+        str,
+        _PreparedCredentialBinding | None,
+        str,
+        uuid.UUID | None,
+        bool,
+    ]:
         cred_binding: _PreparedCredentialBinding | None = None
         tool_policy_json = ""
+        bot_id: uuid.UUID | None = None
+        bot_memory_enabled = True
         with WorkspaceUnitOfWork(
             session=db_session,
             tenant_id=workspace.tenant_id,
@@ -788,6 +883,13 @@ class SessionService:
             )
             runtime_session_id = record.runtime_resource_id
             runtime_agent_id = self._session_runtime_agent_id(db_session, record)
+            bot_id, bot_memory_enabled = self._session_bot_scope(cfg)
+            bot_memory_enabled = self._current_bot_memory_enabled(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                fallback=bot_memory_enabled,
+            )
             restricted_mail = cfg.get("restricted_mail_session") is True
             tool_policy_json = (
                 '{"v":1,"rules":{"*":"deny"}}'
@@ -856,7 +958,14 @@ class SessionService:
 
         # Close DB session BEFORE issuing upstream HTTP / SSE calls.
         db_session.close()
-        return runtime_session_id, runtime_agent_id, cred_binding, tool_policy_json
+        return (
+            runtime_session_id,
+            runtime_agent_id,
+            cred_binding,
+            tool_policy_json,
+            bot_id,
+            bot_memory_enabled,
+        )
 
     async def list_messages(
         self,
@@ -866,12 +975,24 @@ class SessionService:
         session_id: uuid.UUID,
         request_id: str,
     ) -> list[RuntimeMessageRecord]:
-        runtime_session_id, runtime_agent_id, _, _ = self._prepare_runtime_session_call(
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._prepare_runtime_session_call(
             db_session,
             workspace=workspace,
             session_id=session_id,
         )
-        ctx = self._runtime_ctx(workspace=workspace, request_id=request_id)
+        ctx = self._runtime_ctx(
+            workspace=workspace,
+            request_id=request_id,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
+        )
         return await self._runtime.list_session_messages(
             ctx,
             runtime_session_id,
@@ -894,7 +1015,14 @@ class SessionService:
         cleaned = content.strip()
         if not cleaned and not attachments:
             raise AgentScopeValidationError("消息内容不能为空", code="EMPTY_MESSAGE")
-        runtime_session_id, runtime_agent_id, cred_binding, tool_policy_json = (
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            cred_binding,
+            tool_policy_json,
+            bot_id,
+            bot_memory_enabled,
+        ) = (
             self._prepare_runtime_session_call(
                 db_session,
                 workspace=workspace,
@@ -920,6 +1048,8 @@ class SessionService:
             workspace=workspace,
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
         if mail_submission_id is not None:
             input_id = mail_submission_id.hex
@@ -978,7 +1108,14 @@ class SessionService:
         session_id: uuid.UUID,
         request_id: str,
     ) -> bool:
-        runtime_session_id, runtime_agent_id, _, tool_policy_json = (
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            tool_policy_json,
+            bot_id,
+            bot_memory_enabled,
+        ) = (
             self._prepare_runtime_session_call(
                 db_session,
                 workspace=workspace,
@@ -989,6 +1126,8 @@ class SessionService:
             workspace=workspace,
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
         return await self._runtime.interrupt_session(
             ctx,
@@ -1020,7 +1159,14 @@ class SessionService:
             )
             content = None
         require_bindings = bool(content and content.strip())
-        runtime_session_id, runtime_agent_id, cred_binding, tool_policy_json = (
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            cred_binding,
+            tool_policy_json,
+            bot_id,
+            bot_memory_enabled,
+        ) = (
             self._prepare_runtime_session_call(
                 db_session,
                 workspace=workspace,
@@ -1044,6 +1190,8 @@ class SessionService:
             workspace=workspace,
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
         if require_bindings and content is not None:
             await self._runtime.send_message(

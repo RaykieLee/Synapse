@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import hashlib
 import json
 import logging
 import re
@@ -628,6 +629,9 @@ def memory_vault(root: Path, context) -> Path:
     result = root
     for part in (context.tenant_id, context.workspace_id, context.actor_user_id):
         result = result / str(UUID(part))
+    bot_id = getattr(context, "bot_id", "") or ""
+    if bot_id:
+        result = result / "bots" / str(UUID(str(bot_id)))
     if result.resolve() != result:
         raise RuntimeError("Invalid ReMe vault path")
     return result
@@ -671,10 +675,11 @@ class ScopedReMe(ReMeMiddleware):
             ),
         )
         self.vault, self.observations = vault, observations
+        self.scope_key = hashlib.sha256(str(vault).encode("utf-8")).hexdigest()[:24]
 
     async def on_reply(self, agent, input_kwargs, next_handler):
         async with self.observations.bus.acquire_lock(
-            f"synapse:reme:{self.observations.owner}"
+            f"synapse:reme:{self.observations.owner}:{self.scope_key}"
         ):
             before = await asyncio.to_thread(memory_cards, self.vault)
             try:

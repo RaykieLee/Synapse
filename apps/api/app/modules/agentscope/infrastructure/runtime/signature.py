@@ -17,6 +17,8 @@ CONTEXT_HEADER_NAMES: tuple[str, ...] = (
     "x-synapse-request-id",
     "x-synapse-timestamp",
     "x-synapse-tool-policy",
+    "x-synapse-bot-id",
+    "x-synapse-bot-memory",
 )
 
 
@@ -87,12 +89,19 @@ def build_signed_headers(
     request_id: str,
     timestamp: int | None = None,
     tool_policy_json: str = "",
+    bot_id: str = "",
+    bot_memory_enabled: bool = True,
     extra_headers: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Assemble bearer auth, context identity headers, and HMAC signature."""
     ts = str(int(time.time()) if timestamp is None else timestamp)
     canonical_query = canonical_query_string(query)
     digest = body_sha256_hex(body_bytes)
+    bot_memory = (
+        ""
+        if not bot_id
+        else ("enabled" if bot_memory_enabled else "disabled")
+    )
     signed_context = {
         "x-user-id": runtime_owner_id,
         "x-synapse-tenant-id": tenant_id,
@@ -102,6 +111,8 @@ def build_signed_headers(
         "x-synapse-request-id": request_id,
         "x-synapse-timestamp": ts,
         "x-synapse-tool-policy": tool_policy_json,
+        "x-synapse-bot-id": bot_id,
+        "x-synapse-bot-memory": bot_memory,
     }
     canonical = canonical_request_string(
         method=method,
@@ -122,6 +133,8 @@ def build_signed_headers(
         "X-Synapse-Request-ID": request_id,
         "X-Synapse-Timestamp": ts,
         "X-Synapse-Tool-Policy": tool_policy_json,
+        "X-Synapse-Bot-Id": bot_id,
+        "X-Synapse-Bot-Memory": bot_memory,
         "X-Synapse-Signature": signature,
         "X-Request-ID": request_id,
     }

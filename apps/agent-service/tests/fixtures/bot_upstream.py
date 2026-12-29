@@ -87,7 +87,13 @@ def choose(payload):
             "arguments": None,
         }
 
-    if "BOT_ASK" in latest and "AskUser" in tools:
+    marker = "## 当前用户消息"
+    user_text = latest.split(marker)[-1].strip() if marker in latest else latest
+    asks_for_confirmation = (
+        any(phrase in user_text for phrase in ("请帮我确认", "确认一下", "帮我确认"))
+        and any(topic in user_text for topic in ("部署环境", "哪个环境", "选择哪个"))
+    )
+    if asks_for_confirmation and "AskUser" in tools:
         return {
             "kind": "ask",
             "text": "需要确认部署环境后才能继续。",
@@ -112,8 +118,6 @@ def choose(payload):
             },
         }
 
-    marker = "## 当前用户消息"
-    user_text = latest.split(marker)[-1].strip() if marker in latest else latest
     summary = user_text.replace("\n", " ")[:120]
     return {
         "kind": "reply",

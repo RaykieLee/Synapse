@@ -769,7 +769,7 @@ async def _execute_prepared_schedule(
                 request_id=prepared.request_id,
             )
             session_id = view.id
-            runtime_session_id, _, _, _ = sessions._prepare_runtime_session_call(
+            runtime_session_id, _, _, _, _, _ = sessions._prepare_runtime_session_call(
                 db_session, workspace=workspace, session_id=session_id
             )
         ctx = sessions._runtime_ctx(workspace=workspace, request_id=prepared.request_id)

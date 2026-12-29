@@ -5,7 +5,6 @@ import {
   PauseCircle,
   Plus,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -55,7 +54,6 @@ import {
 import { BotTasksPanel } from './bot/bot-tasks-panel'
 import {
   botQueryKey,
-  formatBotDateTime,
   type BotQueryScope,
 } from './bot/keys'
 import { computeAgentScopePermissions } from './permissions'
@@ -77,14 +75,15 @@ type BotPageTab =
 const BOT_TAB_SPECS: ReadonlyArray<{
   value: BotPageTab
   label: string
+  ownerOnly?: boolean
 }> = [
   { value: 'home', label: 'Home' },
   { value: 'tasks', label: '任务' },
   { value: 'runs', label: '执行记录' },
   { value: 'memory', label: '记忆' },
   { value: 'schedules', label: '定时唤醒' },
-  { value: 'channels', label: '渠道' },
-  { value: 'settings', label: '配置' },
+  { value: 'channels', label: '渠道', ownerOnly: true },
+  { value: 'settings', label: '配置', ownerOnly: true },
 ]
 
 function readStoredBotId(storageKey: string): string | null {
@@ -144,6 +143,14 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
   const bots = botsQuery.data?.items ?? []
   const selectedBot =
     bots.find((item) => item.id === selectedBotId) ?? bots[0] ?? null
+  const isOwner = selectedBot?.access_role !== 'shared'
+  const visibleTabs = BOT_TAB_SPECS.filter(
+    (tab) => !tab.ownerOnly || isOwner,
+  )
+  const effectiveTab: BotPageTab =
+    !isOwner && (activeTab === 'settings' || activeTab === 'channels')
+      ? 'home'
+      : activeTab
 
   const selectBot = (botId: string) => {
     setSelectedBotId(botId)
@@ -174,44 +181,38 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
 
   if (!perms.canRead) {
     return (
-      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-3 p-3 md:p-4'>
         <MissingReadPermissionCard workspaceId={workspaceId} />
       </div>
     )
   }
 
   const readOnlyReason =
-    activeTab === 'home' || activeTab === 'tasks' || activeTab === 'runs'
+    effectiveTab === 'home' ||
+    effectiveTab === 'tasks' ||
+    effectiveTab === 'runs'
       ? perms.chatReadOnlyReason
       : perms.configReadOnlyReason
 
   return (
-    <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6'>
-      <header className='flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between'>
-        <div className='min-w-0 space-y-1.5'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <h1 className='flex items-center gap-2 text-2xl font-semibold tracking-tight'>
-              <Bot className='size-6' aria-hidden='true' />
-              <span>Bot</span>
-            </h1>
-            <Badge variant='outline' className='gap-1 font-normal'>
-              <Sparkles className='size-3' aria-hidden='true' />
-              <span>个人私有</span>
-            </Badge>
-          </div>
-          <p className='text-muted-foreground max-w-3xl text-sm leading-relaxed'>
-            以 Bot 身份持续协作：Home
-            对话、多会话恢复、私有记忆、六态任务、人工提问续跑、真实 AgentScope
-            执行与定时唤醒都在同一处完成。
+    <div className='mx-auto flex w-full max-w-7xl flex-col gap-3 p-3 md:p-4'>
+      <header className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='min-w-0'>
+          <h1 className='flex items-center gap-2 text-xl font-semibold tracking-tight'>
+            <Bot className='size-5' aria-hidden='true' />
+            <span>Bot</span>
+          </h1>
+          <p className='text-muted-foreground text-xs'>
+            对话、交办任务、跟进进展
           </p>
         </div>
 
-        <div className='flex w-full shrink-0 flex-col gap-2 sm:flex-row sm:items-center lg:w-auto'>
+        <div className='flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-nowrap'>
           {bots.length > 0 && selectedBot && (
-            <div className='min-w-0 flex-1 lg:w-64'>
+            <div className='min-w-0 flex-1 sm:max-w-[240px]'>
               <label
                 htmlFor='bot-page-selector'
-                className='text-muted-foreground mb-1 block text-xs font-medium sm:sr-only'
+                className='sr-only'
               >
                 当前 Bot
               </label>
@@ -235,6 +236,28 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
                 </SelectContent>
               </Select>
             </div>
+          )}
+          {selectedBot && (
+            <>
+              <Badge
+                variant='outline'
+                className={
+                  selectedBot.paused
+                    ? 'border-amber-500/35 bg-amber-500/10 font-normal text-amber-700 dark:text-amber-300'
+                    : 'border-emerald-500/30 bg-emerald-500/10 font-normal text-emerald-700 dark:text-emerald-300'
+                }
+              >
+                {selectedBot.paused ? '已暂停' : '运行中'}
+              </Badge>
+              <Badge
+                variant='outline'
+                className='hidden font-normal sm:inline-flex'
+              >
+                {selectedBot.access_role === 'shared'
+                  ? `共享自 ${selectedBot.owner_display_name || '空间成员'}`
+                  : '个人私有'}
+              </Badge>
+            </>
           )}
           {perms.canConfigure && (
             <Button
@@ -310,40 +333,15 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
         </Card>
       ) : selectedBot ? (
         <>
-          <div className='flex flex-col gap-3 rounded-xl border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between'>
-            <div className='min-w-0 space-y-1'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <h2 className='truncate text-base font-semibold'>
-                  {selectedBot.name}
-                </h2>
-                <Badge
-                  variant='outline'
-                  className={
-                    selectedBot.paused
-                      ? 'border-amber-500/35 bg-amber-500/10 font-normal text-amber-700 dark:text-amber-300'
-                      : 'border-emerald-500/30 bg-emerald-500/10 font-normal text-emerald-700 dark:text-emerald-300'
-                  }
-                >
-                  {selectedBot.paused ? '已暂停' : '运行中'}
-                </Badge>
-                <Badge variant='outline' className='font-normal'>
-                  {selectedBot.memory_enabled ? '记忆开启' : '记忆关闭'}
-                </Badge>
-              </div>
-              {selectedBot.description && (
-                <p className='text-muted-foreground line-clamp-2 text-sm'>
-                  {selectedBot.description}
-                </p>
-              )}
-              <p className='text-muted-foreground text-xs'>
-                所有者：{selectedBot.owner_display_name || '当前账号'} · 最近更新：
-                {formatBotDateTime(selectedBot.updated_at)}
-              </p>
-            </div>
-          </div>
+          {selectedBot.access_role === 'shared' && (
+            <p className='text-muted-foreground rounded-md border bg-muted/30 px-3 py-1.5 text-xs'>
+              你正在使用 {selectedBot.owner_display_name || '空间成员'} 共享的
+              Bot。你的会话、任务、运行记录与记忆彼此独立。
+            </p>
+          )}
 
           {selectedBot.paused && (
-            <Alert className='border-amber-500/35 bg-amber-500/10'>
+            <Alert className='border-amber-500/35 bg-amber-500/10 px-3 py-2'>
               <PauseCircle className='size-4' aria-hidden='true' />
               <AlertTitle>Bot 已暂停</AlertTitle>
               <AlertDescription>
@@ -356,16 +354,16 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
           <WorkspaceReadOnlyBanner reason={readOnlyReason} />
 
           <Tabs
-            value={activeTab}
+            value={effectiveTab}
             onValueChange={(value) => {
               const nextTab = value as BotPageTab
               setActiveTab(nextTab)
               if (nextTab !== 'tasks') setFocusItemId(null)
             }}
-            className='gap-4'
+            className='gap-3'
           >
-            <TabsList className='no-scrollbar flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1'>
-              {BOT_TAB_SPECS.map((tab) => (
+            <TabsList className='no-scrollbar flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1'>
+              {visibleTabs.map((tab) => (
                 <TabsTrigger
                   key={tab.value}
                   value={tab.value}
@@ -384,6 +382,7 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
                 scope={scope}
                 canExecute={perms.canExecute}
                 onOpenItem={openItem}
+                onOpenTasks={() => setActiveTab('tasks')}
               />
             </TabsContent>
 
@@ -437,7 +436,7 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
                 workspaceId={workspaceId}
                 bot={selectedBot}
                 scope={scope}
-                canConfigure={perms.canConfigure}
+                canConfigure={perms.canConfigure && isOwner}
               />
             </TabsContent>
 

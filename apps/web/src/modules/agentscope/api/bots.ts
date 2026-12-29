@@ -28,6 +28,8 @@ export interface BotPublic {
   memory_enabled: boolean
   paused: boolean
   status: string
+  owner_user_id: string
+  access_role: 'owner' | 'shared' | string
   owner_display_name: string
   version: number
   created_at: string
@@ -36,6 +38,20 @@ export interface BotPublic {
 
 export interface BotListResponse {
   items: BotPublic[]
+}
+
+export interface BotShare {
+  id: string
+  bot_id: string
+  shared_user_id: string
+  role: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export interface BotShareListResponse {
+  items: BotShare[]
 }
 
 export interface BotCreateRequest {
@@ -194,6 +210,32 @@ export interface BotItemAcceptanceRequest {
   note?: string
 }
 
+export interface BotItemHandoffRequest {
+  target_bot_id: string
+  note?: string
+  idempotency_key?: string | null
+}
+
+export interface BotHandoff {
+  id: string
+  from_bot_id: string
+  to_bot_id: string
+  source_item_id: string
+  target_item_id: string
+  source_run_id: string | null
+  note: string
+  status: string
+  idempotency_key: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BotItemHandoffResponse {
+  handoff: BotHandoff
+  source_item: BotItem
+  target_item: BotItem
+}
+
 export interface BotRun {
   id: string
   bot_id: string
@@ -208,7 +250,9 @@ export interface BotRun {
   source_label: string
   idempotency_key: string | null
   parent_run_id: string | null
+  schedule_id: string | null
   lease_token: string | null
+  lease_expires_at: string | null
   prompt: string
   report: string
   error: string | null
@@ -279,6 +323,14 @@ export interface BotSchedule {
   interval_minutes: number
   cron_expr: string | null
   timezone: string
+  trigger_kind: 'schedule' | 'event' | 'wait_once' | string
+  event_source: string | null
+  event_type: string | null
+  event_subject: string | null
+  deadline_at: string | null
+  consumed_at: string | null
+  consumed_event_key: string | null
+  last_event_key: string | null
   enabled: boolean
   status: string
   next_run_at: string
@@ -300,6 +352,11 @@ export interface BotScheduleCreateRequest {
   interval_minutes?: number
   cron_expr?: string | null
   timezone?: string
+  trigger_kind?: 'schedule' | 'event' | 'wait_once'
+  event_source?: string | null
+  event_type?: string | null
+  event_subject?: string | null
+  deadline_at?: string | null
   enabled?: boolean
 }
 
@@ -309,7 +366,29 @@ export interface BotScheduleUpdateRequest {
   interval_minutes?: number
   cron_expr?: string | null
   timezone?: string
+  trigger_kind?: 'schedule' | 'event' | 'wait_once'
+  event_source?: string | null
+  event_type?: string | null
+  event_subject?: string | null
+  deadline_at?: string | null
   enabled?: boolean
+}
+
+export interface BotScheduleEventRequest {
+  source: string
+  event_type: string
+  event_key: string
+  subject?: string | null
+  occurred_at?: string | null
+}
+
+export interface BotScheduleEventResult {
+  matched: number
+  dispatched: number
+  duplicates: number
+  ignored: number
+  event_key: string
+  run_ids: string[]
 }
 
 export interface BotChannelBinding {
@@ -371,6 +450,43 @@ export async function updateBot(params: {
     method: 'PATCH',
     workspaceId: params.workspaceId,
     body: params.body,
+    headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
+  })
+}
+
+export async function listBotShares(params: {
+  workspaceId: string
+  botId: string
+}): Promise<BotShareListResponse> {
+  return apiRequest<BotShareListResponse>(botPath(params.botId, '/shares'), {
+    workspaceId: params.workspaceId,
+    headers: { 'X-Request-ID': createClientRequestId() },
+  })
+}
+
+export async function createBotShare(params: {
+  workspaceId: string
+  botId: string
+  sharedUserId: string
+  requestId?: string
+}): Promise<BotShare> {
+  return apiRequest<BotShare>(botPath(params.botId, '/shares'), {
+    method: 'POST',
+    workspaceId: params.workspaceId,
+    body: { shared_user_id: params.sharedUserId },
+    headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
+  })
+}
+
+export async function deleteBotShare(params: {
+  workspaceId: string
+  botId: string
+  shareId: string
+  requestId?: string
+}): Promise<void> {
+  await apiRequest<void>(botPath(params.botId, `/shares/${params.shareId}`), {
+    method: 'DELETE',
+    workspaceId: params.workspaceId,
     headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
   })
 }
@@ -592,6 +708,24 @@ export async function acceptBotItem(params: {
   )
 }
 
+export async function handoffBotItem(params: {
+  workspaceId: string
+  botId: string
+  itemId: string
+  body: BotItemHandoffRequest
+  requestId?: string
+}): Promise<BotItemHandoffResponse> {
+  return apiRequest<BotItemHandoffResponse>(
+    botPath(params.botId, `/items/${params.itemId}/handoff`),
+    {
+      method: 'POST',
+      workspaceId: params.workspaceId,
+      body: params.body,
+      headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
+    },
+  )
+}
+
 export async function listBotItemQuestions(params: {
   workspaceId: string
   botId: string
@@ -763,6 +897,23 @@ export async function listBotScheduleRuns(params: {
     {
       workspaceId: params.workspaceId,
       headers: { 'X-Request-ID': createClientRequestId() },
+    },
+  )
+}
+
+export async function sendBotScheduleEvent(params: {
+  workspaceId: string
+  botId: string
+  body: BotScheduleEventRequest
+  requestId?: string
+}): Promise<BotScheduleEventResult> {
+  return apiRequest<BotScheduleEventResult>(
+    botPath(params.botId, '/schedules/events'),
+    {
+      method: 'POST',
+      workspaceId: params.workspaceId,
+      body: params.body,
+      headers: { 'X-Request-ID': params.requestId ?? createClientRequestId() },
     },
   )
 }

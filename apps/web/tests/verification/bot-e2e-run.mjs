@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -86,6 +86,63 @@ function taskkill(pid) {
   spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], {
     stdio: 'ignore',
     windowsHide: true,
+  })
+}
+
+function redactLog(text) {
+  let output = text
+  const secrets = [
+    env.POSTGRES_PASSWORD,
+    env.APP_RUNTIME_DB_PASSWORD,
+    env.SECRET_KEY,
+    env.FIRST_SUPERUSER_PASSWORD,
+    env.GATEWAY_INTERNAL_SECRET,
+    env.AGENTSCOPE_INTERNAL_TOKEN,
+  ].filter((value) => typeof value === 'string' && value.length > 0)
+  for (const secret of secrets) {
+    output = output.split(secret).join('[REDACTED]')
+  }
+  output = output.replace(
+    /(Authorization:\s*Bearer\s+|Bearer\s+)[A-Za-z0-9._~+/=-]+/gi,
+    '$1[REDACTED]',
+  )
+  output = output.replace(
+    /("?(?:access_token|refresh_token|api_key|raw_key|password|secret)"?\s*[:=]\s*"?)[^"\s,&}]+/gi,
+    '$1[REDACTED]',
+  )
+  return output
+}
+
+function runE2E() {
+  return new Promise((resolveDone) => {
+    const child = spawn(process.execPath, [e2eScript], {
+      env: {
+        ...env,
+        BOT_FIXTURE_DIR: root,
+        BOT_WEB_URL: `http://127.0.0.1:${ports.web}`,
+        BOT_UPSTREAM_URL: `http://127.0.0.1:${ports.upstream}`,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    let output = ''
+    const collect = (chunk) => {
+      output += chunk.toString('utf8')
+    }
+    child.stdout.on('data', collect)
+    child.stderr.on('data', collect)
+    child.on('error', (error) => {
+      output += `\n[e2e spawn error] ${error.message}\n`
+      resolveDone(1)
+    })
+    child.on('close', (code) => {
+      const redacted = redactLog(output)
+      const logPath = resolve(root, 'e2e-test-log.txt')
+      writeFileSync(logPath, redacted, 'utf8')
+      process.stdout.write(redacted)
+      console.log(`E2E log saved to ${logPath}`)
+      resolveDone(code ?? 1)
+    })
   })
 }
 
@@ -185,17 +242,7 @@ try {
   )
   await waitFor('web', () => httpOk(`http://127.0.0.1:${ports.web}/`))
 
-  const result = spawnSync(process.execPath, [e2eScript], {
-    env: {
-      ...env,
-      BOT_FIXTURE_DIR: root,
-      BOT_WEB_URL: `http://127.0.0.1:${ports.web}`,
-      BOT_UPSTREAM_URL: `http://127.0.0.1:${ports.upstream}`,
-    },
-    stdio: 'inherit',
-    windowsHide: true,
-  })
-  exitCode = result.status ?? 1
+  exitCode = await runE2E()
 } finally {
   for (const child of children.reverse()) {
     if (child.pid) taskkill(child.pid)

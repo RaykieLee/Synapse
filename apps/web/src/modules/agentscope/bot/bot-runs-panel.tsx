@@ -153,7 +153,7 @@ export function BotRunsPanel({
             <span>执行记录</span>
           </h2>
           <p className='text-muted-foreground text-sm'>
-            每次 AgentScope 后台执行都有独立尝试号、来源关联与终态报告；支持失败/取消重试与执行中取消。
+            每次执行保留尝试记录、来源与结果；失败或取消后可重试，进行中可取消。
           </p>
         </div>
         <Button
@@ -242,7 +242,7 @@ export function BotRunsPanel({
             <Timer className='text-muted-foreground size-8' aria-hidden='true' />
             <h3 className='text-base font-semibold'>暂无执行记录</h3>
             <p className='text-muted-foreground text-xs'>
-              在 Home 中发送消息、答复人工提问或触发定时任务后，这里会记录真实 AgentScope 执行及来源。
+              在 Home 中发送消息、答复提问或触发定时任务后，这里会记录执行结果和来源。
             </p>
           </CardContent>
         </Card>
@@ -378,7 +378,7 @@ export function BotRunsPanel({
                     <Alert>
                       <AlertTitle>等待人工答复</AlertTitle>
                       <AlertDescription>
-                        执行已暂停并保存检查点；在关联任务或 Home 中提交答复后将从同一 AgentScope 回复继续执行。
+                        执行已暂停；在关联任务或 Home 中提交答复后，会从暂停点继续。
                       </AlertDescription>
                     </Alert>
                   )}

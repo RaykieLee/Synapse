@@ -18,6 +18,7 @@ from agentscope.event import ModelCallEndEvent, ReplyStartEvent
 from agentscope.middleware import ReMeMiddleware, ReplyBudgetControlMiddleware
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import StatusCode
+
 from extensions.agent_features import (
     GatewayModelOnly,
     ObservedBudget,
@@ -166,6 +167,225 @@ def test_reme_vault_scopes_and_searches_private_cards(tmp_path):
     for field in scope:
         other = memory_vault(tmp_path, NS(**{**scope, field: str(uuid4())}))
         assert memory_cards(other) == []
+
+
+def test_reme_vault_isolates_two_bots_for_the_same_owner(tmp_path):
+    from fastapi import HTTPException
+
+    from extensions.feature_routes import _delete_card
+
+    actor_scope = {
+        "tenant_id": str(uuid4()),
+        "workspace_id": str(uuid4()),
+        "actor_user_id": str(uuid4()),
+    }
+    bot_a = str(uuid4())
+    bot_b = str(uuid4())
+    vault_a = memory_vault(tmp_path, NS(**actor_scope, bot_id=bot_a))
+    vault_b = memory_vault(tmp_path, NS(**actor_scope, bot_id=bot_b))
+    ordinary = memory_vault(tmp_path, NS(**actor_scope, bot_id=""))
+    assert len({vault_a, vault_b, ordinary}) == 3
+    assert (
+        ScopedReMe(vault_a, None, {"mode": "agent_control", "top_k": 2}, None).scope_key
+        != ScopedReMe(
+            vault_b, None, {"mode": "agent_control", "top_k": 2}, None
+        ).scope_key
+    )
+    for vault, text in ((vault_a, "alpha secret"), (vault_b, "beta secret")):
+        (vault / "daily").mkdir(parents=True)
+        (vault / "daily" / "fact.md").write_text(text, encoding="utf-8")
+    assert memory_cards(vault_a) == [
+        {
+            "id": "daily/fact.md",
+            "text": "alpha secret",
+            "updated_at": memory_cards(vault_a)[0]["updated_at"],
+        }
+    ]
+    assert [card["text"] for card in memory_cards(vault_b)] == ["beta secret"]
+    assert memory_cards(ordinary) == []
+    assert _delete_card(vault_a, "daily/fact.md") is True
+    assert memory_cards(vault_a) == []
+    assert [card["text"] for card in memory_cards(vault_b)] == ["beta secret"]
+    with pytest.raises(HTTPException):
+        _delete_card(vault_b, "../other/daily/fact.md")
+
+
+def test_reme_memory_write_delete_disable_and_path_guard():
+    import atexit
+    import hashlib
+    import shutil
+    import tempfile
+
+    from fastapi import HTTPException
+
+    from extensions import feature_routes
+    from security.signature import SYNAPSE_CONTEXT, SynapseRequestContext
+
+    root = Path(tempfile.mkdtemp(prefix="r-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+
+    tenant = str(uuid4())
+    workspace = str(uuid4())
+    actor = str(uuid4())
+    owner = hashlib.sha256(f"{tenant}:{workspace}:{actor}".encode()).hexdigest()
+    bot_a = str(uuid4())
+    bot_b = str(uuid4())
+
+    def context(bot_id: str, enabled: bool = True) -> SynapseRequestContext:
+        return SynapseRequestContext(
+            runtime_owner_id=owner,
+            tenant_id=tenant,
+            workspace_id=workspace,
+            workspace_owner_id="workspace-owner",
+            actor_user_id=actor,
+            request_id="req-memory",
+            timestamp=0,
+            bot_id=bot_id,
+            bot_memory_enabled=enabled,
+        )
+
+    request = NS(
+        app=NS(
+            state=NS(synapse_reme_root=root)
+        )
+    )
+
+    token = SYNAPSE_CONTEXT.set(context(bot_a))
+    try:
+        wrote = asyncio.run(
+            feature_routes.write_memory(
+                request,
+                feature_routes.MemoryWriteRequest(
+                    id="daily/bot-a.md", content="alpha private fact"
+                ),
+            )
+        )
+        assert wrote["available"] is True
+        assert wrote["item"]["text"] == "alpha private fact"
+        listed = asyncio.run(feature_routes.list_memory(request, q="alpha"))
+        assert [item["text"] for item in listed["items"]] == ["alpha private fact"]
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_b))
+    try:
+        isolated = asyncio.run(feature_routes.list_memory(request, q="alpha"))
+        assert isolated["items"] == []
+        asyncio.run(
+            feature_routes.write_memory(
+                request,
+                feature_routes.MemoryWriteRequest(
+                    id="daily/bot-b.md", content="beta private fact"
+                ),
+            )
+        )
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_a))
+    try:
+        asyncio.run(
+            feature_routes.delete_memory(
+                request, feature_routes.MemoryDeleteRequest(id="daily/bot-a.md")
+            )
+        )
+        assert asyncio.run(feature_routes.list_memory(request, q=""))["items"] == []
+        with pytest.raises(HTTPException) as deleted_again:
+            asyncio.run(
+                feature_routes.delete_memory(
+                    request, feature_routes.MemoryDeleteRequest(id="daily/bot-a.md")
+                )
+            )
+        assert deleted_again.value.status_code == 404
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_b))
+    try:
+        assert [
+            item["text"]
+            for item in asyncio.run(feature_routes.list_memory(request, q=""))["items"]
+        ] == ["beta private fact"]
+        ordinary = memory_vault(root, context(""))
+        assert memory_cards(ordinary) == []
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_b, enabled=False))
+    try:
+        disabled = asyncio.run(feature_routes.list_memory(request, q=""))
+        assert disabled == {"available": False, "items": [], "reason": "disabled"}
+        with pytest.raises(HTTPException) as blocked:
+            asyncio.run(
+                feature_routes.write_memory(
+                    request,
+                    feature_routes.MemoryWriteRequest(
+                        id="daily/new.md", content="must not be written"
+                    ),
+                )
+            )
+        assert blocked.value.status_code == 409
+        asyncio.run(
+            feature_routes.delete_memory(
+                request, feature_routes.MemoryDeleteRequest(id="daily/bot-b.md")
+            )
+        )
+        assert memory_cards(memory_vault(root, context(bot_b))) == []
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_a))
+    try:
+        for bad_id in (
+            "../outside.md",
+            "/absolute/x.md",
+            "daily/../x.md",
+            "daily/sub/nested.md",
+            "other/fact.md",
+            "daily/fact.txt",
+            "daily\\..\\x.md",
+        ):
+            with pytest.raises(HTTPException) as invalid:
+                asyncio.run(
+                    feature_routes.write_memory(
+                        request,
+                        feature_routes.MemoryWriteRequest(id=bad_id, content="x"),
+                    )
+                )
+            assert invalid.value.status_code == 400
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(""))
+    try:
+        asyncio.run(
+            feature_routes.write_memory(
+                request,
+                feature_routes.MemoryWriteRequest(
+                    id="daily/ordinary.md", content="ordinary agent fact"
+                ),
+            )
+        )
+        ordinary_listed = asyncio.run(feature_routes.list_memory(request, q=""))
+        assert [item["text"] for item in ordinary_listed["items"]] == [
+            "ordinary agent fact"
+        ]
+        asyncio.run(
+            feature_routes.delete_memory(
+                request,
+                feature_routes.MemoryDeleteRequest(id="daily/ordinary.md"),
+            )
+        )
+        assert asyncio.run(feature_routes.list_memory(request, q=""))["items"] == []
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
+
+    token = SYNAPSE_CONTEXT.set(context(bot_a))
+    try:
+        bot_a_after = asyncio.run(feature_routes.list_memory(request, q=""))
+        assert bot_a_after["items"] == []
+    finally:
+        SYNAPSE_CONTEXT.reset(token)
 
 
 def test_gateway_model_only_injects_trace_headers_without_mutating_shared_client():
@@ -362,6 +582,7 @@ def test_summary_span_processor_extracts_and_scrubs_genai_attributes():
 
 def test_turn_observability_posts_spans_to_gateway_and_swallows_errors(monkeypatch):
     import httpx
+
     from extensions import agent_features
 
     posted: list[dict] = []

@@ -42,6 +42,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -78,6 +85,11 @@ interface ScheduleFormState {
   intervalMinutes: string
   cronExpr: string
   timezone: string
+  triggerKind: 'schedule' | 'event' | 'wait_once'
+  eventSource: string
+  eventType: string
+  eventSubject: string
+  deadlineAt: string
   enabled: boolean
 }
 
@@ -95,8 +107,23 @@ function defaultForm(): ScheduleFormState {
     intervalMinutes: '60',
     cronExpr: '',
     timezone,
+    triggerKind: 'schedule',
+    eventSource: '',
+    eventType: '',
+    eventSubject: '',
+    deadlineAt: '',
     enabled: true,
   }
+}
+
+function toDateTimeLocal(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const offset = date.getTimezoneOffset()
+  return new Date(date.getTime() - offset * 60_000)
+    .toISOString()
+    .slice(0, 16)
 }
 
 export interface BotSchedulesPanelProps {
@@ -170,6 +197,23 @@ export function BotSchedulesPanel({
         interval_minutes: Number(form.intervalMinutes),
         cron_expr: form.cronExpr.trim() || null,
         timezone: form.timezone.trim() || 'UTC',
+        trigger_kind: form.triggerKind,
+        event_source:
+          form.triggerKind === 'schedule'
+            ? null
+            : form.eventSource.trim() || null,
+        event_type:
+          form.triggerKind === 'schedule'
+            ? null
+            : form.eventType.trim() || null,
+        event_subject:
+          form.triggerKind === 'schedule'
+            ? null
+            : form.eventSubject.trim() || null,
+        deadline_at:
+          form.triggerKind === 'wait_once' && form.deadlineAt
+            ? new Date(form.deadlineAt).toISOString()
+            : null,
         enabled: form.enabled,
       }
       if (editing) {
@@ -279,6 +323,15 @@ export function BotSchedulesPanel({
       intervalMinutes: String(schedule.interval_minutes),
       cronExpr: schedule.cron_expr ?? '',
       timezone: schedule.timezone || 'UTC',
+      triggerKind:
+        schedule.trigger_kind === 'event' ||
+        schedule.trigger_kind === 'wait_once'
+          ? schedule.trigger_kind
+          : 'schedule',
+      eventSource: schedule.event_source ?? '',
+      eventType: schedule.event_type ?? '',
+      eventSubject: schedule.event_subject ?? '',
+      deadlineAt: toDateTimeLocal(schedule.deadline_at),
       enabled: schedule.enabled,
     })
     setFormError(null)
@@ -289,21 +342,35 @@ export function BotSchedulesPanel({
     event.preventDefault()
     if (saveMutation.isPending) return
     if (!form.name.trim()) {
-      setFormError('请输入定时唤醒名称')
+      setFormError('请输入唤醒名称')
       return
     }
     if (!form.prompt.trim()) {
-      setFormError('请输入定时唤醒要发送给 Bot 的提示')
+      setFormError('请输入要发送给 Bot 的提示')
       return
     }
-    const interval = Number(form.intervalMinutes)
-    if (
-      !Number.isInteger(interval) ||
-      interval < 1 ||
-      interval > 525600
-    ) {
-      setFormError('执行间隔需为 1–525600 分钟之间的整数')
-      return
+    if (form.triggerKind === 'schedule') {
+      const interval = Number(form.intervalMinutes)
+      if (
+        !Number.isInteger(interval) ||
+        interval < 1 ||
+        interval > 525600
+      ) {
+        setFormError('执行间隔需为 1–525600 分钟之间的整数')
+        return
+      }
+    } else {
+      if (!form.eventSource.trim() || !form.eventType.trim()) {
+        setFormError('请填写事件来源和事件类型')
+        return
+      }
+      if (
+        form.triggerKind === 'wait_once' &&
+        (!form.deadlineAt || Number.isNaN(new Date(form.deadlineAt).getTime()))
+      ) {
+        setFormError('请选择一次性等待的超时时间')
+        return
+      }
     }
     saveMutation.mutate()
   }
@@ -317,7 +384,7 @@ export function BotSchedulesPanel({
             <span>定时唤醒</span>
           </h2>
           <p className='text-muted-foreground text-sm'>
-            主库按租约抢占到期唤醒并去重，真实派发 AgentScope 后台执行，执行记录保留定时来源关联。
+            按时或等待事件触发执行，重复触发不会重复派发，执行记录保留来源关联。
           </p>
         </div>
         <div className='flex shrink-0 flex-wrap items-center gap-2'>
@@ -395,7 +462,7 @@ export function BotSchedulesPanel({
             />
             <h3 className='text-base font-semibold'>还没有定时唤醒</h3>
             <p className='text-muted-foreground max-w-md text-xs'>
-              创建周期性唤醒后，Bot 会在到期时自动在 Home 中执行提示内容；同一到期时刻不会被重复派发。
+              可以按周期执行、等待指定事件，或等待一次事件并在超时后继续。
             </p>
             {canConfigure && (
               <Button
@@ -435,9 +502,13 @@ export function BotSchedulesPanel({
                           {schedule.enabled ? '已启用' : '已暂停'}
                         </Badge>
                         <Badge variant='outline' className='font-normal'>
-                          {schedule.cron_expr
-                            ? `Cron ${schedule.cron_expr}`
-                            : `每 ${schedule.interval_minutes} 分钟`}
+                          {schedule.trigger_kind === 'event'
+                            ? `事件 ${schedule.event_source}:${schedule.event_type}${schedule.event_subject ? ` / ${schedule.event_subject}` : ''}`
+                            : schedule.trigger_kind === 'wait_once'
+                              ? `等待 ${schedule.event_source}:${schedule.event_type}${schedule.event_subject ? ` / ${schedule.event_subject}` : ''}`
+                              : schedule.cron_expr
+                                ? `Cron ${schedule.cron_expr}`
+                                : `每 ${schedule.interval_minutes} 分钟`}
                         </Badge>
                         <Badge variant='outline' className='font-normal'>
                           {schedule.timezone}
@@ -516,7 +587,11 @@ export function BotSchedulesPanel({
                   <div className='text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs'>
                     <span className='flex items-center gap-1'>
                       <Clock3 className='size-3' aria-hidden='true' />
-                      下次唤醒：{formatBotDateTime(schedule.next_run_at)}
+                      {schedule.trigger_kind === 'wait_once'
+                        ? `超时时间：${formatBotDateTime(schedule.deadline_at)}`
+                        : schedule.trigger_kind === 'event'
+                          ? '事件到达即触发'
+                          : `下次唤醒：${formatBotDateTime(schedule.next_run_at)}`}
                     </span>
                     <span>
                       上次运行：{formatBotDateTime(schedule.last_run_at)}
@@ -550,6 +625,19 @@ export function BotSchedulesPanel({
                         已配置 Cron 表达式时优先按 Cron 计算下次唤醒时间。
                       </span>
                     )}
+                    {schedule.trigger_kind === 'wait_once' && (
+                      <span className='text-muted-foreground text-xs'>
+                        {schedule.consumed_at
+                          ? '本次等待已触发，不再重复执行。'
+                          : '收到匹配事件或到达超时时间时触发一次。'}
+                      </span>
+                    )}
+                    {schedule.trigger_kind !== 'schedule' &&
+                      schedule.last_event_key && (
+                        <span className='text-muted-foreground max-w-full truncate text-xs'>
+                          最近事件键：{schedule.last_event_key}
+                        </span>
+                      )}
                   </div>
                 </CardContent>
               </Card>
@@ -565,7 +653,7 @@ export function BotSchedulesPanel({
               {editing ? '编辑定时唤醒' : '新建定时唤醒'}
             </DialogTitle>
             <DialogDescription>
-              到期后将以该 Bot 的身份在 Home 中创建并派发真实 AgentScope 执行，执行来源记录为对应定时任务。
+              到达设定时间或收到匹配事件后，Bot 会在 Home 中执行，并在执行记录里保留来源。
             </DialogDescription>
           </DialogHeader>
           <form className='space-y-4' onSubmit={handleSubmit}>
@@ -584,6 +672,31 @@ export function BotSchedulesPanel({
               />
             </div>
             <div className='space-y-1.5'>
+              <Label htmlFor='bot-schedule-trigger-kind'>触发方式</Label>
+              <Select
+                value={form.triggerKind}
+                onValueChange={(value) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    triggerKind: value as ScheduleFormState['triggerKind'],
+                  }))
+                  setFormError(null)
+                }}
+                disabled={saveMutation.isPending}
+              >
+                <SelectTrigger id='bot-schedule-trigger-kind'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='schedule'>按周期定时执行</SelectItem>
+                  <SelectItem value='event'>收到事件时触发</SelectItem>
+                  <SelectItem value='wait_once'>
+                    等一次事件，超时后也触发
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className='space-y-1.5'>
               <Label htmlFor='bot-schedule-prompt'>唤醒提示</Label>
               <Textarea
                 id='bot-schedule-prompt'
@@ -598,60 +711,148 @@ export function BotSchedulesPanel({
                 disabled={saveMutation.isPending}
               />
             </div>
-            <div className='grid gap-4 sm:grid-cols-2'>
-              <div className='space-y-1.5'>
-                <Label htmlFor='bot-schedule-interval'>间隔（分钟）</Label>
-                <Input
-                  id='bot-schedule-interval'
-                  type='number'
-                  min={1}
-                  max={525600}
-                  step={1}
-                  value={form.intervalMinutes}
-                  onChange={(event) => {
-                    setForm((prev) => ({
-                      ...prev,
-                      intervalMinutes: event.target.value,
-                    }))
-                    setFormError(null)
-                  }}
-                  disabled={saveMutation.isPending}
-                />
-              </div>
-              <div className='space-y-1.5'>
-                <Label htmlFor='bot-schedule-timezone'>时区</Label>
-                <Input
-                  id='bot-schedule-timezone'
-                  value={form.timezone}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      timezone: event.target.value,
-                    }))
-                  }
-                  placeholder='UTC'
-                  maxLength={128}
-                  disabled={saveMutation.isPending}
-                />
-              </div>
-            </div>
-            <div className='space-y-1.5'>
-              <Label htmlFor='bot-schedule-cron'>Cron 表达式（可选）</Label>
-              <Input
-                id='bot-schedule-cron'
-                value={form.cronExpr}
-                onChange={(event) => {
-                  setForm((prev) => ({
-                    ...prev,
-                    cronExpr: event.target.value,
-                  }))
-                  setFormError(null)
-                }}
-                placeholder='例如：0 9 * * *（留空则按间隔分钟执行）'
-                maxLength={120}
-                disabled={saveMutation.isPending}
-              />
-            </div>
+            {form.triggerKind === 'schedule' ? (
+              <>
+                <div className='grid gap-4 sm:grid-cols-2'>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='bot-schedule-interval'>间隔（分钟）</Label>
+                    <Input
+                      id='bot-schedule-interval'
+                      type='number'
+                      min={1}
+                      max={525600}
+                      step={1}
+                      value={form.intervalMinutes}
+                      onChange={(event) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          intervalMinutes: event.target.value,
+                        }))
+                        setFormError(null)
+                      }}
+                      disabled={saveMutation.isPending}
+                    />
+                  </div>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='bot-schedule-timezone'>时区</Label>
+                    <Input
+                      id='bot-schedule-timezone'
+                      value={form.timezone}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          timezone: event.target.value,
+                        }))
+                      }
+                      placeholder='UTC'
+                      maxLength={128}
+                      disabled={saveMutation.isPending}
+                    />
+                  </div>
+                </div>
+                <div className='space-y-1.5'>
+                  <Label htmlFor='bot-schedule-cron'>
+                    Cron 表达式（可选）
+                  </Label>
+                  <Input
+                    id='bot-schedule-cron'
+                    value={form.cronExpr}
+                    onChange={(event) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        cronExpr: event.target.value,
+                      }))
+                      setFormError(null)
+                    }}
+                    placeholder='例如：0 9 * * *（留空则按间隔分钟执行）'
+                    maxLength={120}
+                    disabled={saveMutation.isPending}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className='grid gap-4 sm:grid-cols-2'>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='bot-schedule-event-source'>
+                      事件来源
+                    </Label>
+                    <Input
+                      id='bot-schedule-event-source'
+                      value={form.eventSource}
+                      onChange={(event) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          eventSource: event.target.value,
+                        }))
+                        setFormError(null)
+                      }}
+                      placeholder='例如：github 或 monitor'
+                      maxLength={64}
+                      disabled={saveMutation.isPending}
+                    />
+                  </div>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='bot-schedule-event-type'>事件类型</Label>
+                    <Input
+                      id='bot-schedule-event-type'
+                      value={form.eventType}
+                      onChange={(event) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          eventType: event.target.value,
+                        }))
+                        setFormError(null)
+                      }}
+                      placeholder='例如：deploy.failed'
+                      maxLength={128}
+                      disabled={saveMutation.isPending}
+                    />
+                  </div>
+                </div>
+                <div className='space-y-1.5'>
+                  <Label htmlFor='bot-schedule-event-subject'>
+                    事件主题（可选）
+                  </Label>
+                  <Input
+                    id='bot-schedule-event-subject'
+                    value={form.eventSubject}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        eventSubject: event.target.value,
+                      }))
+                    }
+                    placeholder='留空可匹配该类型的全部事件'
+                    maxLength={160}
+                    disabled={saveMutation.isPending}
+                  />
+                </div>
+                {form.triggerKind === 'wait_once' && (
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='bot-schedule-deadline'>
+                      超时时间
+                    </Label>
+                    <Input
+                      id='bot-schedule-deadline'
+                      type='datetime-local'
+                      value={form.deadlineAt}
+                      onChange={(event) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          deadlineAt: event.target.value,
+                        }))
+                        setFormError(null)
+                      }}
+                      disabled={saveMutation.isPending}
+                    />
+                    <p className='text-muted-foreground text-xs'>
+                      超时前收到匹配事件会立即执行；否则在超时后执行一次。
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
             <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
               <div className='space-y-0.5'>
                 <Label htmlFor='bot-schedule-enabled'>启用定时唤醒</Label>

@@ -93,7 +93,7 @@ async def run_agent_turn(
     timeout_seconds: float = 120.0,
 ) -> str:
     """Send a prompt to an AgentScope session and wait for the completed assistant text."""
-    native_session, native_agent, _, _ = sessions._prepare_runtime_session_call(
+    native_session, native_agent, _, _, _, _ = sessions._prepare_runtime_session_call(
         db_session, workspace=workspace, session_id=session_id
     )
     ctx = sessions._runtime_ctx(workspace=workspace, request_id=request_id)

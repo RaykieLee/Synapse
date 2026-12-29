@@ -38,6 +38,7 @@ from app.modules.agentscope.application.runtime_port import (
 )
 from app.modules.agentscope.domain.channel_contracts import NormalizedEvent
 from app.modules.agentscope.domain.resource_scope import (
+    AgentScopeValidationError,
     ResourceConflictError,
     ResourceNotFoundError,
     workspace_owner_id,
@@ -46,6 +47,7 @@ from app.modules.agentscope.infrastructure.persistence.bot_models import (
     RuntimeBot,
     RuntimeBotChannel,
     RuntimeBotConversation,
+    RuntimeBotHandoff,
     RuntimeBotItem,
     RuntimeBotItemEvent,
     RuntimeBotItemLink,
@@ -54,6 +56,8 @@ from app.modules.agentscope.infrastructure.persistence.bot_models import (
     RuntimeBotQuestion,
     RuntimeBotRun,
     RuntimeBotSchedule,
+    RuntimeBotScheduleEvent,
+    RuntimeBotShare,
 )
 from app.modules.agentscope.infrastructure.persistence.channel_models import (
     RuntimeChannel,
@@ -118,6 +122,21 @@ def _sqlite_engine(tmp_path: Path | None = None):
                 "UNIQUE (id, tenant_id))"
             )
         )
+        conn.execute(
+            text(
+                "CREATE TABLE workspacemembership ("
+                "id CHAR(32) PRIMARY KEY, "
+                "tenant_id CHAR(32) NOT NULL, "
+                "workspace_id CHAR(32) NOT NULL, "
+                "user_id CHAR(32) NOT NULL, "
+                "role VARCHAR(32) NOT NULL DEFAULT 'member', "
+                "status VARCHAR(32) NOT NULL DEFAULT 'active', "
+                "joined_at TIMESTAMP, "
+                "created_at TIMESTAMP, "
+                "updated_at TIMESTAMP, "
+                "UNIQUE (workspace_id, user_id))"
+            )
+        )
     SQLModel.metadata.create_all(
         engine,
         tables=[
@@ -138,6 +157,9 @@ def _sqlite_engine(tmp_path: Path | None = None):
             RuntimeBotQuestion.__table__,
             RuntimeBotSchedule.__table__,
             RuntimeBotChannel.__table__,
+            RuntimeBotShare.__table__,
+            RuntimeBotHandoff.__table__,
+            RuntimeBotScheduleEvent.__table__,
         ],
     )
     return engine
@@ -242,6 +264,10 @@ def _uuid(value: Any) -> uuid.UUID:
     return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
 
 
+def _session(engine) -> Session:
+    return Session(engine)
+
+
 def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -279,6 +305,11 @@ class _FakeRuntime(AgentRuntimePort):
         self.session_state: dict[str, str] = {}
         self.external_results: list[dict[str, Any]] = []
         self.interrupts: list[str] = []
+        self.memory_writes: list[dict[str, Any]] = []
+        self.memory_deletes: list[dict[str, Any]] = []
+        self.memory_fail = False
+        self.memory_delete_fail = False
+        self.bot_contexts: list[tuple[str, bool]] = []
 
     def _next(self, prefix: str) -> str:
         self.counter += 1
@@ -332,6 +363,9 @@ class _FakeRuntime(AgentRuntimePort):
         content: str,
         sender_name: str | None = None,
     ) -> dict[str, Any]:
+        self.bot_contexts.append(
+            (str(ctx.bot_id or ""), ctx.bot_memory_enabled)
+        )
         input_id = self._next("input")
         reply_id = self._queue_turn(runtime_session_id, input_id, content)
         return {
@@ -460,6 +494,67 @@ class _FakeRuntime(AgentRuntimePort):
         self.session_state[runtime_session_id] = "idle"
         return True
 
+    async def write_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+        content: str,
+    ) -> dict[str, Any]:
+        if self.memory_fail:
+            raise RuntimeError("ReMe unavailable")
+        self.memory_writes.append(
+            {
+                "bot_id": ctx.bot_id,
+                "memory_enabled": ctx.bot_memory_enabled,
+                "card_id": card_id,
+                "content": content,
+            }
+        )
+        return {"available": True, "item": {"id": card_id, "text": content}}
+
+    async def delete_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+    ) -> dict[str, Any] | None:
+        self.memory_deletes.append({"bot_id": ctx.bot_id, "card_id": card_id})
+        if self.memory_delete_fail:
+            raise RuntimeError("ReMe delete unavailable")
+        return {"deleted": True, "id": card_id}
+
+
+def _add_workspace_member(
+    engine,
+    seed: Seed,
+    user_id: uuid.UUID,
+    *,
+    status: str = "active",
+) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "DELETE FROM workspacemembership "
+                "WHERE workspace_id=:workspace_id AND user_id=:user_id"
+            ),
+            {"workspace_id": seed.workspace_id.hex, "user_id": user_id.hex},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO workspacemembership "
+                "(id, tenant_id, workspace_id, user_id, role, status) "
+                "VALUES (:id, :tenant_id, :workspace_id, :user_id, 'member', :status)"
+            ),
+            {
+                "id": uuid.uuid4().hex,
+                "tenant_id": seed.tenant_id.hex,
+                "workspace_id": seed.workspace_id.hex,
+                "user_id": user_id.hex,
+                "status": status,
+            },
+        )
+
 
 def _dispatch(
     engine,
@@ -525,13 +620,17 @@ def test_bot_migration_single_head_models_and_rls_scope() -> None:
     cfg = Config()
     cfg.set_main_option("script_location", str(migrations_dir))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["agentscope_bot_v1"]
+    assert script.get_heads() == ["agentscope_bot_v2"]
     rev = script.get_revision("agentscope_bot_v1")
     assert rev is not None
     assert rev.down_revision == "agentscope_cards_v1"
-    source = (
-        migrations_dir / "versions" / "agentscope_bot_v1.py"
-    ).read_text(encoding="utf-8")
+    v2 = script.get_revision("agentscope_bot_v2")
+    assert v2 is not None
+    assert v2.down_revision == "agentscope_bot_v1"
+    sources = "\n".join(
+        (migrations_dir / "versions" / name).read_text(encoding="utf-8")
+        for name in ("agentscope_bot_v1.py", "agentscope_bot_v2.py")
+    )
     tables = (
         "runtime_bot",
         "runtime_bot_conversation",
@@ -544,19 +643,23 @@ def test_bot_migration_single_head_models_and_rls_scope() -> None:
         "runtime_bot_question",
         "runtime_bot_schedule",
         "runtime_bot_channel",
+        "runtime_bot_share",
+        "runtime_bot_handoff",
+        "runtime_bot_schedule_event",
     )
     for table in tables:
-        assert f'"{table}"' in source
-    assert "ENABLE ROW LEVEL SECURITY" in source
-    assert "FORCE ROW LEVEL SECURITY" in source
-    assert "uq_runtime_bot_home" in source
-    assert "uq_runtime_bot_run_idempotency" in source
+        assert f'"{table}"' in sources
+    assert "ENABLE ROW LEVEL SECURITY" in sources
+    assert "FORCE ROW LEVEL SECURITY" in sources
+    assert "uq_runtime_bot_home" in sources
+    assert "uq_runtime_bot_run_idempotency" in sources
     for scope_constraint in (
         "uq_runtime_bot_scope",
         "uq_runtime_bot_conversation_scope",
         "uq_runtime_bot_item_scope",
+        "uq_runtime_bot_schedule_scope",
     ):
-        assert scope_constraint in source
+        assert scope_constraint in sources
     constraints = {
         constraint.name for constraint in RuntimeBotConversation.__table__.constraints
     }
@@ -1653,3 +1756,1068 @@ def test_channel_binding_claim_and_source_association(tmp_path: Path, monkeypatc
             session, _ctx(seed), channel_id, 1, event
         )
         assert duplicate is None
+
+
+def test_shared_bot_isolated_home_memory_and_revoked_membership(
+    tmp_path: Path,
+) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    member = uuid.uuid4()
+    _add_workspace_member(engine, seed, member)
+    runtime = _FakeRuntime()
+    service = BotService(runtime=runtime)
+    bot = _create_bot(engine, service, seed, name="Shared Ops")
+    bot_id = _uuid(bot["id"])
+    with Session(engine) as session:
+        share = service.create_share(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            shared_user_id=member,
+        )
+        assert share["status"] == "active"
+        shared_view = service.read_bot(
+            session, workspace=_ctx(seed, user_id=member), bot_id=bot_id
+        )
+        assert shared_view["access_role"] == "shared"
+        assert shared_view["owner_user_id"] == seed.owner_user_id
+        assert shared_view["credential_id"] is None
+        with pytest.raises(ResourceNotFoundError):
+            service.update_bot(
+                session,
+                workspace=_ctx(seed, user_id=member),
+                bot_id=bot_id,
+                name="Hijack",
+                description=None,
+                identity=None,
+                agent_id=None,
+                credential_id=None,
+                model=None,
+                fields_set={"name"},
+                memory_enabled=None,
+                paused=None,
+            )
+
+    owner_home = None
+    member_home = None
+    with Session(engine) as session:
+        owner_home = service.ensure_home(
+            session, workspace=_ctx(seed), bot_id=bot_id
+        )
+        member_home = service.ensure_home(
+            session, workspace=_ctx(seed, user_id=member), bot_id=bot_id
+        )
+    assert owner_home["id"] != member_home["id"]
+    with Session(engine) as session:
+        service.add_memory(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            content="owner private launch plan",
+            source_kind="manual",
+            source_id=None,
+            source_label="Home",
+        )
+        service.add_memory(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=bot_id,
+            content="member private travel plan",
+            source_kind="manual",
+            source_id=None,
+            source_label="Home",
+        )
+        owner_item = service.create_item(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            title="Owner item",
+            description="Owner only",
+            done_means=None,
+            status="planned",
+            conversation_id=_uuid(owner_home["id"]),
+            source_kind="home",
+            source_id=None,
+        )
+        member_item = service.create_item(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=bot_id,
+            title="Member item",
+            description="Member only",
+            done_means=None,
+            status="planned",
+            conversation_id=_uuid(member_home["id"]),
+            source_kind="home",
+            source_id=None,
+        )
+        assert owner_item["id"] != member_item["id"]
+        owner_memories = service.list_memory(
+            session, workspace=_ctx(seed), bot_id=bot_id
+        )
+        member_memories = service.list_memory(
+            session, workspace=_ctx(seed, user_id=member), bot_id=bot_id
+        )
+        assert [row["content"] for row in owner_memories] == [
+            "owner private launch plan"
+        ]
+        assert [row["content"] for row in member_memories] == [
+            "member private travel plan"
+        ]
+        assert [
+            row["title"]
+            for row in service.list_items(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_id,
+                status=None,
+            )
+        ] == ["Owner item"]
+        assert [
+            row["title"]
+            for row in service.list_items(
+                session,
+                workspace=_ctx(seed, user_id=member),
+                bot_id=bot_id,
+                status=None,
+            )
+        ] == ["Member item"]
+        assert [
+            row["id"]
+            for row in service.list_conversations(
+                session, workspace=_ctx(seed), bot_id=bot_id
+            )
+        ] == [owner_home["id"]]
+        assert [
+            row["id"]
+            for row in service.list_conversations(
+                session, workspace=_ctx(seed, user_id=member), bot_id=bot_id
+            )
+        ] == [member_home["id"]]
+
+    owner_run = _create_run(
+        engine,
+        service,
+        seed,
+        bot_id=bot_id,
+        conversation_id=_uuid(owner_home["id"]),
+        content="Owner plans",
+    )
+    member_run = _create_run(
+        engine,
+        service,
+        seed,
+        bot_id=bot_id,
+        conversation_id=_uuid(member_home["id"]),
+        content="Member plans",
+        user_id=member,
+    )
+    owner_finished = _dispatch(
+        engine,
+        service,
+        seed,
+        bot_id=bot_id,
+        run_id=_uuid(owner_run["id"]),
+    )
+    member_finished = _dispatch(
+        engine,
+        service,
+        seed,
+        bot_id=bot_id,
+        run_id=_uuid(member_run["id"]),
+        user_id=member,
+    )
+    assert owner_finished["status"] == "completed"
+    assert member_finished["status"] == "completed"
+    owner_prompt = next(
+        prompt for prompt in runtime.prompts if "Owner plans" in prompt
+    )
+    member_prompt = next(
+        prompt for prompt in runtime.prompts if "Member plans" in prompt
+    )
+    assert "owner private launch plan" in owner_prompt
+    assert "member private travel plan" not in owner_prompt
+    assert "member private travel plan" in member_prompt
+    assert "owner private launch plan" not in member_prompt
+
+    with Session(engine) as session:
+        owner_runs = service.list_runs(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            item_id=None,
+            conversation_id=None,
+            status=None,
+        )
+        member_runs = service.list_runs(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=bot_id,
+            item_id=None,
+            conversation_id=None,
+            status=None,
+        )
+        assert [row["id"] for row in owner_runs] == [owner_run["id"]]
+        assert [row["id"] for row in member_runs] == [member_run["id"]]
+
+    with Session(engine) as session:
+        with WorkspaceUnitOfWork(
+            session, tenant_id=seed.tenant_id, workspace_id=seed.workspace_id
+        ):
+            personal_agent_id = uuid.uuid4()
+            session.add(
+                RuntimeResource(
+                    id=personal_agent_id,
+                    tenant_id=seed.tenant_id,
+                    workspace_id=seed.workspace_id,
+                    owner_user_id=seed.owner_user_id,
+                    owner_display_name="Owner",
+                    resource_type="agent",
+                    resource_scope="personal",
+                    name="Owner private agent",
+                    runtime_owner_id=workspace_owner_id(
+                        seed.tenant_id, seed.workspace_id
+                    ),
+                    runtime_resource_id=f"agent-rt-{personal_agent_id.hex[:8]}",
+                    status="active",
+                    config_json={},
+                )
+            )
+            session.commit()
+        with pytest.raises(ResourceConflictError) as unsafe:
+            service.update_bot(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_id,
+                name=None,
+                description=None,
+                identity=None,
+                agent_id=personal_agent_id,
+                credential_id=None,
+                model=None,
+                fields_set={"agent_id"},
+                memory_enabled=None,
+                paused=None,
+            )
+        assert unsafe.value.code == "BOT_SHARE_SCOPE_UNSAFE"
+
+    queued_before_revoke = _create_run(
+        engine,
+        service,
+        seed,
+        bot_id=bot_id,
+        conversation_id=_uuid(member_home["id"]),
+        content="Queued before revoke",
+        user_id=member,
+    )
+    _add_workspace_member(engine, seed, member, status="removed")
+    with Session(engine) as session:
+        assert service.list_bots(
+            session, workspace=_ctx(seed, user_id=member)
+        ) == []
+        with pytest.raises(ResourceNotFoundError):
+            service.read_bot(
+                session, workspace=_ctx(seed, user_id=member), bot_id=bot_id
+            )
+        results = asyncio.run(
+            claim_and_dispatch_queued_bot_runs(
+                session,
+                seed.tenant_id,
+                runtime=runtime,
+                gateway=None,
+                worker_id="revoked-member-worker",
+                workspace_ids=[seed.workspace_id],
+                permission_checker=lambda *args, **kwargs: True,
+            )
+        )
+        assert results == []
+        queued_row = session.get(
+            RuntimeBotRun, _uuid(queued_before_revoke["id"])
+        )
+        assert queued_row is not None
+        assert queued_row.status == "queued"
+
+
+def test_bot_memory_cards_follow_bot_scope_and_disabled_recall(
+    tmp_path: Path,
+) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    runtime = _FakeRuntime()
+    service = BotService(runtime=runtime)
+    bot_a = _create_bot(engine, service, seed, name="Memory A")
+    bot_b = _create_bot(engine, service, seed, name="Memory B")
+    bot_a_id = _uuid(bot_a["id"])
+    bot_b_id = _uuid(bot_b["id"])
+    assert bot_a["agent_id"] == bot_b["agent_id"]
+    with Session(engine) as session:
+        alpha = service.add_memory(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_a_id,
+            content="alpha project secret",
+            source_kind="manual",
+            source_id=None,
+            source_label="Home",
+        )
+        beta = service.add_memory(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_b_id,
+            content="beta project secret",
+            source_kind="manual",
+            source_id=None,
+            source_label="Home",
+        )
+    assert len(runtime.memory_writes) == 2
+    write_a, write_b = runtime.memory_writes
+    assert write_a["bot_id"] == bot_a_id
+    assert write_b["bot_id"] == bot_b_id
+    assert write_a["card_id"] == f"daily/bot-{alpha['id']}.md"
+    assert write_b["card_id"] == f"daily/bot-{beta['id']}.md"
+    assert write_a["card_id"] != write_b["card_id"]
+    assert write_a["content"] == "alpha project secret"
+    assert write_b["content"] == "beta project secret"
+
+    for bot_id, own_content, other_content in (
+        (bot_a_id, "alpha project secret", "beta project secret"),
+        (bot_b_id, "beta project secret", "alpha project secret"),
+    ):
+        with Session(engine) as session:
+            home = service.ensure_home(
+                session, workspace=_ctx(seed), bot_id=bot_id
+            )
+        recall_run = _create_run(
+            engine,
+            service,
+            seed,
+            bot_id=bot_id,
+            conversation_id=_uuid(home["id"]),
+            content="Recall please",
+        )
+        recalled = _dispatch(
+            engine,
+            service,
+            seed,
+            bot_id=bot_id,
+            run_id=_uuid(recall_run["id"]),
+        )
+        assert recalled["status"] == "completed"
+        assert own_content in runtime.prompts[-1]
+        assert other_content not in runtime.prompts[-1]
+    assert runtime.bot_contexts[:2] == [
+        (str(bot_a_id), True),
+        (str(bot_b_id), True),
+    ]
+
+    with Session(engine) as session:
+        service.delete_memory(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_a_id,
+            memory_id=_uuid(alpha["id"]),
+        )
+        assert runtime.memory_deletes == [
+            {"bot_id": bot_a_id, "card_id": f"daily/bot-{alpha['id']}.md"}
+        ]
+        assert service.list_memory(
+            session, workspace=_ctx(seed), bot_id=bot_a_id
+        ) == []
+        assert [
+            row["content"]
+            for row in service.list_memory(
+                session, workspace=_ctx(seed), bot_id=bot_b_id
+            )
+        ] == ["beta project secret"]
+        runtime.memory_delete_fail = True
+        with pytest.raises(RuntimeError, match="ReMe delete unavailable"):
+            service.delete_memory(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_b_id,
+                memory_id=_uuid(beta["id"]),
+            )
+        assert [
+            row["content"]
+            for row in service.list_memory(
+                session, workspace=_ctx(seed), bot_id=bot_b_id
+            )
+        ] == ["beta project secret"]
+        runtime.memory_delete_fail = False
+        with pytest.raises(ResourceNotFoundError):
+            service.delete_memory(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_a_id,
+                memory_id=_uuid(alpha["id"]),
+            )
+        service.update_bot(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_b_id,
+            name=None,
+            description=None,
+            identity=None,
+            agent_id=None,
+            credential_id=None,
+            model=None,
+            fields_set={"memory_enabled"},
+            memory_enabled=False,
+            paused=None,
+        )
+        writes_before = len(runtime.memory_writes)
+        with pytest.raises(ResourceConflictError) as disabled:
+            service.add_memory(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_b_id,
+                content="must not be written",
+                source_kind="manual",
+                source_id=None,
+                source_label="Home",
+            )
+        assert disabled.value.code == "BOT_MEMORY_DISABLED"
+        assert len(runtime.memory_writes) == writes_before
+        home = service.ensure_home(
+            session, workspace=_ctx(seed), bot_id=bot_b_id
+        )
+    run = _create_run(
+        engine,
+        service,
+        seed,
+        bot_id=bot_b_id,
+        conversation_id=_uuid(home["id"]),
+        content="Recall please",
+    )
+    finished = _dispatch(
+        engine, service, seed, bot_id=bot_b_id, run_id=_uuid(run["id"])
+    )
+    assert finished["status"] == "completed"
+    assert "beta project secret" not in runtime.prompts[-1]
+    assert runtime.bot_contexts[-1] == (str(bot_b_id), False)
+    with Session(engine) as session:
+        service.delete_memory(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_b_id,
+            memory_id=_uuid(beta["id"]),
+        )
+        assert runtime.memory_deletes[-1]["bot_id"] == bot_b_id
+        assert service.list_memory(
+            session, workspace=_ctx(seed), bot_id=bot_b_id
+        ) == []
+
+
+def test_channel_ask_user_only_resumes_original_sender_thread_once(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        channel_delivery,
+        "workspace_actor_has_module_access",
+        lambda *args, **kwargs: True,
+    )
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    runtime = _FakeRuntime()
+    service = BotService(runtime=runtime)
+    bot = _create_bot(engine, service, seed, name="Channel Bot")
+    bot_id = _uuid(bot["id"])
+    channel_id = uuid.uuid4()
+    with Session(engine) as session:
+        with WorkspaceUnitOfWork(
+            session, tenant_id=seed.tenant_id, workspace_id=seed.workspace_id
+        ):
+            session.add(
+                RuntimeChannel(
+                    id=channel_id,
+                    tenant_id=seed.tenant_id,
+                    workspace_id=seed.workspace_id,
+                    platform="feishu",
+                    transport_mode="webhook",
+                    name="Ops Threads",
+                    credentials="{}",
+                    configured_fields="[]",
+                    default_agent_id=seed.agent_id,
+                    session_strategy="thread",
+                    mention_required=False,
+                    enabled=True,
+                    created_by=seed.owner_user_id,
+                    config_json={},
+                )
+            )
+            session.commit()
+        service.bind_channel(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            channel_id=channel_id,
+            source_label="Ops Threads",
+        )
+
+    def deliver(event: NormalizedEvent):
+        with Session(engine) as session:
+            pending = channel_delivery.claim(
+                session, _ctx(seed), channel_id, 1, event
+            )
+        assert pending is not None
+        reply, session_id = asyncio.run(
+            channel_delivery._bot_reply(
+                engine,
+                _ctx(seed),
+                pending,
+                event,
+                runtime,
+                None,
+                f"channel-request-{event.message_id}",
+            )
+        )
+        with Session(engine) as session:
+            row = session.get(RuntimeChannelEvent, pending.event_id)
+            if row is not None:
+                row.status = "delivered"
+                session.add(row)
+                session.commit()
+        return pending, reply, session_id
+
+    first = NormalizedEvent(
+        message_id="msg-1",
+        chat_id="chat-1",
+        sender_id="sender-1",
+        thread_id="thread-1",
+        group=True,
+        text="ASK_ME deploy to which environment",
+    )
+    pending, reply, _ = deliver(first)
+    assert "请直接回复" in reply
+    with Session(engine) as session:
+        question = service.find_open_channel_question(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            channel_id=channel_id,
+            chat_key=pending.session_key or "",
+            sender_id="sender-1",
+            thread_id="thread-1",
+        )
+        assert question is not None
+        question_id = _uuid(question["id"])
+        original_run_id = _uuid(question["run_id"])
+
+    other_sender = NormalizedEvent(
+        message_id="msg-2",
+        chat_id="chat-1",
+        sender_id="sender-2",
+        thread_id="thread-1",
+        group=True,
+        text="staging",
+    )
+    _, reply_other, _ = deliver(other_sender)
+    assert "原提问对象" in reply_other
+    other_thread = NormalizedEvent(
+        message_id="msg-3",
+        chat_id="chat-1",
+        sender_id="sender-1",
+        thread_id="thread-2",
+        group=True,
+        text="staging",
+    )
+    _, reply_thread, _ = deliver(other_thread)
+    assert "Done:" in reply_thread
+    assert "原提问对象" not in reply_thread
+    other_chat = NormalizedEvent(
+        message_id="msg-4",
+        chat_id="chat-2",
+        sender_id="sender-1",
+        thread_id="thread-1",
+        group=True,
+        text="another chat can continue",
+    )
+    _, reply_chat, _ = deliver(other_chat)
+    assert "Done:" in reply_chat
+    assert "原提问对象" not in reply_chat
+    with Session(engine) as session:
+        still_open = session.get(RuntimeBotQuestion, question_id)
+        assert still_open is not None and still_open.status == "open"
+        run_count = session.exec(
+            select(func.count())
+            .select_from(RuntimeBotRun)
+            .where(RuntimeBotRun.bot_id == bot_id)
+        ).one()
+        assert run_count == 3
+
+    correct = NormalizedEvent(
+        message_id="msg-5",
+        chat_id="chat-1",
+        sender_id="sender-1",
+        thread_id="thread-1",
+        group=True,
+        text="staging",
+    )
+    correct_pending, answer_reply, _ = deliver(correct)
+    assert "Resumed report" in answer_reply
+    with Session(engine) as session:
+        answered = session.get(RuntimeBotQuestion, question_id)
+        assert answered is not None and answered.status == "answered"
+        resume_run_id = answered.resume_run_id
+        assert resume_run_id is not None
+        assert resume_run_id != original_run_id
+        runs = session.exec(
+            select(RuntimeBotRun).where(RuntimeBotRun.bot_id == bot_id)
+        ).all()
+        assert len(runs) == 4
+        assert {original_run_id, resume_run_id}.issubset({row.id for row in runs})
+        assert len({row.id for row in runs}) == 4
+        duplicate_claim = channel_delivery.claim(
+            session, _ctx(seed), channel_id, 1, correct
+        )
+        assert duplicate_claim is None
+    duplicate_reply, _ = asyncio.run(
+        channel_delivery._bot_reply(
+            engine,
+            _ctx(seed),
+            correct_pending,
+            correct,
+            runtime,
+            None,
+            "channel-duplicate",
+        )
+    )
+    assert "Resumed report" in duplicate_reply
+    wrong_origin_dup = NormalizedEvent(
+        message_id="msg-5",
+        chat_id="chat-1",
+        sender_id="sender-2",
+        thread_id="thread-1",
+        group=True,
+        text="staging",
+    )
+    wrong_origin_reply, _ = asyncio.run(
+        channel_delivery._bot_reply(
+            engine,
+            _ctx(seed),
+            correct_pending,
+            wrong_origin_dup,
+            runtime,
+            None,
+            "channel-wrong-origin",
+        )
+    )
+    assert "已处理" in wrong_origin_reply
+    assert "Resumed report" not in wrong_origin_reply
+    with Session(engine) as session:
+        count = session.exec(
+            select(func.count())
+            .select_from(RuntimeBotRun)
+            .where(RuntimeBotRun.bot_id == bot_id)
+        ).one()
+        assert count == 4
+
+
+def test_schedule_event_wait_once_timeout_source_and_duplicate_delivery(
+    tmp_path: Path,
+) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    runtime = _FakeRuntime()
+    service = BotService(runtime=runtime)
+    bot = _create_bot(engine, service, seed, name="Schedule Bot")
+    bot_id = _uuid(bot["id"])
+    base = datetime.now(UTC) + timedelta(seconds=2)
+    with Session(engine) as session:
+        event_schedule = service.create_schedule(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            name="Build done",
+            prompt="Summarize the build result",
+            interval_minutes=60,
+            cron_expr=None,
+            timezone="UTC",
+            enabled=True,
+            trigger_kind="event",
+            event_source="ci",
+            event_type="build",
+            event_subject="nightly",
+        )
+        event_schedule_id = _uuid(event_schedule["id"])
+        wait_schedule = service.create_schedule(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            name="Wait approval",
+            prompt="Continue after approval",
+            interval_minutes=60,
+            cron_expr=None,
+            timezone="UTC",
+            enabled=True,
+            trigger_kind="wait_once",
+            event_source="deploy",
+            event_type="approved",
+            deadline_at=base + timedelta(hours=1),
+        )
+        wait_schedule_id = _uuid(wait_schedule["id"])
+        timeout_schedule = service.create_schedule(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            name="Wait diagnostic",
+            prompt="Timeout diagnostic summary",
+            interval_minutes=60,
+            cron_expr=None,
+            timezone="UTC",
+            enabled=True,
+            trigger_kind="wait_once",
+            event_source="deploy",
+            event_type="diagnostic",
+            deadline_at=base - timedelta(minutes=1),
+        )
+        timeout_schedule_id = _uuid(timeout_schedule["id"])
+
+    delivered = service.receive_schedule_event(
+        _session(engine),
+        workspace=_ctx(seed),
+        bot_id=bot_id,
+        source="ci",
+        event_type="build",
+        event_key="run-42",
+        subject="nightly",
+        occurred_at=base,
+    )
+    assert delivered["matched"] == 1
+    assert delivered["dispatched"] == 1
+    assert delivered["duplicates"] == 0
+    assert len(delivered["run_ids"]) == 1
+    event_run_id = _uuid(delivered["run_ids"][0])
+    duplicate = service.receive_schedule_event(
+        _session(engine),
+        workspace=_ctx(seed),
+        bot_id=bot_id,
+        source="ci",
+        event_type="build",
+        event_key="run-42",
+        subject="nightly",
+        occurred_at=base + timedelta(seconds=1),
+    )
+    assert duplicate["dispatched"] == 0
+    assert duplicate["duplicates"] == 1
+    assert duplicate["run_ids"] == [event_run_id]
+    wrong_subject = service.receive_schedule_event(
+        _session(engine),
+        workspace=_ctx(seed),
+        bot_id=bot_id,
+        source="ci",
+        event_type="build",
+        event_key="run-43",
+        subject="release",
+        occurred_at=base + timedelta(seconds=2),
+    )
+    assert wrong_subject["matched"] == 0
+    with Session(engine) as session:
+        event_run = service.read_run(
+            session, workspace=_ctx(seed), bot_id=bot_id, run_id=event_run_id
+        )
+        assert event_run["trigger_kind"] == "event"
+        assert event_run["source_kind"] == "event"
+        assert event_run["source_id"] == str(event_schedule_id)
+        assert "ci:build" in event_run["source_label"]
+        assert _uuid(event_run["schedule_id"]) == event_schedule_id
+
+    approved = service.receive_schedule_event(
+        _session(engine),
+        workspace=_ctx(seed),
+        bot_id=bot_id,
+        source="deploy",
+        event_type="approved",
+        event_key="approval-1",
+        occurred_at=base + timedelta(seconds=3),
+    )
+    assert approved["dispatched"] == 1
+    with Session(engine) as session:
+        wait_run = service.read_run(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            run_id=_uuid(approved["run_ids"][0]),
+        )
+        assert wait_run["trigger_kind"] == "wait_event"
+        assert wait_run["source_kind"] == "event"
+        assert wait_run["source_id"] == str(wait_schedule_id)
+    after_consumed = service.receive_schedule_event(
+        _session(engine),
+        workspace=_ctx(seed),
+        bot_id=bot_id,
+        source="deploy",
+        event_type="approved",
+        event_key="approval-2",
+        occurred_at=base + timedelta(seconds=4),
+    )
+    assert after_consumed["dispatched"] == 0
+    assert after_consumed["ignored"] == 1
+
+    with Session(engine) as session:
+        finished = asyncio.run(
+            claim_and_dispatch_queued_bot_runs(
+                session,
+                seed.tenant_id,
+                runtime=runtime,
+                gateway=None,
+                worker_id="event-dispatch-worker",
+                workspace_ids=[seed.workspace_id],
+                permission_checker=lambda *args, **kwargs: True,
+            )
+        )
+        assert len(finished) == 2
+        event_run = session.get(RuntimeBotRun, event_run_id)
+        assert event_run is not None and event_run.status == "completed"
+        schedule_row = session.get(RuntimeBotSchedule, event_schedule_id)
+        assert schedule_row is not None
+        assert schedule_row.last_run_status == "completed"
+
+    with Session(engine) as session:
+        due = asyncio.run(
+            claim_and_run_due_bot_schedules(
+                session,
+                seed.tenant_id,
+                runtime=runtime,
+                gateway=None,
+                worker_id="timeout-worker",
+                now=base,
+                workspace_ids=[seed.workspace_id],
+                permission_checker=lambda *args, **kwargs: True,
+            )
+        )
+        assert len(due) == 1
+        timeout_run = due[0]
+        assert timeout_run["trigger_kind"] == "wait_timeout"
+        assert timeout_run["source_kind"] == "wait"
+        assert timeout_run["source_id"] == str(timeout_schedule_id)
+        assert timeout_run["status"] == "completed"
+        second_due = asyncio.run(
+            claim_and_run_due_bot_schedules(
+                session,
+                seed.tenant_id,
+                runtime=runtime,
+                gateway=None,
+                worker_id="timeout-worker-2",
+                now=base + timedelta(seconds=5),
+                workspace_ids=[seed.workspace_id],
+                permission_checker=lambda *args, **kwargs: True,
+            )
+        )
+        assert second_due == []
+
+
+def test_concurrent_schedule_event_delivery_dispatches_once(tmp_path: Path) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    runtime = _FakeRuntime()
+    service = BotService(runtime=runtime)
+    bot = _create_bot(engine, service, seed, name="Event Race Bot")
+    bot_id = _uuid(bot["id"])
+    occurred = datetime.now(UTC) + timedelta(seconds=2)
+    with Session(engine) as session:
+        service.create_schedule(
+            session,
+            workspace=_ctx(seed),
+            bot_id=bot_id,
+            name="Event race",
+            prompt="Handle one event",
+            interval_minutes=60,
+            cron_expr=None,
+            timezone="UTC",
+            enabled=True,
+            trigger_kind="event",
+            event_source="webhook",
+            event_type="push",
+        )
+    barrier = Barrier(2)
+
+    def deliver(index: int) -> dict[str, Any]:
+        with Session(engine) as session:
+            barrier.wait()
+            return service.receive_schedule_event(
+                session,
+                workspace=_ctx(seed),
+                bot_id=bot_id,
+                source="webhook",
+                event_type="push",
+                event_key="same-event",
+                occurred_at=occurred + timedelta(seconds=index),
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(deliver, range(2)))
+    assert sum(result["dispatched"] for result in results) == 1
+    assert sum(result["duplicates"] for result in results) == 1
+    assert len({run_id for result in results for run_id in result["run_ids"]}) == 1
+    with Session(engine) as session:
+        count = session.exec(
+            select(func.count())
+            .select_from(RuntimeBotRun)
+            .where(RuntimeBotRun.bot_id == bot_id)
+        ).one()
+        assert count == 1
+
+
+def test_handoff_between_bots_is_idempotent_and_records_links(
+    tmp_path: Path,
+) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    service = BotService(runtime=_FakeRuntime())
+    source_bot = _create_bot(engine, service, seed, name="Intake Bot")
+    target_bot = _create_bot(engine, service, seed, name="Delivery Bot")
+    source_bot_id = _uuid(source_bot["id"])
+    target_bot_id = _uuid(target_bot["id"])
+    with Session(engine) as session:
+        home = service.ensure_home(
+            session, workspace=_ctx(seed), bot_id=source_bot_id
+        )
+        item = service.create_item(
+            session,
+            workspace=_ctx(seed),
+            bot_id=source_bot_id,
+            title="Prepare customer report",
+            description="Collect the numbers and publish the summary",
+            done_means="Owner has reviewed the published report",
+            status="planned",
+            conversation_id=_uuid(home["id"]),
+            source_kind="home",
+            source_id=None,
+        )
+        item_id = _uuid(item["id"])
+        first = service.handoff_item(
+            session,
+            workspace=_ctx(seed),
+            bot_id=source_bot_id,
+            item_id=item_id,
+            target_bot_id=target_bot_id,
+            note="Use the latest figures",
+            idempotency_key="handoff-1",
+        )
+        replay = service.handoff_item(
+            session,
+            workspace=_ctx(seed),
+            bot_id=source_bot_id,
+            item_id=item_id,
+            target_bot_id=target_bot_id,
+            note="Use the latest figures",
+            idempotency_key="handoff-1",
+        )
+        same_bot = None
+        with pytest.raises(AgentScopeValidationError) as same:
+            service.handoff_item(
+                session,
+                workspace=_ctx(seed),
+                bot_id=source_bot_id,
+                item_id=item_id,
+                target_bot_id=source_bot_id,
+                note="",
+                idempotency_key="handoff-same",
+            )
+        same_bot = same.value.code
+    assert same_bot == "BOT_HANDOFF_SAME_BOT"
+    assert replay["handoff"]["id"] == first["handoff"]["id"]
+    assert replay["target_item"]["id"] == first["target_item"]["id"]
+    assert first["target_item"]["bot_id"] == target_bot_id
+    assert first["target_item"]["status"] == "planned"
+    assert first["target_item"]["acceptance_status"] == "pending"
+    assert "Use the latest figures" in first["target_item"]["description"]
+    assert {event["kind"] for event in first["source_item"]["events"]} >= {
+        "handoff_out"
+    }
+    assert {event["kind"] for event in first["target_item"]["events"]} >= {
+        "handoff_in"
+    }
+    assert {link["kind"] for link in first["source_item"]["links"]} >= {
+        "handoff"
+    }
+    assert {link["kind"] for link in first["target_item"]["links"]} >= {
+        "handoff"
+    }
+    with Session(engine) as session:
+        count = session.exec(
+            select(func.count())
+            .select_from(RuntimeBotItem)
+            .where(RuntimeBotItem.bot_id == target_bot_id)
+        ).one()
+        assert count == 1
+        handoff_count = session.exec(
+            select(func.count()).select_from(RuntimeBotHandoff)
+        ).one()
+        assert handoff_count == 1
+
+
+def test_handoff_into_shared_bot_stays_in_member_domain(tmp_path: Path) -> None:
+    engine = _sqlite_engine(tmp_path)
+    seed = _seed_workspace(engine)
+    member = uuid.uuid4()
+    _add_workspace_member(engine, seed, member)
+    service = BotService(runtime=_FakeRuntime())
+    target = _create_bot(engine, service, seed, name="Shared Target")
+    source = _create_bot(
+        engine, service, seed, name="Member Source", user_id=member
+    )
+    target_id = _uuid(target["id"])
+    source_id = _uuid(source["id"])
+    with Session(engine) as session:
+        service.create_share(
+            session,
+            workspace=_ctx(seed),
+            bot_id=target_id,
+            shared_user_id=member,
+        )
+        shared_target = service.read_bot(
+            session, workspace=_ctx(seed, user_id=member), bot_id=target_id
+        )
+        assert shared_target["access_role"] == "shared"
+        assert shared_target["credential_id"] is None
+        member_home = service.ensure_home(
+            session, workspace=_ctx(seed, user_id=member), bot_id=source_id
+        )
+        source_item = service.create_item(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=source_id,
+            title="Member handoff task",
+            description="Member-only context",
+            done_means="Owner review",
+            status="planned",
+            conversation_id=_uuid(member_home["id"]),
+            source_kind="home",
+            source_id=None,
+        )
+        handed = service.handoff_item(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=source_id,
+            item_id=_uuid(source_item["id"]),
+            target_bot_id=target_id,
+            note="Keep member context private",
+            idempotency_key="shared-handoff-1",
+        )
+        target_item_id = _uuid(handed["target_item"]["id"])
+        target_row = session.get(RuntimeBotItem, target_item_id)
+        assert target_row is not None
+        assert target_row.owner_user_id == member
+        assert target_row.bot_id == target_id
+        assert (
+            service.list_items(
+                session, workspace=_ctx(seed), bot_id=target_id, status=None
+            )
+            == []
+        )
+        member_items = service.list_items(
+            session,
+            workspace=_ctx(seed, user_id=member),
+            bot_id=target_id,
+            status=None,
+        )
+        assert [item["title"] for item in member_items] == [
+            "Member handoff task"
+        ]
+        with pytest.raises(ResourceNotFoundError):
+            service.read_bot(session, workspace=_ctx(seed), bot_id=source_id)
+    assert handed["target_item"]["acceptance_status"] == "pending"
+    assert "Keep member context private" in handed["target_item"]["description"]

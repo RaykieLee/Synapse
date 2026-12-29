@@ -53,6 +53,8 @@ def _sample_headers(
     body_bytes: bytes = b'{"name":"demo"}',
     timestamp: int = 1_700_000_000,
     tool_policy_json: str = "",
+    bot_id: str = "",
+    bot_memory_enabled: bool = True,
 ) -> dict[str, str]:
     return _API_SIG.build_signed_headers(
         secret=SECRET,
@@ -68,6 +70,8 @@ def _sample_headers(
         request_id="req-contract-1",
         timestamp=timestamp,
         tool_policy_json=tool_policy_json,
+        bot_id=bot_id,
+        bot_memory_enabled=bot_memory_enabled,
     )
 
 
@@ -93,11 +97,43 @@ def test_signature_parity_accepts_valid_request() -> None:
     assert ctx.runtime_owner_id == OWNER_HEX
     assert ctx.workspace_owner_id == WS_OWNER_HEX
     assert ctx.request_id == "req-contract-1"
+    assert ctx.bot_id == ""
+    assert ctx.bot_memory_enabled is True
     assert verifier_canonical("POST", "/sessions/", "a=1&b=2", "abcd", headers) == (
         _API_SIG.canonical_request_string(
             "POST", "/sessions/", "a=1&b=2", "abcd", headers
         )
     )
+
+
+def test_signature_binds_bot_memory_scope() -> None:
+    bot_id = "44444444-4444-4444-4444-444444444444"
+    headers = _sample_headers(
+        bot_id=bot_id,
+        bot_memory_enabled=False,
+    )
+    ctx = verify_signed_request(
+        secret=SECRET,
+        method="POST",
+        path="/sessions/",
+        query=None,
+        body_bytes=b'{"name":"demo"}',
+        headers=headers,
+        now=1_700_000_000,
+    )
+    assert ctx.bot_id == bot_id
+    assert ctx.bot_memory_enabled is False
+    tampered = {**headers, "X-Synapse-Bot-Id": "55555555-5555-5555-5555-555555555555"}
+    with pytest.raises(SignatureVerificationError):
+        verify_signed_request(
+            secret=SECRET,
+            method="POST",
+            path="/sessions/",
+            query=None,
+            body_bytes=b'{"name":"demo"}',
+            headers=tampered,
+            now=1_700_000_000,
+        )
 
 
 def test_signature_rejects_tampered_fields() -> None:
@@ -197,7 +233,7 @@ def test_signature_rejects_non_hex_identities() -> None:
 
 def test_context_header_tuple_parity_and_tool_policy_signing() -> None:
     assert VERIFIER_HEADERS == _API_SIG.CONTEXT_HEADER_NAMES
-    assert len(VERIFIER_HEADERS) == 8
+    assert len(VERIFIER_HEADERS) == 10
     assert "x-synapse-tool-policy" in VERIFIER_HEADERS
 
     policy_json = '{"v":1,"rules":{"bash":"deny","mcp:docs":"allow"}}'

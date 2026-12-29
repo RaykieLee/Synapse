@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, timedelta
 from uuid import UUID
 
 from sqlmodel import Session, col, select
@@ -184,7 +184,10 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
         history = prior.where(RuntimeChannelEvent.session_key == log.session_key)
         inflight = session.exec(history.where(RuntimeChannelEvent.status == "processing")).first()
         if inflight is not None:
-            if inflight.created_at > get_datetime_utc() - timedelta(minutes=3):
+            inflight_created = inflight.created_at
+            if inflight_created.tzinfo is None:
+                inflight_created = inflight_created.replace(tzinfo=UTC)
+            if inflight_created > get_datetime_utc() - timedelta(minutes=3):
                 raise ConversationBusy
             inflight.status, inflight.error_summary = "failed", "DELIVERY_INTERRUPTED"
             session.add(inflight)
@@ -217,7 +220,7 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
 
 
 async def _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id):
-    native_session, native_agent, _, _ = sessions._prepare_runtime_session_call(
+    native_session, native_agent, _, _, _, _ = sessions._prepare_runtime_session_call(
         session, workspace=workspace, session_id=session_id,
     )
     if native_agent != pending.agent_runtime_id:
@@ -330,6 +333,111 @@ async def _bot_reply(bind, workspace, pending, event, runtime, gateway, request_
     idempotency_key = "channel:" + hashlib.sha256(
         f"{pending.channel_id}:{event.message_id}".encode()
     ).hexdigest()
+    answered_question = None
+    with Session(bind) as session:
+        answered_question = service.find_answered_channel_question(
+            session,
+            workspace=workspace,
+            bot_id=pending.bot_id,
+            channel_id=pending.channel_id,
+            message_id=event.message_id,
+        )
+        if answered_question is not None:
+            external = answered_question.get("external") or {}
+            same_origin = (
+                external.get("chat_key") == conversation_key
+                and external.get("sender_id") == event.sender_id
+                and (external.get("thread_id") or "")
+                == (event.thread_id or "")
+            )
+            if not same_origin:
+                return (
+                    "该消息已处理，不会重复执行。",
+                    pending.prior_session,
+                )
+        if answered_question is None:
+            open_question = service.find_open_channel_question(
+                session,
+                workspace=workspace,
+                bot_id=pending.bot_id,
+                channel_id=pending.channel_id,
+                chat_key=conversation_key,
+                sender_id=event.sender_id,
+                thread_id=event.thread_id,
+            )
+            if open_question is not None:
+                answered_question = service.answer_channel_question(
+                    session,
+                    workspace=workspace,
+                    bot_id=pending.bot_id,
+                    channel_id=pending.channel_id,
+                    chat_key=conversation_key,
+                    sender_id=event.sender_id,
+                    thread_id=event.thread_id,
+                    answer_text=event.text,
+                    answer_message_id=event.message_id,
+                )
+            elif service.has_open_channel_question(
+                session,
+                workspace=workspace,
+                bot_id=pending.bot_id,
+                channel_id=pending.channel_id,
+                chat_key=conversation_key,
+            ):
+                return (
+                    "当前会话有待处理的提问，请由原提问对象在原会话线程中直接答复。",
+                    pending.prior_session,
+                )
+    if answered_question is not None and answered_question.get("resume_run_id"):
+        resume_run_id = _as_uuid(answered_question["resume_run_id"])
+        with Session(bind) as dispatch_session:
+            result = await service.dispatch_run(
+                dispatch_session,
+                workspace=workspace,
+                bot_id=pending.bot_id,
+                run_id=resume_run_id,
+                request_id=request_id,
+            )
+        if result is None:
+            with Session(bind) as session:
+                result = service.read_run(
+                    session,
+                    workspace=workspace,
+                    bot_id=pending.bot_id,
+                    run_id=resume_run_id,
+                )
+        with Session(bind) as session:
+            conversation = service.ensure_channel_conversation(
+                session,
+                workspace=workspace,
+                bot_id=pending.bot_id,
+                channel_id=pending.channel_id,
+                conversation_key=conversation_key,
+                channel_name=pending.channel_name,
+                external_sender_id=event.sender_id,
+                external_thread_id=event.thread_id,
+            )
+            session_id = conversation["session_id"]
+            question = next(
+                (
+                    item
+                    for item in service.list_questions(
+                        session, workspace=workspace, bot_id=pending.bot_id
+                    )
+                    if item.get("run_id") == result.get("id")
+                    and item.get("status") == "open"
+                ),
+                None,
+            )
+        if result.get("status") == "completed":
+            return str(result.get("report") or "Bot completed the task.")[:8000], session_id
+        if result.get("status") == "waiting":
+            return (
+                f"{question['prompt']}\n请直接回复本消息继续。"
+                if question
+                else "Bot 正在等待你的答复，请直接回复本消息继续。"
+            )[:8000], session_id
+        raise RuntimeError(str(result.get("error") or "Bot resume did not complete"))
     with Session(bind) as session:
         conversation = service.ensure_channel_conversation(
             session,
@@ -338,6 +446,8 @@ async def _bot_reply(bind, workspace, pending, event, runtime, gateway, request_
             channel_id=pending.channel_id,
             conversation_key=conversation_key,
             channel_name=pending.channel_name,
+            external_sender_id=event.sender_id,
+            external_thread_id=event.thread_id,
         )
         run = service.create_message_run(
             session,
@@ -371,6 +481,8 @@ async def _bot_reply(bind, workspace, pending, event, runtime, gateway, request_
             channel_id=pending.channel_id,
             conversation_key=conversation_key,
             channel_name=pending.channel_name,
+            external_sender_id=event.sender_id,
+            external_thread_id=event.thread_id,
         )
         session_id = conversation["session_id"]
         question = None
@@ -390,9 +502,9 @@ async def _bot_reply(bind, workspace, pending, event, runtime, gateway, request_
         reply = str(result.get("report") or "Bot completed the task.")
     elif result.get("status") == "waiting":
         reply = (
-            f"{question['prompt']}\n请在 Synapse 的 Bot Home 中答复后继续。"
+            f"{question['prompt']}\n请直接回复本消息继续。"
             if question
-            else "Bot 正在等待人工答复，请前往 Synapse 的 Bot Home 继续。"
+            else "Bot 正在等待人工答复，请直接回复本消息继续。"
         )
     else:
         raise RuntimeError(

@@ -38,8 +38,6 @@ from extensions.agent_features import (
 from extensions.background_tasks import router as background_task_router
 from extensions.chat_media import MAX_CHAT_BODY, validate_chat_media
 from extensions.feature_routes import router as feature_router
-from plugins.runtime import router as plugin_runtime_router
-from plugins.preflight import router as plugin_preflight_router
 from extensions.hub_packages import router as hub_package_router
 from extensions.managed_workspace import (
     SynapseK8sWorkspaceManager,
@@ -48,11 +46,13 @@ from extensions.managed_workspace import (
 from extensions.native_rag import call_synapse, rag_middlewares, rag_options
 from extensions.run_scope import RunScope, SynapseRunScopeMiddleware
 from extensions.synapse_agent import TURN_BEHAVIOR
-from plugins.silent import SilentContextMiddleware
-from plugins.harness.engine import ENGINE_ID, DispatchMiddleware, SynapseDispatchAgent
 from extensions.workspace_files import router as workspace_file_router
 from extensions.workspace_resources import DesiredMounts, WorkspaceAssembly
 from extensions.workspace_resources import router as workspace_resource_router
+from plugins.harness.engine import ENGINE_ID, DispatchMiddleware, SynapseDispatchAgent
+from plugins.preflight import router as plugin_preflight_router
+from plugins.runtime import router as plugin_runtime_router
+from plugins.silent import SilentContextMiddleware
 from security import SYNAPSE_CONTEXT, SignatureVerificationError, verify_signed_request
 
 
@@ -259,6 +259,10 @@ def build_app():
                 raise RuntimeError("structured decisions require a signed Gateway scope")
             middlewares.append(DispatchMiddleware(context,root_session,cfg.gateway_url,app.state.plugins,authority.get("pack_binding_id")))
         reme = behavior.get("reme", {})
+        if reme.get("enabled") and root_session == session_id:
+            if context and context.bot_id and not context.bot_memory_enabled:
+                await observations.publish("memory", {"status": "disabled"})
+                reme = {}
         if reme.get("enabled") and root_session == session_id:
             engine = reme.get("engine", "reme")
             if engine == "agentic":

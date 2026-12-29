@@ -2,10 +2,15 @@
 
 import asyncio
 import hashlib
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
 from agentscope.app.deps import get_message_bus, get_storage
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
+
 from security.signature import get_current_synapse_context
 
 from .agent_features import OBS_MAX, memory_cards, memory_vault, observation_key
@@ -13,6 +18,15 @@ from .agent_features import OBS_MAX, memory_cards, memory_vault, observation_key
 router = APIRouter(prefix="/synapse/agent-features", include_in_schema=False)
 Storage = Annotated[object, Depends(get_storage)]
 Bus = Annotated[object, Depends(get_message_bus)]
+
+
+class MemoryDeleteRequest(BaseModel):
+    id: str
+
+
+class MemoryWriteRequest(BaseModel):
+    id: str
+    content: str
 
 
 def private_context():
@@ -126,9 +140,83 @@ async def list_memory(request: Request, q: str = Query("", max_length=120)):
     root = request.app.state.synapse_reme_root
     if root is None:
         return {"available": False, "items": []}
+    if ctx.bot_id and not ctx.bot_memory_enabled:
+        return {"available": False, "items": [], "reason": "disabled"}
     return {
         "available": True,
         "items": await asyncio.to_thread(
             memory_cards, memory_vault(root, ctx), q.strip()
         ),
     }
+
+
+def _card_path(vault: Path, card_id: str) -> Path:
+    clean = card_id.strip()
+    if not clean or clean.startswith(("/", "\\")) or "\\" in clean:
+        raise HTTPException(400, "Invalid memory card id")
+    relative = Path(clean)
+    if relative.is_absolute() or ".." in relative.parts or len(relative.parts) != 2:
+        raise HTTPException(400, "Invalid memory card id")
+    if relative.parts[0] not in {"daily", "digest"} or relative.suffix != ".md":
+        raise HTTPException(400, "Invalid memory card id")
+    base = vault.resolve()
+    candidate = (base / relative).resolve()
+    if candidate != base / relative or not candidate.is_relative_to(base):
+        raise HTTPException(400, "Invalid memory card id")
+    return candidate
+
+
+def _write_card(vault: Path, card_id: str, content: str) -> dict:
+    text = content.strip()
+    if not text or len(text) > 16000:
+        raise HTTPException(400, "Invalid memory card content")
+    candidate = _card_path(vault, card_id)
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    temporary = candidate.with_name(f".{uuid.uuid4().hex[:10]}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(candidate)
+    finally:
+        if temporary.exists():
+            temporary.unlink(missing_ok=True)
+    return {
+        "id": card_id.strip(),
+        "text": text,
+        "updated_at": datetime.fromtimestamp(
+            candidate.stat().st_mtime, UTC
+        ).isoformat(),
+    }
+
+
+def _delete_card(vault: Path, card_id: str) -> bool:
+    candidate = _card_path(vault, card_id)
+    if not candidate.is_file():
+        raise HTTPException(404, "Memory card not found")
+    candidate.unlink()
+    return True
+
+
+@router.post("/memory")
+async def write_memory(request: Request, body: MemoryWriteRequest):
+    ctx = private_context()
+    root = request.app.state.synapse_reme_root
+    if root is None:
+        raise HTTPException(404, "ReMe memory is unavailable")
+    if ctx.bot_id and not ctx.bot_memory_enabled:
+        raise HTTPException(409, "Bot memory is disabled")
+    card = await asyncio.to_thread(
+        _write_card, memory_vault(root, ctx), body.id, body.content
+    )
+    return {"available": True, "item": card}
+
+
+@router.delete("/memory")
+async def delete_memory(request: Request, body: MemoryDeleteRequest):
+    ctx = private_context()
+    root = request.app.state.synapse_reme_root
+    if root is None:
+        raise HTTPException(404, "ReMe memory is unavailable")
+    deleted = await asyncio.to_thread(
+        _delete_card, memory_vault(root, ctx), body.id
+    )
+    return {"deleted": deleted, "id": body.id}

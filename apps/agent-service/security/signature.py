@@ -7,6 +7,7 @@ import hmac
 import json
 import re
 import time
+import uuid
 from collections.abc import Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ CONTEXT_HEADER_NAMES: tuple[str, ...] = (
     "x-synapse-request-id",
     "x-synapse-timestamp",
     "x-synapse-tool-policy",
+    "x-synapse-bot-id",
+    "x-synapse-bot-memory",
 )
 _HEX64_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _VALID_POLICY_ACTIONS = frozenset({"allow", "ask", "deny"})
@@ -38,6 +41,8 @@ class SynapseRequestContext:
     request_id: str
     timestamp: int
     tool_policy: dict[str, str] = field(default_factory=dict)
+    bot_id: str = ""
+    bot_memory_enabled: bool = True
 
 
 SYNAPSE_CONTEXT: ContextVar[SynapseRequestContext | None] = ContextVar(
@@ -207,6 +212,20 @@ def verify_signed_request(
             normalized_rules[key.strip().lower()] = value.strip().lower()
         tool_policy = normalized_rules
 
+    raw_bot_id = headers_lower.get("x-synapse-bot-id", "")
+    bot_id = ""
+    if raw_bot_id:
+        try:
+            bot_id = str(uuid.UUID(raw_bot_id))
+        except ValueError as exc:
+            raise SignatureVerificationError(403, "Invalid Synapse bot identity") from exc
+    raw_bot_memory = headers_lower.get("x-synapse-bot-memory", "")
+    if raw_bot_memory not in {"", "enabled", "disabled"}:
+        raise SignatureVerificationError(403, "Invalid Synapse bot memory scope")
+    if not raw_bot_id and raw_bot_memory:
+        raise SignatureVerificationError(403, "Unexpected Synapse bot memory scope")
+    bot_memory_enabled = raw_bot_memory != "disabled"
+
     return SynapseRequestContext(
         runtime_owner_id=runtime_owner_id,
         tenant_id=tenant_id,
@@ -216,4 +235,6 @@ def verify_signed_request(
         request_id=request_id,
         timestamp=timestamp,
         tool_policy=tool_policy,
+        bot_id=bot_id,
+        bot_memory_enabled=bot_memory_enabled,
     )

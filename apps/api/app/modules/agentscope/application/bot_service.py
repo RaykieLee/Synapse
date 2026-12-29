@@ -13,10 +13,11 @@ import json
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, or_
+from sqlalchemy import and_, exists, func, or_
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -25,9 +26,13 @@ from app.core.clock import get_datetime_utc
 from app.modules.agentscope.application.chat_interactions_service import (
     ChatInteractionsService,
 )
+from app.modules.agentscope.application.credential_service import (
+    get_actor_runtime_owner,
+)
 from app.modules.agentscope.application.runtime_port import (
     AgentRuntimePort,
     GatewayModelClient,
+    RuntimeRequestContext,
 )
 from app.modules.agentscope.application.session_service import SessionService
 from app.modules.agentscope.domain.bot_contracts import (
@@ -39,12 +44,14 @@ from app.modules.agentscope.domain.resource_scope import (
     ResourceConflictError,
     ResourceNotFoundError,
     can_read_scoped_resource,
+    workspace_owner_id,
 )
 from app.modules.agentscope.domain.schedule_timing import next_schedule_run
 from app.modules.agentscope.infrastructure.persistence.bot_models import (
     RuntimeBot,
     RuntimeBotChannel,
     RuntimeBotConversation,
+    RuntimeBotHandoff,
     RuntimeBotItem,
     RuntimeBotItemEvent,
     RuntimeBotItemLink,
@@ -53,6 +60,8 @@ from app.modules.agentscope.infrastructure.persistence.bot_models import (
     RuntimeBotQuestion,
     RuntimeBotRun,
     RuntimeBotSchedule,
+    RuntimeBotScheduleEvent,
+    RuntimeBotShare,
 )
 from app.modules.agentscope.infrastructure.persistence.channel_models import (
     RuntimeChannel,
@@ -60,6 +69,10 @@ from app.modules.agentscope.infrastructure.persistence.channel_models import (
 from app.modules.agentscope.infrastructure.persistence.runtime_models import (
     RuntimeCredential,
     RuntimeResource,
+)
+from app.platform.core.workspace_models import (
+    WorkspaceMembership,
+    WorkspaceMembershipStatus,
 )
 from app.platform.web_api import (
     WorkspaceContext,
@@ -72,10 +85,15 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_WAIT_SECONDS = 120.0
 _DEFAULT_POLL_SECONDS = 0.2
+_RUN_LEASE_SECONDS = 600.0
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.astimezone(UTC).isoformat() if value is not None else None
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(
+        UTC
+    ).isoformat()
 
 
 def _workspace_for_owner(
@@ -89,6 +107,20 @@ def _workspace_for_owner(
         user_id=owner_user_id,
         workspace_role="member",
     )
+
+
+def _run_async(coroutine: Any) -> Any:
+    """Run one runtime call from a synchronous service method."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coroutine)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(asyncio.run, coroutine).result()
+
+
+def _bot_memory_card_id(memory_id: uuid.UUID) -> str:
+    return f"daily/bot-{memory_id}.md"
 
 
 def _extract_text(content: list[dict[str, Any]]) -> str:
@@ -182,9 +214,31 @@ class BotService:
         self._runtime = runtime
         self._gateway = gateway
 
+    @staticmethod
+    def _has_active_membership(
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        user_id: uuid.UUID,
+    ) -> bool:
+        row = db_session.exec(
+            select(WorkspaceMembership.id).where(
+                WorkspaceMembership.tenant_id == workspace.tenant_id,
+                WorkspaceMembership.workspace_id == workspace.workspace_id,
+                WorkspaceMembership.user_id == user_id,
+                WorkspaceMembership.status == WorkspaceMembershipStatus.ACTIVE,
+            )
+        ).first()
+        return row is not None
+
     # ------------------------------------------------------------------ scope
     def _get_bot(
-        self, db_session: Session, *, workspace: WorkspaceContext, bot_id: uuid.UUID
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        owner_only: bool = False,
     ) -> RuntimeBot:
         bot = db_session.exec(
             select(RuntimeBot).where(
@@ -195,6 +249,33 @@ class BotService:
                 RuntimeBot.status == "active",
             )
         ).first()
+        if (
+            bot is None
+            and not owner_only
+            and self._has_active_membership(
+                db_session, workspace=workspace, user_id=workspace.user_id
+            )
+        ):
+            bot = db_session.exec(
+                select(RuntimeBot)
+                .join(
+                    RuntimeBotShare,
+                    (RuntimeBotShare.bot_id == RuntimeBot.id)
+                    & (RuntimeBotShare.tenant_id == RuntimeBot.tenant_id)
+                    & (RuntimeBotShare.workspace_id == RuntimeBot.workspace_id),
+                )
+                .where(
+                    RuntimeBot.id == bot_id,
+                    RuntimeBot.tenant_id == workspace.tenant_id,
+                    RuntimeBot.workspace_id == workspace.workspace_id,
+                    RuntimeBot.status == "active",
+                    RuntimeBotShare.owner_user_id == RuntimeBot.owner_user_id,
+                    RuntimeBotShare.tenant_id == workspace.tenant_id,
+                    RuntimeBotShare.workspace_id == workspace.workspace_id,
+                    RuntimeBotShare.shared_user_id == workspace.user_id,
+                    RuntimeBotShare.status == "active",
+                )
+            ).first()
         if bot is None:
             raise ResourceNotFoundError("Bot 不存在或当前账号无权访问", code="BOT_NOT_FOUND")
         return bot
@@ -316,18 +397,24 @@ class BotService:
 
     # ------------------------------------------------------------------ views
     @staticmethod
-    def _bot_view(bot: RuntimeBot) -> dict[str, Any]:
+    def _bot_view(
+        bot: RuntimeBot, *, access_role: str = "owner"
+    ) -> dict[str, Any]:
         return {
             "id": bot.id,
             "name": bot.name,
             "description": bot.description,
             "identity": bot.identity,
             "agent_id": bot.agent_id,
-            "credential_id": bot.credential_id,
+            "credential_id": (
+                bot.credential_id if access_role == "owner" else None
+            ),
             "model": bot.model,
             "memory_enabled": bot.memory_enabled,
             "paused": bot.paused,
             "status": bot.status,
+            "owner_user_id": bot.owner_user_id,
+            "access_role": access_role,
             "owner_display_name": bot.owner_display_name,
             "version": bot.version,
             "created_at": bot.created_at,
@@ -441,7 +528,9 @@ class BotService:
             "source_label": run.source_label,
             "idempotency_key": run.idempotency_key,
             "parent_run_id": run.parent_run_id,
+            "schedule_id": run.schedule_id,
             "lease_token": run.lease_token,
+            "lease_expires_at": run.lease_expires_at,
             "prompt": run.prompt,
             "report": run.report,
             "error": run.error,
@@ -480,6 +569,14 @@ class BotService:
             "interval_minutes": row.interval_minutes,
             "cron_expr": row.cron_expr,
             "timezone": row.timezone,
+            "trigger_kind": row.trigger_kind,
+            "event_source": row.event_source,
+            "event_type": row.event_type,
+            "event_subject": row.event_subject,
+            "deadline_at": row.deadline_at,
+            "consumed_at": row.consumed_at,
+            "consumed_event_key": row.consumed_event_key,
+            "last_event_key": row.last_event_key,
             "enabled": row.enabled,
             "status": row.status,
             "next_run_at": row.next_run_at,
@@ -500,7 +597,7 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            rows = db_session.exec(
+            owned = db_session.exec(
                 select(RuntimeBot)
                 .where(
                     RuntimeBot.tenant_id == workspace.tenant_id,
@@ -508,9 +605,41 @@ class BotService:
                     RuntimeBot.owner_user_id == workspace.user_id,
                     RuntimeBot.status == "active",
                 )
-                .order_by(RuntimeBot.updated_at.desc(), RuntimeBot.id)
             ).all()
-            return [self._bot_view(row) for row in rows]
+            shared = db_session.exec(
+                select(RuntimeBot)
+                .join(
+                    RuntimeBotShare,
+                    (RuntimeBotShare.bot_id == RuntimeBot.id)
+                    & (RuntimeBotShare.tenant_id == RuntimeBot.tenant_id)
+                    & (RuntimeBotShare.workspace_id == RuntimeBot.workspace_id),
+                )
+                .where(
+                    RuntimeBot.tenant_id == workspace.tenant_id,
+                    RuntimeBot.workspace_id == workspace.workspace_id,
+                    RuntimeBot.status == "active",
+                    RuntimeBot.owner_user_id != workspace.user_id,
+                    RuntimeBotShare.owner_user_id == RuntimeBot.owner_user_id,
+                    RuntimeBotShare.tenant_id == workspace.tenant_id,
+                    RuntimeBotShare.workspace_id == workspace.workspace_id,
+                    RuntimeBotShare.shared_user_id == workspace.user_id,
+                    RuntimeBotShare.status == "active",
+                )
+            ).all()
+            if shared and not self._has_active_membership(
+                db_session, workspace=workspace, user_id=workspace.user_id
+            ):
+                shared = []
+            items = [
+                self._bot_view(row, access_role="owner") for row in owned
+            ] + [
+                self._bot_view(row, access_role="shared") for row in shared
+            ]
+            return sorted(
+                items,
+                key=lambda item: (item["updated_at"], str(item["id"])),
+                reverse=True,
+            )
 
     def read_bot(
         self,
@@ -524,9 +653,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            return self._bot_view(
-                self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
-            )
+            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            role = "owner" if bot.owner_user_id == workspace.user_id else "shared"
+            return self._bot_view(bot, access_role=role)
 
     def create_bot(
         self,
@@ -626,7 +755,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            bot = self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
             next_name = name.strip() if name is not None else bot.name
             if not next_name or len(next_name) > 120:
                 raise AgentScopeValidationError(
@@ -641,6 +772,56 @@ class BotService:
             if "model" in fields_set:
                 next_model = (model or "").strip() or None
             next_agent = agent_id if agent_id is not None else bot.agent_id
+            has_active_share = (
+                db_session.exec(
+                    select(RuntimeBotShare.id).where(
+                        RuntimeBotShare.tenant_id == workspace.tenant_id,
+                        RuntimeBotShare.workspace_id == workspace.workspace_id,
+                        RuntimeBotShare.bot_id == bot.id,
+                        RuntimeBotShare.owner_user_id == bot.owner_user_id,
+                        RuntimeBotShare.status == "active",
+                    )
+                ).first()
+                is not None
+            )
+            binding_changed = (
+                next_agent != bot.agent_id or next_credential != bot.credential_id
+            )
+            if has_active_share and binding_changed:
+                agent_row = db_session.exec(
+                    select(RuntimeResource).where(
+                        RuntimeResource.id == next_agent,
+                        RuntimeResource.tenant_id == workspace.tenant_id,
+                        RuntimeResource.workspace_id == workspace.workspace_id,
+                        RuntimeResource.resource_type == "agent",
+                    )
+                ).first()
+                credential_row = (
+                    db_session.exec(
+                        select(RuntimeCredential).where(
+                            RuntimeCredential.id == next_credential,
+                            RuntimeCredential.tenant_id == workspace.tenant_id,
+                            RuntimeCredential.workspace_id == workspace.workspace_id,
+                        )
+                    ).first()
+                    if next_credential is not None
+                    else None
+                )
+                if (
+                    agent_row is None
+                    or agent_row.resource_scope != "workspace"
+                    or (
+                        next_credential is not None
+                        and (
+                            credential_row is None
+                            or credential_row.scope != "workspace"
+                        )
+                    )
+                ):
+                    raise ResourceConflictError(
+                        "Bot 正在共享，不能改绑个人智能体或个人凭据",
+                        code="BOT_SHARE_SCOPE_UNSAFE",
+                    )
             self._validate_agent_binding(
                 db_session,
                 workspace=workspace,
@@ -681,6 +862,186 @@ class BotService:
             db_session.commit()
             db_session.refresh(bot)
             return self._bot_view(bot)
+
+    # --------------------------------------------------------------- sharing
+    @staticmethod
+    def _share_view(row: RuntimeBotShare) -> dict[str, Any]:
+        return {
+            "id": row.id,
+            "bot_id": row.bot_id,
+            "shared_user_id": row.shared_user_id,
+            "role": row.role,
+            "status": row.status,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+
+    def list_shares(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+    ) -> list[dict[str, Any]]:
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            rows = db_session.exec(
+                select(RuntimeBotShare)
+                .where(
+                    RuntimeBotShare.tenant_id == workspace.tenant_id,
+                    RuntimeBotShare.workspace_id == workspace.workspace_id,
+                    RuntimeBotShare.bot_id == bot_id,
+                    RuntimeBotShare.shared_user_id != workspace.user_id,
+                )
+                .order_by(RuntimeBotShare.created_at, RuntimeBotShare.id)
+            ).all()
+            return [self._share_view(row) for row in rows]
+
+    def create_share(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        shared_user_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        if shared_user_id == workspace.user_id:
+            raise AgentScopeValidationError(
+                "不能将 Bot 共享给自己", code="BOT_SHARE_SELF"
+            )
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            membership = db_session.exec(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.tenant_id == workspace.tenant_id,
+                    WorkspaceMembership.workspace_id == workspace.workspace_id,
+                    WorkspaceMembership.user_id == shared_user_id,
+                    WorkspaceMembership.status == WorkspaceMembershipStatus.ACTIVE,
+                )
+            ).first()
+            if membership is None:
+                raise ResourceNotFoundError(
+                    "目标账号不是当前工作空间的有效成员",
+                    code="BOT_SHARE_MEMBER_NOT_FOUND",
+                )
+            bot = self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            agent = db_session.exec(
+                select(RuntimeResource).where(
+                    RuntimeResource.id == bot.agent_id,
+                    RuntimeResource.tenant_id == workspace.tenant_id,
+                    RuntimeResource.workspace_id == workspace.workspace_id,
+                    RuntimeResource.resource_type == "agent",
+                )
+            ).first()
+            if agent is None or agent.resource_scope != "workspace":
+                raise ResourceConflictError(
+                    "只能共享绑定工作空间智能体的 Bot，避免泄露个人智能体",
+                    code="BOT_SHARE_SCOPE_UNSAFE",
+                )
+            if bot.credential_id is not None:
+                credential = db_session.exec(
+                    select(RuntimeCredential).where(
+                        RuntimeCredential.id == bot.credential_id,
+                        RuntimeCredential.tenant_id == workspace.tenant_id,
+                        RuntimeCredential.workspace_id == workspace.workspace_id,
+                    )
+                ).first()
+                if credential is None or credential.scope != "workspace":
+                    raise ResourceConflictError(
+                        "只能共享绑定工作空间模型凭据的 Bot，避免泄露个人凭据",
+                        code="BOT_SHARE_SCOPE_UNSAFE",
+                    )
+            existing = db_session.exec(
+                select(RuntimeBotShare).where(
+                    RuntimeBotShare.tenant_id == workspace.tenant_id,
+                    RuntimeBotShare.workspace_id == workspace.workspace_id,
+                    RuntimeBotShare.bot_id == bot_id,
+                    RuntimeBotShare.shared_user_id == shared_user_id,
+                )
+            ).first()
+            now = get_datetime_utc()
+            if existing is not None:
+                if existing.status != "active":
+                    existing.status = "active"
+                    existing.role = "use"
+                    existing.updated_at = now
+                    db_session.add(existing)
+                    db_session.commit()
+                    db_session.refresh(existing)
+                return self._share_view(existing)
+            row = RuntimeBotShare(
+                tenant_id=workspace.tenant_id,
+                workspace_id=workspace.workspace_id,
+                owner_user_id=workspace.user_id,
+                bot_id=bot_id,
+                shared_user_id=shared_user_id,
+                role="use",
+                status="active",
+                created_at=now,
+                updated_at=now,
+            )
+            db_session.add(row)
+            try:
+                db_session.commit()
+            except IntegrityError:
+                db_session.rollback()
+                row = db_session.exec(
+                    select(RuntimeBotShare).where(
+                        RuntimeBotShare.tenant_id == workspace.tenant_id,
+                        RuntimeBotShare.workspace_id == workspace.workspace_id,
+                        RuntimeBotShare.bot_id == bot_id,
+                        RuntimeBotShare.shared_user_id == shared_user_id,
+                    )
+                ).one()
+                return self._share_view(row)
+            db_session.refresh(row)
+            return self._share_view(row)
+
+    def delete_share(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        share_id: uuid.UUID,
+    ) -> None:
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            row = db_session.exec(
+                select(RuntimeBotShare).where(
+                    RuntimeBotShare.id == share_id,
+                    RuntimeBotShare.tenant_id == workspace.tenant_id,
+                    RuntimeBotShare.workspace_id == workspace.workspace_id,
+                    RuntimeBotShare.bot_id == bot_id,
+                    RuntimeBotShare.owner_user_id == workspace.user_id,
+                )
+            ).first()
+            if row is None:
+                raise ResourceNotFoundError(
+                    "共享记录不存在", code="BOT_SHARE_NOT_FOUND"
+                )
+            db_session.delete(row)
+            db_session.commit()
 
     # ---------------------------------------------------------- conversations
     def ensure_home(
@@ -825,6 +1186,8 @@ class BotService:
         channel_id: uuid.UUID,
         conversation_key: str,
         channel_name: str,
+        external_sender_id: str | None = None,
+        external_thread_id: str | None = None,
     ) -> dict[str, Any]:
         cleaned_key = conversation_key.strip()
         if not cleaned_key or len(cleaned_key) > 128:
@@ -837,7 +1200,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            bot = self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
             binding = db_session.exec(
                 select(RuntimeBotChannel).where(
                     RuntimeBotChannel.tenant_id == workspace.tenant_id,
@@ -865,6 +1230,24 @@ class BotService:
                 )
             ).first()
             if existing is not None:
+                changed = False
+                next_sender = (
+                    external_sender_id[:200] if external_sender_id else None
+                )
+                next_thread = (
+                    external_thread_id[:200] if external_thread_id else None
+                )
+                if existing.external_sender_id != next_sender:
+                    existing.external_sender_id = next_sender
+                    changed = True
+                if existing.external_thread_id != next_thread:
+                    existing.external_thread_id = next_thread
+                    changed = True
+                if changed:
+                    existing.updated_at = get_datetime_utc()
+                    db_session.add(existing)
+                    db_session.commit()
+                    db_session.refresh(existing)
                 return self._conversation_view(existing)
             now = get_datetime_utc()
             row = RuntimeBotConversation(
@@ -878,6 +1261,12 @@ class BotService:
                 status="active",
                 external_channel_id=channel_id,
                 external_chat_id=cleaned_key,
+                external_sender_id=(
+                    external_sender_id[:200] if external_sender_id else None
+                ),
+                external_thread_id=(
+                    external_thread_id[:200] if external_thread_id else None
+                ),
                 created_at=now,
                 updated_at=now,
             )
@@ -1144,6 +1533,52 @@ class BotService:
         )
 
     # --------------------------------------------------------------- memory
+    def _bot_runtime_ctx(
+        self,
+        *,
+        workspace: WorkspaceContext,
+        bot: RuntimeBot,
+        request_id: str,
+    ) -> RuntimeRequestContext:
+        return RuntimeRequestContext(
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+            actor_user_id=workspace.user_id,
+            runtime_owner_id=get_actor_runtime_owner(workspace),
+            workspace_owner_id=workspace_owner_id(
+                workspace.tenant_id, workspace.workspace_id
+            ),
+            request_id=request_id,
+            bot_id=bot.id,
+            bot_memory_enabled=bot.memory_enabled,
+        )
+
+    def _write_reme_card(
+        self, *, workspace: WorkspaceContext, bot: RuntimeBot, card_id: str, content: str
+    ) -> None:
+        method = getattr(self._runtime, "write_agent_memory_card", None)
+        if method is None:
+            return
+        ctx = self._bot_runtime_ctx(
+            workspace=workspace,
+            bot=bot,
+            request_id=f"bot-memory-write:{uuid.uuid4().hex}",
+        )
+        _run_async(method(ctx, card_id=card_id, content=content))
+
+    def _delete_reme_card(
+        self, *, workspace: WorkspaceContext, bot: RuntimeBot, card_id: str
+    ) -> None:
+        method = getattr(self._runtime, "delete_agent_memory_card", None)
+        if method is None:
+            return
+        ctx = self._bot_runtime_ctx(
+            workspace=workspace,
+            bot=bot,
+            request_id=f"bot-memory-delete:{uuid.uuid4().hex}",
+        )
+        _run_async(method(ctx, card_id=card_id))
+
     def list_memory(
         self,
         db_session: Session,
@@ -1187,28 +1622,67 @@ class BotService:
                 "记忆内容需为 1–8000 个字符", code="BOT_MEMORY_INVALID"
             )
         now = get_datetime_utc()
+        memory_id = uuid.uuid4()
+        card_id = _bot_memory_card_id(memory_id)
+        bot_for_reme: RuntimeBot | None = None
         with WorkspaceUnitOfWork(
             db_session,
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
-            row = RuntimeBotMemory(
+            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            if not bot.memory_enabled:
+                raise ResourceConflictError(
+                    "Bot 记忆已关闭，不能写入新记忆", code="BOT_MEMORY_DISABLED"
+                )
+            bot_for_reme = bot
+        self._write_reme_card(
+            workspace=workspace,
+            bot=bot_for_reme,
+            card_id=card_id,
+            content=cleaned,
+        )
+        try:
+            with WorkspaceUnitOfWork(
+                db_session,
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
-                owner_user_id=workspace.user_id,
-                bot_id=bot_id,
-                content=cleaned,
-                source_kind=source_kind,
-                source_id=source_id,
-                source_label=source_label or "Home",
-                created_at=now,
-                updated_at=now,
-            )
-            db_session.add(row)
-            db_session.commit()
-            db_session.refresh(row)
-            return self._memory_view(row)
+            ):
+                bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+                if not bot.memory_enabled:
+                    raise ResourceConflictError(
+                        "Bot 记忆已关闭，不能写入新记忆",
+                        code="BOT_MEMORY_DISABLED",
+                    )
+                row = RuntimeBotMemory(
+                    id=memory_id,
+                    tenant_id=workspace.tenant_id,
+                    workspace_id=workspace.workspace_id,
+                    owner_user_id=workspace.user_id,
+                    bot_id=bot_id,
+                    content=cleaned,
+                    source_kind=source_kind,
+                    source_id=source_id,
+                    source_label=source_label or "Home",
+                    created_at=now,
+                    updated_at=now,
+                )
+                db_session.add(row)
+                db_session.commit()
+                db_session.refresh(row)
+                return self._memory_view(row)
+        except Exception:
+            try:
+                self._delete_reme_card(
+                    workspace=workspace,
+                    bot=bot_for_reme,
+                    card_id=card_id,
+                )
+            except Exception:
+                logger.warning(
+                    "Bot memory card compensation failed memory=%s", memory_id
+                )
+            raise
 
     def delete_memory(
         self,
@@ -1218,11 +1692,15 @@ class BotService:
         bot_id: uuid.UUID,
         memory_id: uuid.UUID,
     ) -> None:
+        bot_for_reme: RuntimeBot | None = None
+        snapshot: dict[str, Any] | None = None
+        card_id = _bot_memory_card_id(memory_id)
         with WorkspaceUnitOfWork(
             db_session,
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
+            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
             row = db_session.exec(
                 select(RuntimeBotMemory).where(
                     RuntimeBotMemory.id == memory_id,
@@ -1236,8 +1714,43 @@ class BotService:
                 raise ResourceNotFoundError(
                     "记忆不存在或当前账号无权访问", code="BOT_MEMORY_NOT_FOUND"
                 )
+            bot_for_reme = bot
+            snapshot = {
+                "id": row.id,
+                "tenant_id": row.tenant_id,
+                "workspace_id": row.workspace_id,
+                "owner_user_id": row.owner_user_id,
+                "bot_id": row.bot_id,
+                "content": row.content,
+                "source_kind": row.source_kind,
+                "source_id": row.source_id,
+                "source_label": row.source_label,
+                "created_at": row.created_at,
+                "updated_at": row.updated_at,
+            }
             db_session.delete(row)
             db_session.commit()
+        try:
+            self._delete_reme_card(
+                workspace=workspace,
+                bot=bot_for_reme,
+                card_id=card_id,
+            )
+        except Exception:
+            try:
+                with WorkspaceUnitOfWork(
+                    db_session,
+                    tenant_id=workspace.tenant_id,
+                    workspace_id=workspace.workspace_id,
+                ):
+                    db_session.add(RuntimeBotMemory(**snapshot))
+                    db_session.commit()
+            except Exception:
+                logger.exception(
+                    "Bot memory database compensation failed memory=%s",
+                    memory_id,
+                )
+            raise
 
     # ---------------------------------------------------------------- items
     def list_items(
@@ -1676,6 +2189,269 @@ class BotService:
                 db_session, workspace=workspace, bot_id=bot_id, item_id=item.id
             )
 
+    @staticmethod
+    def _handoff_view(row: RuntimeBotHandoff) -> dict[str, Any]:
+        return {
+            "id": row.id,
+            "from_bot_id": row.from_bot_id,
+            "to_bot_id": row.to_bot_id,
+            "source_item_id": row.source_item_id,
+            "target_item_id": row.target_item_id,
+            "source_run_id": row.source_run_id,
+            "note": row.note,
+            "status": row.status,
+            "idempotency_key": row.idempotency_key,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+
+    def handoff_item(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        item_id: uuid.UUID,
+        target_bot_id: uuid.UUID,
+        note: str,
+        idempotency_key: str | None,
+    ) -> dict[str, Any]:
+        cleaned_note = note.strip()
+        if len(cleaned_note) > 4000:
+            raise AgentScopeValidationError(
+                "交接说明不能超过 4000 个字符", code="BOT_HANDOFF_NOTE_INVALID"
+            )
+        if idempotency_key and (len(idempotency_key) > 200):
+            raise AgentScopeValidationError(
+                "交接幂等键过长", code="BOT_HANDOFF_IDEMPOTENCY_INVALID"
+            )
+
+        def existing(id_key: str | None) -> dict[str, Any] | None:
+            if not id_key:
+                return None
+            with WorkspaceUnitOfWork(
+                db_session,
+                tenant_id=workspace.tenant_id,
+                workspace_id=workspace.workspace_id,
+            ):
+                row = db_session.exec(
+                    select(RuntimeBotHandoff).where(
+                        RuntimeBotHandoff.tenant_id == workspace.tenant_id,
+                        RuntimeBotHandoff.workspace_id == workspace.workspace_id,
+                        RuntimeBotHandoff.owner_user_id == workspace.user_id,
+                        RuntimeBotHandoff.idempotency_key == id_key,
+                    )
+                ).first()
+                if row is None:
+                    return None
+                source = self.get_item(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=row.from_bot_id,
+                    item_id=row.source_item_id,
+                )
+                target = self.get_item(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=row.to_bot_id,
+                    item_id=row.target_item_id,
+                )
+                return {
+                    "handoff": self._handoff_view(row),
+                    "source_item": source,
+                    "target_item": target,
+                }
+
+        found = existing(idempotency_key)
+        if found is not None:
+            return found
+        for attempt in range(3):
+            try:
+                with WorkspaceUnitOfWork(
+                    db_session,
+                    tenant_id=workspace.tenant_id,
+                    workspace_id=workspace.workspace_id,
+                ):
+                    if target_bot_id == bot_id:
+                        raise AgentScopeValidationError(
+                            "不能在同一个 Bot 内交接任务",
+                            code="BOT_HANDOFF_SAME_BOT",
+                        )
+                    source_bot = self._get_bot(
+                        db_session, workspace=workspace, bot_id=bot_id
+                    )
+                    target_bot = self._get_bot(
+                        db_session, workspace=workspace, bot_id=target_bot_id
+                    )
+                    source = self._get_item(
+                        db_session,
+                        workspace=workspace,
+                        bot_id=source_bot.id,
+                        item_id=item_id,
+                    )
+                    if source.status in {"done", "canceled"}:
+                        raise ResourceConflictError(
+                            "已关闭任务不能交接", code="BOT_ITEM_TERMINAL"
+                        )
+                    if idempotency_key:
+                        raced = db_session.exec(
+                            select(RuntimeBotHandoff.id).where(
+                                RuntimeBotHandoff.tenant_id == workspace.tenant_id,
+                                RuntimeBotHandoff.workspace_id
+                                == workspace.workspace_id,
+                                RuntimeBotHandoff.owner_user_id == workspace.user_id,
+                                RuntimeBotHandoff.idempotency_key == idempotency_key,
+                            )
+                        ).first()
+                        if raced is not None:
+                            db_session.rollback()
+                            replay = existing(idempotency_key)
+                            if replay is not None:
+                                return replay
+                            raise ResourceConflictError(
+                                "交接幂等冲突，请重试",
+                                code="BOT_HANDOFF_CONFLICT",
+                            )
+                    max_number = db_session.exec(
+                        select(func.max(RuntimeBotItem.number)).where(
+                            RuntimeBotItem.tenant_id == workspace.tenant_id,
+                            RuntimeBotItem.workspace_id == workspace.workspace_id,
+                            RuntimeBotItem.bot_id == target_bot.id,
+                            RuntimeBotItem.owner_user_id == workspace.user_id,
+                        )
+                    ).one()
+                    now = get_datetime_utc()
+                    target_id = uuid.uuid4()
+                    handoff_id = uuid.uuid4()
+                    description = source.description
+                    if cleaned_note:
+                        description = (
+                            f"{description}\n\n交接说明：{cleaned_note}"
+                            if description
+                            else f"交接说明：{cleaned_note}"
+                        )
+                    target = RuntimeBotItem(
+                        id=target_id,
+                        tenant_id=workspace.tenant_id,
+                        workspace_id=workspace.workspace_id,
+                        owner_user_id=workspace.user_id,
+                        bot_id=target_bot.id,
+                        conversation_id=None,
+                        number=int(max_number or 0) + 1,
+                        title=source.title,
+                        description=description[:16000],
+                        done_means=source.done_means,
+                        status="planned",
+                        acceptance_status="pending",
+                        created_at=now,
+                        updated_at=now,
+                        last_activity_at=now,
+                    )
+                    handoff = RuntimeBotHandoff(
+                        id=handoff_id,
+                        tenant_id=workspace.tenant_id,
+                        workspace_id=workspace.workspace_id,
+                        owner_user_id=workspace.user_id,
+                        from_bot_id=source_bot.id,
+                        to_bot_id=target_bot.id,
+                        source_item_id=source.id,
+                        target_item_id=target.id,
+                        note=cleaned_note,
+                        status="accepted",
+                        idempotency_key=idempotency_key,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    db_session.add(target)
+                    db_session.add(handoff)
+                    db_session.flush()
+                    self._append_event(
+                        db_session,
+                        workspace=workspace,
+                        item=source,
+                        kind="handoff_out",
+                        actor_type="owner",
+                        actor_user_id=workspace.user_id,
+                        body=f"交接至 {target_bot.name}：{cleaned_note or source.title}",
+                        payload={
+                            "handoff_id": str(handoff.id),
+                            "to_bot_id": str(target_bot.id),
+                            "target_item_id": str(target.id),
+                        },
+                    )
+                    self._append_event(
+                        db_session,
+                        workspace=workspace,
+                        item=target,
+                        kind="handoff_in",
+                        actor_type="owner",
+                        actor_user_id=workspace.user_id,
+                        body=f"来自 {source_bot.name}：{cleaned_note or source.title}",
+                        payload={
+                            "handoff_id": str(handoff.id),
+                            "from_bot_id": str(source_bot.id),
+                            "source_item_id": str(source.id),
+                        },
+                    )
+                    db_session.add(
+                        RuntimeBotItemLink(
+                            tenant_id=workspace.tenant_id,
+                            workspace_id=workspace.workspace_id,
+                            owner_user_id=workspace.user_id,
+                            bot_id=source_bot.id,
+                            item_id=source.id,
+                            kind="handoff",
+                            ref_id=str(target.id),
+                            label=f"{target_bot.name} #{target.number}",
+                            state="accepted",
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    db_session.add(
+                        RuntimeBotItemLink(
+                            tenant_id=workspace.tenant_id,
+                            workspace_id=workspace.workspace_id,
+                            owner_user_id=workspace.user_id,
+                            bot_id=target_bot.id,
+                            item_id=target.id,
+                            kind="handoff",
+                            ref_id=str(source.id),
+                            label=f"{source_bot.name} #{source.number}",
+                            state="accepted",
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    db_session.commit()
+                source_view = self.get_item(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=source_bot.id,
+                    item_id=source.id,
+                )
+                target_view = self.get_item(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=target_bot.id,
+                    item_id=target.id,
+                )
+                return {
+                    "handoff": self._handoff_view(handoff),
+                    "source_item": source_view,
+                    "target_item": target_view,
+                }
+            except IntegrityError:
+                db_session.rollback()
+                replay = existing(idempotency_key)
+                if replay is not None:
+                    return replay
+                if attempt == 2:
+                    raise ResourceConflictError(
+                        "任务交接冲突，请重试", code="BOT_HANDOFF_CONFLICT"
+                    ) from None
+        raise AssertionError("unreachable")
+
     def _append_event(
         self,
         db_session: Session,
@@ -1732,6 +2508,7 @@ class BotService:
         status: str | None,
         source_kind: str | None = None,
         source_id: str | None = None,
+        schedule_id: uuid.UUID | None = None,
     ) -> list[dict[str, Any]]:
         with WorkspaceUnitOfWork(
             db_session,
@@ -1755,6 +2532,8 @@ class BotService:
                 stmt = stmt.where(RuntimeBotRun.source_kind == source_kind)
             if source_id is not None:
                 stmt = stmt.where(RuntimeBotRun.source_id == source_id)
+            if schedule_id is not None:
+                stmt = stmt.where(RuntimeBotRun.schedule_id == schedule_id)
             rows = db_session.exec(
                 stmt.order_by(RuntimeBotRun.created_at.desc(), RuntimeBotRun.id)
             ).all()
@@ -1928,6 +2707,7 @@ class BotService:
     ) -> dict[str, Any]:
         runtime_session_id: str | None = None
         runtime_agent_id: str | None = None
+        bot_memory_enabled = True
         with WorkspaceUnitOfWork(
             db_session,
             tenant_id=workspace.tenant_id,
@@ -1952,6 +2732,7 @@ class BotService:
                     status="canceled",
                     error="已由用户取消",
                     lease_token=None,
+                    lease_expires_at=None,
                     finished_at=now,
                     updated_at=now,
                 )
@@ -2005,6 +2786,10 @@ class BotService:
                         runtime_agent_id = str(
                             session_row.config_json.get("runtime_agent_id") or ""
                         )
+                        bot_memory_enabled = (
+                            session_row.config_json.get("bot_memory_enabled")
+                            is not False
+                        )
             if current.item_id is not None:
                 item = db_session.exec(
                     select(RuntimeBotItem).where(
@@ -2033,7 +2818,12 @@ class BotService:
             and self._runtime is not None
         ):
             sessions = SessionService(runtime=self._runtime, gateway=self._gateway)
-            ctx = sessions._runtime_ctx(workspace=workspace, request_id=request_id)
+            ctx = sessions._runtime_ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            )
             try:
                 await self._runtime.interrupt_session(
                     ctx,
@@ -2090,9 +2880,25 @@ class BotService:
                 raise ResourceConflictError(
                     "执行尚未领取租约，不能提交报告", code="BOT_RUN_NOT_CLAIMED"
                 )
+            if run.status == "waiting":
+                raise ResourceConflictError(
+                    "执行正在等待人工答复，迟到报告不能覆盖",
+                    code="STALE_REPORT",
+                )
             if run.lease_token is not None and lease_token != run.lease_token:
                 raise ResourceConflictError(
                     "执行租约已失效，迟到报告已拒绝", code="STALE_LEASE"
+                )
+            now = get_datetime_utc()
+            lease_expires_at = run.lease_expires_at
+            if lease_expires_at is not None and lease_expires_at.tzinfo is None:
+                lease_expires_at = lease_expires_at.replace(tzinfo=UTC)
+            if (
+                lease_expires_at is not None
+                and lease_expires_at <= now
+            ):
+                raise ResourceConflictError(
+                    "执行租约已过期，迟到报告已拒绝", code="STALE_LEASE"
                 )
             if outcome == "waiting":
                 updated = self._apply_waiting_in_uow(
@@ -2107,6 +2913,7 @@ class BotService:
                     if question
                     else "AskUser",
                     assistant_text=report,
+                    lease_token=lease_token,
                 )
                 if not updated:
                     db_session.rollback()
@@ -2193,18 +3000,20 @@ class BotService:
         *,
         workspace: WorkspaceContext,
         bot_id: uuid.UUID,
-        item_id: uuid.UUID,
+        item_id: uuid.UUID | None,
         question_id: uuid.UUID,
     ) -> RuntimeBotQuestion:
+        conditions = [
+            RuntimeBotQuestion.id == question_id,
+            RuntimeBotQuestion.tenant_id == workspace.tenant_id,
+            RuntimeBotQuestion.workspace_id == workspace.workspace_id,
+            RuntimeBotQuestion.bot_id == bot_id,
+            RuntimeBotQuestion.owner_user_id == workspace.user_id,
+        ]
+        if item_id is not None:
+            conditions.append(RuntimeBotQuestion.item_id == item_id)
         row = db_session.exec(
-            select(RuntimeBotQuestion).where(
-                RuntimeBotQuestion.id == question_id,
-                RuntimeBotQuestion.tenant_id == workspace.tenant_id,
-                RuntimeBotQuestion.workspace_id == workspace.workspace_id,
-                RuntimeBotQuestion.bot_id == bot_id,
-                RuntimeBotQuestion.item_id == item_id,
-                RuntimeBotQuestion.owner_user_id == workspace.user_id,
-            )
+            select(RuntimeBotQuestion).where(*conditions)
         ).first()
         if row is None:
             raise ResourceNotFoundError(
@@ -2298,10 +3107,11 @@ class BotService:
         *,
         workspace: WorkspaceContext,
         bot_id: uuid.UUID,
-        item_id: uuid.UUID,
+        item_id: uuid.UUID | None,
         question_id: uuid.UUID,
         answer_text: str | None = None,
         answers: list[dict[str, Any]] | None = None,
+        answer_message_id: str | None = None,
     ) -> dict[str, Any]:
         now = get_datetime_utc()
         with WorkspaceUnitOfWork(
@@ -2335,6 +3145,16 @@ class BotService:
                 run_id=question.run_id,
             )
             if old_run.status != "waiting":
+                db_session.expire_all()
+                current = self._get_question(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=bot_id,
+                    item_id=item_id,
+                    question_id=question_id,
+                )
+                if current.status == "answered":
+                    return {**self._question_view(current), "dispatched": False}
                 raise ResourceConflictError(
                     "对应执行已结束，不能继续答复", code="BOT_QUESTION_STALE"
                 )
@@ -2346,8 +3166,12 @@ class BotService:
                     RuntimeBotQuestion.workspace_id == workspace.workspace_id,
                     RuntimeBotQuestion.bot_id == bot_id,
                     RuntimeBotQuestion.owner_user_id == workspace.user_id,
-                    RuntimeBotQuestion.item_id == item_id,
                     RuntimeBotQuestion.status == "open",
+                    *(
+                        (RuntimeBotQuestion.item_id == item_id,)
+                        if item_id is not None
+                        else ()
+                    ),
                 )
                 .values(
                     status="answered",
@@ -2375,6 +3199,7 @@ class BotService:
             old_run.status = "completed"
             old_run.report = "用户已答复，工作将继续。"
             old_run.lease_token = None
+            old_run.lease_expires_at = None
             old_run.finished_at = now
             old_run.updated_at = now
             db_session.add(old_run)
@@ -2443,6 +3268,11 @@ class BotService:
                 ) from None
             answer_message.run_id = resume_run.id
             question.resume_run_id = resume_run.id
+            if answer_message_id:
+                question.external_json = {
+                    **(question.external_json or {}),
+                    "answered_message_id": answer_message_id[:200],
+                }
             question.updated_at = now
             db_session.add(question)
             if item is not None:
@@ -2463,6 +3293,158 @@ class BotService:
             db_session.commit()
             db_session.refresh(question)
             return {**self._question_view(question), "dispatched": True}
+
+    def find_open_channel_question(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        channel_id: uuid.UUID,
+        chat_key: str,
+        sender_id: str,
+        thread_id: str | None,
+    ) -> dict[str, Any] | None:
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            rows = db_session.exec(
+                select(RuntimeBotQuestion)
+                .where(
+                    RuntimeBotQuestion.tenant_id == workspace.tenant_id,
+                    RuntimeBotQuestion.workspace_id == workspace.workspace_id,
+                    RuntimeBotQuestion.bot_id == bot_id,
+                    RuntimeBotQuestion.owner_user_id == workspace.user_id,
+                    RuntimeBotQuestion.status == "open",
+                )
+                .order_by(RuntimeBotQuestion.created_at.desc())
+            ).all()
+            for row in rows:
+                external = row.external_json or {}
+                if (
+                    external.get("channel_id") == str(channel_id)
+                    and external.get("chat_key") == chat_key
+                    and external.get("sender_id") == sender_id
+                    and (external.get("thread_id") or "") == (thread_id or "")
+                ):
+                    return self._question_view(row)
+        return None
+
+    def answer_channel_question(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        channel_id: uuid.UUID,
+        chat_key: str,
+        sender_id: str,
+        thread_id: str | None,
+        answer_text: str,
+        answer_message_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        question = self.find_open_channel_question(
+            db_session,
+            workspace=workspace,
+            bot_id=bot_id,
+            channel_id=channel_id,
+            chat_key=chat_key,
+            sender_id=sender_id,
+            thread_id=thread_id,
+        )
+        if question is None:
+            return None
+        return self.answer_question(
+            db_session,
+            workspace=workspace,
+            bot_id=bot_id,
+            item_id=question.get("item_id"),
+            question_id=question["id"],
+            answer_text=answer_text,
+            answer_message_id=answer_message_id,
+        )
+
+    def find_answered_channel_question(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        channel_id: uuid.UUID,
+        message_id: str,
+    ) -> dict[str, Any] | None:
+        """Return the question already answered by this exact inbound message."""
+
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            rows = db_session.exec(
+                select(RuntimeBotQuestion)
+                .where(
+                    RuntimeBotQuestion.tenant_id == workspace.tenant_id,
+                    RuntimeBotQuestion.workspace_id == workspace.workspace_id,
+                    RuntimeBotQuestion.bot_id == bot_id,
+                    RuntimeBotQuestion.owner_user_id == workspace.user_id,
+                    RuntimeBotQuestion.status.in_(("answered", "closed")),
+                )
+                .order_by(RuntimeBotQuestion.created_at.desc())
+            ).all()
+            for row in rows:
+                external = row.external_json or {}
+                if (
+                    external.get("channel_id") == str(channel_id)
+                    and external.get("answered_message_id") == message_id
+                ):
+                    return {
+                        **self._question_view(row),
+                        "external": external,
+                    }
+        return None
+
+    def has_open_channel_question(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        channel_id: uuid.UUID,
+        chat_key: str | None = None,
+    ) -> bool:
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            rows = db_session.exec(
+                select(RuntimeBotQuestion.external_json).where(
+                    RuntimeBotQuestion.tenant_id == workspace.tenant_id,
+                    RuntimeBotQuestion.workspace_id == workspace.workspace_id,
+                    RuntimeBotQuestion.bot_id == bot_id,
+                    RuntimeBotQuestion.owner_user_id == workspace.user_id,
+                    RuntimeBotQuestion.status == "open",
+                )
+            ).all()
+            for external in rows:
+                external = external or {}
+                if (
+                    external.get("channel_id") == str(channel_id)
+                    and (chat_key is None or external.get("chat_key") == chat_key)
+                ):
+                    return True
+        return False
 
     # ------------------------------------------------------------ schedules
     def list_schedules(
@@ -2502,6 +3484,11 @@ class BotService:
         cron_expr: str | None,
         timezone: str,
         enabled: bool,
+        trigger_kind: str = "schedule",
+        event_source: str | None = None,
+        event_type: str | None = None,
+        event_subject: str | None = None,
+        deadline_at: datetime | None = None,
     ) -> dict[str, Any]:
         if not name.strip() or len(name.strip()) > 120:
             raise AgentScopeValidationError(
@@ -2511,18 +3498,49 @@ class BotService:
             raise AgentScopeValidationError(
                 "定时唤醒提示不能为空", code="BOT_SCHEDULE_PROMPT_REQUIRED"
             )
-        if interval_minutes < 1 or interval_minutes > 525600:
+        if trigger_kind not in {"schedule", "event", "wait_once"}:
+            raise AgentScopeValidationError(
+                "未知的定时触发类型", code="BOT_SCHEDULE_TRIGGER_INVALID"
+            )
+        if trigger_kind == "schedule" and (
+            interval_minutes < 1 or interval_minutes > 525600
+        ):
             raise AgentScopeValidationError(
                 "定时间隔需在 1–525600 分钟之间",
                 code="BOT_SCHEDULE_INTERVAL_INVALID",
             )
         cron = cron_expr.strip() if cron_expr and cron_expr.strip() else None
+        cleaned_source = (event_source or "").strip() or None
+        cleaned_type = (event_type or "").strip() or None
+        cleaned_subject = (event_subject or "").strip() or None
+        if trigger_kind in {"event", "wait_once"} and (
+            not cleaned_source or not cleaned_type
+        ):
+            raise AgentScopeValidationError(
+                "事件触发需提供事件来源与事件类型",
+                code="BOT_SCHEDULE_EVENT_INVALID",
+            )
+        if trigger_kind == "wait_once" and deadline_at is None:
+            raise AgentScopeValidationError(
+                "一次性等待需提供超时时间",
+                code="BOT_SCHEDULE_DEADLINE_REQUIRED",
+            )
+        if trigger_kind != "wait_once":
+            deadline_at = None
         now = get_datetime_utc()
-        next_run = next_schedule_run(
-            now,
-            interval_minutes=interval_minutes,
-            cron_expr=cron,
-            timezone=timezone.strip() or "UTC",
+        next_run = (
+            deadline_at
+            if trigger_kind == "wait_once"
+            else (
+                now
+                if trigger_kind == "event"
+                else next_schedule_run(
+                    now,
+                    interval_minutes=interval_minutes,
+                    cron_expr=cron,
+                    timezone=timezone.strip() or "UTC",
+                )
+            )
         )
         with WorkspaceUnitOfWork(
             db_session,
@@ -2540,6 +3558,11 @@ class BotService:
                 interval_minutes=interval_minutes,
                 cron_expr=cron,
                 timezone=timezone.strip() or "UTC",
+                trigger_kind=trigger_kind,
+                event_source=cleaned_source,
+                event_type=cleaned_type,
+                event_subject=cleaned_subject,
+                deadline_at=deadline_at,
                 enabled=enabled,
                 status="active",
                 next_run_at=next_run,
@@ -2565,6 +3588,11 @@ class BotService:
         fields_set: set[str],
         timezone: str | None,
         enabled: bool | None,
+        trigger_kind: str | None = None,
+        event_source: str | None = None,
+        event_type: str | None = None,
+        event_subject: str | None = None,
+        deadline_at: datetime | None = None,
     ) -> dict[str, Any]:
         with WorkspaceUnitOfWork(
             db_session,
@@ -2583,6 +3611,43 @@ class BotService:
             ).first()
             if row is None:
                 raise ResourceNotFoundError("定时任务不存在", code="BOT_SCHEDULE_NOT_FOUND")
+            next_trigger_kind = trigger_kind or row.trigger_kind
+            if next_trigger_kind not in {"schedule", "event", "wait_once"}:
+                raise AgentScopeValidationError(
+                    "未知的定时触发类型", code="BOT_SCHEDULE_TRIGGER_INVALID"
+                )
+            next_source = (
+                (event_source or "").strip() or None
+                if "event_source" in fields_set
+                else row.event_source
+            )
+            next_type = (
+                (event_type or "").strip() or None
+                if "event_type" in fields_set
+                else row.event_type
+            )
+            next_subject = (
+                (event_subject or "").strip() or None
+                if "event_subject" in fields_set
+                else row.event_subject
+            )
+            next_deadline = (
+                deadline_at
+                if "deadline_at" in fields_set
+                else row.deadline_at
+            )
+            if next_trigger_kind in {"event", "wait_once"} and (
+                not next_source or not next_type
+            ):
+                raise AgentScopeValidationError(
+                    "事件触发需提供事件来源与事件类型",
+                    code="BOT_SCHEDULE_EVENT_INVALID",
+                )
+            if next_trigger_kind == "wait_once" and next_deadline is None:
+                raise AgentScopeValidationError(
+                    "一次性等待需提供超时时间",
+                    code="BOT_SCHEDULE_DEADLINE_REQUIRED",
+                )
             next_interval = interval_minutes or row.interval_minutes
             next_cron = (
                 (cron_expr.strip() or None)
@@ -2603,15 +3668,27 @@ class BotService:
             row.interval_minutes = next_interval
             row.cron_expr = next_cron
             row.timezone = next_timezone
+            row.trigger_kind = next_trigger_kind
+            row.event_source = next_source
+            row.event_type = next_type
+            row.event_subject = next_subject
+            row.deadline_at = (
+                next_deadline if next_trigger_kind == "wait_once" else None
+            )
             if enabled is not None:
                 row.enabled = enabled
             if enabled is None or enabled:
-                row.next_run_at = next_schedule_run(
-                    now,
-                    interval_minutes=next_interval,
-                    cron_expr=next_cron,
-                    timezone=next_timezone,
-                )
+                if next_trigger_kind == "wait_once" and row.deadline_at is not None:
+                    row.next_run_at = row.deadline_at
+                elif next_trigger_kind == "event":
+                    row.next_run_at = now
+                else:
+                    row.next_run_at = next_schedule_run(
+                        now,
+                        interval_minutes=next_interval,
+                        cron_expr=next_cron,
+                        timezone=next_timezone,
+                    )
             row.version += 1
             row.updated_at = now
             db_session.add(row)
@@ -2657,8 +3734,25 @@ class BotService:
         now: datetime | None = None,
         idempotency_key: str | None = None,
         manual: bool = False,
+        event_key: str | None = None,
+        event_source: str | None = None,
+        event_type: str | None = None,
     ) -> dict[str, Any]:
         current = now or get_datetime_utc()
+        if idempotency_key:
+            existing_id = self._find_run_by_idempotency(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                idempotency_key=idempotency_key,
+            )
+            if existing_id is not None:
+                return self._read_run(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=bot_id,
+                    run_id=existing_id,
+                )
         with WorkspaceUnitOfWork(
             db_session,
             tenant_id=workspace.tenant_id,
@@ -2678,6 +3772,69 @@ class BotService:
             bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
             if bot.paused:
                 raise ResourceConflictError("Bot 已暂停", code="BOT_PAUSED")
+            if not manual and schedule.trigger_kind in {"event", "wait_once"}:
+                values: dict[str, Any] = {
+                    "last_event_key": event_key,
+                    "last_run_at": current,
+                    "updated_at": current,
+                }
+                if schedule.trigger_kind == "wait_once":
+                    values.update(
+                        {
+                            "consumed_at": current,
+                            "consumed_event_key": event_key or "deadline",
+                            "status": "consumed",
+                            "enabled": False,
+                        }
+                    )
+                claimed_schedule = db_session.execute(
+                    sa_update(RuntimeBotSchedule)
+                    .where(
+                        RuntimeBotSchedule.id == schedule.id,
+                        RuntimeBotSchedule.tenant_id == workspace.tenant_id,
+                        RuntimeBotSchedule.workspace_id == workspace.workspace_id,
+                        RuntimeBotSchedule.owner_user_id == workspace.user_id,
+                        RuntimeBotSchedule.enabled.is_(True),
+                        RuntimeBotSchedule.status == "active",
+                        *(
+                            (RuntimeBotSchedule.consumed_at.is_(None),)
+                            if schedule.trigger_kind == "wait_once"
+                            else ()
+                        ),
+                    )
+                    .values(**values)
+                    .execution_options(synchronize_session=False)
+                )
+                if (claimed_schedule.rowcount or 0) != 1:
+                    db_session.rollback()
+                    raise ResourceConflictError(
+                        "触发计划已完成或已停用", code="BOT_SCHEDULE_CONSUMED"
+                    )
+                db_session.expire(schedule)
+            trigger_kind = "schedule"
+            source_kind = "schedule"
+            source_label = schedule.name
+            if not manual and schedule.trigger_kind == "wait_once":
+                if event_key:
+                    trigger_kind = "wait_event"
+                    source_kind = "event"
+                    source_label = (
+                        f"{schedule.name} · "
+                        f"{event_source or schedule.event_source}:"
+                        f"{event_type or schedule.event_type}"
+                    )
+                else:
+                    trigger_kind = "wait_timeout"
+                    source_kind = "wait"
+                    source_label = f"{schedule.name} · 超时"
+            elif not manual and schedule.trigger_kind == "event":
+                trigger_kind = "event"
+                source_kind = "event"
+                source_label = (
+                    f"{schedule.name} · "
+                    f"{event_source or schedule.event_source}:"
+                    f"{event_type or schedule.event_type}"
+                )
             home = db_session.exec(
                 select(RuntimeBotConversation).where(
                     RuntimeBotConversation.tenant_id == workspace.tenant_id,
@@ -2703,7 +3860,13 @@ class BotService:
                 )
                 db_session.add(home)
                 db_session.flush()
-            key = idempotency_key or f"schedule-run:{schedule.id}:{uuid.uuid4().hex}"
+            key = idempotency_key or (
+                f"wait-timeout:{schedule.id}:{_iso(schedule.deadline_at)}"
+                if trigger_kind == "wait_timeout"
+                else f"event:{schedule.id}:{event_key}"
+                if event_key
+                else f"schedule-run:{schedule.id}:{uuid.uuid4().hex}"
+            )
             run = RuntimeBotRun(
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
@@ -2712,10 +3875,11 @@ class BotService:
                 conversation_id=home.id,
                 attempt=1,
                 status="queued",
-                trigger_kind="schedule",
-                source_kind="schedule",
+                trigger_kind=trigger_kind,
+                source_kind=source_kind,
                 source_id=str(schedule.id),
-                source_label=schedule.name,
+                source_label=source_label[:200],
+                schedule_id=schedule.id,
                 idempotency_key=key,
                 prompt=schedule.prompt,
                 created_at=current,
@@ -2739,7 +3903,9 @@ class BotService:
                 return self._read_run(
                     db_session, workspace=workspace, bot_id=bot_id, run_id=existing
                 )
-            if not manual:
+            if manual:
+                pass
+            elif schedule.trigger_kind == "schedule":
                 schedule.next_run_at = next_schedule_run(
                     current,
                     interval_minutes=schedule.interval_minutes,
@@ -2756,6 +3922,247 @@ class BotService:
             db_session.refresh(run)
             return self._run_view(run)
 
+    def receive_schedule_event(
+        self,
+        db_session: Session,
+        *,
+        workspace: WorkspaceContext,
+        bot_id: uuid.UUID,
+        source: str,
+        event_type: str,
+        event_key: str,
+        subject: str | None = None,
+        occurred_at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Deliver one event to matching event / wait-once schedules idempotently."""
+
+        cleaned_source = source.strip()
+        cleaned_type = event_type.strip()
+        cleaned_key = event_key.strip()
+        cleaned_subject = (subject or "").strip() or None
+        if not cleaned_source or not cleaned_type or not cleaned_key:
+            raise AgentScopeValidationError(
+                "事件来源、类型和唯一键不能为空", code="BOT_EVENT_INVALID"
+            )
+        occurred = occurred_at or get_datetime_utc()
+        if occurred.tzinfo is None:
+            occurred = occurred.replace(tzinfo=UTC)
+        canonical_key = f"{cleaned_source}:{cleaned_type}:{cleaned_key}"
+        with WorkspaceUnitOfWork(
+            db_session,
+            tenant_id=workspace.tenant_id,
+            workspace_id=workspace.workspace_id,
+        ):
+            bot = self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
+            schedules = db_session.exec(
+                select(RuntimeBotSchedule)
+                .where(
+                    RuntimeBotSchedule.tenant_id == workspace.tenant_id,
+                    RuntimeBotSchedule.workspace_id == workspace.workspace_id,
+                    RuntimeBotSchedule.bot_id == bot.id,
+                    RuntimeBotSchedule.owner_user_id == workspace.user_id,
+                    RuntimeBotSchedule.trigger_kind.in_(("event", "wait_once")),
+                    or_(
+                        and_(
+                            RuntimeBotSchedule.enabled.is_(True),
+                            RuntimeBotSchedule.status == "active",
+                        ),
+                        RuntimeBotSchedule.trigger_kind == "wait_once",
+                    ),
+                    RuntimeBotSchedule.event_source == cleaned_source,
+                    RuntimeBotSchedule.event_type == cleaned_type,
+                    RuntimeBotSchedule.created_at <= occurred,
+                )
+                .order_by(RuntimeBotSchedule.created_at, RuntimeBotSchedule.id)
+            ).all()
+            matched = [
+                row
+                for row in schedules
+                if not row.event_subject
+                or (
+                    cleaned_subject is not None
+                    and row.event_subject == cleaned_subject
+                )
+            ]
+        run_ids: list[uuid.UUID] = []
+        dispatched = 0
+        duplicates = 0
+        ignored = 0
+
+        def find_journal_run(schedule_id: uuid.UUID) -> uuid.UUID | None:
+            with WorkspaceUnitOfWork(
+                db_session,
+                tenant_id=workspace.tenant_id,
+                workspace_id=workspace.workspace_id,
+            ):
+                journal = db_session.exec(
+                    select(RuntimeBotScheduleEvent).where(
+                        RuntimeBotScheduleEvent.tenant_id == workspace.tenant_id,
+                        RuntimeBotScheduleEvent.workspace_id
+                        == workspace.workspace_id,
+                        RuntimeBotScheduleEvent.schedule_id == schedule_id,
+                        RuntimeBotScheduleEvent.event_key == canonical_key,
+                    )
+                ).first()
+                if journal is not None and journal.run_id is not None:
+                    return journal.run_id
+            return self._find_run_by_idempotency(
+                db_session,
+                workspace=workspace,
+                bot_id=bot_id,
+                idempotency_key=f"event:{schedule_id}:{canonical_key}",
+            )
+
+        def record_journal(
+            schedule_id: uuid.UUID,
+            *,
+            status: str,
+            run_id: uuid.UUID | None,
+        ) -> bool:
+            """Persist the event journal after the run exists; return True if new."""
+
+            now = get_datetime_utc()
+            with WorkspaceUnitOfWork(
+                db_session,
+                tenant_id=workspace.tenant_id,
+                workspace_id=workspace.workspace_id,
+            ):
+                existing = db_session.exec(
+                    select(RuntimeBotScheduleEvent).where(
+                        RuntimeBotScheduleEvent.tenant_id == workspace.tenant_id,
+                        RuntimeBotScheduleEvent.workspace_id
+                        == workspace.workspace_id,
+                        RuntimeBotScheduleEvent.schedule_id == schedule_id,
+                        RuntimeBotScheduleEvent.event_key == canonical_key,
+                    )
+                ).first()
+                if existing is not None:
+                    if (
+                        existing.run_id is None
+                        and existing.status == "received"
+                    ):
+                        res = db_session.execute(
+                            sa_update(RuntimeBotScheduleEvent)
+                            .where(
+                                RuntimeBotScheduleEvent.id == existing.id,
+                                RuntimeBotScheduleEvent.status == "received",
+                                RuntimeBotScheduleEvent.run_id.is_(None),
+                            )
+                            .values(
+                                run_id=run_id,
+                                status=status,
+                                updated_at=now,
+                            )
+                            .execution_options(synchronize_session=False)
+                        )
+                        if (res.rowcount or 0) == 1:
+                            db_session.commit()
+                    return False
+                journal = RuntimeBotScheduleEvent(
+                    tenant_id=workspace.tenant_id,
+                    workspace_id=workspace.workspace_id,
+                    owner_user_id=workspace.user_id,
+                    bot_id=bot_id,
+                    schedule_id=schedule_id,
+                    event_source=cleaned_source,
+                    event_type=cleaned_type,
+                    event_key=canonical_key,
+                    subject=cleaned_subject,
+                    status=status,
+                    run_id=run_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+                db_session.add(journal)
+                try:
+                    db_session.commit()
+                except IntegrityError:
+                    db_session.rollback()
+                    db_session.execute(
+                        sa_update(RuntimeBotScheduleEvent)
+                        .where(
+                            RuntimeBotScheduleEvent.tenant_id
+                            == workspace.tenant_id,
+                            RuntimeBotScheduleEvent.workspace_id
+                            == workspace.workspace_id,
+                            RuntimeBotScheduleEvent.schedule_id == schedule_id,
+                            RuntimeBotScheduleEvent.event_key == canonical_key,
+                            RuntimeBotScheduleEvent.run_id.is_(None),
+                            RuntimeBotScheduleEvent.status == "received",
+                        )
+                        .values(
+                            run_id=run_id,
+                            status=status,
+                            updated_at=now,
+                        )
+                        .execution_options(synchronize_session=False)
+                    )
+                    db_session.commit()
+                    return False
+                return True
+
+        for schedule in matched:
+            schedule_id = schedule.id
+            existing_run_id = find_journal_run(schedule_id)
+            if existing_run_id is not None:
+                record_journal(
+                    schedule_id, status="matched", run_id=existing_run_id
+                )
+                duplicates += 1
+                run_ids.append(existing_run_id)
+                continue
+            try:
+                run = self.create_schedule_run(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=bot_id,
+                    schedule_id=schedule_id,
+                    now=occurred,
+                    idempotency_key=f"event:{schedule_id}:{canonical_key}",
+                    event_key=canonical_key,
+                    event_source=cleaned_source,
+                    event_type=cleaned_type,
+                )
+            except (ResourceConflictError, IntegrityError):
+                db_session.rollback()
+                race_run_id = self._find_run_by_idempotency(
+                    db_session,
+                    workspace=workspace,
+                    bot_id=bot_id,
+                    idempotency_key=f"event:{schedule_id}:{canonical_key}",
+                )
+                if race_run_id is not None:
+                    record_journal(
+                        schedule_id, status="matched", run_id=race_run_id
+                    )
+                    duplicates += 1
+                    run_ids.append(race_run_id)
+                else:
+                    record_journal(schedule_id, status="ignored", run_id=None)
+                    ignored += 1
+                continue
+            run_id = (
+                run["id"]
+                if isinstance(run["id"], uuid.UUID)
+                else uuid.UUID(str(run["id"]))
+            )
+            inserted = record_journal(schedule_id, status="matched", run_id=run_id)
+            if inserted:
+                dispatched += 1
+            else:
+                duplicates += 1
+            run_ids.append(run_id)
+        return {
+            "matched": len(matched),
+            "dispatched": dispatched,
+            "duplicates": duplicates,
+            "ignored": ignored,
+            "event_key": canonical_key,
+            "run_ids": run_ids,
+        }
+
     # ------------------------------------------------------------- channels
     def list_channels(
         self,
@@ -2769,7 +4176,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
             rows = db_session.exec(
                 select(RuntimeBotChannel, RuntimeChannel)
                 .join(
@@ -2812,7 +4221,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            bot = self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            bot = self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
             channel = db_session.exec(
                 select(RuntimeChannel).where(
                     RuntimeChannel.id == channel_id,
@@ -2922,7 +4333,9 @@ class BotService:
             tenant_id=workspace.tenant_id,
             workspace_id=workspace.workspace_id,
         ):
-            self._get_bot(db_session, workspace=workspace, bot_id=bot_id)
+            self._get_bot(
+                db_session, workspace=workspace, bot_id=bot_id, owner_only=True
+            )
             row = db_session.exec(
                 select(RuntimeBotChannel).where(
                     RuntimeBotChannel.tenant_id == workspace.tenant_id,
@@ -2991,9 +4404,30 @@ class BotService:
                 RuntimeBot.workspace_id == RuntimeBotRun.workspace_id,
                 RuntimeBot.tenant_id == workspace.tenant_id,
                 RuntimeBot.workspace_id == workspace.workspace_id,
-                RuntimeBot.owner_user_id == workspace.user_id,
                 RuntimeBot.status == "active",
                 RuntimeBot.paused.is_(False),
+                or_(
+                    RuntimeBot.owner_user_id == workspace.user_id,
+                    and_(
+                        exists().where(
+                            RuntimeBotShare.tenant_id == RuntimeBot.tenant_id,
+                            RuntimeBotShare.workspace_id == RuntimeBot.workspace_id,
+                            RuntimeBotShare.bot_id == RuntimeBot.id,
+                            RuntimeBotShare.owner_user_id
+                            == RuntimeBot.owner_user_id,
+                            RuntimeBotShare.shared_user_id == workspace.user_id,
+                            RuntimeBotShare.status == "active",
+                        ),
+                        exists().where(
+                            WorkspaceMembership.tenant_id == workspace.tenant_id,
+                            WorkspaceMembership.workspace_id
+                            == workspace.workspace_id,
+                            WorkspaceMembership.user_id == workspace.user_id,
+                            WorkspaceMembership.status
+                            == WorkspaceMembershipStatus.ACTIVE,
+                        ),
+                    ),
+                ),
             )
             res = db_session.execute(
                 sa_update(RuntimeBotRun)
@@ -3008,6 +4442,7 @@ class BotService:
                 .values(
                     status="running",
                     lease_token=token,
+                    lease_expires_at=now + timedelta(seconds=_RUN_LEASE_SECONDS),
                     started_at=now,
                     updated_at=now,
                 )
@@ -3015,6 +4450,7 @@ class BotService:
             )
             if (res.rowcount or 0) != 1:
                 return None
+            db_session.commit()
             db_session.expire_all()
             run = self._get_run(
                 db_session, workspace=workspace, bot_id=bot_id, run_id=run_id
@@ -3114,6 +4550,7 @@ class BotService:
         bot_agent_id = bot.agent_id
         bot_credential_id = bot.credential_id
         bot_model = bot.model
+        bot_memory_enabled = bot.memory_enabled
         bot_owner_display_name = bot.owner_display_name
         conversation_id = conversation.id
         conversation_title = conversation.title
@@ -3226,6 +4663,8 @@ class BotService:
             owner_display_name=bot_owner_display_name,
             request_id=request_id,
             channel_id=external_channel_id,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
         with WorkspaceUnitOfWork(
             db_session,
@@ -3366,18 +4805,24 @@ class BotService:
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
             ):
-                memories = list(
-                    db_session.exec(
-                        select(RuntimeBotMemory)
-                        .where(
-                            RuntimeBotMemory.tenant_id == workspace.tenant_id,
-                            RuntimeBotMemory.workspace_id == workspace.workspace_id,
-                            RuntimeBotMemory.bot_id == bot.id,
-                            RuntimeBotMemory.owner_user_id == workspace.user_id,
-                        )
-                        .order_by(RuntimeBotMemory.created_at)
-                        .limit(BOT_MEMORY_INDEX_LINE_CAP)
-                    ).all()
+                memories = (
+                    list(
+                        db_session.exec(
+                            select(RuntimeBotMemory)
+                            .where(
+                                RuntimeBotMemory.tenant_id == workspace.tenant_id,
+                                RuntimeBotMemory.workspace_id
+                                == workspace.workspace_id,
+                                RuntimeBotMemory.bot_id == bot.id,
+                                RuntimeBotMemory.owner_user_id
+                                == workspace.user_id,
+                            )
+                            .order_by(RuntimeBotMemory.created_at)
+                            .limit(BOT_MEMORY_INDEX_LINE_CAP)
+                        ).all()
+                    )
+                    if bot.memory_enabled
+                    else []
                 )
             parent_question = None
             answer_context = None
@@ -3408,7 +4853,12 @@ class BotService:
                 answer_context=answer_context,
             )
             sessions = SessionService(runtime=self._runtime, gateway=self._gateway)
-            ctx = sessions._runtime_ctx(workspace=workspace, request_id=request_id)
+            ctx = sessions._runtime_ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot.id,
+                bot_memory_enabled=bot.memory_enabled,
+            )
             waiting: dict[str, Any] | None = None
             if (
                 parent_question is not None
@@ -3491,6 +4941,7 @@ class BotService:
                         tool_call_id=waiting.get("tool_call_id"),
                         tool_name=str(waiting.get("tool_name") or "AskUser"),
                         assistant_text=report,
+                        lease_token=current.lease_token,
                     )
                     if updated:
                         db_session.commit()
@@ -3724,9 +5175,10 @@ class BotService:
         tool_call_id: str | None,
         tool_name: str,
         assistant_text: str,
+        lease_token: str | None = None,
     ) -> bool:
         now = get_datetime_utc()
-        res = db_session.execute(
+        stmt = (
             sa_update(RuntimeBotRun)
             .where(
                 RuntimeBotRun.id == run.id,
@@ -3735,9 +5187,17 @@ class BotService:
                 RuntimeBotRun.owner_user_id == workspace.user_id,
                 RuntimeBotRun.status == "running",
             )
-            .values(status="waiting", updated_at=now)
+            .values(
+                status="waiting",
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
             .execution_options(synchronize_session=False)
         )
+        if lease_token is not None:
+            stmt = stmt.where(RuntimeBotRun.lease_token == lease_token)
+        res = db_session.execute(stmt)
         if (res.rowcount or 0) != 1:
             return False
         db_session.expire_all()
@@ -3753,6 +5213,28 @@ class BotService:
             )
         ).first()
         if question is None:
+            external_json: dict[str, Any] = {}
+            if current.conversation_id is not None:
+                conversation = db_session.exec(
+                    select(RuntimeBotConversation).where(
+                        RuntimeBotConversation.id == current.conversation_id,
+                        RuntimeBotConversation.tenant_id == workspace.tenant_id,
+                        RuntimeBotConversation.workspace_id == workspace.workspace_id,
+                        RuntimeBotConversation.bot_id == current.bot_id,
+                        RuntimeBotConversation.owner_user_id == workspace.user_id,
+                    )
+                ).first()
+                if (
+                    conversation is not None
+                    and conversation.external_channel_id is not None
+                    and conversation.external_chat_id
+                ):
+                    external_json = {
+                        "channel_id": str(conversation.external_channel_id),
+                        "chat_key": conversation.external_chat_id,
+                        "sender_id": conversation.external_sender_id or "",
+                        "thread_id": conversation.external_thread_id or "",
+                    }
             question = RuntimeBotQuestion(
                 tenant_id=workspace.tenant_id,
                 workspace_id=workspace.workspace_id,
@@ -3767,6 +5249,7 @@ class BotService:
                 tool_call_id=tool_call_id,
                 tool_name=tool_name,
                 status="open",
+                external_json=external_json,
                 created_at=now,
                 updated_at=now,
             )
@@ -3845,6 +5328,7 @@ class BotService:
                 report=report[:32000],
                 error=(error or None),
                 lease_token=None,
+                lease_expires_at=None,
                 finished_at=now,
                 updated_at=now,
             )
@@ -3931,9 +5415,12 @@ class BotService:
                 link.state = outcome
                 link.updated_at = now
                 db_session.add(link)
-        if current.source_kind == "schedule" and current.source_id:
+        if current.schedule_id is not None or (
+            current.source_kind in {"schedule", "event", "wait"}
+            and current.source_id
+        ):
             try:
-                schedule_id = uuid.UUID(current.source_id)
+                schedule_id = current.schedule_id or uuid.UUID(current.source_id)
             except ValueError:
                 schedule_id = None
             if schedule_id is not None:
@@ -4093,12 +5580,47 @@ async def claim_and_run_due_bot_schedules(
                         RuntimeBotSchedule.workspace_id == workspace_id,
                         RuntimeBotSchedule.status == "active",
                         RuntimeBotSchedule.enabled.is_(True),
-                        RuntimeBotSchedule.next_run_at <= current,
+                        or_(
+                            and_(
+                                RuntimeBotSchedule.trigger_kind == "schedule",
+                                RuntimeBotSchedule.next_run_at <= current,
+                            ),
+                            and_(
+                                RuntimeBotSchedule.trigger_kind == "wait_once",
+                                RuntimeBotSchedule.consumed_at.is_(None),
+                                RuntimeBotSchedule.deadline_at.is_not(None),
+                                RuntimeBotSchedule.deadline_at <= current,
+                            ),
+                        ),
                         RuntimeBot.tenant_id == tenant_id,
                         RuntimeBot.workspace_id == workspace_id,
-                        RuntimeBot.owner_user_id == RuntimeBotSchedule.owner_user_id,
                         RuntimeBot.status == "active",
                         RuntimeBot.paused.is_(False),
+                        or_(
+                            RuntimeBot.owner_user_id
+                            == RuntimeBotSchedule.owner_user_id,
+                            and_(
+                                exists().where(
+                                    RuntimeBotShare.tenant_id == tenant_id,
+                                    RuntimeBotShare.workspace_id == workspace_id,
+                                    RuntimeBotShare.bot_id == RuntimeBot.id,
+                                    RuntimeBotShare.owner_user_id
+                                    == RuntimeBot.owner_user_id,
+                                    RuntimeBotShare.shared_user_id
+                                    == RuntimeBotSchedule.owner_user_id,
+                                    RuntimeBotShare.status == "active",
+                                ),
+                                exists().where(
+                                    WorkspaceMembership.tenant_id == tenant_id,
+                                    WorkspaceMembership.workspace_id
+                                    == workspace_id,
+                                    WorkspaceMembership.user_id
+                                    == RuntimeBotSchedule.owner_user_id,
+                                    WorkspaceMembership.status
+                                    == WorkspaceMembershipStatus.ACTIVE,
+                                ),
+                            ),
+                        ),
                         or_(
                             RuntimeBotSchedule.lease_until.is_(None),
                             RuntimeBotSchedule.lease_until <= current,
@@ -4154,7 +5676,18 @@ async def claim_and_run_due_bot_schedules(
                         RuntimeBotSchedule.owner_user_id == locked.owner_user_id,
                         RuntimeBotSchedule.status == "active",
                         RuntimeBotSchedule.enabled.is_(True),
-                        RuntimeBotSchedule.next_run_at <= current,
+                        or_(
+                            and_(
+                                RuntimeBotSchedule.trigger_kind == "schedule",
+                                RuntimeBotSchedule.next_run_at <= current,
+                            ),
+                            and_(
+                                RuntimeBotSchedule.trigger_kind == "wait_once",
+                                RuntimeBotSchedule.consumed_at.is_(None),
+                                RuntimeBotSchedule.deadline_at.is_not(None),
+                                RuntimeBotSchedule.deadline_at <= current,
+                            ),
+                        ),
                         or_(
                             RuntimeBotSchedule.lease_until.is_(None),
                             RuntimeBotSchedule.lease_until <= current,
@@ -4170,8 +5703,13 @@ async def claim_and_run_due_bot_schedules(
                 if (claimed.rowcount or 0) != 1:
                     db_session.rollback()
                     continue
-                scheduled_for = locked.next_run_at
-                idempotency_key = f"schedule:{locked.id}:{_iso(scheduled_for)}"
+                if locked.trigger_kind == "wait_once":
+                    idempotency_key = (
+                        f"wait-timeout:{locked.id}:{_iso(locked.deadline_at)}"
+                    )
+                else:
+                    scheduled_for = locked.next_run_at
+                    idempotency_key = f"schedule:{locked.id}:{_iso(scheduled_for)}"
                 db_session.commit()
             try:
                 run_view = service.create_schedule_run(
@@ -4257,6 +5795,11 @@ async def claim_and_dispatch_queued_bot_runs(
     service = BotService(runtime=runtime, gateway=gateway)
     check_access = permission_checker or workspace_actor_has_module_access
     for workspace_id in targets:
+        recover_expired_bot_runs(
+            db_session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+        )
         queued: list[tuple[uuid.UUID, uuid.UUID, uuid.UUID]] = []
         with WorkspaceUnitOfWork(
             db_session, tenant_id=tenant_id, workspace_id=workspace_id
@@ -4279,9 +5822,31 @@ async def claim_and_dispatch_queued_bot_runs(
                     RuntimeBotRun.workspace_id == workspace_id,
                     RuntimeBot.tenant_id == tenant_id,
                     RuntimeBot.workspace_id == workspace_id,
-                    RuntimeBot.owner_user_id == RuntimeBotRun.owner_user_id,
                     RuntimeBot.status == "active",
                     RuntimeBot.paused.is_(False),
+                    or_(
+                        RuntimeBot.owner_user_id == RuntimeBotRun.owner_user_id,
+                        and_(
+                            exists().where(
+                                RuntimeBotShare.tenant_id == tenant_id,
+                                RuntimeBotShare.workspace_id == workspace_id,
+                                RuntimeBotShare.bot_id == RuntimeBot.id,
+                                RuntimeBotShare.owner_user_id
+                                == RuntimeBot.owner_user_id,
+                                RuntimeBotShare.shared_user_id
+                                == RuntimeBotRun.owner_user_id,
+                                RuntimeBotShare.status == "active",
+                            ),
+                            exists().where(
+                                WorkspaceMembership.tenant_id == tenant_id,
+                                WorkspaceMembership.workspace_id == workspace_id,
+                                WorkspaceMembership.user_id
+                                == RuntimeBotRun.owner_user_id,
+                                WorkspaceMembership.status
+                                == WorkspaceMembershipStatus.ACTIVE,
+                            ),
+                        ),
+                    ),
                 )
                 .limit(50)
             ).all()
@@ -4304,6 +5869,62 @@ async def claim_and_dispatch_queued_bot_runs(
                 if finished is not None:
                     results.append(finished)
     return results
+
+
+def recover_expired_bot_runs(
+    db_session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    now: datetime | None = None,
+    limit: int = 100,
+) -> int:
+    """Requeue running attempts whose lease expired without changing the attempt."""
+
+    current = now or get_datetime_utc()
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=UTC)
+    expired_ids = list(
+        db_session.exec(
+            select(RuntimeBotRun.id).where(
+                RuntimeBotRun.tenant_id == tenant_id,
+                RuntimeBotRun.workspace_id == workspace_id,
+                RuntimeBotRun.status == "running",
+                RuntimeBotRun.lease_expires_at.is_not(None),
+                RuntimeBotRun.lease_expires_at <= current,
+            ).limit(limit)
+        ).all()
+    )
+    recovered = 0
+    for run_id in expired_ids:
+        with WorkspaceUnitOfWork(
+            db_session, tenant_id=tenant_id, workspace_id=workspace_id
+        ):
+            result = db_session.execute(
+                sa_update(RuntimeBotRun)
+                .where(
+                    RuntimeBotRun.id == run_id,
+                    RuntimeBotRun.tenant_id == tenant_id,
+                    RuntimeBotRun.workspace_id == workspace_id,
+                    RuntimeBotRun.status == "running",
+                    RuntimeBotRun.lease_expires_at.is_not(None),
+                    RuntimeBotRun.lease_expires_at <= current,
+                )
+                .values(
+                    status="queued",
+                    lease_token=None,
+                    lease_expires_at=None,
+                    started_at=None,
+                    updated_at=current,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if (result.rowcount or 0) == 1:
+                recovered += 1
+                db_session.commit()
+            else:
+                db_session.rollback()
+    return recovered
 
 
 def run_due_bot_handler(session: Any, tenant_id: Any) -> None:

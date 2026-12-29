@@ -74,6 +74,8 @@ class ChatInteractionsService:
         workspace: WorkspaceContext,
         request_id: str,
         tool_policy_json: str = "",
+        bot_id: uuid.UUID | None = None,
+        bot_memory_enabled: bool = True,
     ) -> RuntimeRequestContext:
         return RuntimeRequestContext(
             tenant_id=workspace.tenant_id,
@@ -85,6 +87,8 @@ class ChatInteractionsService:
             ),
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
 
     def _resolve_session(
@@ -94,7 +98,14 @@ class ChatInteractionsService:
         workspace: WorkspaceContext,
         session_id: uuid.UUID,
         for_resume: bool = False,
-    ) -> tuple[str, str, str, tuple[str, str, str, str] | None]:
+    ) -> tuple[
+        str,
+        str,
+        str,
+        tuple[str, str, str, str] | None,
+        uuid.UUID | None,
+        bool,
+    ]:
         """Return (runtime_session_id, runtime_agent_id, tool_policy_json, cred)."""
         cred_binding: tuple[str, str, str, str] | None = None
         with WorkspaceUnitOfWork(
@@ -119,12 +130,25 @@ class ChatInteractionsService:
                 )
             cfg = record.config_json if isinstance(record.config_json, dict) else {}
             runtime_agent_id = str(cfg.get("runtime_agent_id") or "").strip()
+            raw_bot_id = cfg.get("bot_id")
+            try:
+                bot_id = uuid.UUID(str(raw_bot_id)) if raw_bot_id else None
+            except ValueError:
+                bot_id = None
+            bot_memory_enabled = cfg.get("bot_memory_enabled") is not False
             if not runtime_agent_id:
                 raise ResourceNotFoundError(
                     "该会话未绑定可用智能体", code="AGENT_NOT_FOUND"
                 )
             if not for_resume:
-                return record.runtime_resource_id, runtime_agent_id, "", None
+                return (
+                    record.runtime_resource_id,
+                    runtime_agent_id,
+                    "",
+                    None,
+                    bot_id,
+                    bot_memory_enabled,
+                )
             policy_header = build_tool_policy_header_in_uow(db_session)
             raw_cred_id = cfg.get("credential_id") or cfg.get("managed_credential_id")
             parsed_cred_id: uuid.UUID | None = None
@@ -151,6 +175,8 @@ class ChatInteractionsService:
                 runtime_agent_id,
                 policy_header,
                 cred_binding,
+                bot_id,
+                bot_memory_enabled,
             )
 
     async def _refresh_credential(
@@ -210,6 +236,8 @@ class ChatInteractionsService:
             runtime_agent_id,
             tool_policy_json,
             cred_binding,
+            bot_id,
+            bot_memory_enabled,
         ) = self._resolve_session(
             db_session,
             workspace=workspace,
@@ -224,6 +252,8 @@ class ChatInteractionsService:
             workspace=workspace,
             request_id=request_id,
             tool_policy_json=tool_policy_json,
+            bot_id=bot_id,
+            bot_memory_enabled=bot_memory_enabled,
         )
         await self._runtime.submit_external_execution_result(
             ctx,
@@ -290,12 +320,22 @@ class ChatInteractionsService:
         session_id: uuid.UUID,
         request_id: str,
     ) -> list[dict[str, Any]]:
-        runtime_session_id, runtime_agent_id, _, _ = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id
-        )
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._resolve_session(db_session, workspace=workspace, session_id=session_id)
         db_session.close()
         return await self._runtime.get_chat_queue(
-            self._ctx(workspace=workspace, request_id=request_id),
+            self._ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            ),
             runtime_agent_id=runtime_agent_id,
             runtime_session_id=runtime_session_id,
         )
@@ -309,12 +349,22 @@ class ChatInteractionsService:
         item_ids: list[str],
         request_id: str,
     ) -> list[dict[str, Any]]:
-        runtime_session_id, runtime_agent_id, _, _ = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id
-        )
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._resolve_session(db_session, workspace=workspace, session_id=session_id)
         db_session.close()
         return await self._runtime.reorder_chat_queue(
-            self._ctx(workspace=workspace, request_id=request_id),
+            self._ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            ),
             runtime_agent_id=runtime_agent_id,
             runtime_session_id=runtime_session_id,
             item_ids=item_ids,
@@ -330,12 +380,22 @@ class ChatInteractionsService:
         reply_id: str,
         request_id: str,
     ) -> list[dict[str, Any]]:
-        runtime_session_id, runtime_agent_id, _, _ = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id
-        )
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._resolve_session(db_session, workspace=workspace, session_id=session_id)
         db_session.close()
         return await self._runtime.steer_chat_queue_item(
-            self._ctx(workspace=workspace, request_id=request_id),
+            self._ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            ),
             runtime_agent_id=runtime_agent_id,
             runtime_session_id=runtime_session_id,
             item_id=_queue_item_id(item_id),
@@ -358,12 +418,22 @@ class ChatInteractionsService:
             raise AgentScopeValidationError(
                 "排队消息内容不能为空", code="EMPTY_QUEUE_MESSAGE"
             )
-        runtime_session_id, runtime_agent_id, _, _ = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id
-        )
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._resolve_session(db_session, workspace=workspace, session_id=session_id)
         db_session.close()
         return await self._runtime.update_chat_queue_item(
-            self._ctx(workspace=workspace, request_id=request_id),
+            self._ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            ),
             runtime_agent_id=runtime_agent_id,
             runtime_session_id=runtime_session_id,
             item_id=_queue_item_id(item_id),
@@ -383,12 +453,22 @@ class ChatInteractionsService:
         item_id: str,
         request_id: str,
     ) -> list[dict[str, Any]]:
-        runtime_session_id, runtime_agent_id, _, _ = self._resolve_session(
-            db_session, workspace=workspace, session_id=session_id
-        )
+        (
+            runtime_session_id,
+            runtime_agent_id,
+            _,
+            _,
+            bot_id,
+            bot_memory_enabled,
+        ) = self._resolve_session(db_session, workspace=workspace, session_id=session_id)
         db_session.close()
         return await self._runtime.delete_chat_queue_item(
-            self._ctx(workspace=workspace, request_id=request_id),
+            self._ctx(
+                workspace=workspace,
+                request_id=request_id,
+                bot_id=bot_id,
+                bot_memory_enabled=bot_memory_enabled,
+            ),
             runtime_agent_id=runtime_agent_id,
             runtime_session_id=runtime_session_id,
             item_id=_queue_item_id(item_id),
@@ -404,7 +484,7 @@ class ChatInteractionsService:
     ) -> list[dict[str, Any]]:
         runtime_session_id: str | None = None
         if session_id is not None:
-            runtime_session_id, _, _, _ = self._resolve_session(
+            runtime_session_id, _, _, _, _, _ = self._resolve_session(
                 db_session, workspace=workspace, session_id=session_id
             )
             db_session.close()

@@ -22,6 +22,8 @@ class RuntimeRequestContext:
     workspace_owner_id: str
     request_id: str
     tool_policy_json: str = ""
+    bot_id: uuid.UUID | None = None
+    bot_memory_enabled: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +172,21 @@ class AgentRuntimePort(Protocol):
         resource: str,
         query: dict[str, str] | None = None,
     ) -> dict[str, Any]: ...
+
+    async def write_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+        content: str,
+    ) -> dict[str, Any]: ...
+
+    async def delete_agent_memory_card(
+        self,
+        ctx: RuntimeRequestContext,
+        *,
+        card_id: str,
+    ) -> dict[str, Any] | None: ...
 
     async def create_agent(
         self,

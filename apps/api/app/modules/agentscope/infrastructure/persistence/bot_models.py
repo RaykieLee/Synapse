@@ -172,6 +172,8 @@ class RuntimeBotConversation(BotScopeMixin, table=True):
     )
     external_channel_id: uuid.UUID | None = Field(default=None, nullable=True)
     external_chat_id: str | None = Field(default=None, max_length=200, nullable=True)
+    external_sender_id: str | None = Field(default=None, max_length=200, nullable=True)
+    external_thread_id: str | None = Field(default=None, max_length=200, nullable=True)
     last_message_at: datetime | None = Field(
         default=None,
         sa_type=DateTime(timezone=True),  # type: ignore[call-overload]
@@ -465,7 +467,13 @@ class RuntimeBotRun(BotScopeMixin, table=True):
     source_label: str = Field(default="", max_length=200, nullable=False)
     idempotency_key: str | None = Field(default=None, max_length=200, nullable=True)
     parent_run_id: uuid.UUID | None = Field(default=None, nullable=True)
+    schedule_id: uuid.UUID | None = Field(default=None, nullable=True)
     lease_token: str | None = Field(default=None, max_length=64, nullable=True)
+    lease_expires_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore[call-overload]
+        nullable=True,
+    )
     prompt: str = Field(default="", sa_column=Column(Text(), nullable=False))
     report: str = Field(default="", sa_column=Column(Text(), nullable=False))
     error: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
@@ -530,6 +538,7 @@ class RuntimeBotQuestion(BotScopeMixin, table=True):
             JSON().with_variant(JSONB(), "postgresql"), nullable=True
         ),
     )
+    external_json: dict[str, Any] = Field(default_factory=dict, sa_column=_json_column())
     resume_run_id: uuid.UUID | None = Field(default=None, nullable=True)
     answered_at: datetime | None = Field(
         default=None,
@@ -559,6 +568,12 @@ class RuntimeBotSchedule(BotScopeMixin, table=True):
             name="fk_runtime_bot_schedule_bot",
             ondelete="CASCADE",
         ),
+        UniqueConstraint(
+            "id",
+            "tenant_id",
+            "workspace_id",
+            name="uq_runtime_bot_schedule_scope",
+        ),
         Index(
             "ix_runtime_bot_schedule_due",
             "tenant_id",
@@ -577,6 +592,22 @@ class RuntimeBotSchedule(BotScopeMixin, table=True):
     interval_minutes: int = Field(default=60, nullable=False)
     cron_expr: str | None = Field(default=None, max_length=120, nullable=True)
     timezone: str = Field(default="UTC", max_length=128, nullable=False)
+    trigger_kind: str = Field(default="schedule", max_length=24, nullable=False)
+    event_source: str | None = Field(default=None, max_length=64, nullable=True)
+    event_type: str | None = Field(default=None, max_length=128, nullable=True)
+    event_subject: str | None = Field(default=None, max_length=200, nullable=True)
+    deadline_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore[call-overload]
+        nullable=True,
+    )
+    consumed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore[call-overload]
+        nullable=True,
+    )
+    consumed_event_key: str | None = Field(default=None, max_length=200, nullable=True)
+    last_event_key: str | None = Field(default=None, max_length=200, nullable=True)
     enabled: bool = Field(default=True, sa_column=Column(Boolean(), nullable=False))
     status: str = Field(default="active", max_length=24, nullable=False)
     next_run_at: datetime = Field(
@@ -636,6 +667,136 @@ class RuntimeBotChannel(BotScopeMixin, table=True):
     enabled: bool = Field(default=True, sa_column=Column(Boolean(), nullable=False))
 
 
+class RuntimeBotShare(BotScopeMixin, table=True):
+    """Owner-granted use access; each member keeps a viewer-relative Home."""
+
+    __tablename__ = "runtime_bot_share"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "tenant_id"],
+            ["workspace.id", "workspace.tenant_id"],
+            name="fk_runtime_bot_share_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["bot_id", "tenant_id", "workspace_id"],
+            [
+                "agentscope.runtime_bot.id",
+                "agentscope.runtime_bot.tenant_id",
+                "agentscope.runtime_bot.workspace_id",
+            ],
+            name="fk_runtime_bot_share_bot",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "workspace_id",
+            "bot_id",
+            "shared_user_id",
+            name="uq_runtime_bot_share_member",
+        ),
+        Index(
+            "ix_runtime_bot_share_member",
+            "tenant_id",
+            "workspace_id",
+            "shared_user_id",
+            "status",
+        ),
+        {"schema": "agentscope"},
+    )
+
+    bot_id: uuid.UUID = Field(index=True, nullable=False)
+    shared_user_id: uuid.UUID = Field(index=True, nullable=False)
+    role: str = Field(default="use", max_length=24, nullable=False)
+    status: str = Field(default="active", max_length=24, nullable=False)
+
+
+class RuntimeBotHandoff(BotScopeMixin, table=True):
+    """Explicit, content-minimized task handoff between two same-workspace Bots."""
+
+    __tablename__ = "runtime_bot_handoff"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "tenant_id"],
+            ["workspace.id", "workspace.tenant_id"],
+            name="fk_runtime_bot_handoff_workspace",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "workspace_id",
+            "owner_user_id",
+            "idempotency_key",
+            name="uq_runtime_bot_handoff_idempotency",
+        ),
+        Index(
+            "ix_runtime_bot_handoff_source",
+            "tenant_id",
+            "workspace_id",
+            "source_item_id",
+            "created_at",
+        ),
+        {"schema": "agentscope"},
+    )
+
+    from_bot_id: uuid.UUID = Field(index=True, nullable=False)
+    to_bot_id: uuid.UUID = Field(index=True, nullable=False)
+    source_item_id: uuid.UUID = Field(index=True, nullable=False)
+    target_item_id: uuid.UUID = Field(index=True, nullable=False)
+    source_run_id: uuid.UUID | None = Field(default=None, nullable=True)
+    note: str = Field(default="", sa_column=Column(Text(), nullable=False))
+    status: str = Field(default="accepted", max_length=24, nullable=False)
+    idempotency_key: str | None = Field(default=None, max_length=200, nullable=True)
+
+
+class RuntimeBotScheduleEvent(BotScopeMixin, table=True):
+    """Idempotent event-delivery journal for event and wait-once schedules."""
+
+    __tablename__ = "runtime_bot_schedule_event"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "tenant_id"],
+            ["workspace.id", "workspace.tenant_id"],
+            name="fk_runtime_bot_schedule_event_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["schedule_id", "tenant_id", "workspace_id"],
+            [
+                "agentscope.runtime_bot_schedule.id",
+                "agentscope.runtime_bot_schedule.tenant_id",
+                "agentscope.runtime_bot_schedule.workspace_id",
+            ],
+            name="fk_runtime_bot_schedule_event_schedule",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "workspace_id",
+            "schedule_id",
+            "event_key",
+            name="uq_runtime_bot_schedule_event_key",
+        ),
+        Index(
+            "ix_runtime_bot_schedule_event_schedule",
+            "tenant_id",
+            "workspace_id",
+            "schedule_id",
+            "created_at",
+        ),
+        {"schema": "agentscope"},
+    )
+
+    bot_id: uuid.UUID = Field(index=True, nullable=False)
+    schedule_id: uuid.UUID = Field(index=True, nullable=False)
+    event_source: str = Field(max_length=64, nullable=False)
+    event_type: str = Field(max_length=128, nullable=False)
+    event_key: str = Field(max_length=200, nullable=False)
+    subject: str | None = Field(default=None, max_length=200, nullable=True)
+    status: str = Field(max_length=24, nullable=False)
+    run_id: uuid.UUID | None = Field(default=None, nullable=True)
+
+
 for _model in (
     RuntimeBot,
     RuntimeBotConversation,
@@ -648,5 +809,8 @@ for _model in (
     RuntimeBotQuestion,
     RuntimeBotSchedule,
     RuntimeBotChannel,
+    RuntimeBotShare,
+    RuntimeBotHandoff,
+    RuntimeBotScheduleEvent,
 ):
     register_workspace_scoped_model(_model)

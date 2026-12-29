@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Text, Column, BigInteger
+from sqlalchemy import BigInteger, Column, DateTime, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -20,7 +20,15 @@ class ChannelScope(SQLModel):
 
 class RuntimeChannel(ChannelScope, table=True):
     __tablename__ = "runtime_channel"
-    __table_args__ = {"schema": "agentscope"}
+    __table_args__ = (
+        UniqueConstraint(
+            "id",
+            "tenant_id",
+            "workspace_id",
+            name="uq_runtime_channel_scope",
+        ),
+        {"schema": "agentscope"},
+    )
 
     platform: str = Field(max_length=16)
     transport_mode: str = Field(default="webhook")

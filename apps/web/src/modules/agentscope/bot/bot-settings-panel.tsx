@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bot,
   Brain,
@@ -9,6 +9,8 @@ import {
   PauseCircle,
   Save,
   Settings2,
+  Share2,
+  Trash2,
   UserRound,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -39,11 +41,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { listWorkspaceMembers } from '@/modules/platform/api/workspaces'
+import { createUuid } from '@/lib/uuid'
 import { synapseQueryKey } from '@/lib/query-keys'
+import { useAuthStore } from '@/stores/auth-store'
 import { listAgents, type AgentPublic } from '../api/agents'
-import { createBot, updateBot, type BotPublic } from '../api/bots'
+import {
+  createBot,
+  createBotShare,
+  deleteBotShare,
+  listBotShares,
+  updateBot,
+  type BotPublic,
+} from '../api/bots'
 import { listCredentials } from '../api/credentials'
 import {
   extractErrorRequestId,
@@ -243,7 +256,7 @@ export function BotSettingsForm({
         <div className='space-y-1'>
           <h3 className='text-sm font-semibold'>基础信息与身份</h3>
           <p className='text-muted-foreground text-xs'>
-            Bot 归属当前账号个人私有；身份设定会注入每次后台执行，但不会替代智能体系统提示词。
+            身份设定会用于每次执行，但不会替代智能体的系统设定。
           </p>
         </div>
 
@@ -310,7 +323,7 @@ export function BotSettingsForm({
         <div className='space-y-1'>
           <h3 className='text-sm font-semibold'>智能体与运行配置</h3>
           <p className='text-muted-foreground text-xs'>
-            复用 AgentScope 既有智能体、工具、ReMe 会话能力与模型网关。未绑定模型时继承所选智能体默认配置。
+            复用已有智能体、工具、记忆与模型配置；未单独选择模型时继承智能体默认配置。
           </p>
         </div>
 
@@ -416,7 +429,8 @@ export function BotSettingsForm({
               启用私有记忆
             </Label>
             <p className='text-muted-foreground text-xs'>
-              当前账号下该 Bot 的主会话与侧会话共享私有记忆；记忆不会跨账号或跨工作空间共享。
+              当前账号下这个 Bot 的各会话共享私有记忆，不会跨账号、跨 Bot
+              或跨工作空间共享。
             </p>
           </div>
           <Switch
@@ -530,10 +544,10 @@ export function BotSettingsPanel({
           Bot 配置
         </CardTitle>
         <CardDescription>
-          配置 Bot 身份、绑定智能体与模型，并控制私有记忆和暂停状态。
+          配置 Bot 身份、智能体、模型、记忆与暂停状态，并管理共享范围。
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className='space-y-6'>
         <BotSettingsForm
           key={bot.id}
           workspaceId={workspaceId}
@@ -541,6 +555,12 @@ export function BotSettingsPanel({
           bot={bot}
           canConfigure={canConfigure}
           onSaved={(saved) => onSaved(saved)}
+        />
+        <BotSharingSection
+          workspaceId={workspaceId}
+          scope={scope}
+          bot={bot}
+          canConfigure={canConfigure}
         />
       </CardContent>
     </Card>
@@ -573,8 +593,7 @@ export function BotCreateDialog({
             新建 Bot
           </DialogTitle>
           <DialogDescription>
-            Bot 为当前账号私有资产。创建后会自动准备唯一 Home
-            主会话，并复用 AgentScope 的真实后台执行能力。
+            Bot 为当前账号私有资产。创建后会自动准备唯一 Home 主会话。
           </DialogDescription>
         </DialogHeader>
         {open && (
@@ -597,5 +616,243 @@ export function BotCreateDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function BotSharingSection({
+  workspaceId,
+  scope,
+  bot,
+  canConfigure,
+}: {
+  workspaceId: string
+  scope: BotQueryScope
+  bot: BotPublic
+  canConfigure: boolean
+}) {
+  const queryClient = useQueryClient()
+  const currentUserId = useAuthStore((state) => state.user?.id)
+  const [targetUserId, setTargetUserId] = useState('__none__')
+  const [error, setError] = useState<string | null>(null)
+
+  const sharesQuery = useQuery({
+    queryKey: synapseQueryKey(
+      scope.userId,
+      scope.tenantId,
+      workspaceId,
+      'agentscope',
+      'bots',
+      bot.id,
+      'shares',
+    ),
+    queryFn: () => listBotShares({ workspaceId, botId: bot.id }),
+  })
+  const membersQuery = useQuery({
+    queryKey: synapseQueryKey(
+      scope.userId,
+      scope.tenantId,
+      workspaceId,
+      'workspace',
+      'members',
+    ),
+    queryFn: () =>
+      listWorkspaceMembers(workspaceId, { page_size: 100, status: 'active' }),
+    enabled: canConfigure,
+  })
+
+  const shares = sharesQuery.data?.items ?? []
+  const members = membersQuery.data?.items ?? []
+  const sharedUserIds = new Set(shares.map((share) => share.shared_user_id))
+  const candidates = members.filter(
+    (member) =>
+      member.user_id !== currentUserId &&
+      member.user_id !== bot.owner_user_id &&
+      !sharedUserIds.has(member.user_id),
+  )
+  const memberLabel = (userId: string) => {
+    const member = members.find((entry) => entry.user_id === userId)
+    if (!member) return userId
+    const name = member.full_name?.trim() || member.email
+    return member.email && name !== member.email
+      ? `${name}（${member.email}）`
+      : name
+  }
+
+  const invalidateShares = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: synapseQueryKey(
+        scope.userId,
+        scope.tenantId,
+        workspaceId,
+        'agentscope',
+        'bots',
+        bot.id,
+        'shares',
+      ),
+    })
+  }
+
+  const addMutation = useMutation({
+    mutationFn: () => {
+      if (targetUserId === '__none__') {
+        return Promise.reject(new Error('请选择空间成员'))
+      }
+      return createBotShare({
+        workspaceId,
+        botId: bot.id,
+        sharedUserId: targetUserId,
+        requestId: createUuid(),
+      })
+    },
+    onSuccess: async () => {
+      setError(null)
+      setTargetUserId('__none__')
+      toast.success('已共享给所选成员')
+      await invalidateShares()
+    },
+    onError: (caught) => {
+      setError(formatApiErrorMessage(caught, '共享 Bot 失败'))
+    },
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: (shareId: string) =>
+      deleteBotShare({
+        workspaceId,
+        botId: bot.id,
+        shareId,
+        requestId: createUuid(),
+      }),
+    onSuccess: async () => {
+      setError(null)
+      toast.success('已取消共享')
+      await invalidateShares()
+    },
+    onError: (caught) => {
+      setError(formatApiErrorMessage(caught, '取消共享失败'))
+    },
+  })
+
+  return (
+    <section className='space-y-3 border-t pt-5' aria-label='共享 Bot'>
+      <div className='space-y-1'>
+        <h3 className='flex items-center gap-1.5 text-sm font-semibold'>
+          <Share2 className='size-4' aria-hidden='true' />
+          共享给空间成员
+        </h3>
+        <p className='text-muted-foreground text-xs'>
+          对方可以使用这个 Bot，但每个人的会话、任务、运行记录与记忆彼此独立，不会看到你的个人内容或凭据。
+          仅绑定空间共享智能体与空间凭据的 Bot 可以共享。
+        </p>
+      </div>
+
+      {!canConfigure && (
+        <p className='text-muted-foreground text-xs'>
+          当前账号为只读，无法调整共享范围。
+        </p>
+      )}
+
+      {error && (
+        <Alert variant='destructive' role='alert'>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {sharesQuery.isLoading ? (
+        <Skeleton className='h-16 w-full' />
+      ) : sharesQuery.isError ? (
+        <Alert variant='destructive' role='alert'>
+          <AlertTitle>加载共享成员失败</AlertTitle>
+          <AlertDescription>
+            {formatApiErrorMessage(sharesQuery.error, '请稍后重试')}
+          </AlertDescription>
+        </Alert>
+      ) : shares.length === 0 ? (
+        <p className='text-muted-foreground text-xs'>
+          尚未共享给其他成员。
+        </p>
+      ) : (
+        <ul className='space-y-2'>
+          {shares.map((share) => (
+            <li
+              key={share.id}
+              className='flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm'
+            >
+              <span className='min-w-0 break-all'>
+                {memberLabel(share.shared_user_id)}
+              </span>
+              <div className='flex items-center gap-2'>
+                <Badge variant='outline' className='font-normal'>
+                  可使用
+                </Badge>
+                {canConfigure && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='ghost'
+                    aria-label={`取消共享：${memberLabel(share.shared_user_id)}`}
+                    onClick={() => removeMutation.mutate(share.id)}
+                    disabled={removeMutation.isPending}
+                    className='text-muted-foreground hover:text-destructive min-h-8'
+                  >
+                    <Trash2 className='size-3.5' aria-hidden='true' />
+                    移除
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canConfigure && (
+        <div className='flex flex-col gap-2 sm:flex-row sm:items-end'>
+          <div className='min-w-0 flex-1 space-y-1.5'>
+            <Label htmlFor='bot-share-member'>添加空间成员</Label>
+            <Select
+              value={targetUserId}
+              onValueChange={setTargetUserId}
+              disabled={membersQuery.isLoading || addMutation.isPending}
+            >
+              <SelectTrigger id='bot-share-member'>
+                <SelectValue placeholder='选择成员' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='__none__'>选择成员</SelectItem>
+                {candidates.map((member) => (
+                  <SelectItem key={member.user_id} value={member.user_id}>
+                    {member.full_name?.trim()
+                      ? `${member.full_name}（${member.email}）`
+                      : member.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button
+            type='button'
+            onClick={() => addMutation.mutate()}
+            disabled={
+              targetUserId === '__none__' ||
+              addMutation.isPending ||
+              membersQuery.isLoading
+            }
+            className='min-h-10 gap-1.5'
+          >
+            {addMutation.isPending && (
+              <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+            )}
+            共享
+          </Button>
+        </div>
+      )}
+      {canConfigure &&
+        !membersQuery.isLoading &&
+        candidates.length === 0 && (
+          <p className='text-muted-foreground text-xs'>
+            当前没有其他可添加的空间成员。
+          </p>
+        )}
+    </section>
   )
 }

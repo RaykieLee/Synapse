@@ -41,6 +41,9 @@ export const BOT_TRIGGER_LABELS: Record<string, string> = {
   manual: '侧会话消息',
   answer: '答复续跑',
   schedule: '定时触发',
+  event: '事件触发',
+  wait_event: '等待事件',
+  wait_timeout: '等待超时',
   retry: '失败重试',
   channel: '外部渠道',
 }
@@ -48,6 +51,8 @@ export const BOT_TRIGGER_LABELS: Record<string, string> = {
 export const BOT_SOURCE_LABELS: Record<string, string> = {
   home: '主会话',
   schedule: '定时任务',
+  event: '事件',
+  wait: '一次性等待',
   channel: '外部渠道',
   manual: '手动创建',
 }

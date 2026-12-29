@@ -7,6 +7,7 @@ import {
 import {
   Bot,
   Clock3,
+  ListTodo,
   Loader2,
   MessageSquarePlus,
   Plus,
@@ -33,6 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -47,6 +49,7 @@ import { cn } from '@/lib/utils'
 import { createUuid } from '@/lib/uuid'
 import {
   createBotConversation,
+  createBotItem,
   ensureBotHome,
   listBotConversations,
   listBotItemQuestions,
@@ -87,6 +90,7 @@ export interface BotHomePanelProps {
   scope: BotQueryScope
   canExecute: boolean
   onOpenItem?: (itemId: string) => void
+  onOpenTasks?: () => void
 }
 
 export function BotHomePanel({
@@ -95,6 +99,7 @@ export function BotHomePanel({
   scope,
   canExecute,
   onOpenItem,
+  onOpenTasks,
 }: BotHomePanelProps) {
   const queryClient = useQueryClient()
   const [selectedConversationId, setSelectedConversationId] = useState<
@@ -102,6 +107,9 @@ export function BotHomePanel({
   >(null)
   const [composer, setComposer] = useState('')
   const [linkedItemId, setLinkedItemId] = useState('__none__')
+  const [assignTask, setAssignTask] = useState(false)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskDoneMeans, setTaskDoneMeans] = useState('')
   const [sendError, setSendError] = useState<string | null>(null)
   const [homeError, setHomeError] = useState<string | null>(null)
   const [newConversationOpen, setNewConversationOpen] = useState(false)
@@ -114,6 +122,10 @@ export function BotHomePanel({
     conversationId: string
     content: string
     itemId: string | null
+    assignTask: boolean
+    taskTitle: string
+    taskDoneMeans: string
+    createdItemId: string | null
     key: string
   } | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
@@ -251,7 +263,10 @@ export function BotHomePanel({
           }
         }),
       )
-      return entries.filter((entry) => entry.questions.length > 0)
+      return entries.filter(
+        (entry) =>
+          entry.item.status === 'needs_you' || entry.questions.length > 0,
+      )
     },
     refetchInterval: 3000,
   })
@@ -276,7 +291,7 @@ export function BotHomePanel({
       setNewConversationOpen(false)
       setNewConversationTitle('')
       setSelectedConversationId(conversation.id)
-      toast.success('已创建 Bot 侧会话')
+      toast.success('已创建会话')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: conversationsKey }),
         queryClient.invalidateQueries({
@@ -292,27 +307,73 @@ export function BotHomePanel({
   })
 
   const sendMutation = useMutation({
-    mutationFn: (payload: {
+    mutationFn: async (payload: {
       conversationId: string
       content: string
       itemId: string | null
+      assignTask: boolean
+      taskTitle: string
+      taskDoneMeans: string
+      createdItemId: string | null
       idempotencyKey: string
-    }) =>
-      sendBotMessage({
+    }): Promise<{ run: BotRun; createdItemId: string | null }> => {
+      let itemId = payload.itemId
+      let createdItemId = payload.createdItemId
+      if (payload.assignTask) {
+        if (!createdItemId) {
+          const createdItem = await createBotItem({
+            workspaceId,
+            botId: bot.id,
+            body: {
+              title:
+                payload.taskTitle.trim() ||
+                derivedTaskTitle(payload.content),
+              description: payload.content,
+              done_means: payload.taskDoneMeans.trim() || null,
+              status: 'planned',
+              conversation_id: payload.conversationId,
+              source_kind: 'home',
+              source_id: payload.conversationId,
+            },
+            requestId: createUuid(),
+          })
+          createdItemId = createdItem.id
+          if (pendingSendRef.current?.key === payload.idempotencyKey) {
+            pendingSendRef.current = {
+              ...pendingSendRef.current,
+              createdItemId,
+            }
+          }
+        }
+        itemId = createdItemId
+      }
+      const run = await sendBotMessage({
         workspaceId,
         botId: bot.id,
         conversationId: payload.conversationId,
         body: {
           content: payload.content,
-          item_id: payload.itemId,
+          item_id: itemId,
+          source_kind: 'home',
+          source_id: payload.conversationId,
+          source_label: 'Home 对话',
           idempotency_key: payload.idempotencyKey,
         },
         requestId: createUuid(),
-      }),
-    onSuccess: async () => {
+      })
+      return { run, createdItemId }
+    },
+    onSuccess: async ({ createdItemId }) => {
       setSendError(null)
       pendingSendRef.current = null
       setComposer('')
+      setAssignTask(false)
+      setTaskTitle('')
+      setTaskDoneMeans('')
+      if (createdItemId) {
+        setLinkedItemId(createdItemId)
+        toast.success('任务已创建并开始执行，可在任务面板查看进展')
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: botQueryKey(scope, bot.id) }),
       ])
@@ -328,25 +389,42 @@ export function BotHomePanel({
     const content = composer.trim()
     if (!content || !activeConversation || !canExecute) return
     if (sendMutation.isPending) return
-    const itemId = linkedItemId === '__none__' ? null : linkedItemId
+    const itemId = assignTask
+      ? null
+      : linkedItemId === '__none__'
+        ? null
+        : linkedItemId
     const existing = pendingSendRef.current
-    const key =
+    const pendingMatches = Boolean(
       existing &&
       existing.conversationId === activeConversation.id &&
       existing.content === content &&
-      existing.itemId === itemId
-        ? existing.key
-        : createUuid()
+      existing.itemId === itemId &&
+      existing.assignTask === assignTask &&
+      existing.taskTitle === taskTitle &&
+      existing.taskDoneMeans === taskDoneMeans,
+    )
+    const key =
+      pendingMatches && existing ? existing.key : createUuid()
     pendingSendRef.current = {
       conversationId: activeConversation.id,
       content,
       itemId,
+      assignTask,
+      taskTitle,
+      taskDoneMeans,
+      createdItemId:
+        pendingMatches && existing ? existing.createdItemId : null,
       key,
     }
     sendMutation.mutate({
       conversationId: activeConversation.id,
       content,
       itemId,
+      assignTask,
+      taskTitle,
+      taskDoneMeans,
+      createdItemId: pendingSendRef.current.createdItemId,
       idempotencyKey: key,
     })
   }
@@ -368,18 +446,17 @@ export function BotHomePanel({
   }
 
   return (
-    <div className='grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]'>
+    <div className='grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)]'>
       <Card className='hidden h-fit lg:block'>
-        <CardHeader className='space-y-3 pb-3'>
+        <CardHeader className='space-y-2 pb-2'>
           <div className='flex items-center justify-between gap-2'>
-            <CardTitle className='text-base'>Bot 会话</CardTitle>
-            <Badge variant='outline' className='gap-1 font-normal'>
-              <Sparkles className='size-3' aria-hidden='true' />
-              <span>个人私有</span>
+            <CardTitle className='text-sm'>会话</CardTitle>
+            <Badge variant='outline' className='font-normal'>
+              我的会话
             </Badge>
           </div>
           <p className='text-muted-foreground text-xs'>
-            主会话与侧会话共享当前 Bot 的私有记忆；切换会话可恢复各自上下文。
+            切换会话可恢复各自上下文。
           </p>
           {canExecute && (
             <Button
@@ -394,7 +471,7 @@ export function BotHomePanel({
               }}
             >
               <Plus className='size-3.5' aria-hidden='true' />
-              <span>新建侧会话</span>
+              <span>新建会话</span>
             </Button>
           )}
         </CardHeader>
@@ -448,7 +525,9 @@ export function BotHomePanel({
                       >
                         <div className='flex items-center justify-between gap-2'>
                           <span className='truncate text-sm font-medium'>
-                            {conversation.title || 'Bot 会话'}
+                            {conversation.kind === 'home'
+                              ? '主会话'
+                              : conversation.title || '会话'}
                           </span>
                           <Badge
                             variant='outline'
@@ -472,7 +551,7 @@ export function BotHomePanel({
         </CardContent>
       </Card>
 
-      <div className='min-w-0 space-y-4'>
+      <div className='min-w-0 space-y-3'>
         {homeError && (
           <Alert variant='destructive' role='alert'>
             <AlertTitle>初始化主会话失败</AlertTitle>
@@ -496,7 +575,10 @@ export function BotHomePanel({
                 <SelectContent>
                   {conversations.map((conversation) => (
                     <SelectItem key={conversation.id} value={conversation.id}>
-                      {conversation.title}（{conversationKindLabel(conversation)}）
+                      {conversation.kind === 'home'
+                        ? '主会话'
+                        : conversation.title}
+                      （{conversationKindLabel(conversation)}）
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -506,7 +588,7 @@ export function BotHomePanel({
                   type='button'
                   variant='outline'
                   size='icon'
-                  aria-label='新建侧会话'
+                  aria-label='新建会话'
                   onClick={() => {
                     setNewConversationTitle('')
                     setConversationError(null)
@@ -520,8 +602,44 @@ export function BotHomePanel({
           </div>
         )}
 
+        <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2'>
+          <div className='flex min-w-0 items-center gap-2'>
+            <ListTodo className='size-4 shrink-0' aria-hidden='true' />
+            <span className='text-sm font-medium'>待我处理</span>
+            <Badge
+              variant='outline'
+              aria-label={`待我处理 ${needsYou.length} 项`}
+              className={cn(
+                'font-normal tabular-nums',
+                needsYou.length > 0 && 'border-orange-500/40 text-orange-700 dark:text-orange-300',
+              )}
+            >
+              {needsYou.length}
+            </Badge>
+            <span className='text-muted-foreground hidden truncate text-xs sm:inline'>
+              {needsYou.length > 0
+                ? '有待答复的问题或需要你决定的任务'
+                : '暂无需要你处理的事项'}
+            </span>
+          </div>
+          {onOpenTasks && (
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={onOpenTasks}
+              className='min-h-8 shrink-0'
+            >
+              任务面板
+            </Button>
+          )}
+        </div>
+
         {needsYou.length > 0 && (
-          <section className='space-y-3' aria-label='等待你处理的 Bot 提问'>
+          <section
+            className='max-h-[280px] space-y-2 overflow-y-auto rounded-lg border p-2.5'
+            aria-label='等待你处理的 Bot 提问'
+          >
             {needsYou.map(({ item, questions }) => (
               <div key={`${item.id}-${questions[0]?.id ?? ''}`} className='space-y-2'>
                 <div className='flex flex-wrap items-center gap-2 px-0.5'>
@@ -549,6 +667,11 @@ export function BotHomePanel({
                     </Button>
                   )}
                 </div>
+                {questions.length === 0 && (
+                  <p className='text-muted-foreground text-xs'>
+                    这个任务正在等你处理，请打开任务查看详情。
+                  </p>
+                )}
                 {questions.map((question) => (
                   <QuestionAnswerCard
                     key={question.id}
@@ -565,18 +688,20 @@ export function BotHomePanel({
           </section>
         )}
 
-        <Card className='flex min-h-[520px] flex-col overflow-hidden'>
-          <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 border-b pb-3'>
-            <div className='min-w-0 space-y-1'>
-              <CardTitle className='flex items-center gap-2 text-base'>
+        <Card className='flex min-h-[360px] flex-col overflow-hidden'>
+          <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5'>
+            <div className='min-w-0'>
+              <CardTitle className='flex items-center gap-2 text-sm'>
                 <Bot className='size-4' aria-hidden='true' />
                 <span className='truncate'>
-                  {activeConversation?.title ?? 'Bot Home'}
+                  {activeConversation?.kind === 'home'
+                    ? 'Home'
+                    : activeConversation?.title ?? 'Home'}
                 </span>
               </CardTitle>
               <p className='text-muted-foreground text-xs'>
                 {activeConversation
-                  ? `${conversationKindLabel(activeConversation)} · 真实 AgentScope 后台执行`
+                  ? conversationKindLabel(activeConversation)
                   : '选择或等待主会话初始化'}
                 {!bot.memory_enabled && ' · 记忆已关闭'}
               </p>
@@ -599,12 +724,12 @@ export function BotHomePanel({
 
           <CardContent className='flex min-h-0 flex-1 flex-col gap-0 p-0'>
             <div
-              className='max-h-[420px] min-h-[260px] flex-1 space-y-3 overflow-y-auto p-4'
+              className='h-[clamp(160px,26vh,300px)] space-y-3 overflow-y-auto p-3'
               aria-live='polite'
               aria-label='Bot 会话消息'
             >
               {!activeConversation ? (
-                <div className='text-muted-foreground flex h-full min-h-[220px] flex-col items-center justify-center gap-2 text-center text-sm'>
+                <div className='text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm'>
                   <Bot className='size-8 opacity-50' aria-hidden='true' />
                   <p>还没有可用的 Bot 会话。</p>
                 </div>
@@ -634,7 +759,7 @@ export function BotHomePanel({
                   </AlertDescription>
                 </Alert>
               ) : (messagesQuery.data?.items.length ?? 0) === 0 ? (
-                <div className='text-muted-foreground flex h-full min-h-[220px] flex-col items-center justify-center gap-2 text-center text-sm'>
+                <div className='text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm'>
                   <Sparkles className='size-7 opacity-50' aria-hidden='true' />
                   <p>向 Bot 发送消息开始工作，例如创建任务或询问进展。</p>
                 </div>
@@ -664,7 +789,7 @@ export function BotHomePanel({
               <div ref={messagesEndRef} />
             </div>
 
-            <div className='space-y-3 border-t p-4'>
+            <div className='space-y-2 border-t p-3'>
               {sendError && (
                 <Alert variant='destructive' role='alert'>
                   <AlertTitle>消息发送失败</AlertTitle>
@@ -681,8 +806,27 @@ export function BotHomePanel({
                   正在创建主会话，请稍候…
                 </p>
               )}
-              <div className='space-y-1.5'>
-                <Label htmlFor='bot-home-composer'>发送消息</Label>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <Label htmlFor='bot-home-composer' className='text-xs'>
+                  发送消息
+                </Label>
+                <label className='flex cursor-pointer items-center gap-1.5 text-xs'>
+                  <Checkbox
+                    id='bot-home-assign-task'
+                    checked={assignTask}
+                    onCheckedChange={(checked) => {
+                      setAssignTask(checked === true)
+                      pendingSendRef.current = null
+                    }}
+                    disabled={
+                      !canExecute || !activeConversation || sendMutation.isPending
+                    }
+                    aria-label='交办为任务'
+                  />
+                  <span>交办为任务</span>
+                </label>
+              </div>
+              <div className='space-y-2'>
                 <Textarea
                   id='bot-home-composer'
                   value={composer}
@@ -701,42 +845,90 @@ export function BotHomePanel({
                   }}
                   placeholder={
                     canExecute
-                      ? '输入消息，Ctrl/Cmd + Enter 发送…'
+                      ? '输入消息，例如“帮我确认发布环境并整理结论”…'
                       : '当前账号仅可查看，无法发送消息'
                   }
-                  rows={3}
+                  rows={2}
+                  className='min-h-16 resize-y'
                   disabled={!canExecute || !activeConversation || sendMutation.isPending}
                 />
+                {assignTask && (
+                  <div className='grid gap-2 sm:grid-cols-2'>
+                    <div className='space-y-1'>
+                      <Label
+                        htmlFor='bot-home-task-title'
+                        className='text-xs font-normal'
+                      >
+                        任务标题
+                      </Label>
+                      <Input
+                        id='bot-home-task-title'
+                        value={taskTitle}
+                        onChange={(event) => {
+                          setTaskTitle(event.target.value)
+                          pendingSendRef.current = null
+                        }}
+                        placeholder='默认使用消息首行'
+                        maxLength={240}
+                        disabled={sendMutation.isPending}
+                      />
+                    </div>
+                    <div className='space-y-1'>
+                      <Label
+                        htmlFor='bot-home-task-done-means'
+                        className='text-xs font-normal'
+                      >
+                        完成标准（可选）
+                      </Label>
+                      <Input
+                        id='bot-home-task-done-means'
+                        value={taskDoneMeans}
+                        onChange={(event) => {
+                          setTaskDoneMeans(event.target.value)
+                          pendingSendRef.current = null
+                        }}
+                        placeholder='例如：结论已核对并记录'
+                        disabled={sendMutation.isPending}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
               <div className='flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between'>
-                <div className='flex min-w-0 flex-1 flex-col gap-1.5 sm:max-w-xs'>
-                  <Label
-                    htmlFor='bot-home-item-link'
-                    className='text-muted-foreground text-xs font-normal'
-                  >
-                    关联任务（可选）
-                  </Label>
-                  <Select
-                    value={linkedItemId}
-                    onValueChange={(value) => {
-                      setLinkedItemId(value)
-                      pendingSendRef.current = null
-                    }}
-                    disabled={!canExecute || !activeConversation}
-                  >
-                    <SelectTrigger id='bot-home-item-link'>
-                      <SelectValue placeholder='不关联任务' />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value='__none__'>不关联任务</SelectItem>
-                      {linkableItems.map((item) => (
-                        <SelectItem key={item.id} value={item.id}>
-                          #{item.number} {item.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {assignTask ? (
+                  <p className='text-muted-foreground text-xs'>
+                    发送后会创建新任务，并把这次执行关联到该任务。
+                  </p>
+                ) : (
+                  <div className='flex min-w-0 flex-1 flex-col gap-1 sm:max-w-xs'>
+                    <Label
+                      htmlFor='bot-home-item-link'
+                      className='text-muted-foreground text-xs font-normal'
+                    >
+                      关联任务（可选）
+                    </Label>
+                    <Select
+                      value={linkedItemId}
+                      onValueChange={(value) => {
+                        setLinkedItemId(value)
+                        pendingSendRef.current = null
+                      }}
+                      disabled={!canExecute || !activeConversation}
+                    >
+                      <SelectTrigger id='bot-home-item-link' className='min-h-9'>
+                        <SelectValue placeholder='不关联任务' />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value='__none__'>不关联任务</SelectItem>
+                        {linkableItems.map((item) => (
+                          <SelectItem key={item.id} value={item.id}>
+                            #{item.number} {item.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <Button
                   type='button'
                   onClick={submitMessage}
@@ -746,7 +938,7 @@ export function BotHomePanel({
                     !composer.trim() ||
                     sendMutation.isPending
                   }
-                  className='min-h-11 shrink-0 gap-1.5 sm:min-h-9'
+                  className='min-h-10 shrink-0 gap-1.5 sm:min-h-9'
                 >
                   {sendMutation.isPending ? (
                     <Loader2
@@ -759,8 +951,8 @@ export function BotHomePanel({
                   <span>{sendMutation.isPending ? '发送中…' : '发送'}</span>
                 </Button>
               </div>
-              <p className='text-muted-foreground text-xs'>
-                消息会进入真实 AgentScope 后台执行；执行完成不等同于业务验收。
+              <p className='text-muted-foreground text-[11px]'>
+                执行完成后，请在任务中确认验收结果。
               </p>
             </div>
           </CardContent>
@@ -770,9 +962,9 @@ export function BotHomePanel({
       <Dialog open={newConversationOpen} onOpenChange={setNewConversationOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>新建 Bot 侧会话</DialogTitle>
+        <DialogTitle>新建会话</DialogTitle>
             <DialogDescription>
-              侧会话与主会话属于同一 Bot，可复用该 Bot 的私有记忆，也可独立恢复上下文。
+          每个会话独立恢复上下文；同一 Bot 下可共享记忆。
             </DialogDescription>
           </DialogHeader>
           <form
@@ -873,4 +1065,13 @@ function MessageBubble({ message }: { message: BotMessage }) {
       </div>
     </div>
   )
+}
+
+function derivedTaskTitle(content: string): string {
+  const firstLine =
+    content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? '新任务'
+  return firstLine.slice(0, 120)
 }

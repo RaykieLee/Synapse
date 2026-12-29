@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
+  ArrowRightLeft,
   CheckCircle2,
   CircleDot,
   Clock3,
@@ -58,6 +59,8 @@ import {
   closeBotItem,
   createBotItem,
   getBotItem,
+  handoffBotItem,
+  listBots,
   listBotConversations,
   listBotItemQuestions,
   listBotItems,
@@ -94,6 +97,8 @@ const EVENT_KIND_LABELS: Record<string, string> = {
   run_failed: '执行失败',
   question_asked: '发起人工提问',
   question_answered: '提交人工答复',
+  handoff_out: '交接给其他 Bot',
+  handoff_in: '接收其他 Bot 的交接',
 }
 
 type EditableItemStatus = 'planned' | 'working' | 'waiting' | 'needs_you'
@@ -137,7 +142,10 @@ export function BotTasksPanel({
   const [commentDraft, setCommentDraft] = useState('')
   const [closeNote, setCloseNote] = useState('')
   const [acceptanceNote, setAcceptanceNote] = useState('')
+  const [handoffTargetId, setHandoffTargetId] = useState('__none__')
+  const [handoffNote, setHandoffNote] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
+  const handoffKeyRef = useRef<string | null>(null)
 
   const itemsKey = botQueryKey(scope, bot.id, workspaceId, 'items')
   const itemsQuery = useQuery({
@@ -150,6 +158,15 @@ export function BotTasksPanel({
     queryKey: botQueryKey(scope, bot.id, workspaceId, 'conversations'),
     queryFn: () => listBotConversations({ workspaceId, botId: bot.id }),
   })
+
+  const botsQuery = useQuery({
+    queryKey: botQueryKey(scope, null, workspaceId),
+    queryFn: () => listBots({ workspaceId }),
+    enabled: Boolean(detailItemId),
+  })
+  const handoffTargets = (botsQuery.data?.items ?? []).filter(
+    (candidate) => candidate.id !== bot.id,
+  )
 
   const detailQuery = useQuery({
     queryKey: botQueryKey(
@@ -324,6 +341,40 @@ export function BotTasksPanel({
     },
   })
 
+  const handoffMutation = useMutation({
+    mutationFn: () => {
+      if (!detailItem) return Promise.reject(new Error('未选择任务'))
+      if (handoffTargetId === '__none__') {
+        return Promise.reject(new Error('请选择要交接的 Bot'))
+      }
+      if (!handoffKeyRef.current) handoffKeyRef.current = createUuid()
+      return handoffBotItem({
+        workspaceId,
+        botId: bot.id,
+        itemId: detailItem.id,
+        body: {
+          target_bot_id: handoffTargetId,
+          note: handoffNote.trim(),
+          idempotency_key: handoffKeyRef.current,
+        },
+        requestId: createUuid(),
+      })
+    },
+    onSuccess: async (result) => {
+      setActionError(null)
+      setHandoffTargetId('__none__')
+      setHandoffNote('')
+      handoffKeyRef.current = null
+      toast.success(
+        `已交接为 #${result.target_item.number} ${result.target_item.title}`,
+      )
+      await invalidateBot()
+    },
+    onError: (error) => {
+      setActionError(formatApiErrorMessage(error, '交接任务失败'))
+    },
+  })
+
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data])
   const counts = useMemo(() => {
     const next: Record<string, number> = { all: items.length }
@@ -360,7 +411,7 @@ export function BotTasksPanel({
             <span>Bot 任务</span>
           </h2>
           <p className='text-muted-foreground text-sm'>
-            六态任务看板、执行时间线与独立业务验收。执行完成不会自动通过业务验收。
+            跟踪任务进展、时间线、来源与验收结果。执行完成和业务验收分开记录。
           </p>
         </div>
         <div className='flex shrink-0 items-center gap-2'>
@@ -460,7 +511,7 @@ export function BotTasksPanel({
                   : `没有“${BOT_ITEM_STATUS_LABELS[statusFilter]}”状态的任务`}
               </h3>
               <p className='text-muted-foreground text-xs'>
-                创建任务并填写“完成标准”，再在 Home 中发送消息执行，便于后续独立验收。
+                可以直接新建任务，也可以在 Home 的聊天中勾选“交办为任务”。
               </p>
             </div>
             {canExecute && (
@@ -558,7 +609,7 @@ export function BotTasksPanel({
           <DialogHeader>
             <DialogTitle>新建 Bot 任务</DialogTitle>
             <DialogDescription>
-              为任务写明完成标准；后续 AgentScope 执行结果仅代表执行完成，业务验收由你单独确认。
+              写下任务目标和完成标准，执行结果由你单独确认验收。
             </DialogDescription>
           </DialogHeader>
           <form
@@ -603,7 +654,7 @@ export function BotTasksPanel({
               />
             </div>
             <div className='space-y-1.5'>
-              <Label htmlFor='bot-task-done-means'>完成标准（done_means）</Label>
+              <Label htmlFor='bot-task-done-means'>完成标准</Label>
               <Textarea
                 id='bot-task-done-means'
                 value={form.doneMeans}
@@ -728,7 +779,7 @@ export function BotTasksPanel({
                 : '任务详情'}
             </SheetTitle>
             <SheetDescription>
-              查看六态状态、执行时间线、来源关联与独立业务验收。
+              查看任务状态、时间线、来源关联与业务验收。
             </SheetDescription>
           </SheetHeader>
           <div className='space-y-4 px-4 pb-6'>
@@ -796,7 +847,7 @@ export function BotTasksPanel({
                 )}
 
                 <div className='bg-muted/40 space-y-1 rounded-lg border p-3'>
-                  <h3 className='text-sm font-medium'>完成标准（done_means）</h3>
+                  <h3 className='text-sm font-medium'>完成标准</h3>
                   <p className='text-muted-foreground text-sm whitespace-pre-wrap'>
                     {detailItem.done_means?.trim() || '未填写完成标准'}
                   </p>
@@ -887,7 +938,7 @@ export function BotTasksPanel({
                       业务验收
                     </h3>
                     <p className='text-muted-foreground text-xs'>
-                      执行完成仅表示 Bot 已完成运行；请根据完成标准独立确认业务结果。
+                      请根据完成标准确认业务结果。
                     </p>
                     {canExecute &&
                       detailItem.acceptance_status !== 'passed' && (
@@ -991,6 +1042,91 @@ export function BotTasksPanel({
                     </ul>
                   )}
                 </section>
+
+                {canExecute &&
+                  detailItem.status !== 'done' &&
+                  detailItem.status !== 'canceled' &&
+                  handoffTargets.length > 0 && (
+                    <section className='space-y-2 rounded-lg border p-3'>
+                      <h3 className='flex items-center gap-1.5 text-sm font-medium'>
+                        <ArrowRightLeft className='size-4' aria-hidden='true' />
+                        交给另一个 Bot
+                      </h3>
+                      <p className='text-muted-foreground text-xs'>
+                        在同一空间内把任务复制交接给另一个你有权使用的
+                        Bot；两边会保留来源记录，重复提交不会重复创建。
+                      </p>
+                      <div className='space-y-1.5'>
+                        <Label htmlFor='bot-item-handoff-target'>
+                          目标 Bot
+                        </Label>
+                        <Select
+                          value={handoffTargetId}
+                          onValueChange={(value) => {
+                            setHandoffTargetId(value)
+                            setHandoffNote('')
+                            handoffKeyRef.current = null
+                            setActionError(null)
+                          }}
+                          disabled={handoffMutation.isPending}
+                        >
+                          <SelectTrigger id='bot-item-handoff-target'>
+                            <SelectValue placeholder='选择目标 Bot' />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value='__none__'>选择目标 Bot</SelectItem>
+                            {handoffTargets.map((candidate) => (
+                              <SelectItem
+                                key={candidate.id}
+                                value={candidate.id}
+                              >
+                                {candidate.name}
+                                {candidate.access_role === 'shared'
+                                  ? '（共享）'
+                                  : ''}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className='space-y-1.5'>
+                        <Label htmlFor='bot-item-handoff-note'>
+                          交接说明（可选）
+                        </Label>
+                        <Textarea
+                          id='bot-item-handoff-note'
+                          value={handoffNote}
+                          onChange={(event) => {
+                            setHandoffNote(event.target.value)
+                            handoffKeyRef.current = null
+                            setActionError(null)
+                          }}
+                          rows={2}
+                          placeholder='说明已完成的背景和下一步'
+                          disabled={handoffMutation.isPending}
+                        />
+                      </div>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        onClick={() => handoffMutation.mutate()}
+                        disabled={
+                          handoffTargetId === '__none__' ||
+                          handoffMutation.isPending
+                        }
+                        className='min-h-10 gap-1.5'
+                      >
+                        {handoffMutation.isPending && (
+                          <Loader2
+                            className='size-4 animate-spin'
+                            aria-hidden='true'
+                          />
+                        )}
+                        交接任务
+                      </Button>
+                    </section>
+                  )}
 
                 {(questionsQuery.data?.items.length ?? 0) > 0 && (
                   <section className='space-y-2'>
