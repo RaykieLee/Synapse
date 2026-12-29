@@ -21,6 +21,7 @@ export function channelApi(workspaceId: string) {
     apiRequest<T>(`/ai/channels${path}`, { ...args, workspaceId })
   return {
     list: (filters: ChannelFilters) => request<ChannelList>('', { query: filters }),
+    listForBinding: () => request<ChannelList>('', { query: { page_size: 100 } }),
     create: (body: ChannelCreate) => request<ChannelPublic>('', { method: 'POST', body }),
     update: (id: string, body: ChannelUpdate) => request<ChannelPublic>(`/${id}`, { method: 'PATCH', body }),
     remove: (id: string) => request<void>(`/${id}`, { method: 'DELETE' }),

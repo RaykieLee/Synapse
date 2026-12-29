@@ -27,6 +27,7 @@ const MODULE_ROUTE_PREFIX_MAP: Record<string, string> = {
   '/w/:workspaceId/agent-library': 'agentscope',
   '/w/:workspaceId/chat': 'agentscope',
   '/w/:workspaceId/sessions': 'agentscope',
+  '/w/:workspaceId/bot': 'agentscope',
   '/w/:workspaceId/sop': 'agentscope',
   '/w/:workspaceId/credential': 'agentscope',
   '/w/:workspaceId/knowledge': 'agentscope',
@@ -287,6 +288,12 @@ const AGENTSCOPE_CORE_SPECS: readonly AgentSidebarItemSpec[] = [
     title: '会话',
     icon: 'lucide:history',
     routeName: 'WorkspaceAgentSessions',
+  },
+  {
+    routePath: '/w/:workspaceId/bot',
+    title: 'Bot',
+    icon: 'lucide:bot',
+    routeName: 'WorkspaceBot',
   },
   {
     routePath: '/w/:workspaceId/schedule',

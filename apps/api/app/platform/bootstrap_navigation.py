@@ -647,9 +647,10 @@ def seed_menus(*, session: Session) -> list[Menu]:
             ("知识库", "knowledge", "WorkspaceAgentKnowledge", "book-open", 16, True),
             ("MCP", "mcp", "WorkspaceAgentMcp", "plug", 17, True),
             ("技能", "skills", "WorkspaceAgentSkills", "layers", 18, True),
-            ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 19, True),
-            ("外部渠道", "channel", "WorkspaceAgentChannel", "send", 20, True),
-            ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 21, False),
+            ("Bot", "bot", "WorkspaceBot", "bot", 19, True),
+            ("定时任务", "schedule", "WorkspaceAgentSchedule", "calendar-clock", 20, True),
+            ("外部渠道", "channel", "WorkspaceAgentChannel", "send", 21, True),
+            ("语音配置", "voice-profile", "WorkspaceAgentVoice", "audio-lines", 22, False),
         )
     ]
     gateway = ensure_menu(

@@ -1,3 +1,4 @@
+from app.modules.agentscope.application.bot_service import run_due_bot_handler
 from app.modules.agentscope.application.mail_events import register_mail_event_handler
 from app.modules.agentscope.application.mail_run_worker import run_due_mail_handler
 from app.modules.agentscope.application.notifications import run_due_notifications
@@ -8,10 +9,10 @@ from app.modules.agentscope.application.schedule_service import (
     run_due_schedule_handler,
 )
 from app.modules.agentscope.proxy import router as native_proxy_router
-from app.modules.agentscope.routes.channels import ingress
 from app.modules.agentscope.routes import (
     agents_router,
     background_tasks_router,
+    bots_router,
     channels_router,
     credentials_router,
     models_router,
@@ -25,6 +26,7 @@ from app.modules.agentscope.routes.agent_observations import (
     router as agent_observations_router,
 )
 from app.modules.agentscope.routes.audio import router as audio_router
+from app.modules.agentscope.routes.channels import ingress
 from app.modules.agentscope.routes.decisions import router as decisions_router
 from app.modules.agentscope.routes.extensions_api import (
     router as extensions_api_router,
@@ -81,6 +83,7 @@ definition = ModuleDefinition(
     dependencies=("platform", "gateway"),
     routers=(
         agents_router,
+        bots_router,
         decisions_router,
         gateway_channels_router,
         session_cards_router,
@@ -148,6 +151,17 @@ definition = ModuleDefinition(
             "runtime_sop_run",
             "runtime_mail_rule",
             "runtime_mail_run",
+            "runtime_bot",
+            "runtime_bot_conversation",
+            "runtime_bot_message",
+            "runtime_bot_memory",
+            "runtime_bot_item",
+            "runtime_bot_item_event",
+            "runtime_bot_item_link",
+            "runtime_bot_run",
+            "runtime_bot_question",
+            "runtime_bot_schedule",
+            "runtime_bot_channel",
         ),
     ),
     menus=("agent:read", "agent:configure", "agent:execute"),
@@ -172,6 +186,11 @@ definition = ModuleDefinition(
             code="agentscope.runtime-schedules",
             interval_seconds=30,
             handler=run_due_schedule_handler,
+        ),
+        ScheduleHandler(
+            code="agentscope.bot-runs",
+            interval_seconds=10,
+            handler=run_due_bot_handler,
         ),
     ),
     lifecycle=LifecycleHooks(

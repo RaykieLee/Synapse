@@ -4,6 +4,7 @@ from app.modules.agentscope.routes.agents import router as agents_router
 from app.modules.agentscope.routes.background_tasks import (
     router as background_tasks_router,
 )
+from app.modules.agentscope.routes.bots import router as bots_router
 from app.modules.agentscope.routes.channels import router as channels_router
 from app.modules.agentscope.routes.credentials import (
     credentials_router,
@@ -18,6 +19,7 @@ from app.modules.agentscope.routes.tool_policies import router as tool_policies_
 __all__ = [
     "agents_router",
     "background_tasks_router",
+    "bots_router",
     "channels_router",
     "credentials_router",
     "models_router",

@@ -68,6 +68,7 @@ import { Route as AuthenticatedWWorkspaceIdItemsRouteImport } from './routes/_au
 import { Route as AuthenticatedWWorkspaceIdCredentialRouteImport } from './routes/_authenticated/w/$workspaceId/credential'
 import { Route as AuthenticatedWWorkspaceIdChatRouteImport } from './routes/_authenticated/w/$workspaceId/chat'
 import { Route as AuthenticatedWWorkspaceIdChannelRouteImport } from './routes/_authenticated/w/$workspaceId/channel'
+import { Route as AuthenticatedWWorkspaceIdBotRouteImport } from './routes/_authenticated/w/$workspaceId/bot'
 import { Route as AuthenticatedWWorkspaceIdAgentsRouteImport } from './routes/_authenticated/w/$workspaceId/agents'
 import { Route as AuthenticatedWWorkspaceIdAgentLibraryRouteImport } from './routes/_authenticated/w/$workspaceId/agent-library'
 import { Route as AuthenticatedSystemSocialUsersRouteImport } from './routes/_authenticated/system/social/users'
@@ -425,6 +426,12 @@ const AuthenticatedWWorkspaceIdChannelRoute =
     path: '/channel',
     getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceIdBotRoute =
+  AuthenticatedWWorkspaceIdBotRouteImport.update({
+    id: '/bot',
+    path: '/bot',
+    getParentRoute: () => AuthenticatedWWorkspaceIdRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceIdAgentsRoute =
   AuthenticatedWWorkspaceIdAgentsRouteImport.update({
     id: '/agents',
@@ -613,6 +620,7 @@ export interface FileRoutesByFullPath {
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/w/$workspaceId/bot': typeof AuthenticatedWWorkspaceIdBotRoute
   '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
@@ -694,6 +702,7 @@ export interface FileRoutesByTo {
   '/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/w/$workspaceId/bot': typeof AuthenticatedWWorkspaceIdBotRoute
   '/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
@@ -778,6 +787,7 @@ export interface FileRoutesById {
   '/_authenticated/system/social/users': typeof AuthenticatedSystemSocialUsersRoute
   '/_authenticated/w/$workspaceId/agent-library': typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   '/_authenticated/w/$workspaceId/agents': typeof AuthenticatedWWorkspaceIdAgentsRoute
+  '/_authenticated/w/$workspaceId/bot': typeof AuthenticatedWWorkspaceIdBotRoute
   '/_authenticated/w/$workspaceId/channel': typeof AuthenticatedWWorkspaceIdChannelRoute
   '/_authenticated/w/$workspaceId/chat': typeof AuthenticatedWWorkspaceIdChatRoute
   '/_authenticated/w/$workspaceId/credential': typeof AuthenticatedWWorkspaceIdCredentialRoute
@@ -862,6 +872,7 @@ export interface FileRouteTypes {
     | '/system/social/users'
     | '/w/$workspaceId/agent-library'
     | '/w/$workspaceId/agents'
+    | '/w/$workspaceId/bot'
     | '/w/$workspaceId/channel'
     | '/w/$workspaceId/chat'
     | '/w/$workspaceId/credential'
@@ -943,6 +954,7 @@ export interface FileRouteTypes {
     | '/system/social/users'
     | '/w/$workspaceId/agent-library'
     | '/w/$workspaceId/agents'
+    | '/w/$workspaceId/bot'
     | '/w/$workspaceId/channel'
     | '/w/$workspaceId/chat'
     | '/w/$workspaceId/credential'
@@ -1026,6 +1038,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system/social/users'
     | '/_authenticated/w/$workspaceId/agent-library'
     | '/_authenticated/w/$workspaceId/agents'
+    | '/_authenticated/w/$workspaceId/bot'
     | '/_authenticated/w/$workspaceId/channel'
     | '/_authenticated/w/$workspaceId/chat'
     | '/_authenticated/w/$workspaceId/credential'
@@ -1485,6 +1498,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceIdChannelRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
     }
+    '/_authenticated/w/$workspaceId/bot': {
+      id: '/_authenticated/w/$workspaceId/bot'
+      path: '/bot'
+      fullPath: '/w/$workspaceId/bot'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceIdBotRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceIdRouteRoute
+    }
     '/_authenticated/w/$workspaceId/agents': {
       id: '/_authenticated/w/$workspaceId/agents'
       path: '/agents'
@@ -1645,6 +1665,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedWWorkspaceIdRouteRouteChildren {
   AuthenticatedWWorkspaceIdAgentLibraryRoute: typeof AuthenticatedWWorkspaceIdAgentLibraryRoute
   AuthenticatedWWorkspaceIdAgentsRoute: typeof AuthenticatedWWorkspaceIdAgentsRoute
+  AuthenticatedWWorkspaceIdBotRoute: typeof AuthenticatedWWorkspaceIdBotRoute
   AuthenticatedWWorkspaceIdChannelRoute: typeof AuthenticatedWWorkspaceIdChannelRoute
   AuthenticatedWWorkspaceIdChatRoute: typeof AuthenticatedWWorkspaceIdChatRoute
   AuthenticatedWWorkspaceIdCredentialRoute: typeof AuthenticatedWWorkspaceIdCredentialRoute
@@ -1667,6 +1688,7 @@ const AuthenticatedWWorkspaceIdRouteRouteChildren: AuthenticatedWWorkspaceIdRout
     AuthenticatedWWorkspaceIdAgentLibraryRoute:
       AuthenticatedWWorkspaceIdAgentLibraryRoute,
     AuthenticatedWWorkspaceIdAgentsRoute: AuthenticatedWWorkspaceIdAgentsRoute,
+    AuthenticatedWWorkspaceIdBotRoute: AuthenticatedWWorkspaceIdBotRoute,
     AuthenticatedWWorkspaceIdChannelRoute:
       AuthenticatedWWorkspaceIdChannelRoute,
     AuthenticatedWWorkspaceIdChatRoute: AuthenticatedWWorkspaceIdChatRoute,

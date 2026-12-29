@@ -59,11 +59,12 @@ def test_seed_menus_idempotent_for_shared_agent_permission_and_backfill() -> Non
         "/w/:workspaceId/knowledge",
         "/w/:workspaceId/mcp",
         "/w/:workspaceId/skills",
+        "/w/:workspaceId/bot",
         "/w/:workspaceId/schedule",
+        "/w/:workspaceId/channel",
     }
     expected_hidden_paths = {
         "/w/:workspaceId/sop",
-        "/w/:workspaceId/channel",
         "/w/:workspaceId/voice-profile",
     }
     expected_all_paths = expected_visible_paths | expected_hidden_paths
@@ -108,7 +109,7 @@ def test_seed_menus_idempotent_for_shared_agent_permission_and_backfill() -> Non
             if m.type == "menu" and (m.route_path or "").startswith("/w/:workspaceId/")
             and m.route_path != "/w/:workspaceId/items"
         ]
-        assert len(agent_menus) == 12
+        assert len(agent_menus) == 13
         assert {m.route_path for m in agent_menus} == expected_all_paths
         assert all(m.permission_code == "agent:read" for m in agent_menus)
         assert {m.route_path for m in agent_menus if m.is_visible} == expected_visible_paths

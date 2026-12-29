@@ -1,6 +1,7 @@
 """Claim inbound events and execute a scoped, non-interactive AgentScope turn."""
 
 import asyncio
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,17 +12,41 @@ from sqlmodel import Session, col, select
 from app.core.clock import get_datetime_utc
 from app.modules.agentscope.application import channel_cards
 from app.modules.agentscope.application.channel_service import (
-    channel_row, channel_scope, conversation_key, match_route, secrets_for_worker, shared_agent,
+    channel_row,
+    channel_scope,
+    conversation_key,
+    match_route,
+    secrets_for_worker,
+    shared_agent,
 )
 from app.modules.agentscope.application.session_service import SessionService
 from app.modules.agentscope.domain.channel_contracts import NormalizedEvent
-from app.modules.agentscope.domain.resource_scope import AgentScopeError, ResourceNotFoundError
-from app.modules.agentscope.infrastructure.persistence.channel_models import RuntimeChannelEvent
-from app.modules.agentscope.infrastructure.persistence.runtime_models import RuntimeResource
-from app.modules.agentscope.infrastructure.runtime.channel_client import WorkerUnavailable
+from app.modules.agentscope.domain.resource_scope import (
+    AgentScopeError,
+    ResourceNotFoundError,
+)
+from app.modules.agentscope.infrastructure.persistence.bot_models import (
+    RuntimeBot,
+    RuntimeBotChannel,
+)
+from app.modules.agentscope.infrastructure.persistence.channel_models import (
+    RuntimeChannelEvent,
+)
+from app.modules.agentscope.infrastructure.persistence.runtime_models import (
+    RuntimeResource,
+)
+from app.modules.agentscope.infrastructure.runtime.channel_client import (
+    WorkerUnavailable,
+)
 from app.platform.web_api import WorkspaceContext, workspace_actor_has_module_access
 
 logger = logging.getLogger(__name__)
+
+
+def _as_uuid(value: object) -> UUID:
+    if isinstance(value, UUID):
+        return value
+    return UUID(str(value))
 
 
 @dataclass(frozen=True)
@@ -34,6 +59,8 @@ class PendingDelivery:
     agent_runtime_id: str
     channel_name: str
     prior_session: UUID | None
+    session_key: str | None = None
+    bot_id: UUID | None = None
 
 
 class ChannelChanged(Exception):
@@ -95,10 +122,49 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
             session.commit()
             return None
         route = match_route(session, channel, event)
-        log.route_id = route.id if route else None
-        log.agent_id = route.agent_id if route else channel.default_agent_id
+        bound = session.exec(
+            select(RuntimeBotChannel, RuntimeBot)
+            .join(
+                RuntimeBot,
+                (RuntimeBot.id == RuntimeBotChannel.bot_id)
+                & (RuntimeBot.tenant_id == RuntimeBotChannel.tenant_id)
+                & (RuntimeBot.workspace_id == RuntimeBotChannel.workspace_id),
+            )
+            .where(
+                RuntimeBotChannel.channel_id == channel_id,
+                RuntimeBotChannel.owner_user_id == workspace.user_id,
+                RuntimeBotChannel.enabled.is_(True),
+                RuntimeBot.owner_user_id == workspace.user_id,
+                RuntimeBot.status == "active",
+            )
+        ).first()
+        bot_id: UUID | None = None
+        if bound is not None:
+            _binding, bot = bound
+            bot_id = bot.id
+            log.agent_id = bot.agent_id
+            if bot.paused:
+                log.status, log.error_summary = "failed", "BOT_PAUSED"
+                session.add(log)
+                session.commit()
+                return None
+        else:
+            log.route_id = route.id if route else None
+            log.agent_id = route.agent_id if route else channel.default_agent_id
         try:
-            agent = shared_agent(session, log.agent_id)
+            if bot_id is not None:
+                agent = session.exec(
+                    select(RuntimeResource).where(
+                        RuntimeResource.id == log.agent_id,
+                        RuntimeResource.resource_type == "agent",
+                        RuntimeResource.resource_scope == "workspace",
+                        RuntimeResource.status == "active",
+                    )
+                ).first()
+                if agent is None:
+                    raise ResourceNotFoundError("Workspace Agent is unavailable")
+            else:
+                agent = shared_agent(session, log.agent_id)
             if agent.config_json.get("engine")=="builtin.harness.structured_decision" and (event.group or not channel_cards.matches(secrets_for_worker(channel),event.sender_id,channel.platform)):
                 log.status,log.error_summary="ignored","CHANNEL_IDENTITY_REQUIRED"
                 session.add(log)
@@ -109,7 +175,11 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
             session.add(log)
             session.commit()
             return None
-        strategy = route.session_strategy if route else channel.session_strategy
+        strategy = (
+            route.session_strategy
+            if route and bot_id is None
+            else channel.session_strategy
+        )
         log.session_key = conversation_key(channel, event, agent.id, strategy)
         history = prior.where(RuntimeChannelEvent.session_key == log.session_key)
         inflight = session.exec(history.where(RuntimeChannelEvent.status == "processing")).first()
@@ -122,14 +192,25 @@ def claim(session, workspace, channel_id, revision, event: NormalizedEvent) -> P
             col(RuntimeChannelEvent.created_at).desc(), col(RuntimeChannelEvent.id).desc(),
         ).limit(1)).first()
         prior_session = None
-        if latest is not None:
+        if latest is not None and bot_id is None:
             bound = session.exec(select(RuntimeResource).where(
                 RuntimeResource.id == latest.session_id, RuntimeResource.resource_type == "session",
                 RuntimeResource.owner_user_id == workspace.user_id, RuntimeResource.status == "active",
             )).first()
             if bound and bound.config_json.get("external_channel_id") == str(channel_id):
                 prior_session = bound.id
-        delivery = PendingDelivery(channel_id, log.id, revision, channel.platform, agent.id, agent.runtime_resource_id, channel.name, prior_session)
+        delivery = PendingDelivery(
+            channel_id,
+            log.id,
+            revision,
+            channel.platform,
+            agent.id,
+            agent.runtime_resource_id,
+            channel.name,
+            prior_session,
+            session_key=log.session_key,
+            bot_id=bot_id,
+        )
         session.add(log)
         session.commit()
         return delivery
@@ -175,7 +256,35 @@ def _current(session, workspace, pending, *, with_secrets=False):
         row = channel_row(session, pending.channel_id)
         if not row.enabled or row.revision != pending.revision or row.created_by != workspace.user_id:
             raise ChannelChanged
-        shared_agent(session, pending.agent_id)
+        if pending.bot_id is None:
+            shared_agent(session, pending.agent_id)
+        else:
+            binding = session.exec(
+                select(RuntimeBotChannel).where(
+                    RuntimeBotChannel.channel_id == pending.channel_id,
+                    RuntimeBotChannel.bot_id == pending.bot_id,
+                    RuntimeBotChannel.owner_user_id == workspace.user_id,
+                    RuntimeBotChannel.enabled.is_(True),
+                )
+            ).first()
+            bot = session.exec(
+                select(RuntimeBot).where(
+                    RuntimeBot.id == pending.bot_id,
+                    RuntimeBot.owner_user_id == workspace.user_id,
+                    RuntimeBot.status == "active",
+                    RuntimeBot.paused.is_(False),
+                )
+            ).first()
+            agent = session.exec(
+                select(RuntimeResource).where(
+                    RuntimeResource.id == pending.agent_id,
+                    RuntimeResource.resource_type == "agent",
+                    RuntimeResource.resource_scope == "workspace",
+                    RuntimeResource.status == "active",
+                )
+            ).first()
+            if binding is None or bot is None or agent is None:
+                raise ChannelChanged
         result = secrets_for_worker(row) if with_secrets else None
     session.close()
     return result
@@ -211,6 +320,87 @@ def bind_turn_context(session, workspace, pending, event, session_id):
     return event
 
 
+async def _bot_reply(bind, workspace, pending, event, runtime, gateway, request_id):
+    from app.modules.agentscope.application.bot_service import BotService
+
+    service = BotService(runtime=runtime, gateway=gateway)
+    conversation_key = pending.session_key or hashlib.sha256(
+        f"{pending.channel_id}:{event.chat_id}:{event.sender_id}".encode()
+    ).hexdigest()
+    idempotency_key = "channel:" + hashlib.sha256(
+        f"{pending.channel_id}:{event.message_id}".encode()
+    ).hexdigest()
+    with Session(bind) as session:
+        conversation = service.ensure_channel_conversation(
+            session,
+            workspace=workspace,
+            bot_id=pending.bot_id,
+            channel_id=pending.channel_id,
+            conversation_key=conversation_key,
+            channel_name=pending.channel_name,
+        )
+        run = service.create_message_run(
+            session,
+            workspace=workspace,
+            bot_id=pending.bot_id,
+            conversation_id=_as_uuid(conversation["id"]),
+            content=event.text,
+            item_id=None,
+            source_kind="channel",
+            source_id=str(pending.channel_id),
+            source_label=pending.channel_name,
+            idempotency_key=idempotency_key,
+        )
+    result = run
+    if run["status"] == "queued":
+        with Session(bind) as dispatch_session:
+            result = await service.dispatch_run(
+                dispatch_session,
+                workspace=workspace,
+                bot_id=pending.bot_id,
+                run_id=_as_uuid(run["id"]),
+                request_id=request_id,
+            )
+    if result is None:
+        raise RuntimeError("Bot channel run was not claimed")
+    with Session(bind) as session:
+        conversation = service.ensure_channel_conversation(
+            session,
+            workspace=workspace,
+            bot_id=pending.bot_id,
+            channel_id=pending.channel_id,
+            conversation_key=conversation_key,
+            channel_name=pending.channel_name,
+        )
+        session_id = conversation["session_id"]
+        question = None
+        if result.get("status") == "waiting":
+            question = next(
+                (
+                    item
+                    for item in service.list_questions(
+                        session, workspace=workspace, bot_id=pending.bot_id
+                    )
+                    if item.get("run_id") == result.get("id")
+                    and item.get("status") == "open"
+                ),
+                None,
+            )
+    if result.get("status") == "completed":
+        reply = str(result.get("report") or "Bot completed the task.")
+    elif result.get("status") == "waiting":
+        reply = (
+            f"{question['prompt']}\n请在 Synapse 的 Bot Home 中答复后继续。"
+            if question
+            else "Bot 正在等待人工答复，请前往 Synapse 的 Bot Home 继续。"
+        )
+    else:
+        raise RuntimeError(
+            str(result.get("error") or "Bot execution did not complete")
+        )
+    return reply[:8000], session_id
+
+
 async def execute_delivery(bind, workspace, pending, event, runtime, gateway, worker, request_id):
     session_id = pending.prior_session
     failure = None
@@ -219,22 +409,40 @@ async def execute_delivery(bind, workspace, pending, event, runtime, gateway, wo
     with Session(bind) as session:
         try:
             _current(session, workspace, pending)
-            sessions = SessionService(runtime=runtime, gateway=gateway)
-            if session_id is None:
-                view = await sessions.create_session(
-                    session, workspace=workspace, name=f"IM · {pending.channel_name}", agent_id=pending.agent_id,
-                    credential_id=None, model=None, owner_display_name="", request_id=request_id,
-                    channel_id=pending.channel_id,
+            if pending.bot_id is not None:
+                reply, session_id = await _bot_reply(
+                    bind, workspace, pending, event, runtime, gateway, request_id
                 )
-                session_id = view.id
-            event = bind_turn_context(session, workspace, pending, event, session_id)
-            reply = await _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id)
-            secrets = _current(session, workspace, pending, with_secrets=True)
-            view=channel_cards.preview(session,workspace,pending,event,session_id,secrets)
-            delivery_attempted = True
-            message=await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply,revision=pending.revision,view=view)
-            if view and message:
-                channel_cards.bind(session,workspace,pending,event,session_id,view,message)
+                secrets = _current(session, workspace, pending, with_secrets=True)
+                delivery_attempted = True
+                await worker.deliver(
+                    workspace,
+                    request_id,
+                    pending.channel_id,
+                    pending.platform,
+                    secrets,
+                    event,
+                    reply,
+                    revision=pending.revision,
+                    view=None,
+                )
+            else:
+                sessions = SessionService(runtime=runtime, gateway=gateway)
+                if session_id is None:
+                    view = await sessions.create_session(
+                        session, workspace=workspace, name=f"IM · {pending.channel_name}", agent_id=pending.agent_id,
+                        credential_id=None, model=None, owner_display_name="", request_id=request_id,
+                        channel_id=pending.channel_id,
+                    )
+                    session_id = view.id
+                event = bind_turn_context(session, workspace, pending, event, session_id)
+                reply = await _reply(sessions, session, workspace, pending, event, runtime, request_id, session_id)
+                secrets = _current(session, workspace, pending, with_secrets=True)
+                view=channel_cards.preview(session,workspace,pending,event,session_id,secrets)
+                delivery_attempted = True
+                message=await worker.deliver(workspace, request_id, pending.channel_id, pending.platform, secrets, event, reply,revision=pending.revision,view=view)
+                if view and message:
+                    channel_cards.bind(session,workspace,pending,event,session_id,view,message)
         except (ChannelChanged, ResourceNotFoundError):
             failure = "CHANNEL_OR_ACCESS_CHANGED"
         except WorkerUnavailable:
