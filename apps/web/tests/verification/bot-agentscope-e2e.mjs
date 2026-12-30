@@ -6,6 +6,17 @@ import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 
+async function checkSendTarget(locator) {
+  const reachable = await locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const target = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+    return r.top >= 0 && r.bottom <= innerHeight && el.contains(target)
+      ? true
+      : { y: r.y, bottom: r.bottom, target: target?.tagName }
+  })
+  assert.equal(reachable, true, 'Send unreachable: ' + JSON.stringify(reachable))
+}
+
 const web = process.env.BOT_WEB_URL ?? 'http://127.0.0.1:15296'
 const upstream = process.env.BOT_UPSTREAM_URL ?? 'http://127.0.0.1:19243'
 const root =
@@ -295,6 +306,9 @@ try {
   assert(!homeText.includes('真实 AgentScope'))
   assert(!homeText.includes('六态任务'))
   await capture('01-home-first-screen.png')
+  await composer.fill('确认发送入口')
+  await checkSendTarget(sendButton)
+  await composer.clear()
   console.log(
     'PASS first screen keeps composer, send, needs-you count and task entry visible without engineering copy',
   )
@@ -746,7 +760,8 @@ try {
       overflow.scrollWidth <= overflow.clientWidth + 1,
       `narrow layout overflows horizontally: ${JSON.stringify(overflow)}`,
     )
-    await narrowComposer.scrollIntoViewIfNeeded()
+    await narrowComposer.fill('窄屏下继续工作')
+    await checkSendTarget(narrowPage.getByRole('button', { name: '发送', exact: true }))
     const narrowViewport = await narrowPage.evaluate(() => ({
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,

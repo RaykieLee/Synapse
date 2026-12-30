@@ -197,7 +197,7 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
   return (
     <div className='mx-auto flex w-full max-w-7xl flex-col gap-3 p-3 md:p-4'>
       <header className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='min-w-0'>
+        <div className='min-w-0 max-sm:sr-only'>
           <h1 className='flex items-center gap-2 text-xl font-semibold tracking-tight'>
             <Bot className='size-5' aria-hidden='true' />
             <span>Bot</span>
@@ -362,12 +362,12 @@ export function BotPage({ workspaceId }: { workspaceId: string }) {
             }}
             className='gap-3'
           >
-            <TabsList className='no-scrollbar flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1'>
+            <TabsList className='grid grid-cols-4 sm:flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1'>
               {visibleTabs.map((tab) => (
                 <TabsTrigger
                   key={tab.value}
                   value={tab.value}
-                  className='min-h-9 shrink-0 px-3'
+                  className='min-h-9 min-w-0 px-1 text-xs sm:px-3 sm:text-sm'
                 >
                   {tab.label}
                 </TabsTrigger>

@@ -237,16 +237,16 @@ PASS no browser page errors
 ### 4.3 录屏与回放指标
 
 - 文件：`docs/verification/artifacts/bot/bot-agentscope-workflow.webm`（`docs/verification/artifacts/` 被仓库 `.gitignore:42` 忽略）
-- 字节数：`4,697,362`
-- SHA-256：`6458da2086d7425d0a3d45ad6a81fb706c1e221d2b90088f0a7894ec1e407a0a`
-- 回放：`ended=true`，`duration=49.48s`，`1360x900`，`frames=1237`，`droppedFrames=15`
+- 字节数：`4,881,433`
+- SHA-256：`645de6c4b83f3319ad0824d321d8a5aa5658bbfb66502c6bb597226851037c69`
+- 回放：`ended=true`，`duration=53.6s`，`1360x900`，`frames=1340`，`droppedFrames=20`
 - 回放校验使用真实 Chromium/Edge `<video>` 解码到 ended，不是只检查文件存在。
 
 ### 4.4 主流程截图与脱敏日志
 
 截图（同时保存在以下两个目录）：
 
-- `C:\Users\PC\AppData\Local\Temp\synapse-bot-e2e\screenshots\`
+- `C:\Users\PC\AppData\Local\Temp\bot131-reviewb\screenshots\`
 - `docs\verification\artifacts\bot\screenshots\`
 
 文件：
@@ -265,7 +265,7 @@ PASS no browser page errors
 
 脱敏测试日志：
 
-- `C:\Users\PC\AppData\Local\Temp\synapse-bot-e2e\e2e-test-log.txt`
+- `C:\Users\PC\AppData\Local\Temp\bot131-reviewb\e2e-test-log.txt`
 - 内容为 Playwright 的 PASS 行与录屏指标；脚本对临时凭据、Bearer token、`access_token`、`api_key`、`raw_key`、`password`、`secret` 做脱敏。
 - 本次复核：将日志与临时目录生成的 5 个 fixture secret 文件逐项比对，未发现明文泄漏；日志中 `BOT_ASK|BOT_SCHEDULE` 关键字出现次数为 0。
 
@@ -310,3 +310,9 @@ PASS no browser page errors
 5. Synapse 当前不会自动将模型对话总结回写到事实记忆表或 ReMe；避免不可审计或提示注入式写入。
 6. 调度 worker 为顺序扫描与租约抢占，未做分片并发；高吞吐场景需后续扩展，但不改变幂等和来源契约。
 7. 本轮按单 worker 任务约束，未启动独立 UX/验收子智能体；因此记录的是代码审查、定向 lint/build、后端竞争测试和隔离 E2E 证据，不宣称完成了独立 UX 评审或全仓库全量测试。
+
+## 独立复验（2026-12-30）
+
+本次用 Node 22.23.3 和空白隔离数据库重跑。创建提示移至顶部，窄屏选择器独占操作行中的剩余宽度，七个标签分两行。旧检查在滚动后只校验发送按钮横向范围，漏掉了首屏遮挡。新检查在桌面和窄屏输入内容后、显式滚动前，用 elementFromPoint 校验按钮中心可命中，同时校验上下边界。空输入下按钮禁用，初版检测误报，已修正测试前置条件。
+
+API 17 项、PostgreSQL 竞争 4 项、浏览器 14 个检查点通过。TypeScript 构建检查通过。上文录屏数据与截图目录已更新为本轮结果。模型上游为本机模拟服务，外部 IM 未接入。全系统验收仍暂停。

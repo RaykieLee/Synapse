@@ -167,7 +167,7 @@ export function BotSettingsForm({
     onSuccess: (saved) => {
       setFormError(null)
       setValidationError(null)
-      toast.success(bot ? 'Bot 配置已更新' : 'Bot 已创建')
+      toast.success(bot ? 'Bot 配置已更新' : 'Bot 已创建', { position: 'top-center' })
       onSaved(saved, !bot)
     },
     onError: (error) => {

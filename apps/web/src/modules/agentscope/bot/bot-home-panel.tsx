@@ -561,7 +561,7 @@ export function BotHomePanel({
 
         {conversations.length > 0 && (
           <div className='lg:hidden'>
-            <Label htmlFor='bot-conversation-mobile' className='mb-1.5 block'>
+            <Label htmlFor='bot-conversation-mobile' className='sr-only'>
               当前会话
             </Label>
             <div className='flex gap-2'>
@@ -688,8 +688,8 @@ export function BotHomePanel({
           </section>
         )}
 
-        <Card className='flex min-h-[360px] flex-col overflow-hidden'>
-          <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5'>
+        <Card className='flex flex-col gap-0 overflow-hidden py-0'>
+          <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5 max-sm:has-[div:only-child]:hidden'>
             <div className='min-w-0'>
               <CardTitle className='flex items-center gap-2 text-sm'>
                 <Bot className='size-4' aria-hidden='true' />
@@ -724,7 +724,7 @@ export function BotHomePanel({
 
           <CardContent className='flex min-h-0 flex-1 flex-col gap-0 p-0'>
             <div
-              className='h-[clamp(160px,26vh,300px)] space-y-3 overflow-y-auto p-3'
+              className='h-[clamp(100px,calc(100dvh-740px),240px)] sm:h-[clamp(160px,26vh,300px)] space-y-3 overflow-y-auto p-3'
               aria-live='polite'
               aria-label='Bot 会话消息'
             >
@@ -894,7 +894,7 @@ export function BotHomePanel({
                   </div>
                 )}
               </div>
-              <div className='flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between'>
+              <div className='flex items-end justify-between gap-2'>
                 {assignTask ? (
                   <p className='text-muted-foreground text-xs'>
                     发送后会创建新任务，并把这次执行关联到该任务。
